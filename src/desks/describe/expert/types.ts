@@ -1,5 +1,5 @@
 import type { DescriptionRun, Step } from '../../../fitting/description/client';
-import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
+import type { DescribedPlace, Refinement } from '../../../fitting/transformers/description/Describe';
 import type { Call } from '../../../model/Work';
 
 /** A remark as the expert is shown it. */
@@ -7,6 +7,11 @@ export interface RemarkInWords {
     /** The id of its `Describe` call; of a remark the document does not hold yet, the id it will have. */
     id: string;
     text: string;
+    /**
+     * What the reader said further of it, having seen what it became; oldest first. One that is
+     * not answered yet was said of `steps`, and is what the expert is asked about.
+     */
+    refinements: readonly Refinement[];
     about: DescribedPlace;
     /** What it became before, if anything. */
     steps: readonly Step[];

@@ -17,12 +17,14 @@ import {
     edited,
     made,
     migrated,
+    refined,
     remarkCall,
     remarksOf,
     removed,
     replaced,
     resolved,
     reworded,
+    takenBack,
     type Remark,
 } from './document';
 import type { RemarkInWords } from './expert';
@@ -37,7 +39,7 @@ const errorsOf = (run: DescriptionRun, remark: Remark): string[] =>
         step.error === undefined ? [] : [`step ${String(index + 1)} (${remark.steps[index]?.name ?? '?'}): ${step.error}`],
     );
 
-const inWords = ({ id, text, about, steps }: Remark): RemarkInWords => ({ id, text, about, steps });
+const inWords = ({ id, text, refinements, about, steps }: Remark): RemarkInWords => ({ id, text, refinements, about, steps });
 
 /** The remarks of the document, the run they come to, and everything that can be done with one. */
 export interface Remarks {
@@ -64,6 +66,13 @@ export interface Remarks {
     make: (text: string, about: DescribedPlace) => void;
     /** Say a remark anew: what it became goes, and it is asked again. */
     reword: (id: string, text: string) => void;
+    /**
+     * Say more of a remark, to refine or correct what it became: that stands, and the expert is
+     * asked again with it and with what was said of it.
+     */
+    refine: (id: string, text: string) => void;
+    /** Take back one thing said further: the remark is said anew without it, and asked again. */
+    takeBack: (id: string, at: number) => void;
     /** Take a remark out, with everything it became. */
     remove: (id: string) => void;
     ask: (id: string) => void;
@@ -87,6 +96,9 @@ export interface Remarks {
  *   (`document.ts`): a no-op, and no step of undo, where nothing changed.
  * - **Make.** A remark is in the document the moment it is said, as words and a place with no
  *   steps, so that the words are never lost; then the expert is asked, one remark at a time.
+ * - **Refine.** What is said further of a remark is in the document the moment it is said, too,
+ *   beside the steps it was said of, which stand until the expert has answered: it is asked
+ *   again, shown those steps and what the reader said of them.
  * - **Ask.** The request is made of the document and the run in hand when a remark's turn
  *   comes; its answer is run before it is written, so that the steps and the calls they come to
  *   arrive together; and steps the chain refused go back once for mending.
@@ -271,6 +283,17 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         },
         reword: (id, text) => {
             const edit = reworded(migrated(calls), id, { text, date: services.now() });
+            asking.forget(id);
+            replaceCalls(edit.remove, edit.add);
+            if (canAsk) toAsk.current.add(id);
+        },
+        refine: (id, text) => {
+            const edit = refined(migrated(calls), id, text);
+            replaceCalls(edit.remove, edit.add);
+            if (canAsk) toAsk.current.add(id);
+        },
+        takeBack: (id, at) => {
+            const edit = takenBack(migrated(calls), id, at);
             asking.forget(id);
             replaceCalls(edit.remove, edit.add);
             if (canAsk) toAsk.current.add(id);

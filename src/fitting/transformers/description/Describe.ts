@@ -12,9 +12,21 @@ export interface DescribedPlace {
   notes: string[];
 }
 
+/**
+ * What the reader said further of a remark, having seen what it became: "only the upper part",
+ * "not so far". It refines or corrects the steps, and is part of what the remark says.
+ */
+export interface Refinement {
+  text: string;
+  /** Whether the steps as they stand were written with it known. */
+  answered: boolean;
+}
+
 export interface DescribeOptions extends TransformationOptions {
   /** The remark, in the words it was made in. */
   text: string;
+  /** What was said further of it, oldest first. Absent where nothing was. */
+  refinements?: Refinement[];
   about: DescribedPlace;
   /** The model that turned the remark into calls; null where they were written by hand. */
   model: string | null;

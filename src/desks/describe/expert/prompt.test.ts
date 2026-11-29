@@ -55,6 +55,9 @@ describe('the knowledge', () => {
             /not settled at all, so that both still run.*`InsertArticulation` on the same notes, `InsertMetricalAccentuation` over the same span, grace figures, and a tempo or dynamics in a part's own scope/,
         );
         expect(KNOWLEDGE).toContain('`replaces_made_by_hand`');
+        // What the reader says of the steps afterwards is part of the remark, and corrects them.
+        expect(KNOWLEDGE).toContain('**What the reader says further is part of the remark.**');
+        expect(KNOWLEDGE).toContain('the steps the reader did not speak of exactly as they stand');
         expect(KNOWLEDGE).not.toContain('runs as it stands');
         // A press of the pedal is named by its id, which the piece lists.
         expect(KNOWLEDGE).toContain('or `{"pedal": id}` per press (the presses are listed with the piece)');
@@ -379,6 +382,79 @@ describe('what else is said', () => {
         expect(buildPrompt({ ...request, mend: undefined })).not.toContain('NEEDS MENDING');
         const fresh = fixture.request(said('r1', 'a tempo', SPAN), [], { mend: [] });
         expect(buildPrompt(fresh)).not.toContain('NEEDS MENDING');
+    });
+
+    describe('further of the remark itself', () => {
+        const STEPS = [step('InsertDynamics', { from: bar(1), to: bar(5) })];
+        const WRITTEN = '[{"name":"InsertDynamics","options":{"from":720,"to":12240}}]';
+        const HEADING = '# WHAT THE READER SAID FURTHER';
+        const INTRODUCED =
+            'You have translated this remark before. The reader saw what it became and said more, to refine or correct it (oldest first):';
+
+        it('holds up the steps it was said of, and marks what of it they already answer', () => {
+            const refined = said('r1', 'melodic crescendo', SPAN, STEPS, [
+                { text: 'not "so" far', answered: true },
+                { text: 'only the upper part', answered: false },
+            ]);
+            const prompt = buildPrompt(fixture.request(refined));
+            expect(under(prompt, HEADING)).toEqual([
+                INTRODUCED,
+                '1. """not "so" far""" (your steps were written with this known)',
+                '2. """only the upper part""" (new: said of your steps as they stand)',
+                `Your steps as they stand: ${WRITTEN}`,
+                'Answer with all the steps the remark comes to now: those the reader did not speak of exactly as they stand, those the reader corrected changed, replaced or left out.',
+            ]);
+            // The remark itself stands as it was first said, before what was said of it.
+            expect(prompt.indexOf('The remark, verbatim: """melodic crescendo"""')).toBeGreaterThan(-1);
+            expect(prompt.indexOf(HEADING)).toBeGreaterThan(prompt.indexOf('The remark, verbatim'));
+            expect(prompt.indexOf('# ANSWER')).toBeGreaterThan(prompt.indexOf(HEADING));
+        });
+
+        it('holds the steps up as well where the remark is only asked again, to be understood and not repeated', () => {
+            const refined = said('r1', 'melodic crescendo', SPAN, STEPS, [{ text: 'only the upper part', answered: true }]);
+            const request = fixture.request(refined);
+            expect(under(buildPrompt(request), HEADING)).toEqual([
+                INTRODUCED,
+                '1. """only the upper part""" (your steps were written with this known)',
+                `Your steps as they stand: ${WRITTEN}`,
+                'Translate the remark anew with all of this said. Your steps are given so that what was said of them can be understood, not to be repeated.',
+            ]);
+
+            // To be mended, they are said once, where the mending is asked for.
+            const mending = buildPrompt({ ...request, mend: ['step 1 (InsertDynamics): no note there'] });
+            expect(under(mending, HEADING)).toEqual([
+                INTRODUCED,
+                '1. """only the upper part""" (your steps were written with this known)',
+                'The steps to be mended were written with all of this known, and all of it still holds.',
+            ]);
+            expect(mending.split(WRITTEN)).toHaveLength(2);
+            expect(mending.indexOf('NEEDS MENDING')).toBeGreaterThan(mending.indexOf(HEADING));
+        });
+
+        it('is more of what the remark says where what it was said of is no longer kept', () => {
+            const anew = said('r1', 'swelling', SPAN, [], [{ text: 'only the upper part', answered: false }]);
+            expect(under(buildPrompt(fixture.request(anew)), HEADING)).toEqual([
+                INTRODUCED,
+                '1. """only the upper part"""',
+                'What it was said of is no longer kept. Translate the remark with all of this said.',
+            ]);
+        });
+
+        it('is left out where nothing was', () => {
+            expect(buildPrompt(fixture.request(said('r1', 'melodic crescendo', SPAN, STEPS)))).not.toContain(HEADING);
+        });
+
+        it('is said with another remark it belongs to', () => {
+            const other = said('other', 'melodic crescendo', SPAN, STEPS, [
+                { text: 'not so far', answered: true },
+                { text: 'only the upper part', answered: true },
+            ]);
+            const prompt = buildPrompt(fixture.request(said('r1', 'rush', PIECE), [other]));
+            expect(under(prompt, '# WHAT HAS BEEN DESCRIBED SO FAR')[0]).toBe(
+                `- "melodic crescendo", refined "not so far", refined "only the upper part" (about bars 1–4; ticks 720–12240) → ${WRITTEN}`,
+            );
+            expect(prompt).not.toContain(HEADING);
+        });
     });
 
     it('ends on the form of the answer', () => {

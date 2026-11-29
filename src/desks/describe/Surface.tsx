@@ -47,6 +47,7 @@ const stateOf = (remark: Remark, run: DescriptionRun | null, asked: Asked | unde
     if (report?.steps.some((step) => step.error !== undefined || step.withheld !== undefined)) return 'trouble';
     // Words that nothing has come of yet: kept, and not what the roll shows.
     if (remark.steps.length === 0 && remark.model === null) return 'trouble';
+    if (remark.refinements.some((further) => !further.answered)) return 'trouble';
     // Every step behind what was made by hand: it says nothing at the moment, and nothing is wrong.
     return report && report.steps.length > 0 && report.steps.every((step) => step.behind !== undefined) ? 'muted' : 'done';
 };
@@ -474,6 +475,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     hasKey={told.canAsk}
                                     keyField={keyField}
                                     onReword={(text) => told.reword(openRemark.id, text)}
+                                    onRefine={(text) => told.refine(openRemark.id, text)}
+                                    onTakeBack={(at) => told.takeBack(openRemark.id, at)}
                                     onAsk={() => told.ask(openRemark.id)}
                                     onStop={() => told.stop(openRemark.id)}
                                     onDelete={() => remove(openRemark.id)}

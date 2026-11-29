@@ -630,8 +630,8 @@ describe('the describe desk makes a remark', () => {
         desk.say('rolled chords');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         const { request } = desk.asked[0];
-        expect(request.remark).toEqual({ id: 'r1', text: 'rolled chords', about: { kind: 'piece', from: 0, to: 2880, notes: [] }, steps: [] });
-        expect(request.others).toEqual([{ id: 'before', text: 'steady', about: { kind: 'piece', from: 0, to: 2880, notes: [] }, steps: [TEMPO] }]);
+        expect(request.remark).toEqual({ id: 'r1', text: 'rolled chords', refinements: [], about: { kind: 'piece', from: 0, to: 2880, notes: [] }, steps: [] });
+        expect(request.others).toEqual([{ id: 'before', text: 'steady', refinements: [], about: { kind: 'piece', from: 0, to: 2880, notes: [] }, steps: [TEMPO] }]);
         expect(request.thread).toEqual([]);
         expect(request.mend).toBeUndefined();
         // What was made by hand on other desks, and nothing a remark owns.
@@ -850,6 +850,173 @@ describe('the describe desk and the expert', () => {
         await waitFor(() => expect(desk.asked).toHaveLength(2));
         expect(desk.asked[1].request.remark).toMatchObject({ text: 'slowing towards the end', steps: [] });
         expect(desk.asked[1].request.thread).toEqual([]);
+    });
+
+    it('asks about the words as they were changed while it was still being asked about the old ones', async () => {
+        const desk = await asking();
+        callUp('steady throughout');
+        const words = desk.card().getByLabelText('The remark');
+        fireEvent.change(words, { target: { value: 'slowing towards the end' } });
+        fireEvent.blur(words);
+        expect(desk.asked[0].signal?.aborted).toBe(true);
+        await waitFor(() => expect(desk.asked).toHaveLength(2));
+        expect(desk.asked[1].request.remark.text).toBe('slowing towards the end');
+        await desk.answer([TEMPO]);
+        await waitFor(() => expect(desk.remarks()[0].options).toMatchObject({ text: 'slowing towards the end', steps: [TEMPO] }));
+    });
+
+    const PIECE = { kind: 'piece', from: 0, to: 2880, notes: [] };
+    const HALF: Step = { name: 'FitTempo', options: { scope: 'global', from: 0, to: 1440, beatLength: 0.25 } };
+    const stateOf = (id: string) => document.querySelector(`[data-remark="${id}"]`)?.getAttribute('data-state');
+    /** Open the line for saying more on the remark called up, and say it. */
+    const refine = (desk: ReturnType<typeof mount>, text: string) => {
+        fireEvent.click(desk.card().getByRole('button', { name: 'Refine' }));
+        const line = desk.card().getByLabelText('Refine the remark');
+        fireEvent.change(line, { target: { value: text } });
+        fireEvent.keyDown(line, { key: 'Enter' });
+    };
+
+    it('takes what is said further of a remark, and lets what it became stand until the expert has answered', async () => {
+        const desk = await asking('growing');
+        callUp('growing');
+        // While it is being read there is nothing yet to say more of.
+        expect(desk.card().queryByRole('button', { name: 'Refine' })).toBeNull();
+        await desk.answer([TEMPO]);
+        await waitFor(() => expect(desk.calls()).toHaveLength(2));
+        expect(desk.card().queryByLabelText('Refine the remark')).toBeNull();
+        fireEvent.click(desk.card().getByRole('button', { name: 'Refine' }));
+        expect(desk.card().getByLabelText('Refine the remark')).toHaveFocus();
+        // Esc drops what was being written there, and the card stays.
+        fireEvent.change(desk.card().getByLabelText('Refine the remark'), { target: { value: 'never mind' } });
+        fireEvent.keyDown(desk.card().getByLabelText('Refine the remark'), { key: 'Escape' });
+        expect(desk.card().queryByLabelText('Refine the remark')).toBeNull();
+        expect(desk.remarks()[0].options).not.toHaveProperty('refinements');
+        // Nor is an empty line anything said.
+        fireEvent.click(desk.card().getByRole('button', { name: 'Refine' }));
+        expect(desk.card().getByLabelText('Refine the remark')).toHaveValue('');
+        fireEvent.keyDown(desk.card().getByLabelText('Refine the remark'), { key: 'Enter' });
+        expect(desk.remarks()[0].options).not.toHaveProperty('refinements');
+        fireEvent.click(desk.card().getByRole('button', { name: 'Refine' }));
+        expect(desk.card().queryByLabelText('Refine the remark')).toBeNull();
+
+        const runs = desk.plainRuns().length;
+        const edits = desk.held.history.past.length;
+        desk.clock.now = '2026-11-28T12:30:00.000Z';
+        refine(desk, '  only the upper part ');
+        // In the document the moment it is said, beside the steps it was said of. It is the
+        // statement it was, made when it was made.
+        expect(desk.calls().map((call) => call.id)).toEqual(['r1', 'r1.0.0']);
+        expect(desk.remarks()[0].options).toMatchObject({
+            text: 'growing',
+            date: '2026-11-28T12:00:00.000Z',
+            model: 'scripted-expert',
+            steps: [TEMPO],
+            calls: ['r1.0.0'],
+            refinements: [{ text: 'only the upper part', answered: false }],
+        });
+        expect(desk.held.history.past).toHaveLength(edits + 1);
+        expect(desk.card().queryByLabelText('Refine the remark')).toBeNull();
+        expect(desk.card().getByText('only the upper part')).toBeInTheDocument();
+
+        // The expert is shown the steps as they stand and what was said of them.
+        await waitFor(() => expect(desk.asked).toHaveLength(2));
+        expect(desk.asked[1].request.remark).toEqual({
+            id: 'r1',
+            text: 'growing',
+            refinements: [{ text: 'only the upper part', answered: false }],
+            about: PIECE,
+            steps: [TEMPO],
+        });
+        expect(stateOf('r1')).toBe('pending');
+        // Words alone are nothing to run.
+        expect(desk.plainRuns()).toHaveLength(runs);
+
+        await desk.answer([HALF]);
+        await waitFor(() => expect(desk.remarks()[0].options).toMatchObject({ steps: [HALF], calls: ['r1.0.0'] }));
+        expect(desk.remarks()[0].options['refinements']).toEqual([{ text: 'only the upper part', answered: true }]);
+        // The answer is one edit, and undoing it leaves what was said waiting for one.
+        expect(desk.held.history.past).toHaveLength(edits + 2);
+        await waitFor(() => expect(stateOf('r1')).toBe('done'));
+        desk.undo();
+        expect(desk.remarks()[0].options).toMatchObject({ steps: [TEMPO], refinements: [{ text: 'only the upper part', answered: false }] });
+    });
+
+    it('says of what was said further that it is not answered yet where no answer came, and asks again with it', async () => {
+        const desk = await asking('growing');
+        await desk.answer([TEMPO]);
+        await waitFor(() => expect(desk.calls()).toHaveLength(2));
+        callUp('growing');
+        refine(desk, 'only the upper part');
+        await waitFor(() => expect(desk.asked).toHaveLength(2));
+        expect(desk.card().queryByText(/not answered yet/)).toBeNull();
+        await desk.fail('busy');
+        await waitFor(() => expect(stateOf('r1')).toBe('trouble'));
+        expect(desk.card().getByText(/not answered yet/)).toBeInTheDocument();
+        // What the remark had become still stands.
+        expect(desk.remarks()[0].options).toMatchObject({ steps: [TEMPO], calls: ['r1.0.0'] });
+        fireEvent.click(desk.card().getByRole('button', { name: 'Ask again' }));
+        await waitFor(() => expect(desk.asked).toHaveLength(3));
+        expect(desk.asked[2].request.remark).toMatchObject({ refinements: [{ text: 'only the upper part', answered: false }], steps: [TEMPO] });
+        // An answer that leaves the steps as they are still answers what was said.
+        await desk.answer([TEMPO]);
+        await waitFor(() => expect(desk.remarks()[0].options['refinements']).toEqual([{ text: 'only the upper part', answered: true }]));
+        await waitFor(() => expect(stateOf('r1')).toBe('done'));
+    });
+
+    it('keeps what was said further when the words are changed, and takes one back as the remark said anew', async () => {
+        const desk = mount({
+            calls: [
+                describeCall('r', 'growing', {
+                    model: 'someone',
+                    steps: [TEMPO],
+                    refinements: [
+                        { text: 'only the upper part', answered: true },
+                        { text: 'and not so far', answered: true },
+                    ],
+                }),
+            ],
+        });
+        await drawn();
+        await waitFor(() => expect(desk.calls()).toHaveLength(2));
+        callUp('growing');
+        const said = () => [...desk.one<HTMLElement>('[data-refinements]').querySelectorAll('li')].map((line) => line.textContent);
+        expect(said()).toEqual(['↳only the upper part', '↳and not so far']);
+
+        const words = desk.card().getByLabelText('The remark');
+        fireEvent.change(words, { target: { value: 'swelling' } });
+        fireEvent.blur(words);
+        // What it became goes, and what was said further is to be answered again with the new words.
+        expect(desk.calls()).toHaveLength(1);
+        const unanswered = [
+            { text: 'only the upper part', answered: false },
+            { text: 'and not so far', answered: false },
+        ];
+        expect(desk.remarks()[0].options).toMatchObject({ text: 'swelling', steps: [], calls: [], refinements: unanswered });
+        await waitFor(() => expect(desk.asked).toHaveLength(1));
+        expect(desk.asked[0].request.remark).toMatchObject({ text: 'swelling', refinements: unanswered, steps: [] });
+        await desk.answer([TEMPO]);
+        await waitFor(() => expect(desk.remarks()[0].options).toMatchObject({ steps: [TEMPO], calls: ['r.0.0'] }));
+
+        desk.clock.now = '2026-11-28T13:00:00.000Z';
+        fireEvent.click(desk.card().getByRole('button', { name: 'Take back “only the upper part”' }));
+        expect(desk.calls()).toHaveLength(1);
+        expect(desk.remarks()[0].options).toMatchObject({
+            text: 'swelling',
+            date: '2026-11-28T12:00:00.000Z',
+            model: null,
+            steps: [],
+            refinements: [{ text: 'and not so far', answered: false }],
+        });
+        await waitFor(() => expect(desk.asked).toHaveLength(2));
+        expect(desk.asked[1].request.remark).toMatchObject({ refinements: [{ text: 'and not so far', answered: false }], steps: [] });
+
+        // With the last one taken back, nothing of them is left in the document.
+        fireEvent.click(desk.card().getByRole('button', { name: 'Take back “and not so far”' }));
+        expect(desk.asked[1].signal?.aborted).toBe(true);
+        expect(desk.remarks()[0].options).not.toHaveProperty('refinements');
+        expect(document.querySelector('[data-refinements]')).toBeNull();
+        await waitFor(() => expect(desk.asked).toHaveLength(3));
+        expect(desk.asked[2].request.remark).toMatchObject({ text: 'swelling', refinements: [], steps: [] });
     });
 
     it('says who answered and when, and what each step became, as links to the calls', async () => {
@@ -1142,6 +1309,15 @@ describe('the describe desk without a key', () => {
         expect(desk.card().queryByRole('button', { name: /Ask/ })).toBeNull();
     });
 
+    it('offers no line to say more on, with nobody to answer it', async () => {
+        const desk = mount({ expertKey: null, calls: [describeCall('kept', 'steady throughout', { model: 'someone', steps: [TEMPO] })] });
+        await drawn();
+        await waitFor(() => expect(desk.calls()).toHaveLength(2));
+        fireEvent.click(screen.getByText('steady throughout'));
+        expect(desk.card().getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+        expect(desk.card().queryByRole('button', { name: 'Refine' })).toBeNull();
+    });
+
     it('offers the key there, says what happens with it, and asks once there is one', async () => {
         const desk = mount({ expertKey: null, calls: [describeCall('kept', 'steady throughout')] });
         await drawn();
@@ -1329,7 +1505,12 @@ describe('the describe desk shows how well the MPM matches the playing', () => {
 
 describe('the describe desk in the viewer', () => {
     const PUBLISHED = [
-        describeCall('r', 'steady', { about: { kind: 'span', from: 0, to: 1440, notes: [] }, model: 'claude-opus-5-5', steps: [TEMPO, { name: 'Broken', options: {} }] }),
+        describeCall('r', 'steady', {
+            about: { kind: 'span', from: 0, to: 1440, notes: [] },
+            model: 'claude-opus-5-5',
+            steps: [TEMPO, { name: 'Broken', options: {} }],
+            refinements: [{ text: 'over the first half only', answered: true }],
+        }),
     ];
 
     it('is the roll, the remarks and the hearing', async () => {
@@ -1374,7 +1555,9 @@ describe('the describe desk in the viewer', () => {
         expect(card.getByText(/bar 1 · claude-opus-5-5/)).toBeInTheDocument();
         expect(card.getByText(/Broken did not run/)).toBeInTheDocument();
         expect(card.queryByLabelText('The remark')).toBeNull();
-        expect(card.queryByRole('button', { name: /Ask|Delete|Stop/ })).toBeNull();
+        // What was said further is read with it.
+        expect(card.getByText('over the first half only')).toBeInTheDocument();
+        expect(card.queryByRole('button', { name: /Ask|Delete|Stop|Refine|Take back/ })).toBeNull();
         // The call a step became is not in the published document, so there is nothing to follow it to.
         fireEvent.click(card.getByRole('button', { name: 'InsertTempo' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('r.0.0');

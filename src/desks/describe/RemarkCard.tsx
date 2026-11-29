@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, InputBase, Link, Paper, Typography } from '@mui/material';
+import { Box, Button, IconButton, InputBase, Link, Paper, Typography } from '@mui/material';
+import { Close } from '@mui/icons-material';
 import { keyframes } from '@mui/material/styles';
 import type { RemarkReport } from '../../fitting/description/client';
 import type { Call } from '../../model/Work';
@@ -27,6 +28,10 @@ interface RemarkCardProps {
     keyField: ReactNode;
     /** The words were changed. */
     onReword: (text: string) => void;
+    /** More was said of it, to refine or correct what it became. */
+    onRefine: (text: string) => void;
+    /** One thing said further, by its place among them, was taken back. */
+    onTakeBack: (at: number) => void;
     onAsk: () => void;
     onStop: () => void;
     onDelete: () => void;
@@ -119,6 +124,13 @@ const Calls = ({
  * In the editor the words are a field: changing them is saying the remark anew, and it is asked
  * again. What a step became is a list of links to the calls it resolved to, which are plain calls
  * of the Desk: a link selects one on the desk that shows it, as a link to a call does anywhere.
+ *
+ * ## Where the steps are not what was meant
+ *
+ * A remark that has become steps can be refined: "Refine" opens a line to say more on ("only the
+ * upper part"), and the expert is asked again with its steps and what was said of them. Until it
+ * has answered, the steps stand. What was said further is listed under the words, each with a
+ * way to take it back, which is saying the remark anew without it.
  */
 export const RemarkCard = ({
     remark,
@@ -131,6 +143,8 @@ export const RemarkCard = ({
     hasKey,
     keyField,
     onReword,
+    onRefine,
+    onTakeBack,
     onAsk,
     onStop,
     onDelete,
@@ -142,6 +156,8 @@ export const RemarkCard = ({
     // The words as they are being changed; null while they are as the document has them.
     const [typed, setTyped] = useState<string | null>(null);
     const [reply, setReply] = useState('');
+    // What is being said further; null while the line for it is closed.
+    const [further, setFurther] = useState<string | null>(null);
 
     const turn = asked?.turn ?? null;
     // What its answer would take the place of, where the reader is asked before it is written.
@@ -160,6 +176,9 @@ export const RemarkCard = ({
               : asked?.kept
                 ? 'Writing it behind what was drawn by hand…'
                 : 'Trying it out on the document…';
+
+    // There is something to refine once the remark has become steps and nothing more is on its way.
+    const refinable = editable && hasKey && remark.steps.length > 0 && !awaited && displaced === null && question === null;
 
     const commit = () => {
         const text = (typed ?? '').trim();
@@ -206,6 +225,41 @@ export const RemarkCard = ({
                 />
             ) : (
                 <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
+            )}
+            {remark.refinements.length > 0 && (
+                <Box component="ul" data-refinements sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                    {remark.refinements.map((said, at) => (
+                        <Box
+                            component="li"
+                            key={at}
+                            data-refinement={said.answered ? 'answered' : 'unanswered'}
+                            sx={{ display: 'flex', alignItems: 'baseline', gap: 0.5, fontFamily: WORDS_FAMILY, fontSize: 15, lineHeight: 1.25 }}
+                        >
+                            <Box component="span" aria-hidden sx={{ color: 'text.disabled' }}>
+                                ↳
+                            </Box>
+                            <Box component="span" sx={{ flex: '1 1 auto', minWidth: 0, overflowWrap: 'anywhere' }}>
+                                {said.text}
+                                {!said.answered && !awaited && (
+                                    <Typography component="span" variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                                        not answered yet
+                                    </Typography>
+                                )}
+                            </Box>
+                            {editable && (
+                                <IconButton
+                                    size="small"
+                                    aria-label={`Take back “${said.text}”`}
+                                    title="Take this back. The remark is asked again without it."
+                                    onClick={() => onTakeBack(at)}
+                                    sx={{ alignSelf: 'center', p: 0.25, fontSize: 14, color: 'text.disabled' }}
+                                >
+                                    <Close fontSize="inherit" />
+                                </IconButton>
+                            )}
+                        </Box>
+                    ))}
+                </Box>
             )}
             <Typography variant="caption" color="text.secondary">
                 {[place, answered].filter(Boolean).join(' · ')}
@@ -342,11 +396,44 @@ export const RemarkCard = ({
                 </Box>
             )}
 
+            {refinable && further !== null && (
+                <InputBase
+                    // Opened by the reader, who is about to write on it.
+                    autoFocus
+                    fullWidth
+                    multiline
+                    placeholder="Refine or correct: “only the upper part”"
+                    value={further}
+                    onChange={(event) => setFurther(event.target.value)}
+                    onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === 'Escape') setFurther(null);
+                        if (event.key !== 'Enter' || event.shiftKey) return;
+                        event.preventDefault();
+                        if (further.trim() === '') return;
+                        onRefine(further.trim());
+                        setFurther(null);
+                    }}
+                    inputProps={{ 'aria-label': 'Refine the remark', spellCheck: false }}
+                    sx={{ px: 0.75, bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, fontSize: 14 }}
+                />
+            )}
+
             {editable && (
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, ml: -0.75 }}>
                     {turn !== null && (
                         <Button variant="text" color="inherit" onClick={onStop}>
                             Stop
+                        </Button>
+                    )}
+                    {refinable && (
+                        <Button
+                            variant="text"
+                            color="inherit"
+                            title="Say more, to refine or correct what the remark became. Its steps stand until the expert has answered."
+                            onClick={() => setFurther(further === null ? '' : null)}
+                        >
+                            Refine
                         </Button>
                     )}
                     {turn === null && hasKey && (

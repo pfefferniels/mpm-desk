@@ -87,6 +87,7 @@ const requestWith = (tryOut: ExpertRequest['tryOut'] = () => Promise.resolve(TRI
     remark: {
         id: 'asked',
         text: 'steady',
+        refinements: [],
         about: { kind: 'piece' as const, from: 0, to: 0, notes: [] },
         steps: [],
     },

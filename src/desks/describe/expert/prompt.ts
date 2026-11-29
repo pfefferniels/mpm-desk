@@ -3,14 +3,14 @@
  * was made on.
  */
 import type { Roll, RollNote, Step } from '../../../fitting/description/client';
-import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
+import type { DescribedPlace, Refinement } from '../../../fitting/transformers/description/Describe';
 import describing from './knowledge/00-describe-desk.md?raw';
 import transformers from './knowledge/10-transformers.md?raw';
 import instructions from './knowledge/20-mpm.md?raw';
 import { byTransformer } from './hand';
 import { idsOf, leftIn, measures, type Left } from './left';
 import { placesOf, type Places } from './places';
-import type { ExpertRequest } from './types';
+import type { ExpertRequest, RemarkInWords } from './types';
 
 /**
  * The desk and its steps, the transformers of the chain, and what the instructions mean to the
@@ -216,12 +216,17 @@ const pieceSection = ({ piece }: ExpertRequest, sheet: Sheet) => {
     ];
 };
 
+/** All a remark says: its words, and what was said further of it. */
+const wordsOf = ({ text, refinements }: Pick<RemarkInWords, 'text' | 'refinements'>) =>
+    [`"${text}"`, ...refinements.map((further) => `refined "${further.text}"`)].join(', ');
+
 const describedSection = ({ others, byHand }: ExpertRequest, sheet: Sheet) => {
     const said = others
         .filter((other) => other.steps.length > 0)
-        .map(({ text, about, steps }) => {
+        .map((other) => {
+            const { about, steps } = other;
             const { from, to } = stretchOf(about, sheet);
-            return `- "${text}" (about ${labelOf(about, sheet)}; ticks ${from}–${to}) → ${written(steps)}`;
+            return `- ${wordsOf(other)} (about ${labelOf(about, sheet)}; ticks ${from}–${to}) → ${written(steps)}`;
         });
     const { tempo, level, levelDates } = sheet.roll.assumed;
     const steady = tempo.map((gap) => `[${gap.from},${gap.to}) ${gap.bpm.toFixed(1)} bpm`);
@@ -302,6 +307,40 @@ const threadSection = ({ thread }: ExpertRequest) =>
               'Translate the remark in the light of the answer.',
           ];
 
+/**
+ * What the reader said of the remark after seeing what it became.
+ *
+ * Said of steps that still stand, it is those steps that are corrected, and they are held up
+ * with it. Where the remark is only asked again they are held up too, since "not so far" says
+ * nothing without what it was said of. Where they have to be mended, the section after says them.
+ */
+const furtherSection = ({ remark: { steps, refinements }, mend }: ExpertRequest) => {
+    if (refinements.length === 0) return [];
+    const standing = steps.length > 0;
+    const unanswered = refinements.some((further) => !further.answered);
+    const mark = ({ answered }: Refinement) => {
+        if (!standing) return '';
+        return answered
+            ? ' (your steps were written with this known)'
+            : ' (new: said of your steps as they stand)';
+    };
+    const asked = !standing
+        ? 'What it was said of is no longer kept. Translate the remark with all of this said.'
+        : unanswered
+          ? 'Answer with all the steps the remark comes to now: those the reader did not speak of exactly as they stand, those the reader corrected changed, replaced or left out.'
+          : mend
+            ? 'The steps to be mended were written with all of this known, and all of it still holds.'
+            : 'Translate the remark anew with all of this said. Your steps are given so that what was said of them can be understood, not to be repeated.';
+    return [
+        '',
+        '# WHAT THE READER SAID FURTHER',
+        'You have translated this remark before. The reader saw what it became and said more, to refine or correct it (oldest first):',
+        ...refinements.map((further, index) => `${index + 1}. """${further.text}"""${mark(further)}`),
+        ...(standing && !mend ? [`Your steps as they stand: ${written(steps)}`] : []),
+        asked,
+    ];
+};
+
 const mendSection = ({ remark, mend }: ExpertRequest) =>
     !mend || remark.steps.length === 0
         ? []
@@ -334,6 +373,7 @@ export const buildPrompt = (request: ExpertRequest): string => {
         '',
         ...remarkSection(request, sheet),
         ...threadSection(request),
+        ...furtherSection(request),
         ...mendSection(request),
         ...ANSWER,
     ].join('\n');

@@ -94,7 +94,10 @@ export interface Asking {
     subscribe: (listener: () => void) => () => void;
     /** Every remark something is known of. A new map whenever anything changed. */
     read: () => ReadonlyMap<string, Asked>;
-    /** Put a remark in line, to be read as if for the first time. */
+    /**
+     * Put a remark in line, to be read as if for the first time. One that is being read is read
+     * again from the start: more was said of it, or it was said anew, since that reading began.
+     */
     enqueue: (id: string) => void;
     /** Take a remark out of line, or stop the asking under way. */
     stop: (id: string) => void;
@@ -208,7 +211,13 @@ const createAsking = (idle: () => void): Asking => {
         },
         read: () => entries,
         enqueue: (id) => {
-            if (working?.id === id || line.some((waiting) => waiting.id === id)) return;
+            if (line.some((waiting) => waiting.id === id)) return;
+            // Being read as it was: that reading is let go at once, not when it has wound up.
+            if (working?.id === id) {
+                const { abort } = working;
+                working = null;
+                abort.abort();
+            }
             line.push({ id });
             // Asked anew: an answer still on its way, the reader's word on it included, is let go.
             set(id, { turn: 'waiting', failure: null, mended: false, ...NO_ANSWER });

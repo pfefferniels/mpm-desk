@@ -1,5 +1,5 @@
 import type { DescriptionRun, Step } from '../../fitting/description/client';
-import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
+import type { DescribedPlace, Refinement } from '../../fitting/transformers/description/Describe';
 import { serializeWorkFile, type Call } from '../../model/Work';
 
 /**
@@ -9,6 +9,10 @@ import { serializeWorkFile, type Call } from '../../model/Work';
  * steps, and the ids of the plain Desk calls those steps resolve to. Those calls stand in the
  * document after it and are *derived*: a run resolves the steps again, and what they come to is
  * written in their place.
+ *
+ * The words are what the reader first said and whatever was said further to refine it. What is
+ * said further leaves the steps standing until the expert has answered it; any other change to
+ * the words is the remark said anew, and what it became goes.
  *
  * Everything here is a function from the calls to an edit, `{ remove, add }`, which is what
  * `useWorkDocument().replaceCalls` takes: one step of undo, and none where nothing changed. An
@@ -26,6 +30,8 @@ export interface Remark {
     /** The id of its `Describe` call. */
     id: string;
     text: string;
+    /** What the reader said further of it, having seen what it became; oldest first. */
+    refinements: Refinement[];
     about: DescribedPlace;
     /** The model that turned it into steps; null where nothing has yet, or a hand did. */
     model: string | null;
@@ -61,6 +67,11 @@ const stepsOf = (value: unknown): Step[] =>
         typeof step?.name === 'string' ? [{ name: step.name, options: step.options ?? {} }] : [],
     );
 
+const refinementsOf = (value: unknown): Refinement[] =>
+    (Array.isArray(value) ? value : []).flatMap((said: Partial<Refinement> | null) =>
+        typeof said?.text === 'string' ? [{ text: said.text, answered: said.answered === true }] : [],
+    );
+
 const ownedBy = (call: Call): string[] => {
     const owned = call.options['calls'];
     return Array.isArray(owned) ? owned.filter((id): id is string => typeof id === 'string') : [];
@@ -70,6 +81,7 @@ const ownedBy = (call: Call): string[] => {
 const remarkOf = (call: Call): Remark => ({
     id: call.id,
     text: typeof call.options['text'] === 'string' ? call.options['text'] : '',
+    refinements: refinementsOf(call.options['refinements']),
     about: placeOf(call.options['about']),
     model: typeof call.options['model'] === 'string' ? call.options['model'] : null,
     date: typeof call.options['date'] === 'string' ? call.options['date'] : null,
@@ -110,11 +122,27 @@ export const migrated = (calls: readonly Call[]): readonly Call[] => {
     return changed ? read : calls;
 };
 
-/** The document with an expert's answer in place of what one remark became, not yet resolved. */
+/** What was said further of a remark, all of it answered or none of it; no option where nothing was said. */
+const further = (said: readonly Refinement[], answered: boolean): { refinements?: Refinement[] } =>
+    said.length === 0 ? {} : { refinements: said.map(({ text }) => ({ text, answered })) };
+
+/**
+ * The document with an expert's answer in place of what one remark became, not yet resolved.
+ *
+ * The expert is shown everything said of a remark, so its answer answers all that was said further.
+ */
 export const answered = (calls: readonly Call[], id: string, answer: { steps: readonly Step[]; model: string }): Call[] =>
     calls.map((call) =>
         call.id === id && isDescribe(call)
-            ? { ...call, options: { ...call.options, model: answer.model, steps: [...answer.steps] } }
+            ? {
+                  ...call,
+                  options: {
+                      ...call.options,
+                      model: answer.model,
+                      steps: [...answer.steps],
+                      ...further(refinementsOf(call.options['refinements']), true),
+                  },
+              }
             : call,
     );
 
@@ -231,15 +259,38 @@ export const made = (calls: readonly Call[], remark: Call): Edit => {
 };
 
 /**
- * One remark said anew: its words changed, so what it became no longer stands for it, and the
- * calls it owned go.
+ * More said of one remark, to refine or correct what it became: added to its words, and not yet
+ * answered. Its steps and the calls it owns stand until it is.
  */
-export const reworded = (calls: readonly Call[], id: string, change: { text: string; date: string }): Edit =>
-    standing(calls, (remark, owned) =>
-        remark.id === id
-            ? [{ id: remark.id, name: remark.name, options: { ...remark.options, ...change, model: null, steps: [], calls: [] } }]
-            : [remark, ...owned],
-    );
+export const refined = (calls: readonly Call[], id: string, text: string): Edit =>
+    standing(calls, (remark, owned) => {
+        if (remark.id !== id) return [remark, ...owned];
+        const refinements = [...refinementsOf(remark.options['refinements']), { text, answered: false }];
+        return [{ id: remark.id, name: remark.name, options: { ...remark.options, refinements } }, ...owned];
+    });
+
+/**
+ * One remark said anew, in the words `change` and `keep` leave of it: what it became no longer
+ * stands for it, the calls it owned go, and nothing said further of it is answered.
+ */
+const anew = (
+    calls: readonly Call[],
+    id: string,
+    change: { text?: string; date?: string },
+    keep: (said: Refinement, at: number) => boolean = () => true,
+): Edit =>
+    standing(calls, (remark, owned) => {
+        if (remark.id !== id) return [remark, ...owned];
+        const { refinements, ...options } = remark.options;
+        const said = refinementsOf(refinements).filter(keep);
+        return [{ id: remark.id, name: remark.name, options: { ...options, ...change, model: null, steps: [], calls: [], ...further(said, false) } }];
+    });
+
+/** One remark's words changed: it is a new statement, made now. */
+export const reworded = (calls: readonly Call[], id: string, change: { text: string; date: string }): Edit => anew(calls, id, change);
+
+/** One thing said further of a remark taken back: the statement it was, made when it was, without it. */
+export const takenBack = (calls: readonly Call[], id: string, at: number): Edit => anew(calls, id, {}, (_, index) => index !== at);
 
 /** One remark taken out, with everything it owns. */
 export const removed = (calls: readonly Call[], id: string): Edit =>

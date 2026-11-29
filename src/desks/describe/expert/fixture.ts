@@ -12,7 +12,7 @@ import {
     type DescriptionRun,
     type Step,
 } from '../../../fitting/description/index';
-import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
+import type { DescribedPlace, Refinement } from '../../../fitting/transformers/description/Describe';
 import type { Call } from '../../../model/Work';
 import type { ExpertRequest, RemarkInWords } from './types';
 
@@ -48,7 +48,8 @@ export const said = (
     text: string,
     about: DescribedPlace,
     steps: Step[] = [],
-): RemarkInWords => ({ id, text, about, steps });
+    refinements: Refinement[] = [],
+): RemarkInWords => ({ id, text, refinements, about, steps });
 
 export const loadFixture = (): Fixture => {
     const published = loadPublished();
