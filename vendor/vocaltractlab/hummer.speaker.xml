@@ -1,0 +1,3551 @@
+<speaker>
+  <vocal_tract_model>
+    <anatomy>
+      <palate>
+        <p0 x="0.2000" z="-2.3000" teeth_height="0.5000" top_teeth_width="1.0500" bottom_teeth_width="1.0500" palate_height="1.3000" palate_angle_deg="39.5000"/>
+        <p1 x="0.9000" z="-2.2000" teeth_height="0.5000" top_teeth_width="1.0500" bottom_teeth_width="1.0500" palate_height="1.1500" palate_angle_deg="39.5000"/>
+        <p2 x="1.8000" z="-2.0000" teeth_height="0.5000" top_teeth_width="1.0000" bottom_teeth_width="1.0000" palate_height="1.4250" palate_angle_deg="60.8000"/>
+        <p3 x="2.8000" z="-1.8000" teeth_height="0.5000" top_teeth_width="1.0000" bottom_teeth_width="1.0000" palate_height="1.6000" palate_angle_deg="60.8000"/>
+        <p4 x="3.5000" z="-1.6000" teeth_height="0.6000" top_teeth_width="0.8000" bottom_teeth_width="0.8000" palate_height="1.4000" palate_angle_deg="60.8000"/>
+        <p5 x="4.1500" z="-1.4000" teeth_height="0.7000" top_teeth_width="0.7000" bottom_teeth_width="0.7000" palate_height="0.7000" palate_angle_deg="38.0000"/>
+        <p6 x="4.5500" z="-1.1000" teeth_height="0.8000" top_teeth_width="0.6500" bottom_teeth_width="0.3000" palate_height="0.1500" palate_angle_deg="23.4000"/>
+        <p7 x="4.7000" z="-0.6000" teeth_height="0.8000" top_teeth_width="0.8000" bottom_teeth_width="0.2000" palate_height="0.0000" palate_angle_deg="0.0000"/>
+        <p8 x="4.7000" z="0.0000" teeth_height="0.8000" top_teeth_width="0.8500" bottom_teeth_width="0.2000" palate_height="0.0000" palate_angle_deg="0.0000"/>
+      </palate>
+      <jaw fulcrum_x="-6.5000" fulcrum_y="2.0000" rest_pos_x="0.0000" rest_pos_y="-1.2000" tooth_root_length="0.8000">
+        <p0 x="0.2000" z="-2.3000" teeth_height="0.5000" top_teeth_width="1.0500" bottom_teeth_width="1.0500" jaw_height="1.5000" jaw_angle_deg="69.5000"/>
+        <p1 x="1.2000" z="-2.2000" teeth_height="0.5000" top_teeth_width="1.1000" bottom_teeth_width="1.1000" jaw_height="1.5000" jaw_angle_deg="69.5000"/>
+        <p2 x="2.2000" z="-1.9000" teeth_height="0.5000" top_teeth_width="1.0500" bottom_teeth_width="1.0500" jaw_height="1.5000" jaw_angle_deg="69.5000"/>
+        <p3 x="3.2000" z="-1.6000" teeth_height="0.5000" top_teeth_width="0.9000" bottom_teeth_width="0.9000" jaw_height="1.5000" jaw_angle_deg="69.5000"/>
+        <p4 x="3.9000" z="-1.4000" teeth_height="0.5000" top_teeth_width="0.7500" bottom_teeth_width="0.7500" jaw_height="1.0000" jaw_angle_deg="42.2000"/>
+        <p5 x="4.3000" z="-1.1000" teeth_height="0.5500" top_teeth_width="0.6000" bottom_teeth_width="0.7000" jaw_height="0.4000" jaw_angle_deg="35.8000"/>
+        <p6 x="4.5000" z="-0.7000" teeth_height="0.6000" top_teeth_width="0.3000" bottom_teeth_width="0.8000" jaw_height="0.1300" jaw_angle_deg="31.4000"/>
+        <p7 x="4.5500" z="-0.5000" teeth_height="0.7000" top_teeth_width="0.2000" bottom_teeth_width="0.9000" jaw_height="0.0000" jaw_angle_deg="0.0000"/>
+        <p8 x="4.5500" z="0.0000" teeth_height="0.7000" top_teeth_width="0.2000" bottom_teeth_width="0.9000" jaw_height="0.0000" jaw_angle_deg="0.0000"/>
+      </jaw>
+      <lips width="1.3000"/>
+      <tongue>
+        <tip radius="0.2000"/>
+        <body radius_x="1.8000" radius_y="1.8000"/>
+        <root automatic_calc="1" trx_slope="0.9380" trx_intercept="-5.1100" try_slope="0.8310" try_intercept="-3.0300"/>
+      </tongue>
+      <velum uvula_width="0.7000" uvula_height="0.9000" uvula_depth="0.7000" max_nasal_port_area="2.0000" >
+        <low points="-1.25 -0.7 -1 -0.3 -0.7 0 -0.3 0.35 0 0.55 "/>
+        <mid points="-1.75 0 -1.55 0.3 -1.15 0.5 -0.6 0.7 0 0.87 "/>
+        <high points="-1.75 0.5 -1.5 0.95 -1.1 1.2 -0.6 1.25 0 1.3 "/>
+      </velum>
+      <pharynx fulcrum_x="-2.3720" fulcrum_y="1.2140" rotation_angle_deg="-98.0000" top_rib_y="-1.4000" upper_depth="3.8000" lower_depth="3.4000" back_side_width="1.5000"/>
+      <larynx upper_depth="1.0000" lower_depth="1.0000" epiglottis_width="0.5000" epiglottis_height="1.6000" epiglottis_depth="1.4000" epiglottis_angle_deg="100.0000">
+        <narrow points="1.8 0 1.05 -0.2 1.55 -1.2 2.68 -3.2 1.48 -3.2 1.1 -1.2 0 -1 0 0 "/>
+        <wide points="3.3 0 2.13 -0.2 1.9 -1.2 2.68 -3.2 1.48 -3.2 1.45 -1.2 0 -1 0 0 "/>
+      </larynx>
+      <piriform_fossa length="2.5000" volume="1.5000"/>
+      <subglottal_cavity length="23.0000"/>
+      <nasal_cavity length="11.4000"/>
+      <param index="0"  name="HX"  description="Hyoid position (horz.)"  unit="cm"   min="0.000"   max="1.000"  neutral="1.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="1"  name="HY"  description="Hyoid position (vert.)"  unit="cm"   min="-6.000"  max="-3.500" neutral="-4.750" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="2"  name="JX"  description="Jaw position (horz.)"    unit="cm"   min="-0.500"  max="0.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="3"  name="JA"  description="Jaw angle"               unit="deg." min="-7.000"  max="0.000"  neutral="-2.000" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="4"  name="LP"  description="Lip protrusion"          unit="cm"   min="-1.000"  max="1.000"  neutral="-0.070" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="5"  name="LD"  description="Lip distance"            unit="cm"   min="-2.000"  max="4.000"  neutral="0.950"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="6"  name="VS"  description="Velum shape"             unit=""     min="0.000"   max="1.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="7"  name="VO"  description="Velum opening"           unit="cm^2" min="-0.100"  max="1.000"  neutral="-0.100" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="8"  name="TCX" description="Tongue body (horz.)"     unit="cm"   min="-3.000"  max="4.000"  neutral="-0.400" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="9"  name="TCY" description="Tongue body (vert.)"     unit="cm"   min="-3.000"  max="1.000"  neutral="-1.460" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="10" name="TTX" description="Tongue tip (horz.)"      unit="cm"   min="1.500"   max="5.500"  neutral="3.500"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="11" name="TTY" description="Tongue tip (vert.)"      unit="cm"   min="-3.000"  max="2.500"  neutral="-1.000" positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="12" name="TBX" description="Tongue blade (horz.)"    unit="cm"   min="-3.000"  max="4.000"  neutral="2.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="13" name="TBY" description="Tongue blade (vert.)"    unit="cm"   min="-3.000"  max="5.000"  neutral="0.500"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="14" name="TRX" description="Tongue root (horz.)"     unit="cm"   min="-4.000"  max="2.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="15" name="TRY" description="Tongue root (vert.)"     unit="cm"   min="-6.000"  max="0.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="16" name="TS1" description="Tongue side elevation 1" unit="cm"   min="0.000"   max="1.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="17" name="TS2" description="Tongue side elevation 2" unit="cm"   min="0.000"   max="1.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+      <param index="18" name="TS3" description="Tongue side elevation 3" unit="cm"   min="-1.000"  max="1.000"  neutral="0.000"  positive_velocity_factor="1.000"  negative_velocity_factor="1.000" />
+    </anatomy>
+    <shapes>
+      <shape name="a">
+        <param name="HX" value="0.1667"/>
+        <param name="HY" value="-3.9392"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.1498"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1524"/>
+        <param name="TCY" value="-1.8333"/>
+        <param name="TTX" value="4.2474"/>
+        <param name="TTY" value="-1.6940"/>
+        <param name="TBX" value="2.5488"/>
+        <param name="TBY" value="-0.6750"/>
+        <param name="TRX" value="-2.8371"/>
+        <param name="TRY" value="-2.9034"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="0.1488"/>
+      </shape>
+      <shape name="e">
+        <param name="HX" value="0.7193"/>
+        <param name="HY" value="-4.1402"/>
+        <param name="JX" value="-0.1000"/>
+        <param name="JA" value="-2.7615"/>
+        <param name="LP" value="-0.0949"/>
+        <param name="LD" value="0.8441"/>
+        <param name="VS" value="0.8570"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.5669"/>
+        <param name="TCY" value="-0.7755"/>
+        <param name="TTX" value="4.5548"/>
+        <param name="TTY" value="-1.0706"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="0.4265"/>
+        <param name="TRX" value="-0.9966"/>
+        <param name="TRY" value="-0.8969"/>
+        <param name="TS1" value="0.2736"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="i">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.5284"/>
+        <param name="JX" value="-0.0750"/>
+        <param name="JA" value="-2.0808"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="0.9251"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.6045"/>
+        <param name="TCY" value="-0.6805"/>
+        <param name="TTX" value="4.6420"/>
+        <param name="TTY" value="-0.8664"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="0.5210"/>
+        <param name="TRX" value="0.0607"/>
+        <param name="TRY" value="-0.8657"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0548"/>
+        <param name="TS3" value="-0.0500"/>
+      </shape>
+      <shape name="o">
+        <param name="HX" value="0.4929"/>
+        <param name="HY" value="-5.1837"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-6.1869"/>
+        <param name="LP" value="0.6935"/>
+        <param name="LD" value="0.2607"/>
+        <param name="VS" value="0.5422"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.1943"/>
+        <param name="TCY" value="-1.1121"/>
+        <param name="TTX" value="2.0052"/>
+        <param name="TTY" value="-0.8047"/>
+        <param name="TBX" value="1.7447"/>
+        <param name="TBY" value="0.0791"/>
+        <param name="TRX" value="-1.2577"/>
+        <param name="TRY" value="-3.1915"/>
+        <param name="TS1" value="0.1056"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="u">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.8826"/>
+        <param name="LP" value="1.0000"/>
+        <param name="LD" value="0.3446"/>
+        <param name="VS" value="0.5872"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.5154"/>
+        <param name="TCY" value="-0.9786"/>
+        <param name="TTX" value="3.2438"/>
+        <param name="TTY" value="-0.7467"/>
+        <param name="TBX" value="1.8387"/>
+        <param name="TBY" value="0.6311"/>
+        <param name="TRX" value="-0.4071"/>
+        <param name="TRY" value="-2.6017"/>
+        <param name="TS1" value="0.2920"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="E:">
+        <param name="HX" value="0.5313"/>
+        <param name="HY" value="-3.8967"/>
+        <param name="JX" value="-0.1000"/>
+        <param name="JA" value="-4.5288"/>
+        <param name="LP" value="-0.0724"/>
+        <param name="LD" value="0.9343"/>
+        <param name="VS" value="0.7613"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.7756"/>
+        <param name="TCY" value="-1.3749"/>
+        <param name="TTX" value="4.5324"/>
+        <param name="TTY" value="-1.4632"/>
+        <param name="TBX" value="3.1370"/>
+        <param name="TBY" value="0.7068"/>
+        <param name="TRX" value="-1.9281"/>
+        <param name="TRY" value="-1.5545"/>
+        <param name="TS1" value="0.3312"/>
+        <param name="TS2" value="0.1344"/>
+        <param name="TS3" value="0.0384"/>
+      </shape>
+      <shape name="2">
+        <param name="HX" value="0.0000"/>
+        <param name="HY" value="-5.0209"/>
+        <param name="JX" value="-0.1000"/>
+        <param name="JA" value="-5.1966"/>
+        <param name="LP" value="0.8696"/>
+        <param name="LD" value="0.3838"/>
+        <param name="VS" value="0.7422"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.2403"/>
+        <param name="TCY" value="-0.9610"/>
+        <param name="TTX" value="4.4888"/>
+        <param name="TTY" value="-1.2536"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="-0.0737"/>
+        <param name="TRX" value="-0.0980"/>
+        <param name="TRY" value="-1.1683"/>
+        <param name="TS1" value="0.3072"/>
+        <param name="TS2" value="0.1056"/>
+        <param name="TS3" value="0.1728"/>
+      </shape>
+      <shape name="y">
+        <param name="HX" value="0.4517"/>
+        <param name="HY" value="-4.5041"/>
+        <param name="JX" value="-0.0500"/>
+        <param name="JA" value="-3.7407"/>
+        <param name="LP" value="0.8029"/>
+        <param name="LD" value="0.2602"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.3318"/>
+        <param name="TCY" value="-0.7117"/>
+        <param name="TTX" value="4.6186"/>
+        <param name="TTY" value="-1.2493"/>
+        <param name="TBX" value="3.7000"/>
+        <param name="TBY" value="0.5171"/>
+        <param name="TRX" value="-0.5568"/>
+        <param name="TRY" value="-1.0923"/>
+        <param name="TS1" value="0.2784"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="I">
+        <param name="HX" value="0.6997"/>
+        <param name="HY" value="-5.5707"/>
+        <param name="JX" value="-0.2000"/>
+        <param name="JA" value="-3.4146"/>
+        <param name="LP" value="-0.0652"/>
+        <param name="LD" value="0.8536"/>
+        <param name="VS" value="0.4825"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.8842"/>
+        <param name="TCY" value="-1.6037"/>
+        <param name="TTX" value="4.6931"/>
+        <param name="TTY" value="-0.8558"/>
+        <param name="TBX" value="3.0973"/>
+        <param name="TBY" value="0.5716"/>
+        <param name="TRX" value="-0.7802"/>
+        <param name="TRY" value="-1.6037"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.3000"/>
+        <param name="TS3" value="0.0560"/>
+      </shape>
+      <shape name="E">
+        <param name="HX" value="0.3598"/>
+        <param name="HY" value="-4.5616"/>
+        <param name="JX" value="-0.1000"/>
+        <param name="JA" value="-4.4287"/>
+        <param name="LP" value="-0.0699"/>
+        <param name="LD" value="0.9761"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.5261"/>
+        <param name="TCY" value="-1.8761"/>
+        <param name="TTX" value="4.5870"/>
+        <param name="TTY" value="-1.3415"/>
+        <param name="TBX" value="2.9219"/>
+        <param name="TBY" value="0.2666"/>
+        <param name="TRX" value="-1.7503"/>
+        <param name="TRY" value="-1.8761"/>
+        <param name="TS1" value="0.1300"/>
+        <param name="TS2" value="0.2320"/>
+        <param name="TS3" value="0.0720"/>
+      </shape>
+      <shape name="O">
+        <param name="HX" value="0.0975"/>
+        <param name="HY" value="-4.9534"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-5.3562"/>
+        <param name="LP" value="0.4180"/>
+        <param name="LD" value="0.5159"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.4463"/>
+        <param name="TCY" value="-1.7976"/>
+        <param name="TTX" value="4.0115"/>
+        <param name="TTY" value="-1.7945"/>
+        <param name="TBX" value="2.3270"/>
+        <param name="TBY" value="-1.4099"/>
+        <param name="TRX" value="-2.0453"/>
+        <param name="TRY" value="-3.4009"/>
+        <param name="TS1" value="0.0240"/>
+        <param name="TS2" value="0.1220"/>
+        <param name="TS3" value="0.0800"/>
+      </shape>
+      <shape name="U">
+        <param name="HX" value="0.0583"/>
+        <param name="HY" value="-5.2255"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-5.8854"/>
+        <param name="LP" value="0.7858"/>
+        <param name="LD" value="0.3357"/>
+        <param name="VS" value="0.7416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1119"/>
+        <param name="TCY" value="-1.1568"/>
+        <param name="TTX" value="3.7278"/>
+        <param name="TTY" value="-1.5866"/>
+        <param name="TBX" value="2.6014"/>
+        <param name="TBY" value="-0.3161"/>
+        <param name="TRX" value="-1.0420"/>
+        <param name="TRY" value="-2.9370"/>
+        <param name="TS1" value="0.2080"/>
+        <param name="TS2" value="0.0500"/>
+        <param name="TS3" value="0.0920"/>
+      </shape>
+      <shape name="9">
+        <param name="HX" value="0.0773"/>
+        <param name="HY" value="-4.9810"/>
+        <param name="JX" value="-0.0500"/>
+        <param name="JA" value="-4.4670"/>
+        <param name="LP" value="0.3534"/>
+        <param name="LD" value="0.5204"/>
+        <param name="VS" value="0.5000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.7284"/>
+        <param name="TCY" value="-2.2022"/>
+        <param name="TTX" value="4.3434"/>
+        <param name="TTY" value="-1.5604"/>
+        <param name="TBX" value="2.9419"/>
+        <param name="TBY" value="-0.7876"/>
+        <param name="TRX" value="-1.8681"/>
+        <param name="TRY" value="-2.4247"/>
+        <param name="TS1" value="0.1180"/>
+        <param name="TS2" value="0.2460"/>
+        <param name="TS3" value="0.2320"/>
+      </shape>
+      <shape name="Y">
+        <param name="HX" value="0.5369"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.8182"/>
+        <param name="LP" value="0.8183"/>
+        <param name="LD" value="0.6022"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.9641"/>
+        <param name="TCY" value="-1.9271"/>
+        <param name="TTX" value="4.4676"/>
+        <param name="TTY" value="-1.5140"/>
+        <param name="TBX" value="2.1811"/>
+        <param name="TBY" value="-0.3681"/>
+        <param name="TRX" value="-1.2798"/>
+        <param name="TRY" value="-2.2288"/>
+        <param name="TS1" value="0.1400"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.1160"/>
+      </shape>
+      <shape name="@">
+        <param name="HX" value="0.6728"/>
+        <param name="HY" value="-5.4269"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.3068"/>
+        <param name="LP" value="-0.0384"/>
+        <param name="LD" value="0.8552"/>
+        <param name="VS" value="0.2080"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.0751"/>
+        <param name="TCY" value="-1.7282"/>
+        <param name="TTX" value="4.8166"/>
+        <param name="TTY" value="-1.0946"/>
+        <param name="TBX" value="3.2902"/>
+        <param name="TBY" value="-0.2640"/>
+        <param name="TRX" value="-1.3406"/>
+        <param name="TRY" value="-2.1366"/>
+        <param name="TS1" value="0.2960"/>
+        <param name="TS2" value="0.1980"/>
+        <param name="TS3" value="0.0800"/>
+      </shape>
+      <shape name="6">
+        <param name="HX" value="0.1232"/>
+        <param name="HY" value="-4.8075"/>
+        <param name="JX" value="-0.0500"/>
+        <param name="JA" value="-4.3237"/>
+        <param name="LP" value="-0.0752"/>
+        <param name="LD" value="1.0226"/>
+        <param name="VS" value="0.8416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1384"/>
+        <param name="TCY" value="-2.1159"/>
+        <param name="TTX" value="4.3166"/>
+        <param name="TTY" value="-1.5986"/>
+        <param name="TBX" value="2.5657"/>
+        <param name="TBY" value="-0.8691"/>
+        <param name="TRX" value="-2.2763"/>
+        <param name="TRY" value="-2.9150"/>
+        <param name="TS1" value="0.0340"/>
+        <param name="TS2" value="0.2320"/>
+        <param name="TS3" value="0.1680"/>
+      </shape>
+      <shape name="6_low">
+        <param name="HX" value="0.1566"/>
+        <param name="HY" value="-4.7575"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.3737"/>
+        <param name="LP" value="0.0748"/>
+        <param name="LD" value="0.9726"/>
+        <param name="VS" value="0.7416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1384"/>
+        <param name="TCY" value="-2.1159"/>
+        <param name="TTX" value="4.3166"/>
+        <param name="TTY" value="-1.5986"/>
+        <param name="TBX" value="2.5157"/>
+        <param name="TBY" value="-0.8691"/>
+        <param name="TRX" value="-2.3422"/>
+        <param name="TRY" value="-2.9150"/>
+        <param name="TS1" value="0.1340"/>
+        <param name="TS2" value="0.2320"/>
+        <param name="TS3" value="0.1680"/>
+      </shape>
+      <shape name="6_mid">
+        <param name="HX" value="0.1899"/>
+        <param name="HY" value="-5.3075"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.3237"/>
+        <param name="LP" value="0.5248"/>
+        <param name="LD" value="0.4226"/>
+        <param name="VS" value="0.6416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.3384"/>
+        <param name="TCY" value="-2.1159"/>
+        <param name="TTX" value="4.3666"/>
+        <param name="TTY" value="-1.5986"/>
+        <param name="TBX" value="2.6157"/>
+        <param name="TBY" value="-0.8691"/>
+        <param name="TRX" value="-1.7851"/>
+        <param name="TRY" value="-2.7488"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.1820"/>
+        <param name="TS3" value="0.1680"/>
+      </shape>
+      <shape name="a-raw">
+        <param name="HX" value="0.0000"/>
+        <param name="HY" value="-4.2392"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.9498"/>
+        <param name="LP" value="0.1718"/>
+        <param name="LD" value="0.6937"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.3524"/>
+        <param name="TCY" value="-1.5333"/>
+        <param name="TTX" value="4.3474"/>
+        <param name="TTY" value="-1.4440"/>
+        <param name="TBX" value="2.5988"/>
+        <param name="TBY" value="-0.5250"/>
+        <param name="TRX" value="-2.1171"/>
+        <param name="TRY" value="-2.7372"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="0.1488"/>
+      </shape>
+      <shape name="e-raw">
+        <param name="HX" value="0.5193"/>
+        <param name="HY" value="-4.2902"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.6115"/>
+        <param name="LP" value="0.0051"/>
+        <param name="LD" value="0.5441"/>
+        <param name="VS" value="0.6570"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.2669"/>
+        <param name="TCY" value="-0.5505"/>
+        <param name="TTX" value="4.7048"/>
+        <param name="TTY" value="-0.9206"/>
+        <param name="TBX" value="3.8241"/>
+        <param name="TBY" value="0.6876"/>
+        <param name="TRX" value="-0.7089"/>
+        <param name="TRY" value="-1.1462"/>
+        <param name="TS1" value="0.2736"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="i-raw">
+        <param name="HX" value="0.9899"/>
+        <param name="HY" value="-4.9284"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-1.8308"/>
+        <param name="LP" value="-0.0229"/>
+        <param name="LD" value="0.6251"/>
+        <param name="VS" value="0.5422"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.5545"/>
+        <param name="TCY" value="-0.4805"/>
+        <param name="TTX" value="4.6920"/>
+        <param name="TTY" value="-0.7164"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="0.6210"/>
+        <param name="TRX" value="-0.3218"/>
+        <param name="TRY" value="-0.9072"/>
+        <param name="TS1" value="0.2976"/>
+        <param name="TS2" value="0.0048"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="o-raw">
+        <param name="HX" value="0.4596"/>
+        <param name="HY" value="-5.1837"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-6.0869"/>
+        <param name="LP" value="0.7435"/>
+        <param name="LD" value="0.2607"/>
+        <param name="VS" value="0.5422"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.0943"/>
+        <param name="TCY" value="-1.1121"/>
+        <param name="TTX" value="2.3052"/>
+        <param name="TTY" value="-0.7547"/>
+        <param name="TBX" value="1.7947"/>
+        <param name="TBY" value="0.2791"/>
+        <param name="TRX" value="-1.2368"/>
+        <param name="TRY" value="-3.1084"/>
+        <param name="TS1" value="0.1056"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="u-raw">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.0050"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.8826"/>
+        <param name="LP" value="0.7972"/>
+        <param name="LD" value="0.2719"/>
+        <param name="VS" value="0.6443"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.5949"/>
+        <param name="TCY" value="-0.9462"/>
+        <param name="TTX" value="3.1093"/>
+        <param name="TTY" value="-0.2697"/>
+        <param name="TBX" value="2.3307"/>
+        <param name="TBY" value="0.6365"/>
+        <param name="TRX" value="-1.2692"/>
+        <param name="TRY" value="-2.5356"/>
+        <param name="TS1" value="0.2928"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="E:-raw">
+        <param name="HX" value="0.3313"/>
+        <param name="HY" value="-3.9967"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.4288"/>
+        <param name="LP" value="0.0776"/>
+        <param name="LD" value="0.6343"/>
+        <param name="VS" value="0.8613"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.4756"/>
+        <param name="TCY" value="-1.1249"/>
+        <param name="TTX" value="4.8324"/>
+        <param name="TTY" value="-1.1632"/>
+        <param name="TBX" value="3.2370"/>
+        <param name="TBY" value="0.4068"/>
+        <param name="TRX" value="-1.6688"/>
+        <param name="TRY" value="-1.8038"/>
+        <param name="TS1" value="0.3312"/>
+        <param name="TS2" value="0.1344"/>
+        <param name="TS3" value="0.0384"/>
+      </shape>
+      <shape name="2-raw">
+        <param name="HX" value="0.1934"/>
+        <param name="HY" value="-5.1709"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.8966"/>
+        <param name="LP" value="0.7696"/>
+        <param name="LD" value="0.3175"/>
+        <param name="VS" value="0.5422"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1903"/>
+        <param name="TCY" value="-1.0610"/>
+        <param name="TTX" value="4.5388"/>
+        <param name="TTY" value="-1.3036"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="-0.2314"/>
+        <param name="TRX" value="-0.2065"/>
+        <param name="TRY" value="-1.2098"/>
+        <param name="TS1" value="0.3072"/>
+        <param name="TS2" value="0.1056"/>
+        <param name="TS3" value="0.1728"/>
+      </shape>
+      <shape name="y-raw">
+        <param name="HX" value="0.6517"/>
+        <param name="HY" value="-4.3541"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.7407"/>
+        <param name="LP" value="0.9029"/>
+        <param name="LD" value="0.2602"/>
+        <param name="VS" value="0.5294"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.3818"/>
+        <param name="TCY" value="-0.4867"/>
+        <param name="TTX" value="4.7686"/>
+        <param name="TTY" value="-1.0993"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="0.5216"/>
+        <param name="TRX" value="-0.6540"/>
+        <param name="TRY" value="-1.0507"/>
+        <param name="TS1" value="0.2784"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="I-raw">
+        <param name="HX" value="0.4997"/>
+        <param name="HY" value="-5.6707"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.4146"/>
+        <param name="LP" value="0.0848"/>
+        <param name="LD" value="0.5536"/>
+        <param name="VS" value="0.5825"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.5842"/>
+        <param name="TCY" value="-1.9037"/>
+        <param name="TTX" value="4.9931"/>
+        <param name="TTY" value="-0.8558"/>
+        <param name="TBX" value="2.8973"/>
+        <param name="TBY" value="0.2716"/>
+        <param name="TRX" value="-0.9614"/>
+        <param name="TRY" value="-1.9037"/>
+        <param name="TS1" value="0.2960"/>
+        <param name="TS2" value="0.3000"/>
+        <param name="TS3" value="0.0560"/>
+      </shape>
+      <shape name="E-raw">
+        <param name="HX" value="0.1598"/>
+        <param name="HY" value="-4.8616"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.5787"/>
+        <param name="LP" value="0.2301"/>
+        <param name="LD" value="0.6761"/>
+        <param name="VS" value="0.7416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.2261"/>
+        <param name="TCY" value="-2.0761"/>
+        <param name="TTX" value="4.8870"/>
+        <param name="TTY" value="-1.0415"/>
+        <param name="TBX" value="2.6719"/>
+        <param name="TBY" value="-0.0334"/>
+        <param name="TRX" value="-1.6537"/>
+        <param name="TRY" value="-2.0761"/>
+        <param name="TS1" value="0.1300"/>
+        <param name="TS2" value="0.2320"/>
+        <param name="TS3" value="0.0720"/>
+      </shape>
+      <shape name="O-raw">
+        <param name="HX" value="0.0975"/>
+        <param name="HY" value="-5.1534"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-5.2062"/>
+        <param name="LP" value="0.4180"/>
+        <param name="LD" value="0.4659"/>
+        <param name="VS" value="0.8212"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.2463"/>
+        <param name="TCY" value="-1.7976"/>
+        <param name="TTX" value="4.0115"/>
+        <param name="TTY" value="-1.7445"/>
+        <param name="TBX" value="2.3270"/>
+        <param name="TBY" value="-1.3599"/>
+        <param name="TRX" value="-1.8048"/>
+        <param name="TRY" value="-3.2346"/>
+        <param name="TS1" value="0.0240"/>
+        <param name="TS2" value="0.1220"/>
+        <param name="TS3" value="0.0800"/>
+      </shape>
+      <shape name="U-raw">
+        <param name="HX" value="0.4098"/>
+        <param name="HY" value="-4.9810"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.6812"/>
+        <param name="LP" value="0.6268"/>
+        <param name="LD" value="0.3201"/>
+        <param name="VS" value="0.7416"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1119"/>
+        <param name="TCY" value="-1.3068"/>
+        <param name="TTX" value="4.6084"/>
+        <param name="TTY" value="-1.2140"/>
+        <param name="TBX" value="2.2209"/>
+        <param name="TBY" value="-0.0998"/>
+        <param name="TRX" value="-1.5527"/>
+        <param name="TRY" value="-2.9370"/>
+        <param name="TS1" value="0.1080"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0920"/>
+      </shape>
+      <shape name="9-raw">
+        <param name="HX" value="0.0106"/>
+        <param name="HY" value="-4.9810"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.4670"/>
+        <param name="LP" value="0.5034"/>
+        <param name="LD" value="0.4704"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1649"/>
+        <param name="TCY" value="-2.1292"/>
+        <param name="TTX" value="4.7543"/>
+        <param name="TTY" value="-1.2405"/>
+        <param name="TBX" value="2.4490"/>
+        <param name="TBY" value="-0.6589"/>
+        <param name="TRX" value="-2.0466"/>
+        <param name="TRY" value="-2.8929"/>
+        <param name="TS1" value="0.1180"/>
+        <param name="TS2" value="0.2460"/>
+        <param name="TS3" value="0.2320"/>
+      </shape>
+      <shape name="Y-raw">
+        <param name="HX" value="0.7369"/>
+        <param name="HY" value="-5.8431"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.8682"/>
+        <param name="LP" value="0.8683"/>
+        <param name="LD" value="0.4022"/>
+        <param name="VS" value="0.4631"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.2180"/>
+        <param name="TCY" value="-2.1955"/>
+        <param name="TTX" value="4.7676"/>
+        <param name="TTY" value="-1.2140"/>
+        <param name="TBX" value="2.1811"/>
+        <param name="TBY" value="-0.4181"/>
+        <param name="TRX" value="-1.6742"/>
+        <param name="TRY" value="-2.8488"/>
+        <param name="TS1" value="0.1400"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.1160"/>
+      </shape>
+      <shape name="@-raw">
+        <param name="HX" value="0.4728"/>
+        <param name="HY" value="-5.1269"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.3068"/>
+        <param name="LP" value="0.1116"/>
+        <param name="LD" value="0.6552"/>
+        <param name="VS" value="0.8080"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.7751"/>
+        <param name="TCY" value="-1.6782"/>
+        <param name="TTX" value="4.9666"/>
+        <param name="TTY" value="-1.0946"/>
+        <param name="TBX" value="2.9902"/>
+        <param name="TBY" value="-0.5640"/>
+        <param name="TRX" value="-1.5714"/>
+        <param name="TRY" value="-2.3859"/>
+        <param name="TS1" value="0.2960"/>
+        <param name="TS2" value="0.1980"/>
+        <param name="TS3" value="0.0800"/>
+      </shape>
+      <shape name="ll-labial-closure(a)">
+        <param name="HX" value="0.2657"/>
+        <param name="HY" value="-5.0554"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.0400"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="-0.1129"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.1616"/>
+        <param name="TCY" value="-2.2942"/>
+        <param name="TTX" value="4.2381"/>
+        <param name="TTY" value="-1.3232"/>
+        <param name="TBX" value="2.5237"/>
+        <param name="TBY" value="-0.4736"/>
+        <param name="TRX" value="-2.3879"/>
+        <param name="TRY" value="-3.1643"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="0.1488"/>
+      </shape>
+      <shape name="ll-labial-closure(i)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.3212"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="-0.0383"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1748"/>
+        <param name="TCY" value="-0.8984"/>
+        <param name="TTX" value="4.3140"/>
+        <param name="TTY" value="-1.1412"/>
+        <param name="TBX" value="3.9802"/>
+        <param name="TBY" value="-0.1398"/>
+        <param name="TRX" value="-0.0465"/>
+        <param name="TRY" value="-1.2227"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0548"/>
+        <param name="TS3" value="-0.0500"/>
+      </shape>
+      <shape name="ll-labial-closure(u)">
+        <param name="HX" value="0.8180"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.8842"/>
+        <param name="LP" value="0.6025"/>
+        <param name="LD" value="-0.0548"/>
+        <param name="VS" value="0.5937"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.6577"/>
+        <param name="TCY" value="-1.5053"/>
+        <param name="TTX" value="3.2368"/>
+        <param name="TTY" value="-1.2018"/>
+        <param name="TBX" value="2.1445"/>
+        <param name="TBY" value="-0.0033"/>
+        <param name="TRX" value="-0.9097"/>
+        <param name="TRY" value="-2.4835"/>
+        <param name="TS1" value="0.2920"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="ll-dental-fricative(a)">
+        <param name="HX" value="0.1839"/>
+        <param name="HY" value="-5.1383"/>
+        <param name="JX" value="-0.5000"/>
+        <param name="JA" value="-1.3373"/>
+        <param name="LP" value="-0.3562"/>
+        <param name="LD" value="0.3849"/>
+        <param name="VS" value="0.4686"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.2771"/>
+        <param name="TCY" value="-2.3153"/>
+        <param name="TTX" value="3.7752"/>
+        <param name="TTY" value="-1.3097"/>
+        <param name="TBX" value="2.5573"/>
+        <param name="TBY" value="-0.4175"/>
+        <param name="TRX" value="-2.1263"/>
+        <param name="TRY" value="-2.7997"/>
+        <param name="TS1" value="0.1000"/>
+        <param name="TS2" value="0.0168"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="ll-dental-fricative(i)">
+        <param name="HX" value="0.7063"/>
+        <param name="HY" value="-4.9894"/>
+        <param name="JX" value="-0.5000"/>
+        <param name="JA" value="-1.7850"/>
+        <param name="LP" value="-0.1658"/>
+        <param name="LD" value="0.1235"/>
+        <param name="VS" value="0.4686"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.7576"/>
+        <param name="TCY" value="-1.1004"/>
+        <param name="TTX" value="4.1731"/>
+        <param name="TTY" value="-1.0700"/>
+        <param name="TBX" value="3.6262"/>
+        <param name="TBY" value="0.4643"/>
+        <param name="TRX" value="-0.9454"/>
+        <param name="TRY" value="-1.5694"/>
+        <param name="TS1" value="0.1680"/>
+        <param name="TS2" value="0.0168"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="ll-dental-fricative(u)">
+        <param name="HX" value="0.8302"/>
+        <param name="HY" value="-5.4582"/>
+        <param name="JX" value="-0.5000"/>
+        <param name="JA" value="-1.4461"/>
+        <param name="LP" value="0.1031"/>
+        <param name="LD" value="0.3023"/>
+        <param name="VS" value="0.5205"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.5475"/>
+        <param name="TCY" value="-1.0856"/>
+        <param name="TTX" value="2.9743"/>
+        <param name="TTY" value="-0.9106"/>
+        <param name="TBX" value="2.1526"/>
+        <param name="TBY" value="0.1301"/>
+        <param name="TRX" value="-0.9384"/>
+        <param name="TRY" value="-2.5750"/>
+        <param name="TS1" value="0.1680"/>
+        <param name="TS2" value="0.0168"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-dental-fricative(a)">
+        <param name="HX" value="0.1253"/>
+        <param name="HY" value="-4.5949"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.5812"/>
+        <param name="LP" value="0.1226"/>
+        <param name="LD" value="0.3436"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.0633"/>
+        <param name="TCY" value="-2.0029"/>
+        <param name="TTX" value="4.9242"/>
+        <param name="TTY" value="-0.6032"/>
+        <param name="TBX" value="2.0519"/>
+        <param name="TBY" value="0.0436"/>
+        <param name="TRX" value="-2.4550"/>
+        <param name="TRY" value="-3.0826"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0180"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-dental-fricative(i)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.0815"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.8332"/>
+        <param name="LP" value="0.1543"/>
+        <param name="LD" value="0.3963"/>
+        <param name="VS" value="0.2605"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.8778"/>
+        <param name="TCY" value="-0.7938"/>
+        <param name="TTX" value="5.0053"/>
+        <param name="TTY" value="-0.8466"/>
+        <param name="TBX" value="3.1393"/>
+        <param name="TBY" value="0.7557"/>
+        <param name="TRX" value="-0.7355"/>
+        <param name="TRY" value="-1.4695"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-dental-fricative(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.3086"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.6815"/>
+        <param name="LP" value="0.5713"/>
+        <param name="LD" value="0.3849"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.7988"/>
+        <param name="TCY" value="-0.9216"/>
+        <param name="TTX" value="4.9850"/>
+        <param name="TTY" value="-0.7654"/>
+        <param name="TBX" value="3.2407"/>
+        <param name="TBY" value="0.3136"/>
+        <param name="TRX" value="-0.9292"/>
+        <param name="TRY" value="-2.3662"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-closure(a)">
+        <param name="HX" value="0.2273"/>
+        <param name="HY" value="-4.6458"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.2692"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.6893"/>
+        <param name="TCY" value="-2.4763"/>
+        <param name="TTX" value="4.7540"/>
+        <param name="TTY" value="0.0877"/>
+        <param name="TBX" value="2.5389"/>
+        <param name="TBY" value="0.0119"/>
+        <param name="TRX" value="-1.8289"/>
+        <param name="TRY" value="-2.4763"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-alveolar-closure(i)">
+        <param name="HX" value="0.7367"/>
+        <param name="HY" value="-5.9960"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.0538"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="0.9251"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.0989"/>
+        <param name="TCY" value="-0.7922"/>
+        <param name="TTX" value="4.9967"/>
+        <param name="TTY" value="-0.6405"/>
+        <param name="TBX" value="3.9195"/>
+        <param name="TBY" value="0.6187"/>
+        <param name="TRX" value="0.0469"/>
+        <param name="TRY" value="-1.2858"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0548"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-alveolar-closure(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.1410"/>
+        <param name="LP" value="0.8010"/>
+        <param name="LD" value="0.6441"/>
+        <param name="VS" value="0.5872"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.0369"/>
+        <param name="TCY" value="-1.5508"/>
+        <param name="TTX" value="4.5719"/>
+        <param name="TTY" value="-0.0185"/>
+        <param name="TBX" value="2.7968"/>
+        <param name="TBY" value="0.2091"/>
+        <param name="TRX" value="-0.8911"/>
+        <param name="TRY" value="-2.1683"/>
+        <param name="TS1" value="0.2920"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-alveolar-lateral(a)">
+        <param name="HX" value="0.2028"/>
+        <param name="HY" value="-4.8426"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.2915"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8469"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.1297"/>
+        <param name="TCY" value="-2.3280"/>
+        <param name="TTX" value="5.1698"/>
+        <param name="TTY" value="0.7566"/>
+        <param name="TBX" value="2.3535"/>
+        <param name="TBY" value="0.3710"/>
+        <param name="TRX" value="-1.9458"/>
+        <param name="TRY" value="-2.3280"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-lateral(i)">
+        <param name="HX" value="0.7008"/>
+        <param name="HY" value="-5.9657"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.1137"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="0.9251"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1859"/>
+        <param name="TCY" value="-1.0036"/>
+        <param name="TTX" value="5.1363"/>
+        <param name="TTY" value="0.2369"/>
+        <param name="TBX" value="3.9125"/>
+        <param name="TBY" value="0.7063"/>
+        <param name="TRX" value="-0.1498"/>
+        <param name="TRY" value="-1.2136"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0548"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-lateral(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.0224"/>
+        <param name="LP" value="0.8241"/>
+        <param name="LD" value="0.6181"/>
+        <param name="VS" value="0.6122"/>
+        <param name="VO" value="-0.0904"/>
+        <param name="TCX" value="0.4759"/>
+        <param name="TCY" value="-1.0539"/>
+        <param name="TTX" value="5.4380"/>
+        <param name="TTY" value="0.7398"/>
+        <param name="TBX" value="2.9235"/>
+        <param name="TBY" value="1.1421"/>
+        <param name="TRX" value="-0.4891"/>
+        <param name="TRY" value="-2.6345"/>
+        <param name="TS1" value="0.2880"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-fricative(a)">
+        <param name="HX" value="0.1253"/>
+        <param name="HY" value="-4.5949"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.5812"/>
+        <param name="LP" value="0.1226"/>
+        <param name="LD" value="0.3436"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.0633"/>
+        <param name="TCY" value="-2.0029"/>
+        <param name="TTX" value="4.7400"/>
+        <param name="TTY" value="-0.3463"/>
+        <param name="TBX" value="2.0519"/>
+        <param name="TBY" value="0.0436"/>
+        <param name="TRX" value="-2.4550"/>
+        <param name="TRY" value="-3.0826"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0180"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-fricative(i)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.0815"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.8332"/>
+        <param name="LP" value="0.0501"/>
+        <param name="LD" value="0.5626"/>
+        <param name="VS" value="0.2605"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.5813"/>
+        <param name="TCY" value="-1.1493"/>
+        <param name="TTX" value="4.6862"/>
+        <param name="TTY" value="-0.4362"/>
+        <param name="TBX" value="3.6257"/>
+        <param name="TBY" value="0.3271"/>
+        <param name="TRX" value="-1.1495"/>
+        <param name="TRY" value="-1.7159"/>
+        <param name="TS1" value="0.3000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-alveolar-fricative(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.3086"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.6815"/>
+        <param name="LP" value="0.3934"/>
+        <param name="LD" value="0.3849"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.8300"/>
+        <param name="TCY" value="-1.1493"/>
+        <param name="TTX" value="4.7553"/>
+        <param name="TTY" value="-0.3673"/>
+        <param name="TBX" value="3.2407"/>
+        <param name="TBY" value="0.3136"/>
+        <param name="TRX" value="-1.1337"/>
+        <param name="TRY" value="-2.3403"/>
+        <param name="TS1" value="0.2880"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-closure(a)">
+        <param name="HX" value="0.2273"/>
+        <param name="HY" value="-4.6458"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.2692"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.6893"/>
+        <param name="TCY" value="-2.4763"/>
+        <param name="TTX" value="4.2988"/>
+        <param name="TTY" value="0.6946"/>
+        <param name="TBX" value="2.5389"/>
+        <param name="TBY" value="0.0119"/>
+        <param name="TRX" value="-1.8289"/>
+        <param name="TRY" value="-2.4763"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0500"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-closure(i)">
+        <param name="HX" value="0.7367"/>
+        <param name="HY" value="-5.9960"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.0538"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="0.9251"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.0989"/>
+        <param name="TCY" value="-0.7922"/>
+        <param name="TTX" value="4.3898"/>
+        <param name="TTY" value="0.1029"/>
+        <param name="TBX" value="3.5099"/>
+        <param name="TBY" value="0.8008"/>
+        <param name="TRX" value="0.0469"/>
+        <param name="TRY" value="-1.2858"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-closure(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.1410"/>
+        <param name="LP" value="0.8010"/>
+        <param name="LD" value="0.6441"/>
+        <param name="VS" value="0.5872"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.0369"/>
+        <param name="TCY" value="-1.5508"/>
+        <param name="TTX" value="4.0864"/>
+        <param name="TTY" value="0.5884"/>
+        <param name="TBX" value="2.3113"/>
+        <param name="TBY" value="0.5884"/>
+        <param name="TRX" value="-0.8911"/>
+        <param name="TRY" value="-2.1683"/>
+        <param name="TS1" value="0.2920"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-lateral(a)">
+        <param name="HX" value="0.2028"/>
+        <param name="HY" value="-4.8426"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.2915"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8469"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.1297"/>
+        <param name="TCY" value="-2.3280"/>
+        <param name="TTX" value="4.9344"/>
+        <param name="TTY" value="0.9922"/>
+        <param name="TBX" value="2.3535"/>
+        <param name="TBY" value="0.3710"/>
+        <param name="TRX" value="-1.9457"/>
+        <param name="TRY" value="-2.3280"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-lateral(i)">
+        <param name="HX" value="0.7008"/>
+        <param name="HY" value="-5.9657"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.1137"/>
+        <param name="LP" value="0.0771"/>
+        <param name="LD" value="0.9251"/>
+        <param name="VS" value="0.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1859"/>
+        <param name="TCY" value="-1.0036"/>
+        <param name="TTX" value="4.7769"/>
+        <param name="TTY" value="0.9022"/>
+        <param name="TBX" value="3.9125"/>
+        <param name="TBY" value="0.7063"/>
+        <param name="TRX" value="-0.1498"/>
+        <param name="TRY" value="-1.2135"/>
+        <param name="TS1" value="0.2476"/>
+        <param name="TS2" value="0.0548"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-lateral(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.0224"/>
+        <param name="LP" value="0.8241"/>
+        <param name="LD" value="0.6181"/>
+        <param name="VS" value="0.6122"/>
+        <param name="VO" value="-0.0904"/>
+        <param name="TCX" value="0.4759"/>
+        <param name="TCY" value="-1.0539"/>
+        <param name="TTX" value="4.4825"/>
+        <param name="TTY" value="1.1589"/>
+        <param name="TBX" value="2.9235"/>
+        <param name="TBY" value="1.1421"/>
+        <param name="TRX" value="-0.4891"/>
+        <param name="TRY" value="-2.6345"/>
+        <param name="TS1" value="0.2880"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="-1.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-fricative(a)">
+        <param name="HX" value="0.5452"/>
+        <param name="HY" value="-4.7024"/>
+        <param name="JX" value="-0.0001"/>
+        <param name="JA" value="-2.0000"/>
+        <param name="LP" value="0.3300"/>
+        <param name="LD" value="1.1115"/>
+        <param name="VS" value="0.7569"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.4165"/>
+        <param name="TCY" value="-1.7467"/>
+        <param name="TTX" value="4.0348"/>
+        <param name="TTY" value="0.3583"/>
+        <param name="TBX" value="2.8966"/>
+        <param name="TBY" value="1.2600"/>
+        <param name="TRX" value="-2.1825"/>
+        <param name="TRY" value="-2.6839"/>
+        <param name="TS1" value="0.1001"/>
+        <param name="TS2" value="0.0400"/>
+        <param name="TS3" value="0.9994"/>
+      </shape>
+      <shape name="tt-postalveolar-fricative(i)">
+        <param name="HX" value="0.9010"/>
+        <param name="HY" value="-4.7363"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.0000"/>
+        <param name="LP" value="0.3200"/>
+        <param name="LD" value="1.0417"/>
+        <param name="VS" value="0.7574"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.7585"/>
+        <param name="TCY" value="-1.1352"/>
+        <param name="TTX" value="4.0347"/>
+        <param name="TTY" value="0.4446"/>
+        <param name="TBX" value="2.9000"/>
+        <param name="TBY" value="0.4300"/>
+        <param name="TRX" value="-1.3273"/>
+        <param name="TRY" value="-1.5687"/>
+        <param name="TS1" value="0.1000"/>
+        <param name="TS2" value="0.0400"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tt-postalveolar-fricative(u)">
+        <param name="HX" value="0.9401"/>
+        <param name="HY" value="-5.6706"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.0000"/>
+        <param name="LP" value="0.6200"/>
+        <param name="LD" value="0.4899"/>
+        <param name="VS" value="0.0012"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.8752"/>
+        <param name="TCY" value="-1.1352"/>
+        <param name="TTX" value="3.8479"/>
+        <param name="TTY" value="0.5465"/>
+        <param name="TBX" value="3.0495"/>
+        <param name="TBY" value="1.0561"/>
+        <param name="TRX" value="-0.7526"/>
+        <param name="TRY" value="-2.3027"/>
+        <param name="TS1" value="0.2880"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tb-palatal-fricative(a)">
+        <param name="HX" value="0.2227"/>
+        <param name="HY" value="-4.2135"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.2907"/>
+        <param name="LP" value="0.0972"/>
+        <param name="LD" value="0.6482"/>
+        <param name="VS" value="0.8622"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.4893"/>
+        <param name="TCY" value="-1.0573"/>
+        <param name="TTX" value="4.3873"/>
+        <param name="TTY" value="-0.2600"/>
+        <param name="TBX" value="3.3480"/>
+        <param name="TBY" value="1.6439"/>
+        <param name="TRX" value="-1.3391"/>
+        <param name="TRY" value="-1.7924"/>
+        <param name="TS1" value="0.2000"/>
+        <param name="TS2" value="0.1020"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tb-palatal-fricative(i)">
+        <param name="HX" value="0.8397"/>
+        <param name="HY" value="-4.6453"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.5000"/>
+        <param name="LP" value="0.0994"/>
+        <param name="LD" value="0.5668"/>
+        <param name="VS" value="0.6687"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1352"/>
+        <param name="TCY" value="-0.7816"/>
+        <param name="TTX" value="4.4467"/>
+        <param name="TTY" value="-0.4249"/>
+        <param name="TBX" value="3.3480"/>
+        <param name="TBY" value="1.6439"/>
+        <param name="TRX" value="-0.9061"/>
+        <param name="TRY" value="-1.2556"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tb-palatal-fricative(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-5.3440"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.8225"/>
+        <param name="LP" value="0.4659"/>
+        <param name="LD" value="0.7121"/>
+        <param name="VS" value="0.6687"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="1.9033"/>
+        <param name="TCY" value="-0.9500"/>
+        <param name="TTX" value="4.4467"/>
+        <param name="TTY" value="-0.4249"/>
+        <param name="TBX" value="3.6552"/>
+        <param name="TBY" value="1.4015"/>
+        <param name="TRX" value="-0.6207"/>
+        <param name="TRY" value="-1.4484"/>
+        <param name="TS1" value="0.0000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="1.0000"/>
+      </shape>
+      <shape name="tb-velar-closure(a)">
+        <param name="HX" value="0.1076"/>
+        <param name="HY" value="-3.5838"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.1552"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.9937"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.3087"/>
+        <param name="TCY" value="-0.8529"/>
+        <param name="TTX" value="4.0864"/>
+        <param name="TTY" value="-1.1260"/>
+        <param name="TBX" value="2.6755"/>
+        <param name="TBY" value="0.4215"/>
+        <param name="TRX" value="-2.2342"/>
+        <param name="TRY" value="-2.7735"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tb-velar-closure(i)">
+        <param name="HX" value="0.5899"/>
+        <param name="HY" value="-5.4775"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-2.3378"/>
+        <param name="LP" value="-0.0343"/>
+        <param name="LD" value="0.7378"/>
+        <param name="VS" value="0.2465"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="2.1900"/>
+        <param name="TCY" value="-0.2916"/>
+        <param name="TTX" value="4.2230"/>
+        <param name="TTY" value="-0.8529"/>
+        <param name="TBX" value="4.0000"/>
+        <param name="TBY" value="0.6036"/>
+        <param name="TRX" value="0.3900"/>
+        <param name="TRY" value="-1.2101"/>
+        <param name="TS1" value="0.3000"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tb-velar-closure(u)">
+        <param name="HX" value="1.0000"/>
+        <param name="HY" value="-6.0000"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.3781"/>
+        <param name="LP" value="0.7897"/>
+        <param name="LD" value="0.3577"/>
+        <param name="VS" value="0.5000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.5363"/>
+        <param name="TCY" value="-0.7164"/>
+        <param name="TTX" value="3.4644"/>
+        <param name="TTY" value="-0.4281"/>
+        <param name="TBX" value="2.3494"/>
+        <param name="TBY" value="1.4048"/>
+        <param name="TRX" value="-0.1413"/>
+        <param name="TRY" value="-2.5844"/>
+        <param name="TS1" value="0.2979"/>
+        <param name="TS2" value="0.0000"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tb-uvular-fricative(a)">
+        <param name="HX" value="0.0000"/>
+        <param name="HY" value="-4.4434"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.3829"/>
+        <param name="LP" value="0.1206"/>
+        <param name="LD" value="0.6683"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.4508"/>
+        <param name="TCY" value="-1.3282"/>
+        <param name="TTX" value="4.6947"/>
+        <param name="TTY" value="-1.2042"/>
+        <param name="TBX" value="2.2615"/>
+        <param name="TBY" value="-0.5997"/>
+        <param name="TRX" value="-2.0641"/>
+        <param name="TRY" value="-3.4046"/>
+        <param name="TS1" value="0.0780"/>
+        <param name="TS2" value="0.9980"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tb-uvular-fricative(i)">
+        <param name="HX" value="0.5672"/>
+        <param name="HY" value="-4.7986"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.3829"/>
+        <param name="LP" value="0.1206"/>
+        <param name="LD" value="0.6683"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.4508"/>
+        <param name="TCY" value="-1.3282"/>
+        <param name="TTX" value="4.6947"/>
+        <param name="TTY" value="-1.2042"/>
+        <param name="TBX" value="2.8946"/>
+        <param name="TBY" value="-0.0720"/>
+        <param name="TRX" value="-1.8530"/>
+        <param name="TRY" value="-3.4046"/>
+        <param name="TS1" value="0.1520"/>
+        <param name="TS2" value="0.9980"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="tb-uvular-fricative(u)">
+        <param name="HX" value="0.5265"/>
+        <param name="HY" value="-5.4315"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-3.3829"/>
+        <param name="LP" value="0.5348"/>
+        <param name="LD" value="0.3263"/>
+        <param name="VS" value="1.0000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="-0.4508"/>
+        <param name="TCY" value="-1.3282"/>
+        <param name="TTX" value="3.0158"/>
+        <param name="TTY" value="-0.5703"/>
+        <param name="TBX" value="1.8981"/>
+        <param name="TBY" value="0.3589"/>
+        <param name="TRX" value="-1.2531"/>
+        <param name="TRY" value="-3.4046"/>
+        <param name="TS1" value="0.1520"/>
+        <param name="TS2" value="0.9980"/>
+        <param name="TS3" value="0.0000"/>
+      </shape>
+      <shape name="c0_0">
+        <param name="HX" value="0.2239"/>
+        <param name="HY" value="-4.3793"/>
+        <param name="JX" value="-0.0598"/>
+        <param name="JA" value="-4.5902"/>
+        <param name="LP" value="0.6303"/>
+        <param name="LD" value="-0.3018"/>
+        <param name="VS" value="0.4447"/>
+        <param name="VO" value="0.2195"/>
+        <param name="TCX" value="1.8385"/>
+        <param name="TCY" value="-1.2817"/>
+        <param name="TTX" value="4.2550"/>
+        <param name="TTY" value="-1.5116"/>
+        <param name="TBX" value="3.2540"/>
+        <param name="TBY" value="-0.1815"/>
+        <param name="TRX" value="-0.3257"/>
+        <param name="TRY" value="-1.6033"/>
+        <param name="TS1" value="0.2399"/>
+        <param name="TS2" value="0.0639"/>
+        <param name="TS3" value="0.1479"/>
+      </shape>
+      <shape name="c0_1">
+        <param name="HX" value="0.2228"/>
+        <param name="HY" value="-4.4758"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.6267"/>
+        <param name="LP" value="0.6282"/>
+        <param name="LD" value="-0.3051"/>
+        <param name="VS" value="0.4501"/>
+        <param name="VO" value="0.2458"/>
+        <param name="TCX" value="1.8518"/>
+        <param name="TCY" value="-1.2962"/>
+        <param name="TTX" value="4.2553"/>
+        <param name="TTY" value="-1.5118"/>
+        <param name="TBX" value="3.2473"/>
+        <param name="TBY" value="-0.1873"/>
+        <param name="TRX" value="-0.3533"/>
+        <param name="TRY" value="-1.6191"/>
+        <param name="TS1" value="0.2374"/>
+        <param name="TS2" value="0.0660"/>
+        <param name="TS3" value="0.1477"/>
+      </shape>
+      <shape name="c0_2">
+        <param name="HX" value="0.2218"/>
+        <param name="HY" value="-4.5724"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.6632"/>
+        <param name="LP" value="0.6262"/>
+        <param name="LD" value="-0.3083"/>
+        <param name="VS" value="0.4556"/>
+        <param name="VO" value="0.2721"/>
+        <param name="TCX" value="1.8650"/>
+        <param name="TCY" value="-1.3108"/>
+        <param name="TTX" value="4.2556"/>
+        <param name="TTY" value="-1.5120"/>
+        <param name="TBX" value="3.2407"/>
+        <param name="TBY" value="-0.1931"/>
+        <param name="TRX" value="-0.3809"/>
+        <param name="TRY" value="-1.6349"/>
+        <param name="TS1" value="0.2349"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1475"/>
+      </shape>
+      <shape name="c0_3">
+        <param name="HX" value="0.2207"/>
+        <param name="HY" value="-4.6689"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.6997"/>
+        <param name="LP" value="0.6241"/>
+        <param name="LD" value="-0.3115"/>
+        <param name="VS" value="0.4610"/>
+        <param name="VO" value="0.2983"/>
+        <param name="TCX" value="1.8783"/>
+        <param name="TCY" value="-1.3253"/>
+        <param name="TTX" value="4.2559"/>
+        <param name="TTY" value="-1.5122"/>
+        <param name="TBX" value="3.2341"/>
+        <param name="TBY" value="-0.1989"/>
+        <param name="TRX" value="-0.4085"/>
+        <param name="TRY" value="-1.6507"/>
+        <param name="TS1" value="0.2325"/>
+        <param name="TS2" value="0.0703"/>
+        <param name="TS3" value="0.1473"/>
+      </shape>
+      <shape name="c0_4">
+        <param name="HX" value="0.2197"/>
+        <param name="HY" value="-4.7654"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.7362"/>
+        <param name="LP" value="0.6220"/>
+        <param name="LD" value="-0.3147"/>
+        <param name="VS" value="0.4665"/>
+        <param name="VO" value="0.3246"/>
+        <param name="TCX" value="1.8916"/>
+        <param name="TCY" value="-1.3399"/>
+        <param name="TTX" value="4.2562"/>
+        <param name="TTY" value="-1.5124"/>
+        <param name="TBX" value="3.2274"/>
+        <param name="TBY" value="-0.2047"/>
+        <param name="TRX" value="-0.4361"/>
+        <param name="TRY" value="-1.6665"/>
+        <param name="TS1" value="0.2300"/>
+        <param name="TS2" value="0.0724"/>
+        <param name="TS3" value="0.1471"/>
+      </shape>
+      <shape name="c0_5">
+        <param name="HX" value="0.2186"/>
+        <param name="HY" value="-4.8620"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.7727"/>
+        <param name="LP" value="0.6200"/>
+        <param name="LD" value="-0.3179"/>
+        <param name="VS" value="0.4719"/>
+        <param name="VO" value="0.3508"/>
+        <param name="TCX" value="1.9048"/>
+        <param name="TCY" value="-1.3544"/>
+        <param name="TTX" value="4.2565"/>
+        <param name="TTY" value="-1.5126"/>
+        <param name="TBX" value="3.2208"/>
+        <param name="TBY" value="-0.2105"/>
+        <param name="TRX" value="-0.4636"/>
+        <param name="TRY" value="-1.6823"/>
+        <param name="TS1" value="0.2275"/>
+        <param name="TS2" value="0.0745"/>
+        <param name="TS3" value="0.1469"/>
+      </shape>
+      <shape name="c0_6">
+        <param name="HX" value="0.2176"/>
+        <param name="HY" value="-4.9585"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8092"/>
+        <param name="LP" value="0.6179"/>
+        <param name="LD" value="-0.3211"/>
+        <param name="VS" value="0.4774"/>
+        <param name="VO" value="0.3771"/>
+        <param name="TCX" value="1.9181"/>
+        <param name="TCY" value="-1.3690"/>
+        <param name="TTX" value="4.2568"/>
+        <param name="TTY" value="-1.5128"/>
+        <param name="TBX" value="3.2142"/>
+        <param name="TBY" value="-0.2163"/>
+        <param name="TRX" value="-0.4912"/>
+        <param name="TRY" value="-1.6980"/>
+        <param name="TS1" value="0.2250"/>
+        <param name="TS2" value="0.0766"/>
+        <param name="TS3" value="0.1467"/>
+      </shape>
+      <shape name="c0_7">
+        <param name="HX" value="0.2165"/>
+        <param name="HY" value="-5.0550"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8457"/>
+        <param name="LP" value="0.6159"/>
+        <param name="LD" value="-0.3243"/>
+        <param name="VS" value="0.4828"/>
+        <param name="VO" value="0.4034"/>
+        <param name="TCX" value="1.9314"/>
+        <param name="TCY" value="-1.3836"/>
+        <param name="TTX" value="4.2571"/>
+        <param name="TTY" value="-1.5129"/>
+        <param name="TBX" value="3.2076"/>
+        <param name="TBY" value="-0.2221"/>
+        <param name="TRX" value="-0.5188"/>
+        <param name="TRY" value="-1.7138"/>
+        <param name="TS1" value="0.2226"/>
+        <param name="TS2" value="0.0787"/>
+        <param name="TS3" value="0.1465"/>
+      </shape>
+      <shape name="c0_8">
+        <param name="HX" value="0.2154"/>
+        <param name="HY" value="-5.1516"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.8822"/>
+        <param name="LP" value="0.6138"/>
+        <param name="LD" value="-0.3276"/>
+        <param name="VS" value="0.4883"/>
+        <param name="VO" value="0.4296"/>
+        <param name="TCX" value="1.9447"/>
+        <param name="TCY" value="-1.3981"/>
+        <param name="TTX" value="4.2574"/>
+        <param name="TTY" value="-1.5131"/>
+        <param name="TBX" value="3.2009"/>
+        <param name="TBY" value="-0.2279"/>
+        <param name="TRX" value="-0.5464"/>
+        <param name="TRY" value="-1.7296"/>
+        <param name="TS1" value="0.2201"/>
+        <param name="TS2" value="0.0809"/>
+        <param name="TS3" value="0.1462"/>
+      </shape>
+      <shape name="c0_9">
+        <param name="HX" value="0.2144"/>
+        <param name="HY" value="-5.2481"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9187"/>
+        <param name="LP" value="0.6118"/>
+        <param name="LD" value="-0.3308"/>
+        <param name="VS" value="0.4937"/>
+        <param name="VO" value="0.4559"/>
+        <param name="TCX" value="1.9579"/>
+        <param name="TCY" value="-1.4127"/>
+        <param name="TTX" value="4.2577"/>
+        <param name="TTY" value="-1.5133"/>
+        <param name="TBX" value="3.1943"/>
+        <param name="TBY" value="-0.2337"/>
+        <param name="TRX" value="-0.5740"/>
+        <param name="TRY" value="-1.7454"/>
+        <param name="TS1" value="0.2176"/>
+        <param name="TS2" value="0.0830"/>
+        <param name="TS3" value="0.1460"/>
+      </shape>
+      <shape name="c0_10">
+        <param name="HX" value="0.2133"/>
+        <param name="HY" value="-5.3446"/>
+        <param name="JX" value="-0.0593"/>
+        <param name="JA" value="-4.9552"/>
+        <param name="LP" value="0.6097"/>
+        <param name="LD" value="-0.3340"/>
+        <param name="VS" value="0.4992"/>
+        <param name="VO" value="0.4822"/>
+        <param name="TCX" value="1.9712"/>
+        <param name="TCY" value="-1.4272"/>
+        <param name="TTX" value="4.2580"/>
+        <param name="TTY" value="-1.5135"/>
+        <param name="TBX" value="3.1877"/>
+        <param name="TBY" value="-0.2395"/>
+        <param name="TRX" value="-0.6015"/>
+        <param name="TRY" value="-1.7612"/>
+        <param name="TS1" value="0.2151"/>
+        <param name="TS2" value="0.0851"/>
+        <param name="TS3" value="0.1458"/>
+      </shape>
+      <shape name="c1_0">
+        <param name="HX" value="0.2236"/>
+        <param name="HY" value="-4.5119"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.6330"/>
+        <param name="LP" value="0.6350"/>
+        <param name="LD" value="-0.3007"/>
+        <param name="VS" value="0.4443"/>
+        <param name="VO" value="0.2151"/>
+        <param name="TCX" value="1.8511"/>
+        <param name="TCY" value="-1.3057"/>
+        <param name="TTX" value="4.2604"/>
+        <param name="TTY" value="-1.5108"/>
+        <param name="TBX" value="3.2541"/>
+        <param name="TBY" value="-0.1823"/>
+        <param name="TRX" value="-0.3442"/>
+        <param name="TRY" value="-1.6032"/>
+        <param name="TS1" value="0.2397"/>
+        <param name="TS2" value="0.0639"/>
+        <param name="TS3" value="0.1480"/>
+      </shape>
+      <shape name="c1_1">
+        <param name="HX" value="0.2226"/>
+        <param name="HY" value="-4.6084"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.6695"/>
+        <param name="LP" value="0.6329"/>
+        <param name="LD" value="-0.3039"/>
+        <param name="VS" value="0.4498"/>
+        <param name="VO" value="0.2414"/>
+        <param name="TCX" value="1.8644"/>
+        <param name="TCY" value="-1.3202"/>
+        <param name="TTX" value="4.2607"/>
+        <param name="TTY" value="-1.5110"/>
+        <param name="TBX" value="3.2475"/>
+        <param name="TBY" value="-0.1881"/>
+        <param name="TRX" value="-0.3718"/>
+        <param name="TRY" value="-1.6190"/>
+        <param name="TS1" value="0.2372"/>
+        <param name="TS2" value="0.0660"/>
+        <param name="TS3" value="0.1478"/>
+      </shape>
+      <shape name="c1_2">
+        <param name="HX" value="0.2215"/>
+        <param name="HY" value="-4.7049"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7060"/>
+        <param name="LP" value="0.6309"/>
+        <param name="LD" value="-0.3071"/>
+        <param name="VS" value="0.4552"/>
+        <param name="VO" value="0.2676"/>
+        <param name="TCX" value="1.8776"/>
+        <param name="TCY" value="-1.3348"/>
+        <param name="TTX" value="4.2610"/>
+        <param name="TTY" value="-1.5112"/>
+        <param name="TBX" value="3.2409"/>
+        <param name="TBY" value="-0.1939"/>
+        <param name="TRX" value="-0.3994"/>
+        <param name="TRY" value="-1.6348"/>
+        <param name="TS1" value="0.2347"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1476"/>
+      </shape>
+      <shape name="c1_3">
+        <param name="HX" value="0.2205"/>
+        <param name="HY" value="-4.8014"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.7425"/>
+        <param name="LP" value="0.6288"/>
+        <param name="LD" value="-0.3103"/>
+        <param name="VS" value="0.4607"/>
+        <param name="VO" value="0.2939"/>
+        <param name="TCX" value="1.8909"/>
+        <param name="TCY" value="-1.3493"/>
+        <param name="TTX" value="4.2613"/>
+        <param name="TTY" value="-1.5113"/>
+        <param name="TBX" value="3.2342"/>
+        <param name="TBY" value="-0.1997"/>
+        <param name="TRX" value="-0.4269"/>
+        <param name="TRY" value="-1.6506"/>
+        <param name="TS1" value="0.2323"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1474"/>
+      </shape>
+      <shape name="c1_4">
+        <param name="HX" value="0.2194"/>
+        <param name="HY" value="-4.8980"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.7790"/>
+        <param name="LP" value="0.6268"/>
+        <param name="LD" value="-0.3136"/>
+        <param name="VS" value="0.4661"/>
+        <param name="VO" value="0.3202"/>
+        <param name="TCX" value="1.9042"/>
+        <param name="TCY" value="-1.3639"/>
+        <param name="TTX" value="4.2616"/>
+        <param name="TTY" value="-1.5115"/>
+        <param name="TBX" value="3.2276"/>
+        <param name="TBY" value="-0.2055"/>
+        <param name="TRX" value="-0.4545"/>
+        <param name="TRY" value="-1.6664"/>
+        <param name="TS1" value="0.2298"/>
+        <param name="TS2" value="0.0724"/>
+        <param name="TS3" value="0.1472"/>
+      </shape>
+      <shape name="c1_5">
+        <param name="HX" value="0.2183"/>
+        <param name="HY" value="-4.9945"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8155"/>
+        <param name="LP" value="0.6247"/>
+        <param name="LD" value="-0.3168"/>
+        <param name="VS" value="0.4716"/>
+        <param name="VO" value="0.3464"/>
+        <param name="TCX" value="1.9174"/>
+        <param name="TCY" value="-1.3784"/>
+        <param name="TTX" value="4.2619"/>
+        <param name="TTY" value="-1.5117"/>
+        <param name="TBX" value="3.2210"/>
+        <param name="TBY" value="-0.2113"/>
+        <param name="TRX" value="-0.4821"/>
+        <param name="TRY" value="-1.6822"/>
+        <param name="TS1" value="0.2273"/>
+        <param name="TS2" value="0.0745"/>
+        <param name="TS3" value="0.1470"/>
+      </shape>
+      <shape name="c1_6">
+        <param name="HX" value="0.2173"/>
+        <param name="HY" value="-5.0910"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8520"/>
+        <param name="LP" value="0.6227"/>
+        <param name="LD" value="-0.3200"/>
+        <param name="VS" value="0.4770"/>
+        <param name="VO" value="0.3727"/>
+        <param name="TCX" value="1.9307"/>
+        <param name="TCY" value="-1.3930"/>
+        <param name="TTX" value="4.2622"/>
+        <param name="TTY" value="-1.5119"/>
+        <param name="TBX" value="3.2143"/>
+        <param name="TBY" value="-0.2171"/>
+        <param name="TRX" value="-0.5097"/>
+        <param name="TRY" value="-1.6979"/>
+        <param name="TS1" value="0.2248"/>
+        <param name="TS2" value="0.0766"/>
+        <param name="TS3" value="0.1468"/>
+      </shape>
+      <shape name="c1_7">
+        <param name="HX" value="0.2162"/>
+        <param name="HY" value="-5.1876"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.8885"/>
+        <param name="LP" value="0.6206"/>
+        <param name="LD" value="-0.3232"/>
+        <param name="VS" value="0.4825"/>
+        <param name="VO" value="0.3990"/>
+        <param name="TCX" value="1.9440"/>
+        <param name="TCY" value="-1.4076"/>
+        <param name="TTX" value="4.2625"/>
+        <param name="TTY" value="-1.5121"/>
+        <param name="TBX" value="3.2077"/>
+        <param name="TBY" value="-0.2229"/>
+        <param name="TRX" value="-0.5373"/>
+        <param name="TRY" value="-1.7137"/>
+        <param name="TS1" value="0.2224"/>
+        <param name="TS2" value="0.0787"/>
+        <param name="TS3" value="0.1466"/>
+      </shape>
+      <shape name="c1_8">
+        <param name="HX" value="0.2152"/>
+        <param name="HY" value="-5.2841"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9250"/>
+        <param name="LP" value="0.6186"/>
+        <param name="LD" value="-0.3264"/>
+        <param name="VS" value="0.4879"/>
+        <param name="VO" value="0.4252"/>
+        <param name="TCX" value="1.9573"/>
+        <param name="TCY" value="-1.4221"/>
+        <param name="TTX" value="4.2628"/>
+        <param name="TTY" value="-1.5123"/>
+        <param name="TBX" value="3.2011"/>
+        <param name="TBY" value="-0.2287"/>
+        <param name="TRX" value="-0.5649"/>
+        <param name="TRY" value="-1.7295"/>
+        <param name="TS1" value="0.2199"/>
+        <param name="TS2" value="0.0808"/>
+        <param name="TS3" value="0.1464"/>
+      </shape>
+      <shape name="c1_9">
+        <param name="HX" value="0.2141"/>
+        <param name="HY" value="-5.3806"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9615"/>
+        <param name="LP" value="0.6165"/>
+        <param name="LD" value="-0.3296"/>
+        <param name="VS" value="0.4934"/>
+        <param name="VO" value="0.4515"/>
+        <param name="TCX" value="1.9705"/>
+        <param name="TCY" value="-1.4367"/>
+        <param name="TTX" value="4.2631"/>
+        <param name="TTY" value="-1.5125"/>
+        <param name="TBX" value="3.1945"/>
+        <param name="TBY" value="-0.2345"/>
+        <param name="TRX" value="-0.5924"/>
+        <param name="TRY" value="-1.7453"/>
+        <param name="TS1" value="0.2174"/>
+        <param name="TS2" value="0.0830"/>
+        <param name="TS3" value="0.1461"/>
+      </shape>
+      <shape name="c2_0">
+        <param name="HX" value="0.2233"/>
+        <param name="HY" value="-4.6444"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.6759"/>
+        <param name="LP" value="0.6397"/>
+        <param name="LD" value="-0.2996"/>
+        <param name="VS" value="0.4440"/>
+        <param name="VO" value="0.2107"/>
+        <param name="TCX" value="1.8637"/>
+        <param name="TCY" value="-1.3297"/>
+        <param name="TTX" value="4.2658"/>
+        <param name="TTY" value="-1.5099"/>
+        <param name="TBX" value="3.2543"/>
+        <param name="TBY" value="-0.1832"/>
+        <param name="TRX" value="-0.3627"/>
+        <param name="TRY" value="-1.6031"/>
+        <param name="TS1" value="0.2395"/>
+        <param name="TS2" value="0.0639"/>
+        <param name="TS3" value="0.1481"/>
+      </shape>
+      <shape name="c2_1">
+        <param name="HX" value="0.2223"/>
+        <param name="HY" value="-4.7409"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7124"/>
+        <param name="LP" value="0.6377"/>
+        <param name="LD" value="-0.3028"/>
+        <param name="VS" value="0.4494"/>
+        <param name="VO" value="0.2370"/>
+        <param name="TCX" value="1.8770"/>
+        <param name="TCY" value="-1.3442"/>
+        <param name="TTX" value="4.2661"/>
+        <param name="TTY" value="-1.5101"/>
+        <param name="TBX" value="3.2476"/>
+        <param name="TBY" value="-0.1890"/>
+        <param name="TRX" value="-0.3903"/>
+        <param name="TRY" value="-1.6189"/>
+        <param name="TS1" value="0.2370"/>
+        <param name="TS2" value="0.0660"/>
+        <param name="TS3" value="0.1479"/>
+      </shape>
+      <shape name="c2_2">
+        <param name="HX" value="0.2212"/>
+        <param name="HY" value="-4.8374"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7489"/>
+        <param name="LP" value="0.6356"/>
+        <param name="LD" value="-0.3060"/>
+        <param name="VS" value="0.4549"/>
+        <param name="VO" value="0.2632"/>
+        <param name="TCX" value="1.8902"/>
+        <param name="TCY" value="-1.3588"/>
+        <param name="TTX" value="4.2664"/>
+        <param name="TTY" value="-1.5103"/>
+        <param name="TBX" value="3.2410"/>
+        <param name="TBY" value="-0.1948"/>
+        <param name="TRX" value="-0.4178"/>
+        <param name="TRY" value="-1.6347"/>
+        <param name="TS1" value="0.2345"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1477"/>
+      </shape>
+      <shape name="c2_3">
+        <param name="HX" value="0.2202"/>
+        <param name="HY" value="-4.9340"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.7854"/>
+        <param name="LP" value="0.6336"/>
+        <param name="LD" value="-0.3092"/>
+        <param name="VS" value="0.4603"/>
+        <param name="VO" value="0.2895"/>
+        <param name="TCX" value="1.9035"/>
+        <param name="TCY" value="-1.3733"/>
+        <param name="TTX" value="4.2667"/>
+        <param name="TTY" value="-1.5105"/>
+        <param name="TBX" value="3.2344"/>
+        <param name="TBY" value="-0.2006"/>
+        <param name="TRX" value="-0.4454"/>
+        <param name="TRY" value="-1.6505"/>
+        <param name="TS1" value="0.2321"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1475"/>
+      </shape>
+      <shape name="c2_4">
+        <param name="HX" value="0.2191"/>
+        <param name="HY" value="-5.0305"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8219"/>
+        <param name="LP" value="0.6315"/>
+        <param name="LD" value="-0.3124"/>
+        <param name="VS" value="0.4658"/>
+        <param name="VO" value="0.3158"/>
+        <param name="TCX" value="1.9168"/>
+        <param name="TCY" value="-1.3879"/>
+        <param name="TTX" value="4.2670"/>
+        <param name="TTY" value="-1.5107"/>
+        <param name="TBX" value="3.2278"/>
+        <param name="TBY" value="-0.2064"/>
+        <param name="TRX" value="-0.4730"/>
+        <param name="TRY" value="-1.6663"/>
+        <param name="TS1" value="0.2296"/>
+        <param name="TS2" value="0.0723"/>
+        <param name="TS3" value="0.1473"/>
+      </shape>
+      <shape name="c2_5">
+        <param name="HX" value="0.2181"/>
+        <param name="HY" value="-5.1270"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8584"/>
+        <param name="LP" value="0.6295"/>
+        <param name="LD" value="-0.3156"/>
+        <param name="VS" value="0.4712"/>
+        <param name="VO" value="0.3420"/>
+        <param name="TCX" value="1.9300"/>
+        <param name="TCY" value="-1.4025"/>
+        <param name="TTX" value="4.2673"/>
+        <param name="TTY" value="-1.5109"/>
+        <param name="TBX" value="3.2211"/>
+        <param name="TBY" value="-0.2122"/>
+        <param name="TRX" value="-0.5006"/>
+        <param name="TRY" value="-1.6821"/>
+        <param name="TS1" value="0.2271"/>
+        <param name="TS2" value="0.0745"/>
+        <param name="TS3" value="0.1471"/>
+      </shape>
+      <shape name="c2_6">
+        <param name="HX" value="0.2170"/>
+        <param name="HY" value="-5.2236"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.8949"/>
+        <param name="LP" value="0.6274"/>
+        <param name="LD" value="-0.3189"/>
+        <param name="VS" value="0.4767"/>
+        <param name="VO" value="0.3683"/>
+        <param name="TCX" value="1.9433"/>
+        <param name="TCY" value="-1.4170"/>
+        <param name="TTX" value="4.2676"/>
+        <param name="TTY" value="-1.5111"/>
+        <param name="TBX" value="3.2145"/>
+        <param name="TBY" value="-0.2180"/>
+        <param name="TRX" value="-0.5282"/>
+        <param name="TRY" value="-1.6979"/>
+        <param name="TS1" value="0.2246"/>
+        <param name="TS2" value="0.0766"/>
+        <param name="TS3" value="0.1469"/>
+      </shape>
+      <shape name="c2_7">
+        <param name="HX" value="0.2160"/>
+        <param name="HY" value="-5.3201"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9314"/>
+        <param name="LP" value="0.6254"/>
+        <param name="LD" value="-0.3221"/>
+        <param name="VS" value="0.4821"/>
+        <param name="VO" value="0.3945"/>
+        <param name="TCX" value="1.9566"/>
+        <param name="TCY" value="-1.4316"/>
+        <param name="TTX" value="4.2679"/>
+        <param name="TTY" value="-1.5113"/>
+        <param name="TBX" value="3.2079"/>
+        <param name="TBY" value="-0.2238"/>
+        <param name="TRX" value="-0.5557"/>
+        <param name="TRY" value="-1.7136"/>
+        <param name="TS1" value="0.2222"/>
+        <param name="TS2" value="0.0787"/>
+        <param name="TS3" value="0.1467"/>
+      </shape>
+      <shape name="c2_8">
+        <param name="HX" value="0.2149"/>
+        <param name="HY" value="-5.4166"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9679"/>
+        <param name="LP" value="0.6233"/>
+        <param name="LD" value="-0.3253"/>
+        <param name="VS" value="0.4876"/>
+        <param name="VO" value="0.4208"/>
+        <param name="TCX" value="1.9699"/>
+        <param name="TCY" value="-1.4461"/>
+        <param name="TTX" value="4.2682"/>
+        <param name="TTY" value="-1.5115"/>
+        <param name="TBX" value="3.2012"/>
+        <param name="TBY" value="-0.2296"/>
+        <param name="TRX" value="-0.5833"/>
+        <param name="TRY" value="-1.7294"/>
+        <param name="TS1" value="0.2197"/>
+        <param name="TS2" value="0.0808"/>
+        <param name="TS3" value="0.1465"/>
+      </shape>
+      <shape name="c3_0">
+        <param name="HX" value="0.2231"/>
+        <param name="HY" value="-4.7769"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7187"/>
+        <param name="LP" value="0.6445"/>
+        <param name="LD" value="-0.2984"/>
+        <param name="VS" value="0.4436"/>
+        <param name="VO" value="0.2063"/>
+        <param name="TCX" value="1.8763"/>
+        <param name="TCY" value="-1.3537"/>
+        <param name="TTX" value="4.2712"/>
+        <param name="TTY" value="-1.5091"/>
+        <param name="TBX" value="3.2544"/>
+        <param name="TBY" value="-0.1840"/>
+        <param name="TRX" value="-0.3811"/>
+        <param name="TRY" value="-1.6030"/>
+        <param name="TS1" value="0.2393"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1482"/>
+      </shape>
+      <shape name="c3_1">
+        <param name="HX" value="0.2220"/>
+        <param name="HY" value="-4.8735"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7552"/>
+        <param name="LP" value="0.6424"/>
+        <param name="LD" value="-0.3016"/>
+        <param name="VS" value="0.4491"/>
+        <param name="VO" value="0.2325"/>
+        <param name="TCX" value="1.8896"/>
+        <param name="TCY" value="-1.3682"/>
+        <param name="TTX" value="4.2715"/>
+        <param name="TTY" value="-1.5093"/>
+        <param name="TBX" value="3.2478"/>
+        <param name="TBY" value="-0.1898"/>
+        <param name="TRX" value="-0.4087"/>
+        <param name="TRY" value="-1.6188"/>
+        <param name="TS1" value="0.2368"/>
+        <param name="TS2" value="0.0660"/>
+        <param name="TS3" value="0.1480"/>
+      </shape>
+      <shape name="c3_2">
+        <param name="HX" value="0.2210"/>
+        <param name="HY" value="-4.9700"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.7917"/>
+        <param name="LP" value="0.6404"/>
+        <param name="LD" value="-0.3049"/>
+        <param name="VS" value="0.4545"/>
+        <param name="VO" value="0.2588"/>
+        <param name="TCX" value="1.9028"/>
+        <param name="TCY" value="-1.3828"/>
+        <param name="TTX" value="4.2718"/>
+        <param name="TTY" value="-1.5095"/>
+        <param name="TBX" value="3.2412"/>
+        <param name="TBY" value="-0.1956"/>
+        <param name="TRX" value="-0.4363"/>
+        <param name="TRY" value="-1.6346"/>
+        <param name="TS1" value="0.2343"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1478"/>
+      </shape>
+      <shape name="c3_3">
+        <param name="HX" value="0.2199"/>
+        <param name="HY" value="-5.0665"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8282"/>
+        <param name="LP" value="0.6383"/>
+        <param name="LD" value="-0.3081"/>
+        <param name="VS" value="0.4600"/>
+        <param name="VO" value="0.2851"/>
+        <param name="TCX" value="1.9161"/>
+        <param name="TCY" value="-1.3973"/>
+        <param name="TTX" value="4.2721"/>
+        <param name="TTY" value="-1.5097"/>
+        <param name="TBX" value="3.2345"/>
+        <param name="TBY" value="-0.2014"/>
+        <param name="TRX" value="-0.4639"/>
+        <param name="TRY" value="-1.6504"/>
+        <param name="TS1" value="0.2319"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1476"/>
+      </shape>
+      <shape name="c3_4">
+        <param name="HX" value="0.2189"/>
+        <param name="HY" value="-5.1630"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8647"/>
+        <param name="LP" value="0.6363"/>
+        <param name="LD" value="-0.3113"/>
+        <param name="VS" value="0.4654"/>
+        <param name="VO" value="0.3113"/>
+        <param name="TCX" value="1.9294"/>
+        <param name="TCY" value="-1.4119"/>
+        <param name="TTX" value="4.2724"/>
+        <param name="TTY" value="-1.5099"/>
+        <param name="TBX" value="3.2279"/>
+        <param name="TBY" value="-0.2072"/>
+        <param name="TRX" value="-0.4915"/>
+        <param name="TRY" value="-1.6662"/>
+        <param name="TS1" value="0.2294"/>
+        <param name="TS2" value="0.0723"/>
+        <param name="TS3" value="0.1474"/>
+      </shape>
+      <shape name="c3_5">
+        <param name="HX" value="0.2178"/>
+        <param name="HY" value="-5.2596"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9012"/>
+        <param name="LP" value="0.6342"/>
+        <param name="LD" value="-0.3145"/>
+        <param name="VS" value="0.4709"/>
+        <param name="VO" value="0.3376"/>
+        <param name="TCX" value="1.9427"/>
+        <param name="TCY" value="-1.4265"/>
+        <param name="TTX" value="4.2727"/>
+        <param name="TTY" value="-1.5101"/>
+        <param name="TBX" value="3.2213"/>
+        <param name="TBY" value="-0.2130"/>
+        <param name="TRX" value="-0.5190"/>
+        <param name="TRY" value="-1.6820"/>
+        <param name="TS1" value="0.2269"/>
+        <param name="TS2" value="0.0744"/>
+        <param name="TS3" value="0.1472"/>
+      </shape>
+      <shape name="c3_6">
+        <param name="HX" value="0.2167"/>
+        <param name="HY" value="-5.3561"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9377"/>
+        <param name="LP" value="0.6322"/>
+        <param name="LD" value="-0.3177"/>
+        <param name="VS" value="0.4763"/>
+        <param name="VO" value="0.3639"/>
+        <param name="TCX" value="1.9559"/>
+        <param name="TCY" value="-1.4410"/>
+        <param name="TTX" value="4.2730"/>
+        <param name="TTY" value="-1.5102"/>
+        <param name="TBX" value="3.2147"/>
+        <param name="TBY" value="-0.2188"/>
+        <param name="TRX" value="-0.5466"/>
+        <param name="TRY" value="-1.6978"/>
+        <param name="TS1" value="0.2244"/>
+        <param name="TS2" value="0.0766"/>
+        <param name="TS3" value="0.1470"/>
+      </shape>
+      <shape name="c3_7">
+        <param name="HX" value="0.2157"/>
+        <param name="HY" value="-5.4526"/>
+        <param name="JX" value="-0.0594"/>
+        <param name="JA" value="-4.9742"/>
+        <param name="LP" value="0.6301"/>
+        <param name="LD" value="-0.3209"/>
+        <param name="VS" value="0.4818"/>
+        <param name="VO" value="0.3901"/>
+        <param name="TCX" value="1.9692"/>
+        <param name="TCY" value="-1.4556"/>
+        <param name="TTX" value="4.2733"/>
+        <param name="TTY" value="-1.5104"/>
+        <param name="TBX" value="3.2080"/>
+        <param name="TBY" value="-0.2246"/>
+        <param name="TRX" value="-0.5742"/>
+        <param name="TRY" value="-1.7136"/>
+        <param name="TS1" value="0.2219"/>
+        <param name="TS2" value="0.0787"/>
+        <param name="TS3" value="0.1468"/>
+      </shape>
+      <shape name="c4_0">
+        <param name="HX" value="0.2228"/>
+        <param name="HY" value="-4.9095"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7616"/>
+        <param name="LP" value="0.6492"/>
+        <param name="LD" value="-0.2973"/>
+        <param name="VS" value="0.4433"/>
+        <param name="VO" value="0.2019"/>
+        <param name="TCX" value="1.8889"/>
+        <param name="TCY" value="-1.3777"/>
+        <param name="TTX" value="4.2765"/>
+        <param name="TTY" value="-1.5083"/>
+        <param name="TBX" value="3.2546"/>
+        <param name="TBY" value="-0.1849"/>
+        <param name="TRX" value="-0.3996"/>
+        <param name="TRY" value="-1.6029"/>
+        <param name="TS1" value="0.2391"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1484"/>
+      </shape>
+      <shape name="c4_1">
+        <param name="HX" value="0.2217"/>
+        <param name="HY" value="-5.0060"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.7981"/>
+        <param name="LP" value="0.6472"/>
+        <param name="LD" value="-0.3005"/>
+        <param name="VS" value="0.4487"/>
+        <param name="VO" value="0.2281"/>
+        <param name="TCX" value="1.9022"/>
+        <param name="TCY" value="-1.3922"/>
+        <param name="TTX" value="4.2768"/>
+        <param name="TTY" value="-1.5085"/>
+        <param name="TBX" value="3.2479"/>
+        <param name="TBY" value="-0.1907"/>
+        <param name="TRX" value="-0.4272"/>
+        <param name="TRY" value="-1.6187"/>
+        <param name="TS1" value="0.2366"/>
+        <param name="TS2" value="0.0660"/>
+        <param name="TS3" value="0.1481"/>
+      </shape>
+      <shape name="c4_2">
+        <param name="HX" value="0.2207"/>
+        <param name="HY" value="-5.1025"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8346"/>
+        <param name="LP" value="0.6451"/>
+        <param name="LD" value="-0.3037"/>
+        <param name="VS" value="0.4542"/>
+        <param name="VO" value="0.2544"/>
+        <param name="TCX" value="1.9154"/>
+        <param name="TCY" value="-1.4068"/>
+        <param name="TTX" value="4.2771"/>
+        <param name="TTY" value="-1.5086"/>
+        <param name="TBX" value="3.2413"/>
+        <param name="TBY" value="-0.1965"/>
+        <param name="TRX" value="-0.4548"/>
+        <param name="TRY" value="-1.6345"/>
+        <param name="TS1" value="0.2341"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1479"/>
+      </shape>
+      <shape name="c4_3">
+        <param name="HX" value="0.2196"/>
+        <param name="HY" value="-5.1990"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8711"/>
+        <param name="LP" value="0.6431"/>
+        <param name="LD" value="-0.3069"/>
+        <param name="VS" value="0.4596"/>
+        <param name="VO" value="0.2807"/>
+        <param name="TCX" value="1.9287"/>
+        <param name="TCY" value="-1.4214"/>
+        <param name="TTX" value="4.2774"/>
+        <param name="TTY" value="-1.5088"/>
+        <param name="TBX" value="3.2347"/>
+        <param name="TBY" value="-0.2023"/>
+        <param name="TRX" value="-0.4824"/>
+        <param name="TRY" value="-1.6503"/>
+        <param name="TS1" value="0.2317"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1477"/>
+      </shape>
+      <shape name="c4_4">
+        <param name="HX" value="0.2186"/>
+        <param name="HY" value="-5.2956"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9076"/>
+        <param name="LP" value="0.6410"/>
+        <param name="LD" value="-0.3101"/>
+        <param name="VS" value="0.4651"/>
+        <param name="VO" value="0.3069"/>
+        <param name="TCX" value="1.9420"/>
+        <param name="TCY" value="-1.4359"/>
+        <param name="TTX" value="4.2777"/>
+        <param name="TTY" value="-1.5090"/>
+        <param name="TBX" value="3.2281"/>
+        <param name="TBY" value="-0.2081"/>
+        <param name="TRX" value="-0.5099"/>
+        <param name="TRY" value="-1.6661"/>
+        <param name="TS1" value="0.2292"/>
+        <param name="TS2" value="0.0723"/>
+        <param name="TS3" value="0.1475"/>
+      </shape>
+      <shape name="c4_5">
+        <param name="HX" value="0.2175"/>
+        <param name="HY" value="-5.3921"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9441"/>
+        <param name="LP" value="0.6390"/>
+        <param name="LD" value="-0.3134"/>
+        <param name="VS" value="0.4705"/>
+        <param name="VO" value="0.3332"/>
+        <param name="TCX" value="1.9553"/>
+        <param name="TCY" value="-1.4505"/>
+        <param name="TTX" value="4.2780"/>
+        <param name="TTY" value="-1.5092"/>
+        <param name="TBX" value="3.2214"/>
+        <param name="TBY" value="-0.2139"/>
+        <param name="TRX" value="-0.5375"/>
+        <param name="TRY" value="-1.6819"/>
+        <param name="TS1" value="0.2267"/>
+        <param name="TS2" value="0.0744"/>
+        <param name="TS3" value="0.1473"/>
+      </shape>
+      <shape name="c4_6">
+        <param name="HX" value="0.2165"/>
+        <param name="HY" value="-5.4886"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9806"/>
+        <param name="LP" value="0.6369"/>
+        <param name="LD" value="-0.3166"/>
+        <param name="VS" value="0.4760"/>
+        <param name="VO" value="0.3594"/>
+        <param name="TCX" value="1.9685"/>
+        <param name="TCY" value="-1.4650"/>
+        <param name="TTX" value="4.2783"/>
+        <param name="TTY" value="-1.5094"/>
+        <param name="TBX" value="3.2148"/>
+        <param name="TBY" value="-0.2197"/>
+        <param name="TRX" value="-0.5651"/>
+        <param name="TRY" value="-1.6977"/>
+        <param name="TS1" value="0.2242"/>
+        <param name="TS2" value="0.0766"/>
+        <param name="TS3" value="0.1471"/>
+      </shape>
+      <shape name="c5_0">
+        <param name="HX" value="0.2225"/>
+        <param name="HY" value="-5.0420"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.8045"/>
+        <param name="LP" value="0.6540"/>
+        <param name="LD" value="-0.2961"/>
+        <param name="VS" value="0.4429"/>
+        <param name="VO" value="0.1975"/>
+        <param name="TCX" value="1.9015"/>
+        <param name="TCY" value="-1.4017"/>
+        <param name="TTX" value="4.2819"/>
+        <param name="TTY" value="-1.5074"/>
+        <param name="TBX" value="3.2547"/>
+        <param name="TBY" value="-0.1857"/>
+        <param name="TRX" value="-0.4181"/>
+        <param name="TRY" value="-1.6028"/>
+        <param name="TS1" value="0.2389"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1485"/>
+      </shape>
+      <shape name="c5_1">
+        <param name="HX" value="0.2215"/>
+        <param name="HY" value="-5.1385"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.8410"/>
+        <param name="LP" value="0.6519"/>
+        <param name="LD" value="-0.2994"/>
+        <param name="VS" value="0.4484"/>
+        <param name="VO" value="0.2237"/>
+        <param name="TCX" value="1.9148"/>
+        <param name="TCY" value="-1.4162"/>
+        <param name="TTX" value="4.2822"/>
+        <param name="TTY" value="-1.5076"/>
+        <param name="TBX" value="3.2481"/>
+        <param name="TBY" value="-0.1915"/>
+        <param name="TRX" value="-0.4457"/>
+        <param name="TRY" value="-1.6186"/>
+        <param name="TS1" value="0.2364"/>
+        <param name="TS2" value="0.0659"/>
+        <param name="TS3" value="0.1483"/>
+      </shape>
+      <shape name="c5_2">
+        <param name="HX" value="0.2204"/>
+        <param name="HY" value="-5.2351"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.8775"/>
+        <param name="LP" value="0.6499"/>
+        <param name="LD" value="-0.3026"/>
+        <param name="VS" value="0.4538"/>
+        <param name="VO" value="0.2500"/>
+        <param name="TCX" value="1.9280"/>
+        <param name="TCY" value="-1.4308"/>
+        <param name="TTX" value="4.2825"/>
+        <param name="TTY" value="-1.5078"/>
+        <param name="TBX" value="3.2415"/>
+        <param name="TBY" value="-0.1973"/>
+        <param name="TRX" value="-0.4732"/>
+        <param name="TRY" value="-1.6344"/>
+        <param name="TS1" value="0.2339"/>
+        <param name="TS2" value="0.0681"/>
+        <param name="TS3" value="0.1480"/>
+      </shape>
+      <shape name="c5_3">
+        <param name="HX" value="0.2194"/>
+        <param name="HY" value="-5.3316"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9140"/>
+        <param name="LP" value="0.6478"/>
+        <param name="LD" value="-0.3058"/>
+        <param name="VS" value="0.4593"/>
+        <param name="VO" value="0.2762"/>
+        <param name="TCX" value="1.9413"/>
+        <param name="TCY" value="-1.4454"/>
+        <param name="TTX" value="4.2828"/>
+        <param name="TTY" value="-1.5080"/>
+        <param name="TBX" value="3.2348"/>
+        <param name="TBY" value="-0.2031"/>
+        <param name="TRX" value="-0.5008"/>
+        <param name="TRY" value="-1.6502"/>
+        <param name="TS1" value="0.2314"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1478"/>
+      </shape>
+      <shape name="c5_4">
+        <param name="HX" value="0.2183"/>
+        <param name="HY" value="-5.4281"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9505"/>
+        <param name="LP" value="0.6458"/>
+        <param name="LD" value="-0.3090"/>
+        <param name="VS" value="0.4647"/>
+        <param name="VO" value="0.3025"/>
+        <param name="TCX" value="1.9546"/>
+        <param name="TCY" value="-1.4599"/>
+        <param name="TTX" value="4.2831"/>
+        <param name="TTY" value="-1.5082"/>
+        <param name="TBX" value="3.2282"/>
+        <param name="TBY" value="-0.2089"/>
+        <param name="TRX" value="-0.5284"/>
+        <param name="TRY" value="-1.6660"/>
+        <param name="TS1" value="0.2290"/>
+        <param name="TS2" value="0.0723"/>
+        <param name="TS3" value="0.1476"/>
+      </shape>
+      <shape name="c5_5">
+        <param name="HX" value="0.2173"/>
+        <param name="HY" value="-5.5246"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9870"/>
+        <param name="LP" value="0.6437"/>
+        <param name="LD" value="-0.3122"/>
+        <param name="VS" value="0.4702"/>
+        <param name="VO" value="0.3288"/>
+        <param name="TCX" value="1.9679"/>
+        <param name="TCY" value="-1.4745"/>
+        <param name="TTX" value="4.2834"/>
+        <param name="TTY" value="-1.5084"/>
+        <param name="TBX" value="3.2216"/>
+        <param name="TBY" value="-0.2147"/>
+        <param name="TRX" value="-0.5560"/>
+        <param name="TRY" value="-1.6818"/>
+        <param name="TS1" value="0.2265"/>
+        <param name="TS2" value="0.0744"/>
+        <param name="TS3" value="0.1474"/>
+      </shape>
+      <shape name="c6_0">
+        <param name="HX" value="0.2223"/>
+        <param name="HY" value="-5.1745"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.8473"/>
+        <param name="LP" value="0.6587"/>
+        <param name="LD" value="-0.2950"/>
+        <param name="VS" value="0.4426"/>
+        <param name="VO" value="0.1930"/>
+        <param name="TCX" value="1.9141"/>
+        <param name="TCY" value="-1.4257"/>
+        <param name="TTX" value="4.2873"/>
+        <param name="TTY" value="-1.5066"/>
+        <param name="TBX" value="3.2549"/>
+        <param name="TBY" value="-0.1866"/>
+        <param name="TRX" value="-0.4366"/>
+        <param name="TRY" value="-1.6028"/>
+        <param name="TS1" value="0.2387"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1486"/>
+      </shape>
+      <shape name="c6_1">
+        <param name="HX" value="0.2212"/>
+        <param name="HY" value="-5.2711"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.8838"/>
+        <param name="LP" value="0.6567"/>
+        <param name="LD" value="-0.2982"/>
+        <param name="VS" value="0.4480"/>
+        <param name="VO" value="0.2193"/>
+        <param name="TCX" value="1.9274"/>
+        <param name="TCY" value="-1.4403"/>
+        <param name="TTX" value="4.2876"/>
+        <param name="TTY" value="-1.5068"/>
+        <param name="TBX" value="3.2482"/>
+        <param name="TBY" value="-0.1924"/>
+        <param name="TRX" value="-0.4641"/>
+        <param name="TRY" value="-1.6185"/>
+        <param name="TS1" value="0.2362"/>
+        <param name="TS2" value="0.0659"/>
+        <param name="TS3" value="0.1484"/>
+      </shape>
+      <shape name="c6_2">
+        <param name="HX" value="0.2201"/>
+        <param name="HY" value="-5.3676"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9203"/>
+        <param name="LP" value="0.6546"/>
+        <param name="LD" value="-0.3014"/>
+        <param name="VS" value="0.4535"/>
+        <param name="VO" value="0.2456"/>
+        <param name="TCX" value="1.9406"/>
+        <param name="TCY" value="-1.4548"/>
+        <param name="TTX" value="4.2879"/>
+        <param name="TTY" value="-1.5070"/>
+        <param name="TBX" value="3.2416"/>
+        <param name="TBY" value="-0.1982"/>
+        <param name="TRX" value="-0.4917"/>
+        <param name="TRY" value="-1.6343"/>
+        <param name="TS1" value="0.2337"/>
+        <param name="TS2" value="0.0680"/>
+        <param name="TS3" value="0.1482"/>
+      </shape>
+      <shape name="c6_3">
+        <param name="HX" value="0.2191"/>
+        <param name="HY" value="-5.4641"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9568"/>
+        <param name="LP" value="0.6526"/>
+        <param name="LD" value="-0.3046"/>
+        <param name="VS" value="0.4590"/>
+        <param name="VO" value="0.2718"/>
+        <param name="TCX" value="1.9539"/>
+        <param name="TCY" value="-1.4694"/>
+        <param name="TTX" value="4.2882"/>
+        <param name="TTY" value="-1.5072"/>
+        <param name="TBX" value="3.2350"/>
+        <param name="TBY" value="-0.2040"/>
+        <param name="TRX" value="-0.5193"/>
+        <param name="TRY" value="-1.6501"/>
+        <param name="TS1" value="0.2312"/>
+        <param name="TS2" value="0.0702"/>
+        <param name="TS3" value="0.1480"/>
+      </shape>
+      <shape name="c6_4">
+        <param name="HX" value="0.2180"/>
+        <param name="HY" value="-5.5606"/>
+        <param name="JX" value="-0.0595"/>
+        <param name="JA" value="-4.9933"/>
+        <param name="LP" value="0.6505"/>
+        <param name="LD" value="-0.3079"/>
+        <param name="VS" value="0.4644"/>
+        <param name="VO" value="0.2981"/>
+        <param name="TCX" value="1.9672"/>
+        <param name="TCY" value="-1.4839"/>
+        <param name="TTX" value="4.2885"/>
+        <param name="TTY" value="-1.5074"/>
+        <param name="TBX" value="3.2284"/>
+        <param name="TBY" value="-0.2098"/>
+        <param name="TRX" value="-0.5469"/>
+        <param name="TRY" value="-1.6659"/>
+        <param name="TS1" value="0.2288"/>
+        <param name="TS2" value="0.0723"/>
+        <param name="TS3" value="0.1477"/>
+      </shape>
+      <shape name="c7_0">
+        <param name="HX" value="0.2220"/>
+        <param name="HY" value="-5.3071"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.8902"/>
+        <param name="LP" value="0.6635"/>
+        <param name="LD" value="-0.2939"/>
+        <param name="VS" value="0.4423"/>
+        <param name="VO" value="0.1886"/>
+        <param name="TCX" value="1.9267"/>
+        <param name="TCY" value="-1.4497"/>
+        <param name="TTX" value="4.2927"/>
+        <param name="TTY" value="-1.5058"/>
+        <param name="TBX" value="3.2550"/>
+        <param name="TBY" value="-0.1874"/>
+        <param name="TRX" value="-0.4550"/>
+        <param name="TRY" value="-1.6027"/>
+        <param name="TS1" value="0.2385"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1487"/>
+      </shape>
+      <shape name="c7_1">
+        <param name="HX" value="0.2209"/>
+        <param name="HY" value="-5.4036"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.9267"/>
+        <param name="LP" value="0.6614"/>
+        <param name="LD" value="-0.2971"/>
+        <param name="VS" value="0.4477"/>
+        <param name="VO" value="0.2149"/>
+        <param name="TCX" value="1.9400"/>
+        <param name="TCY" value="-1.4643"/>
+        <param name="TTX" value="4.2930"/>
+        <param name="TTY" value="-1.5059"/>
+        <param name="TBX" value="3.2484"/>
+        <param name="TBY" value="-0.1932"/>
+        <param name="TRX" value="-0.4826"/>
+        <param name="TRY" value="-1.6185"/>
+        <param name="TS1" value="0.2360"/>
+        <param name="TS2" value="0.0659"/>
+        <param name="TS3" value="0.1485"/>
+      </shape>
+      <shape name="c7_2">
+        <param name="HX" value="0.2199"/>
+        <param name="HY" value="-5.5001"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9632"/>
+        <param name="LP" value="0.6594"/>
+        <param name="LD" value="-0.3003"/>
+        <param name="VS" value="0.4532"/>
+        <param name="VO" value="0.2411"/>
+        <param name="TCX" value="1.9532"/>
+        <param name="TCY" value="-1.4788"/>
+        <param name="TTX" value="4.2933"/>
+        <param name="TTY" value="-1.5061"/>
+        <param name="TBX" value="3.2418"/>
+        <param name="TBY" value="-0.1990"/>
+        <param name="TRX" value="-0.5102"/>
+        <param name="TRY" value="-1.6342"/>
+        <param name="TS1" value="0.2335"/>
+        <param name="TS2" value="0.0680"/>
+        <param name="TS3" value="0.1483"/>
+      </shape>
+      <shape name="c7_3">
+        <param name="HX" value="0.2188"/>
+        <param name="HY" value="-5.5967"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-4.9997"/>
+        <param name="LP" value="0.6573"/>
+        <param name="LD" value="-0.3035"/>
+        <param name="VS" value="0.4586"/>
+        <param name="VO" value="0.2674"/>
+        <param name="TCX" value="1.9665"/>
+        <param name="TCY" value="-1.4934"/>
+        <param name="TTX" value="4.2936"/>
+        <param name="TTY" value="-1.5063"/>
+        <param name="TBX" value="3.2351"/>
+        <param name="TBY" value="-0.2048"/>
+        <param name="TRX" value="-0.5378"/>
+        <param name="TRY" value="-1.6500"/>
+        <param name="TS1" value="0.2310"/>
+        <param name="TS2" value="0.0701"/>
+        <param name="TS3" value="0.1481"/>
+      </shape>
+      <shape name="c8_0">
+        <param name="HX" value="0.2217"/>
+        <param name="HY" value="-5.4396"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.9330"/>
+        <param name="LP" value="0.6682"/>
+        <param name="LD" value="-0.2927"/>
+        <param name="VS" value="0.4419"/>
+        <param name="VO" value="0.1842"/>
+        <param name="TCX" value="1.9393"/>
+        <param name="TCY" value="-1.4737"/>
+        <param name="TTX" value="4.2981"/>
+        <param name="TTY" value="-1.5049"/>
+        <param name="TBX" value="3.2552"/>
+        <param name="TBY" value="-0.1883"/>
+        <param name="TRX" value="-0.4735"/>
+        <param name="TRY" value="-1.6026"/>
+        <param name="TS1" value="0.2383"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1488"/>
+      </shape>
+      <shape name="c8_1">
+        <param name="HX" value="0.2207"/>
+        <param name="HY" value="-5.5361"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.9695"/>
+        <param name="LP" value="0.6662"/>
+        <param name="LD" value="-0.2959"/>
+        <param name="VS" value="0.4474"/>
+        <param name="VO" value="0.2105"/>
+        <param name="TCX" value="1.9526"/>
+        <param name="TCY" value="-1.4883"/>
+        <param name="TTX" value="4.2984"/>
+        <param name="TTY" value="-1.5051"/>
+        <param name="TBX" value="3.2486"/>
+        <param name="TBY" value="-0.1941"/>
+        <param name="TRX" value="-0.5011"/>
+        <param name="TRY" value="-1.6184"/>
+        <param name="TS1" value="0.2358"/>
+        <param name="TS2" value="0.0659"/>
+        <param name="TS3" value="0.1486"/>
+      </shape>
+      <shape name="c8_2">
+        <param name="HX" value="0.2196"/>
+        <param name="HY" value="-5.6327"/>
+        <param name="JX" value="-0.0596"/>
+        <param name="JA" value="-5.0060"/>
+        <param name="LP" value="0.6641"/>
+        <param name="LD" value="-0.2991"/>
+        <param name="VS" value="0.4528"/>
+        <param name="VO" value="0.2367"/>
+        <param name="TCX" value="1.9658"/>
+        <param name="TCY" value="-1.5028"/>
+        <param name="TTX" value="4.2987"/>
+        <param name="TTY" value="-1.5053"/>
+        <param name="TBX" value="3.2419"/>
+        <param name="TBY" value="-0.1999"/>
+        <param name="TRX" value="-0.5287"/>
+        <param name="TRY" value="-1.6341"/>
+        <param name="TS1" value="0.2333"/>
+        <param name="TS2" value="0.0680"/>
+        <param name="TS3" value="0.1484"/>
+      </shape>
+      <shape name="c9_0">
+        <param name="HX" value="0.2214"/>
+        <param name="HY" value="-5.5721"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-4.9759"/>
+        <param name="LP" value="0.6730"/>
+        <param name="LD" value="-0.2916"/>
+        <param name="VS" value="0.4416"/>
+        <param name="VO" value="0.1798"/>
+        <param name="TCX" value="1.9519"/>
+        <param name="TCY" value="-1.4977"/>
+        <param name="TTX" value="4.3035"/>
+        <param name="TTY" value="-1.5041"/>
+        <param name="TBX" value="3.2553"/>
+        <param name="TBY" value="-0.1891"/>
+        <param name="TRX" value="-0.4920"/>
+        <param name="TRY" value="-1.6025"/>
+        <param name="TS1" value="0.2381"/>
+        <param name="TS2" value="0.0638"/>
+        <param name="TS3" value="0.1489"/>
+      </shape>
+      <shape name="c9_1">
+        <param name="HX" value="0.2204"/>
+        <param name="HY" value="-5.6687"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-5.0124"/>
+        <param name="LP" value="0.6709"/>
+        <param name="LD" value="-0.2948"/>
+        <param name="VS" value="0.4470"/>
+        <param name="VO" value="0.2060"/>
+        <param name="TCX" value="1.9652"/>
+        <param name="TCY" value="-1.5123"/>
+        <param name="TTX" value="4.3038"/>
+        <param name="TTY" value="-1.5043"/>
+        <param name="TBX" value="3.2487"/>
+        <param name="TBY" value="-0.1949"/>
+        <param name="TRX" value="-0.5196"/>
+        <param name="TRY" value="-1.6183"/>
+        <param name="TS1" value="0.2356"/>
+        <param name="TS2" value="0.0659"/>
+        <param name="TS3" value="0.1487"/>
+      </shape>
+      <shape name="ah">
+        <param name="HX" value="0.1667"/>
+        <param name="HY" value="-3.9392"/>
+        <param name="JX" value="0.0000"/>
+        <param name="JA" value="-4.1498"/>
+        <param name="LP" value="0.0718"/>
+        <param name="LD" value="0.3500"/>
+        <param name="VS" value="0.8000"/>
+        <param name="VO" value="-0.1000"/>
+        <param name="TCX" value="0.1524"/>
+        <param name="TCY" value="-1.8333"/>
+        <param name="TTX" value="4.2474"/>
+        <param name="TTY" value="-1.6940"/>
+        <param name="TBX" value="2.5488"/>
+        <param name="TBY" value="-0.6750"/>
+        <param name="TRX" value="-2.8371"/>
+        <param name="TRY" value="-2.9034"/>
+        <param name="TS1" value="0.2064"/>
+        <param name="TS2" value="0.0384"/>
+        <param name="TS3" value="0.1488"/>
+      </shape>
+      <shape name="c10_0">
+        <param name="HX" value="0.2212"/>
+        <param name="HY" value="-5.7047"/>
+        <param name="JX" value="-0.0597"/>
+        <param name="JA" value="-5.0188"/>
+        <param name="LP" value="0.6777"/>
+        <param name="LD" value="-0.2904"/>
+        <param name="VS" value="0.4412"/>
+        <param name="VO" value="0.1754"/>
+        <param name="TCX" value="1.9645"/>
+        <param name="TCY" value="-1.5217"/>
+        <param name="TTX" value="4.3089"/>
+        <param name="TTY" value="-1.5032"/>
+        <param name="TBX" value="3.2555"/>
+        <param name="TBY" value="-0.1900"/>
+        <param name="TRX" value="-0.5104"/>
+        <param name="TRY" value="-1.6024"/>
+        <param name="TS1" value="0.2379"/>
+        <param name="TS2" value="0.0637"/>
+        <param name="TS3" value="0.1490"/>
+      </shape>
+    </shapes>
+  </vocal_tract_model>
+  <glottis_models>
+    <glottis_model type="Geometric glottis" selected="1">
+      <static_params>
+        <param index="0" name="RT"  description="Rest thickness" unit="cm" min="0.300000"  max="1.000000"   neutral="0.450000"  />
+        <param index="1" name="RL"  description="Rest length"    unit="cm" min="0.500000"  max="2.000000"   neutral="1.600000"  />
+        <param index="2" name="RF0" description="Rest f0"        unit="Hz" min="50.000000" max="400.000000" neutral="120.000000"/>
+        <param index="3" name="CL"  description="Chink length"   unit="cm" min="0.100000"  max="0.500000"   neutral="0.400000"  />
+      </static_params>
+      <control_params>
+        <param index="0"  name="F0" description="Fundamental frequency" unit="Hz"   min="40.000000"  max="600.000000"   neutral="120.000000" />
+        <param index="1"  name="PR" description="Lung pressure"         unit="dPa"  min="0.000000"   max="20000.000000" neutral="8000.000000"/>
+        <param index="2"  name="XB" description="Lower displacement"    unit="cm"   min="-0.050000"  max="0.300000"     neutral="0.010000"   />
+        <param index="3"  name="XT" description="Upper displacement"    unit="cm"   min="-0.050000"  max="0.300000"     neutral="0.020000"   />
+        <param index="4"  name="CA" description="Chink area"            unit="cm^2" min="-0.250000"  max="0.250000"     neutral="0.050000"   />
+        <param index="5"  name="PL" description="Phase lag"             unit="rad." min="0.000000"   max="3.141500"     neutral="1.220000"   />
+        <param index="6"  name="RA" description="Relative amplitude"    unit=""     min="-1.000000"  max="1.000000"     neutral="1.000000"   />
+        <param index="7"  name="DP" description="Double pulsing"        unit=""     min="0.000000"   max="1.000000"     neutral="0.050000"   />
+        <param index="8"  name="PS" description="Pulse skewness"        unit=""     min="-0.500000"  max="0.500000"     neutral="0.000000"   />
+        <param index="9"  name="FL" description="Flutter"               unit="%"    min="0.000000"   max="100.000000"   neutral="25.000000"  />
+        <param index="10" name="AS" description="Aspiration strength"   unit="dB"   min="-40.000000" max="0.000000"     neutral="-10.000000" />
+      </control_params>
+      <shapes>
+        <shape name="default">
+          <control_param name="F0" value="102.216476"/>
+          <control_param name="PR" value="7850.264062"/>
+          <control_param name="XB" value="0.010200"/>
+          <control_param name="XT" value="0.020350"/>
+          <control_param name="CA" value="0.050000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="stop">
+          <control_param name="F0" value="108.672036"/>
+          <control_param name="PR" value="7999.996827"/>
+          <control_param name="XB" value="-0.009750"/>
+          <control_param name="XT" value="-0.010100"/>
+          <control_param name="CA" value="-0.001000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="-0.204000"/>
+          <control_param name="DP" value="0.504000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="pressed">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.000050"/>
+          <control_param name="XT" value="0.010200"/>
+          <control_param name="CA" value="0.025000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="modal">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.010200"/>
+          <control_param name="XT" value="0.020350"/>
+          <control_param name="CA" value="0.050000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="breathy">
+          <control_param name="F0" value="102.216476"/>
+          <control_param name="PR" value="7850.264062"/>
+          <control_param name="XB" value="0.019650"/>
+          <control_param name="XT" value="0.030500"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="h">
+          <control_param name="F0" value="108.672036"/>
+          <control_param name="PR" value="7999.996827"/>
+          <control_param name="XB" value="0.044850"/>
+          <control_param name="XT" value="0.045200"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="0.002000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="whisper">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.099800"/>
+          <control_param name="XT" value="0.100150"/>
+          <control_param name="CA" value="0.250000"/>
+          <control_param name="PL" value="0.880000"/>
+          <control_param name="RA" value="0.000000"/>
+          <control_param name="DP" value="0.000000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="hoarse">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.020350"/>
+          <control_param name="XT" value="0.040300"/>
+          <control_param name="CA" value="0.160000"/>
+          <control_param name="PL" value="0.880000"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.203000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiced-fricative">
+          <control_param name="F0" value="143.675142"/>
+          <control_param name="PR" value="0.000000"/>
+          <control_param name="XB" value="0.050100"/>
+          <control_param name="XT" value="0.050100"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.047000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiced-plosive">
+          <control_param name="F0" value="143.675142"/>
+          <control_param name="PR" value="0.000000"/>
+          <control_param name="XB" value="0.010200"/>
+          <control_param name="XT" value="0.020000"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiceless-fricative">
+          <control_param name="F0" value="104.960000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.100150"/>
+          <control_param name="XT" value="0.099800"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="0.000000"/>
+          <control_param name="DP" value="0.046000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiceless-plosive">
+          <control_param name="F0" value="104.898545"/>
+          <control_param name="PR" value="7999.326591"/>
+          <control_param name="XB" value="0.099800"/>
+          <control_param name="XT" value="0.099800"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="0.000000"/>
+          <control_param name="DP" value="0.054000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="hoarse2">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="-0.009750"/>
+          <control_param name="XT" value="-0.009750"/>
+          <control_param name="CA" value="0.160000"/>
+          <control_param name="PL" value="0.880000"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.203000"/>
+          <control_param name="PS" value="0.500000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g00">
+          <control_param name="F0" value="102.216476"/>
+          <control_param name="PR" value="7850.264062"/>
+          <control_param name="XB" value="0.019650"/>
+          <control_param name="XT" value="0.030500"/>
+          <control_param name="CA" value="0.100000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g01">
+          <control_param name="F0" value="103.105652"/>
+          <control_param name="PR" value="7857.750859"/>
+          <control_param name="XB" value="0.019178"/>
+          <control_param name="XT" value="0.029992"/>
+          <control_param name="CA" value="0.097500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g02">
+          <control_param name="F0" value="103.994828"/>
+          <control_param name="PR" value="7865.237656"/>
+          <control_param name="XB" value="0.018705"/>
+          <control_param name="XT" value="0.029485"/>
+          <control_param name="CA" value="0.095000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g03">
+          <control_param name="F0" value="104.884005"/>
+          <control_param name="PR" value="7872.724453"/>
+          <control_param name="XB" value="0.018232"/>
+          <control_param name="XT" value="0.028977"/>
+          <control_param name="CA" value="0.092500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g04">
+          <control_param name="F0" value="105.773181"/>
+          <control_param name="PR" value="7880.211250"/>
+          <control_param name="XB" value="0.017760"/>
+          <control_param name="XT" value="0.028470"/>
+          <control_param name="CA" value="0.090000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g05">
+          <control_param name="F0" value="106.662357"/>
+          <control_param name="PR" value="7887.698046"/>
+          <control_param name="XB" value="0.017288"/>
+          <control_param name="XT" value="0.027963"/>
+          <control_param name="CA" value="0.087500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g06">
+          <control_param name="F0" value="107.551533"/>
+          <control_param name="PR" value="7895.184843"/>
+          <control_param name="XB" value="0.016815"/>
+          <control_param name="XT" value="0.027455"/>
+          <control_param name="CA" value="0.085000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g07">
+          <control_param name="F0" value="108.440709"/>
+          <control_param name="PR" value="7902.671640"/>
+          <control_param name="XB" value="0.016342"/>
+          <control_param name="XT" value="0.026947"/>
+          <control_param name="CA" value="0.082500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g08">
+          <control_param name="F0" value="109.329886"/>
+          <control_param name="PR" value="7910.158437"/>
+          <control_param name="XB" value="0.015870"/>
+          <control_param name="XT" value="0.026440"/>
+          <control_param name="CA" value="0.080000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g09">
+          <control_param name="F0" value="110.219062"/>
+          <control_param name="PR" value="7917.645234"/>
+          <control_param name="XB" value="0.015398"/>
+          <control_param name="XT" value="0.025933"/>
+          <control_param name="CA" value="0.077500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g10">
+          <control_param name="F0" value="111.108238"/>
+          <control_param name="PR" value="7925.132031"/>
+          <control_param name="XB" value="0.014925"/>
+          <control_param name="XT" value="0.025425"/>
+          <control_param name="CA" value="0.075000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g11">
+          <control_param name="F0" value="111.997414"/>
+          <control_param name="PR" value="7932.618828"/>
+          <control_param name="XB" value="0.014453"/>
+          <control_param name="XT" value="0.024917"/>
+          <control_param name="CA" value="0.072500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g12">
+          <control_param name="F0" value="112.886590"/>
+          <control_param name="PR" value="7940.105625"/>
+          <control_param name="XB" value="0.013980"/>
+          <control_param name="XT" value="0.024410"/>
+          <control_param name="CA" value="0.070000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g13">
+          <control_param name="F0" value="113.775767"/>
+          <control_param name="PR" value="7947.592422"/>
+          <control_param name="XB" value="0.013508"/>
+          <control_param name="XT" value="0.023903"/>
+          <control_param name="CA" value="0.067500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g14">
+          <control_param name="F0" value="114.664943"/>
+          <control_param name="PR" value="7955.079219"/>
+          <control_param name="XB" value="0.013035"/>
+          <control_param name="XT" value="0.023395"/>
+          <control_param name="CA" value="0.065000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g15">
+          <control_param name="F0" value="115.554119"/>
+          <control_param name="PR" value="7962.566016"/>
+          <control_param name="XB" value="0.012563"/>
+          <control_param name="XT" value="0.022887"/>
+          <control_param name="CA" value="0.062500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g16">
+          <control_param name="F0" value="116.443295"/>
+          <control_param name="PR" value="7970.052812"/>
+          <control_param name="XB" value="0.012090"/>
+          <control_param name="XT" value="0.022380"/>
+          <control_param name="CA" value="0.060000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g17">
+          <control_param name="F0" value="117.332471"/>
+          <control_param name="PR" value="7977.539609"/>
+          <control_param name="XB" value="0.011618"/>
+          <control_param name="XT" value="0.021873"/>
+          <control_param name="CA" value="0.057500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g18">
+          <control_param name="F0" value="118.221648"/>
+          <control_param name="PR" value="7985.026406"/>
+          <control_param name="XB" value="0.011145"/>
+          <control_param name="XT" value="0.021365"/>
+          <control_param name="CA" value="0.055000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g19">
+          <control_param name="F0" value="119.110824"/>
+          <control_param name="PR" value="7992.513203"/>
+          <control_param name="XB" value="0.010673"/>
+          <control_param name="XT" value="0.020858"/>
+          <control_param name="CA" value="0.052500"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="g20">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.010200"/>
+          <control_param name="XT" value="0.020350"/>
+          <control_param name="CA" value="0.050000"/>
+          <control_param name="PL" value="1.222044"/>
+          <control_param name="RA" value="1.000000"/>
+          <control_param name="DP" value="0.050000"/>
+          <control_param name="PS" value="0.000000"/>
+          <control_param name="FL" value="25.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+      </shapes>
+    </glottis_model>
+    <glottis_model type="Two-mass model" selected="0">
+      <static_params>
+        <param index="0"  name="COL" description="Cord length"              unit="cm"      min="0.500000"  max="2.000000"      neutral="1.300000"     />
+        <param index="1"  name="LRT" description="Lower rest thickness"     unit="cm"      min="0.100000"  max="0.500000"      neutral="0.250000"     />
+        <param index="2"  name="URT" description="Upper rest thickness"     unit="cm"      min="0.010000"  max="0.200000"      neutral="0.050000"     />
+        <param index="3"  name="LRM" description="Lower rest mass"          unit="g"       min="0.010000"  max="0.200000"      neutral="0.125000"     />
+        <param index="4"  name="URM" description="Upper rest mass"          unit="g"       min="0.010000"  max="0.200000"      neutral="0.025000"     />
+        <param index="5"  name="LDR" description="Lower damping ratio"      unit=""        min="0.000000"  max="3.000000"      neutral="0.100000"     />
+        <param index="6"  name="UDR" description="Upper damping ratio"      unit=""        min="0.000000"  max="3.000000"      neutral="0.600000"     />
+        <param index="7"  name="LSK" description="Lower spring k"           unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="80000.000000" />
+        <param index="8"  name="USK" description="Upper spring k"           unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="8000.000000"  />
+        <param index="9"  name="LSE" description="Lower spring eta"         unit="1/cm^2"  min="0.000000"  max="1000.000000"   neutral="100.000000"   />
+        <param index="10" name="USE" description="Upper spring eta"         unit="1/cm^2"  min="0.000000"  max="1000.000000"   neutral="100.000000"   />
+        <param index="11" name="LCK" description="Lower contact spring k"   unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="240000.000000"/>
+        <param index="12" name="UCK" description="Upper contact spring k"   unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="24000.000000" />
+        <param index="13" name="LCE" description="Lower contact spring eta" unit="1/cm^2"  min="0.000000"  max="1000.000000"   neutral="500.000000"   />
+        <param index="14" name="UCE" description="Upper contact spring eta" unit="1/cm^2"  min="0.000000"  max="1000.000000"   neutral="500.000000"   />
+        <param index="15" name="CSK" description="Coupling spring k"        unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="25000.000000" />
+        <param index="16" name="CRW" description="Critical width"           unit="cm"      min="0.000000"  max="0.200000"      neutral="0.000000"     />
+        <param index="17" name="NF0" description="Natural F0"               unit="Hz"      min="20.000000" max="500.000000"    neutral="158.000000"   />
+        <param index="18" name="dF0" description="Derivative d(F0)/dQ"      unit="Hz"      min="20.000000" max="500.000000"    neutral="100.000000"   />
+        <param index="19" name="CL"  description="Chink length"             unit="cm"      min="0.000000"  max="0.500000"      neutral="0.200000"     />
+      </static_params>
+      <control_params>
+        <param index="0" name="F0"  description="Fundamental frequency"   unit="Hz"   min="40.000000" max="600.000000"   neutral="120.000000" />
+        <param index="1" name="PR"  description="Lung pressure"           unit="dPa"  min="0.000000"  max="20000.000000" neutral="8000.000000"/>
+        <param index="2" name="XB"  description="Lower rest displacement" unit="cm"   min="-0.050000" max="0.300000"     neutral="0.010000"   />
+        <param index="3" name="XT"  description="Upper rest displacement" unit="cm"   min="-0.050000" max="0.300000"     neutral="0.010000"   />
+        <param index="4" name="EAA" description="Extra arytenoid area"    unit="cm^2" min="-0.250000" max="0.250000"     neutral="0.000000"   />
+        <param index="5" name="DF"  description="Damping factor"          unit=""     min="0.300000"  max="3.000000"     neutral="1.000000"   />
+      </control_params>
+      <shapes>
+        <shape name="default">
+          <control_param name="F0"  value="120.000000"/>
+          <control_param name="PR"  value="8000.000000"/>
+          <control_param name="XB"  value="0.004950"/>
+          <control_param name="XT"  value="0.000400"/>
+          <control_param name="EAA" value="0.000000"/>
+          <control_param name="DF"  value="1.000000"/>
+        </shape>
+        <shape name="modal">
+          <control_param name="F0"  value="120.000000"/>
+          <control_param name="PR"  value="8000.000000"/>
+          <control_param name="XB"  value="0.004950"/>
+          <control_param name="XT"  value="0.000400"/>
+          <control_param name="EAA" value="0.000000"/>
+          <control_param name="DF"  value="1.000000"/>
+        </shape>
+        <shape name="open">
+          <control_param name="F0"  value="120.000000"/>
+          <control_param name="PR"  value="8000.000000"/>
+          <control_param name="XB"  value="0.050100"/>
+          <control_param name="XT"  value="0.050100"/>
+          <control_param name="EAA" value="-0.250000"/>
+          <control_param name="DF"  value="1.000000"/>
+        </shape>
+        <shape name="stop">
+          <control_param name="F0"  value="120.000000"/>
+          <control_param name="PR"  value="8000.000000"/>
+          <control_param name="XB"  value="-0.029700"/>
+          <control_param name="XT"  value="-0.030000"/>
+          <control_param name="EAA" value="-0.250000"/>
+          <control_param name="DF"  value="1.000000"/>
+        </shape>
+      </shapes>
+    </glottis_model>
+    <glottis_model type="Triangular glottis" selected="0">
+      <static_params>
+        <param index="0"  name="COL" description="Cord length"            unit="cm"      min="0.500000"  max="2.000000"      neutral="1.300000"     />
+        <param index="1"  name="LRT" description="Lower rest thickness"   unit="cm"      min="0.100000"  max="0.500000"      neutral="0.240000"     />
+        <param index="2"  name="URT" description="Upper rest thickness"   unit="cm"      min="0.010000"  max="0.200000"      neutral="0.060000"     />
+        <param index="3"  name="LRM" description="Lower rest mass"        unit="g"       min="0.010000"  max="0.200000"      neutral="0.120000"     />
+        <param index="4"  name="URM" description="Upper rest mass"        unit="g"       min="0.010000"  max="0.200000"      neutral="0.030000"     />
+        <param index="5"  name="LDR" description="Lower damping ratio"    unit=""        min="0.000000"  max="3.000000"      neutral="0.100000"     />
+        <param index="6"  name="UDR" description="Upper damping ratio"    unit=""        min="0.000000"  max="3.000000"      neutral="0.600000"     />
+        <param index="7"  name="LSK" description="Lower spring k"         unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="80000.000000" />
+        <param index="8"  name="USK" description="Upper spring k"         unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="8000.000000"  />
+        <param index="9"  name="LCK" description="Lower contact spring k" unit="dyne/cm" min="0.000000"  max="500000.000000" neutral="240000.000000"/>
+        <param index="10" name="UCK" description="Upper contact spring k" unit="dyne/cm" min="0.000000"  max="500000.000000" neutral="24000.000000" />
+        <param index="11" name="CSK" description="Coupling spring k"      unit="dyne/cm" min="0.000000"  max="400000.000000" neutral="25000.000000" />
+        <param index="12" name="IL"  description="Inlet length"           unit="cm"      min="0.000000"  max="1.000000"      neutral="0.050000"     />
+        <param index="13" name="OL"  description="Outlet length"          unit="cm"      min="0.000000"  max="0.500000"      neutral="0.010000"     />
+        <param index="14" name="NF0" description="Natural f0"             unit="Hz"      min="20.000000" max="500.000000"    neutral="129.000000"   />
+        <param index="15" name="dF0" description="Derivative d(F0)/dQ"    unit="Hz"      min="20.000000" max="500.000000"    neutral="125.510000"   />
+      </static_params>
+      <control_params>
+        <param index="0" name="F0" description="Fundamental frequency"   unit="Hz"   min="40.000000"  max="600.000000"   neutral="120.000000" />
+        <param index="1" name="PR" description="Lung pressure"           unit="dPa"  min="0.000000"   max="20000.000000" neutral="8000.000000"/>
+        <param index="2" name="XB" description="Lower rest displacement" unit="cm"   min="-0.050000"  max="0.300000"     neutral="0.010000"   />
+        <param index="3" name="XT" description="Upper rest displacement" unit="cm"   min="-0.050000"  max="0.300000"     neutral="0.010000"   />
+        <param index="4" name="AA" description="Arytenoid area"          unit="cm^2" min="-0.100000"  max="0.500000"     neutral="0.000000"   />
+        <param index="5" name="AS" description="Aspiration strength"      unit="dB"   min="-40.000000" max="0.000000"     neutral="-40.000000" />
+      </control_params>
+      <shapes>
+        <shape name="default">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.004950"/>
+          <control_param name="XT" value="0.000400"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="stop">
+          <control_param name="F0" value="105.627486"/>
+          <control_param name="PR" value="1424.066347"/>
+          <control_param name="XB" value="-0.029700"/>
+          <control_param name="XT" value="-0.030100"/>
+          <control_param name="AA" value="0.000000"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="modal">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.004950"/>
+          <control_param name="XT" value="0.000400"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="h">
+          <control_param name="F0" value="120.405059"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.080200"/>
+          <control_param name="XT" value="0.079850"/>
+          <control_param name="AA" value="0.010400"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiced-fricative">
+          <control_param name="F0" value="113.573271"/>
+          <control_param name="PR" value="7999.817730"/>
+          <control_param name="XB" value="0.020350"/>
+          <control_param name="XT" value="0.019650"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiceless-fricative">
+          <control_param name="F0" value="111.718118"/>
+          <control_param name="PR" value="7973.638321"/>
+          <control_param name="XB" value="0.102250"/>
+          <control_param name="XT" value="0.102250"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiceless-plosive">
+          <control_param name="F0" value="120.388382"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.050100"/>
+          <control_param name="XT" value="0.050100"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+        <shape name="voiced-plosive">
+          <control_param name="F0" value="120.000000"/>
+          <control_param name="PR" value="8000.000000"/>
+          <control_param name="XB" value="0.004950"/>
+          <control_param name="XT" value="0.000400"/>
+          <control_param name="AA" value="0.000200"/>
+          <control_param name="AS" value="-10.000000"/>
+        </shape>
+      </shapes>
+    </glottis_model>
+  </glottis_models>
+</speaker>

@@ -46,7 +46,7 @@ describe('TransformerRegistry', () => {
      * that control. See `Order.ts`.
      *
      * `Describe` is this repo's own too: a remark in words and the calls it became, which writes
-     * nothing.
+     * nothing. So is `Take`, a voice hummed along with the recording and the calls it was read as.
      *
      * `RoundNumbers` is this repo's own and last: it restates what everything before it wrote.
      * Grace notes, which the MSM leaves out and MPM v3 can play, have no transformer of their
@@ -74,6 +74,7 @@ describe('TransformerRegistry', () => {
         'InsertPedal',
         'InsertMetadata',
         'Describe',
+        'Take',
         'RoundNumbers',
       ]);
     });

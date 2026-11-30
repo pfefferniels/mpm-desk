@@ -4,6 +4,7 @@ import { StylizeArticulation } from './articulation/StylizeArticulation';
 import { MakeChoice } from './choice/MakeChoice';
 import { InsertDynamics } from './dynamics/index';
 import { Describe } from './description/index';
+import { Take } from './take/index';
 import { InsertMetadata } from './metadata/index';
 import { Modify } from './modification/Modify';
 import { CorrectPedal } from './modification/CorrectPedal';
@@ -48,7 +49,8 @@ import {
 // `Describe` is a remark of the describe desk. It writes nothing: the calls its steps resolve to
 // do, and those are resolved by `src/fitting/description`, never by the chain. It is registered
 // so that the chain passes over a remark as a call it knows, where a file naming a step the
-// registry does not hold is reported as unknown.
+// registry does not hold is reported as unknown. `Take`, a take of the take desk, is the same:
+// the calls it was read as do the writing, and they are read by `src/fitting/take`.
 //
 // No registered transformer `requires` an unregistered one — checked, not assumed. A saved work
 // file naming one is reported as unknown rather than silently skipped; see `validate` below.
@@ -134,6 +136,9 @@ const REGISTERED = [
   // A remark and the calls it became. It writes nothing, so it can stand anywhere; here, beside
   // the other call that is about the document rather than the performance.
   Describe,
+  // A take hummed along with the recording, and the calls it was read as. Like a remark it writes
+  // nothing, and stands beside it.
+  Take,
   // Last, and it has to be: it restates what every call before it wrote, so anything registered
   // after it would be fitting against numbers that are about to be rewritten. Injected rather than
   // offered, like the hinge above — see the note on `INJECTED` in `chain.ts`.
