@@ -158,6 +158,11 @@ export interface WorkArchiveInput {
      * a rendering of what was made of it. They are the evidence; a few tens of kilobytes each.
      */
     recordings?: readonly ArchivedRecording[];
+    /**
+     * The voices of the take desk's takes, as WAV files: those the document's `Take` calls name,
+     * so that a take can be heard and read again once the project is reopened.
+     */
+    takes?: readonly ArchivedRecording[];
 }
 
 /**
@@ -169,6 +174,7 @@ export interface WorkArchiveInput {
  *   performance.mpm     the MPM this run produced
  *   score.msm           the MEI converted, so a reader need not convert
  *   recordings/*.mid    the performances the score was aligned against, where there are any
+ *   takes/*.wav         the voices hummed along with them on the take desk, where there are any
  *
  * The first four are what welte225.org publishes, unzipped; its landing page reads the MPM and the
  * score from there.
@@ -208,6 +214,9 @@ export const buildWorkArchive = async (input: WorkArchiveInput): Promise<Blob> =
     zip.file('score.msm', input.scoreMsm);
     for (const recording of input.recordings ?? []) {
         zip.file(`recordings/${recording.name}`, recording.bytes);
+    }
+    for (const take of input.takes ?? []) {
+        zip.file(`takes/${take.name}`, take.bytes);
     }
 
     return zip.generateAsync({ type: 'blob' });

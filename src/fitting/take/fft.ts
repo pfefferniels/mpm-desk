@@ -3,7 +3,7 @@
  * column reads the lowest bins alone (280 of 4097 in the melodic range).
  */
 
-export interface Spectrum {
+interface Spectrum {
     /** The bins from 0 on; the arrays are used again by the next transform. */
     readonly re: Float64Array;
     readonly im: Float64Array;

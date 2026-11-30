@@ -48,6 +48,7 @@ export default tseslint.config(
             'useSelection',
             'useWorkDocument',
             'useSymbolicZoom',
+            'useTakeSounds',
             'usePhysicalZoom',
             'useZoom',
           ],

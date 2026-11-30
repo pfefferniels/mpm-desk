@@ -25,6 +25,8 @@ import type { SecondaryData } from './desks/TransformerViewProps';
 import { read, type MidiFile } from 'midifile-ts';
 import { NotesProvider } from './hooks/NotesProvider';
 import { PerformancesProvider, type Performance } from './hooks/Performances';
+import { TakeSoundsProvider } from './hooks/TakeSounds';
+import { soundsNamed } from './desks/take/document';
 import { parseMetadata } from './mei/insertMetadata';
 import { takeSource } from './mei/take';
 import { checkPerformance } from './alignment/mlign';
@@ -139,6 +141,8 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     const [pristine, setPristine] = useState<Alignment | null>(null);
     const [mei, setMEI] = useState<string>();
     const [performances, setPerformances] = useState<readonly Performance[]>([]);
+    /** The voices of the take desk's takes, by the file name their `Take` calls give them. */
+    const [takeSounds, setTakeSounds] = useState<ReadonlyMap<string, Uint8Array>>(() => new Map());
     /**
      * What the snackbar says, and how gravely. Nearly everything raised here went wrong; a link
      * that names no call did not, and reads as news rather than as a fault.
@@ -278,8 +282,9 @@ export const App = ({ mode = 'edit' }: AppProps) => {
             // A new score has new part indices, and the scope picker is a `Select`: left holding
             // a part the score does not have, it renders blank and warns.
             setScope('global');
-            // And a new score is not the one the takes in hand were played from.
+            // And a new score is not the one the takes in hand were played from, nor hummed along with.
             setPerformances([]);
+            setTakeSounds(new Map());
             // A score with no recording aligned into it has nothing for any other desk to draw:
             // every one of them plots what the performance did, and there is no performance yet.
             // So it opens where the work actually starts.
@@ -462,6 +467,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
             // Read before the MEI is: `loadMei` empties the takes, because opening a score is
             // opening a different piece, and an archive's takes are that score's own.
             const midiFiles = zip.file(/^recordings\//);
+            const takeFiles = zip.file(/^takes\/[^/]+\.wav$/);
 
             if (meiFile) {
                 loadMei(await meiFile.async('string'));
@@ -476,6 +482,10 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                 const stem = name.replace(/\.[^.]+$/, '');
                 addPerformance({ source: takeSource(parseMetadata(midi).source ?? stem), name, midi, bytes });
             }
+            const voices = await Promise.all(
+                takeFiles.map(async (entry) => [entry.name.replace(/^takes\//, ''), await entry.async('uint8array')] as const),
+            );
+            if (voices.length > 0) setTakeSounds(new Map(voices));
         },
         [loadMei, loadWorkFromJson, addPerformance],
     );
@@ -618,6 +628,12 @@ export const App = ({ mode = 'edit' }: AppProps) => {
             // document, because nothing outside a desk may depend on its shape.
             secondary: secondary as WorkFile['secondary'],
             recordings: performances.map(({ name, bytes }) => ({ name, bytes })),
+            // The voices the takes in the document name, and no others: one whose take has been
+            // taken out is no evidence of anything the document says.
+            takes: [...soundsNamed(work.provenance)].flatMap((name) => {
+                const bytes = takeSounds.get(name);
+                return bytes ? [{ name, bytes }] : [];
+            }),
         });
 
         downloadAsFile(archive, archiveName, 'application/zip');
@@ -633,6 +649,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
         secondary,
         archiveName,
         performances,
+        takeSounds,
     ]);
 
     const saveWork = useCallback(() => void handleSave(), [handleSave]);
@@ -772,6 +789,15 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     const performancesValue = useMemo(
         () => ({ performances, openPerformance: handleOpenMidi }),
         [performances, handleOpenMidi],
+    );
+
+    const takeSoundsValue = useMemo(
+        () => ({
+            sounds: takeSounds,
+            putSound: (name: string, bytes: Uint8Array) =>
+                setTakeSounds((current) => new Map(current).set(name, bytes)),
+        }),
+        [takeSounds],
     );
 
     /**
@@ -915,6 +941,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                             pristine={pristine}
                         >
                             <PerformancesProvider value={performancesValue}>
+                            <TakeSoundsProvider value={takeSoundsValue}>
                             <PlaybackProvider
                                 scoreMsm={scoreMsm}
                                 performanceMpm={result.mpm}
@@ -1019,6 +1046,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                     </ScrollSyncProvider>
                                 </CallSelectionProvider>
                             </PlaybackProvider>
+                            </TakeSoundsProvider>
                             </PerformancesProvider>
                         </ScoreDocumentProvider>
                     </WorkDocumentProvider>

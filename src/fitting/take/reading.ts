@@ -10,8 +10,8 @@ import {
     innerControlPointsXPositions,
     transitionValueAt,
 } from 'espressivo';
-import type { Call } from '../../model/Work';
 import { approximateDynamics } from '../transformers/dynamics/Approximation';
+import type { TakeCall } from './calls';
 import { clip, median, nearest } from './math';
 import { QUARTER, type Seconds, type Ticks } from './units';
 import { FRAME_RATE, frameOf } from './body';
@@ -127,21 +127,6 @@ export interface Gesture {
     readonly kind: 'grow' | 'shrink' | 'hold';
 }
 
-/** The transformers a take's calls are calls of. */
-export const TAKE_TRANSFORMERS = [
-    'InsertTempo',
-    'InsertDynamics',
-    'InsertTemporalSpread',
-    'InsertRubato',
-    'InsertMetricalAccentuation',
-] as const;
-
-/** A call a take makes: one of {@link TAKE_TRANSFORMERS}, with the range it acts on. */
-export interface TakeCall extends Call {
-    readonly name: (typeof TAKE_TRANSFORMERS)[number];
-    readonly range: { readonly from: Ticks; readonly to: Ticks | null };
-}
-
 export interface Reading {
     /** The median offset of the sung notes from the roll's, s (negative: ahead). */
     readonly lag: Seconds;
@@ -169,7 +154,7 @@ export interface Reading {
     readonly clock: readonly { readonly date: Ticks; readonly time: Seconds }[];
     /** The curves the calls come to, for drawing. */
     readonly fitted: { readonly tempo: readonly Fitted[]; readonly dynamics: readonly Fitted[] };
-    /** The instructions as the take's MPM holds them (mpm.ts). */
+    /** The instructions the calls come to, as the chain will write them. */
     readonly instructions: {
         readonly tempo: readonly TempoInstruction[];
         readonly dynamics: readonly FittedDynamics[];
@@ -217,7 +202,7 @@ const SAMPLES = 24;
   * The exponent p for which y ≈ x^p, fitted by least squares on the logarithms through the origin;
   * NaN for no points. `x` and `y` are fractions in (0, 1).
   */
-export function powerOf(points: readonly (readonly [number, number])[]): number {
+function powerOf(points: readonly (readonly [number, number])[]): number {
     let xy = 0;
     let xx = 0;
     for (const [x, y] of points) {

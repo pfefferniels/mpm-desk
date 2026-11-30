@@ -33,6 +33,8 @@ async function load(): Promise<{ engine: VtlEngine; body: Body }> {
 let loaded: ReturnType<typeof load> | null = null;
 /** The inversions kept, the latest last. */
 const inversions = new Map<string, Inversion>();
+/** The inversions under way: a take read again meanwhile waits for its own. */
+const inverting = new Map<string, Promise<Inversion | null>>();
 
 const keep = (key: string, inversion: Inversion): void => {
     inversions.delete(key);
@@ -55,21 +57,38 @@ const read = (key: string, inversion: Inversion, roll: Roll, timing: TakeTiming,
 
 async function handle(request: TakeRequest): Promise<void> {
     const { key, roll, timing, settings } = request;
-    if (request.type === 'reread') {
-        const inversion = inversions.get(key);
-        if (!inversion) {
-            post({ type: 'unknown', key });
-            return;
+    if (request.type === 'analyse') {
+        const under = invertTake(key, request.samples);
+        inverting.set(key, under.catch(() => null));
+        try {
+            const inversion = await under;
+            const { tracks, voiced, copy, misfits } = inversion;
+            post({
+                type: 'done',
+                key,
+                result: { tracks, voiced, copy, misfits, ...read(key, inversion, roll, timing, settings) },
+            });
+        } finally {
+            inverting.delete(key);
         }
-        keep(key, inversion);
-        post({ type: 'reread', key, ...read(key, inversion, roll, timing, settings) });
         return;
     }
+    const inversion = inversions.get(key) ?? (await inverting.get(key));
+    if (!inversion) {
+        post({ type: 'unknown', key });
+        return;
+    }
+    keep(key, inversion);
+    post({ type: 'reread', key, ...read(key, inversion, roll, timing, settings) });
+}
+
+/** A take's voice inverted, and kept. */
+async function invertTake(key: string, samples: Float32Array): Promise<Inversion> {
     const { engine, body } = await (loaded ??= load().catch((error: unknown) => {
         loaded = null;
         throw error;
     }));
-    const inversion = invert(engine, body, request.samples, {
+    const inversion = invert(engine, body, samples, {
         passes: PASSES,
         // a real voice, through a real microphone
         equalize: true,
@@ -78,12 +97,7 @@ async function handle(request: TakeRequest): Promise<void> {
         },
     });
     keep(key, inversion);
-    const { tracks, voiced, copy, misfits } = inversion;
-    post({
-        type: 'done',
-        key,
-        result: { tracks, voiced, copy, misfits, ...read(key, inversion, roll, timing, settings) },
-    });
+    return inversion;
 }
 
 self.addEventListener('message', (event: MessageEvent<TakeRequest>) => {

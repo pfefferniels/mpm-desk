@@ -8,7 +8,7 @@ import type { VtlEngine } from './vtl/engine';
 import { analyse, voicedFrames, type Sound } from './acoustics';
 import { emptyTracks, MAX_PRESSURE, soundOf, type Body, type Tracks } from './body';
 
-export interface InversionOptions {
+interface InversionOptions {
     /** Rounds of synthesis and correction. */
     readonly passes?: number;
     /**

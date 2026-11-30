@@ -123,6 +123,34 @@ the archive keeps: aligning afresh on every load would let a later model, or a l
 the transcriber, change a reconstruction nobody had touched. `untranscribed` takes the readings
 out, and Align puts them back with the decisions applied, which is how the desk itself works.
 
+## Takes
+
+The take desk describes a passage as the describe desk does, every dimension at once, but in a
+voice rather than in words. The reader chooses a few bars and listens to them; then, while they
+play, hums the leading voice and taps the beat on any key, with headphones on. The microphone is
+recorded on the same audio clock the bars are played on, so the voice and the taps are placed on
+the recording to the millisecond.
+
+The voice is then read back into a body: VocalTractLab's speaker, moved by lung pressure,
+vocal-fold adduction, pitch and lip opening, which sings the take over and over in a worker until
+its copy matches the recording (`src/fitting/take`). Where the modelled effort grows, turns or
+pauses for breath, one tempo and one dynamics call ends and the next begins, and the effort gives
+the dynamics between the notes. The taps place the beat where no note sounds and within spread
+chords. Everything else is fitted to the recording, and what the tempo and the dynamics leave is
+read as rubato and accents. The recording is the one the other desks fit to: the alignment with
+the calls that edit it run over it.
+
+Written into the document, a take is a `Take` call and the calls it was read as after it, plain
+calls of the tempo, dynamics, rubato, accentuation and arpeggiation desks that can be edited
+there. The `Take` call writes nothing; it keeps the bars, the timing of the voice and the taps,
+the settings it was read with, and the ids of its calls. Where calls made on those desks stand
+inside the bars, the reader is asked whether the take replaces them. A take can be called up
+again, read again with other settings without inverting the voice again, and taken out with its
+calls.
+
+The desk is the editor's alone. It began as the prototype at welte225.org/take, and a take saved
+there, a `.wav` beside a `.json`, can still be opened on it.
+
 ## Export
 
 A project is a zip of
@@ -132,6 +160,7 @@ A project is a zip of
     performance.mpm      the MPM the chain wrote
     score.msm            the score that MPM is performed against
     recordings/*.mid     the takes
+    takes/*.wav          the voices hummed along on the take desk, by the name each Take call gives
 
 `transcription.mei` is an [as-played-by](https://github.com/pfefferniels/as-played-by) document.
 In its `<recording>`s a `<when>` is a note that sounded or a pedal press and nothing else: it
@@ -166,6 +195,7 @@ The tests read that checkout, expected beside this repository as `../welte225.or
 |---|---|
 | `src/desks/` | one directory per desk; `DeskSwitch.tsx` says which edits which aspect |
 | `src/fitting/` | the transformer chain, run in a worker |
+| `src/fitting/take/` | a voice read back with VocalTractLab and set against the recording, for the take desk |
 | `src/model/` | the work file, the reducer over it, saving and loading |
 | `src/alignment/` | putting a recording note against note with the score |
 | `src/alignment/transcription/` | writing what was played differently into the score |
@@ -190,3 +220,7 @@ MPM Desk is published under **GPL-3.0-only**. It builds on
 The vendored verovio build under `vendor/verovio` keeps its own terms. It comes from
 [rism-digital/verovio](https://github.com/rism-digital/verovio) under **LGPL-3.0-or-later**, and
 the texts sit beside it in `vendor/verovio/COPYING` and `vendor/verovio/COPYING.LESSER`.
+
+`vendor/vocaltractlab/vtl.cjs` is [VocalTractLab](https://www.vocaltractlab.de/) 2.4.2 by Peter
+Birkholz and others, under **GPL-3.0**, compiled to WebAssembly; `vendor/vocaltractlab/README.md`
+says from what and how.

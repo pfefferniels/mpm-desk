@@ -84,6 +84,7 @@ const FITTED: DocumentFacts = { readings: 2, aligned: 476, tempos: 9, unchosen: 
 const PLOTS_THE_RECORDING = [
     'corrections',
     'describe',
+    'take',
     'Temporal Spread',
     'Dynamics Gradient',
     'tempo',
@@ -114,6 +115,20 @@ const NAMES_NO_CALL: ReadonlyMap<string, string> = new Map([
         'RoundNumbers',
         'the run makes one for itself and drops a saved one (`chain.ts`), and it is answerable ' +
             'for no element of the markup',
+    ],
+]);
+
+/**
+ * The calls a saved document can carry that the viewer has no desk for, and why. A link to one in
+ * the viewer selects it where the reader is, as one to an `AlignSource` does; the editor opens the
+ * desk that made it.
+ */
+const EDITOR_SHOWS_ONLY: ReadonlyMap<string, string> = new Map([
+    [
+        'Take',
+        'a take is a voice, which the published files do not carry, and writes nothing of its own: ' +
+            'what it was read as are calls of the tempo, dynamics, rubato, accentuation and ' +
+            'arpeggiation desks, which the viewer offers',
     ],
 ]);
 
@@ -167,7 +182,9 @@ describe('the desk registry', () => {
             // whatever desk was open, with nothing on screen to say why: `MergeMetricalAccentuations`
             // and `InsertMetadata` did exactly that. So every name the chain registers resolves,
             // through an alias where another desk serves it, or is left out here with the reason.
-            const named = getTransformerOrder().filter((name) => !NAMES_NO_CALL.has(name));
+            const named = getTransformerOrder().filter(
+                (name) => !NAMES_NO_CALL.has(name) && !EDITOR_SHOWS_ONLY.has(name),
+            );
             expect(named.length).toBeGreaterThan(0);
 
             for (const name of named) {
@@ -177,6 +194,15 @@ describe('the desk registry', () => {
                     deskNamed(key ?? '')?.editOnly,
                     `a link to a ${name} call opens the ${String(key)} desk, which the viewer does not offer`,
                 ).toBeUndefined();
+            }
+        });
+
+        it('opens a desk in the editor for a call only the editor can show', () => {
+            for (const [name, reason] of EDITOR_SHOWS_ONLY) {
+                expect(isRegistered(name), `${name} is shown in the editor only, but not registered`).toBe(true);
+                expect(deskOfCall(name, false), `${name} is shown in the editor only (${reason}), but the viewer opens a desk for it`)
+                    .toBeUndefined();
+                expect(deskOfCall(name, true), `a link to a ${name} call opens no desk in the editor`).toBeDefined();
             }
         });
 

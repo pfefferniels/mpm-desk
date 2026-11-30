@@ -2,7 +2,7 @@
  * A take's voice as a WAV file, as a project keeps it (`takes/*.wav`), and resampling.
  */
 
-export class WavError extends Error {
+class WavError extends Error {
     override name = 'WavError';
 }
 

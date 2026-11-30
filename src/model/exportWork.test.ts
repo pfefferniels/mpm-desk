@@ -342,6 +342,15 @@ describe('buildWorkArchive', () => {
         expect(zip.folder('recordings')).not.toBeNull();
     });
 
+    it("carries the voices of the takes hummed along, under the names their calls give them", async () => {
+        const bytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+        const zip = await readBack(
+            await buildWorkArchive(input({ takes: [{ name: 'take-1a2b3c4d.wav', bytes }] })),
+        );
+
+        expect(await zip.file('takes/take-1a2b3c4d.wav')!.async('uint8array')).toEqual(bytes);
+    });
+
     it('writes the score with the choices already folded in', async () => {
         const zip = await readBack(await buildWorkArchive(input()));
 

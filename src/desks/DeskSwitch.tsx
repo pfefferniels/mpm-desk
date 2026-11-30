@@ -575,6 +575,59 @@ export const correspondingDesks: DeskEntry[] = [
         // by side there is no one recording to read, and the run refuses the document.
         unavailable: allOf(needsRecording, needsChoice),
     },
+    // The take desk, beside the describe desk and for the same reason: it describes every
+    // dimension at once, in a voice rather than in words, and what it writes are calls of the
+    // desks below.
+    //
+    // It claims `Take`. The calls a take is read as are plain calls of the tempo, dynamics,
+    // rubato, accentuation and arpeggiation desks and open there; a link to the take itself opens
+    // here. No hold-out and no `writes`: it reads the recording as played, its own way
+    // (`src/fitting/take`), and writes into the global scope whatever the picker says.
+    //
+    // The editor's alone: a take is a voice recorded at the microphone, and what it is for is
+    // the calls it is read as, which only the editor can write.
+    {
+        transformerName: 'Take',
+        aspect: 'take',
+        desk: lazy(() => import('./take/TakeDesk').then((m) => ({ default: m.TakeDesk }))),
+        group: 'description',
+        editOnly: true,
+        help: {
+            summary:
+                'A few bars of the recording, hummed and tapped along with. VocalTractLab reads the ' +
+                'voice back as breathing, effort and lips; where the effort grows, turns or breathes ' +
+                'one tempo and one dynamics call ends and the next begins, the taps place the beat, ' +
+                'and what the roll does within the beats is read as rubato and accents.',
+            actions: [
+                { gesture: 'Listen', does: 'hear the bars chosen, with the bar before them' },
+                {
+                    gesture: 'Record',
+                    does: 'play the bars and record the microphone: hum the leading voice, tap the beat on any key. Use headphones',
+                },
+                { gesture: 'Esc', does: 'stop playing, or recording' },
+                { gesture: 'Hear the take, the copy', does: "hear the voice, or the model's copy of it, over the bars" },
+                {
+                    gesture: 'Change a setting',
+                    does: 'read the take again, without inverting the voice again',
+                },
+                {
+                    gesture: 'Write into the document',
+                    does: 'put the take in, with the calls it was read as; or, where it is in already, its calls anew',
+                    edits: true,
+                },
+                {
+                    gesture: 'Replace, or Keep',
+                    does: 'say what becomes of the calls made by hand inside the bars',
+                    edits: true,
+                },
+                { gesture: 'Click a take', does: 'call it up again, its voice read anew' },
+                { gesture: 'Remove', does: 'take a take out, with its calls', edits: true },
+                { gesture: 'Open a take', does: 'read a take saved by the prototype: its .wav and its .json' },
+            ],
+        },
+        // The roll is the recording as played: one reading of it, aligned.
+        unavailable: allOf(needsRecording, needsChoice),
+    },
     // Timing, top to bottom in the order the work is done. Arpeggiation before tempo, because
     // that is where the chain puts it: `InsertDynamicsGradient` and `InsertTemporalSpread` run
     // before `InsertTempo` in `Order.ts`, reading onsets in the recording's own domain, which a

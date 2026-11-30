@@ -47,7 +47,7 @@ export interface Body {
     readonly glottis: readonly Float64Array[];
 }
 
-export class BodyError extends Error {
+class BodyError extends Error {
     override name = 'BodyError';
 }
 

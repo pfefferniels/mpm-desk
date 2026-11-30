@@ -8,7 +8,7 @@ import { movementsOf, type MovementOptions, type Movements } from './movements';
 import { read, type Reading, type ReadingOptions, type TakeTiming } from './reading';
 import type { Roll } from './roll';
 
-export interface TakeReading {
+interface TakeReading {
     readonly movements: Movements;
     readonly reading: Reading;
 }

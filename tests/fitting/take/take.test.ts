@@ -20,7 +20,8 @@ import {
 import { invert } from '../../../src/fitting/take/inversion';
 import { movementsOf, turnsOf, type Movements } from '../../../src/fitting/take/movements';
 import { fitDynamics, fitTempo, read, type TakeTiming } from '../../../src/fitting/take/reading';
-import { dateAt, playedOf, rollOf, sectionOf, timeAt, type Roll } from '../../../src/fitting/take/roll';
+import { GROUND, playedOf } from '../../../src/fitting/take/played';
+import { dateAt, rollOf, sectionOf, timeAt, type Roll } from '../../../src/fitting/take/roll';
 import { SAMPLE_RATE } from '../../../src/fitting/take/units';
 import { VtlEngine } from '../../../src/fitting/take/vtl/engine';
 import type { CreateVtl } from '../../../src/fitting/take/vtl/module';
@@ -405,9 +406,6 @@ describe('read', () => {
             expect(tempos).toContain(call.range.from);
     });
 });
-
-/** The calls that edit the recording: what a take's calls are run after. */
-const GROUND = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
 
 describe('invert', () => {
     it('recovers the tracks of a voice the model sang', async () => {

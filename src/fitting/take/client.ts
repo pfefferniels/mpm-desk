@@ -6,9 +6,9 @@
  */
 import type { TakeRequest, TakeResponse } from './protocol';
 
-export type { TakeRequest, TakeResponse, TakeResult, TakeSettings } from './protocol';
+export type { TakeResult, TakeSettings } from './protocol';
 
-export interface TakeClient {
+interface TakeClient {
     send: (request: TakeRequest) => void;
     /** Hear every answer; the listener sorts them by `key`. */
     subscribe: (listener: (response: TakeResponse) => void) => () => void;

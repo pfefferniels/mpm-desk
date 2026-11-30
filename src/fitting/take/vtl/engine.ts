@@ -9,7 +9,7 @@ class VtlError extends Error {
     override name = 'VtlError';
 }
 
-export interface Constants {
+interface Constants {
     readonly sampleRate: number;
     readonly tubeSections: number;
     readonly tractParams: number;
@@ -44,13 +44,13 @@ interface Tube {
     velum: number;
 }
 
-export interface SynthesisOptions {
+interface SynthesisOptions {
     /** Tract states per block handed out. */
     readonly blockStates: number;
 }
 
 /** A block of audio and the tract state its first sample belongs to. */
-export interface AudioBlock {
+interface AudioBlock {
     readonly samples: Float32Array;
     readonly firstState: number;
 }
