@@ -14,6 +14,7 @@ import {
     switchTravel,
     withVertex,
     withoutVertex,
+    travelFrom,
     type Travel,
 } from './pedalTravel'
 
@@ -206,6 +207,32 @@ describe('the plateau', () => {
 
     it('is not the final rest', () => {
         expect(movedPlateau(press, 5, 0.6)).toBe(press)
+    })
+})
+
+describe('the line from a later start', () => {
+    const line: Travel = [
+        { ms: 0, position: 1 },
+        { ms: 400, position: 0.5 },
+        { ms: 800, position: 0 },
+    ]
+
+    it('cuts what came before, starting where the pedal stood there', () => {
+        expect(travelFrom(line, 500)).toEqual([
+            { ms: 0, position: 0.5 },
+            { ms: 300, position: 0 },
+        ])
+    })
+
+    it('starts on a vertex it reaches exactly', () => {
+        expect(travelFrom(line, 400)).toEqual([
+            { ms: 0, position: 0.5 },
+            { ms: 400, position: 0 },
+        ])
+    })
+
+    it('leaves a line from its own start as it is', () => {
+        expect(travelFrom(line, 0)).toBe(line)
     })
 })
 

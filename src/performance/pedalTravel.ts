@@ -92,6 +92,18 @@ export const parseTravel = (text: string): Travel => {
 export const positionAt = (travel: Travel, ms: number): number =>
     travel.findLast(vertex => vertex.ms <= ms)?.position ?? 0
 
+/**
+ * The line as a press that starts `ms` later draws it: what came before is cut off, and the
+ * position the pedal stood at there is where it starts. Every vertex keeps its time.
+ */
+export const travelFrom = (travel: Travel, ms: number): Travel =>
+    ms <= 0
+        ? travel
+        : [
+              { ms: 0, position: positionAt(travel, ms) },
+              ...travel.filter(vertex => vertex.ms > ms).map(vertex => ({ ...vertex, ms: vertex.ms - ms })),
+          ]
+
 /** Milliseconds from leaving rest to returning there: the last vertex, and so a press's length. */
 export const returnToRest = (travel: Travel): number => travel.at(-1)?.ms ?? 0
 

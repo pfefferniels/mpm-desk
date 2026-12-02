@@ -4,7 +4,7 @@ import { isDefined } from './utils';
 import { PULSES_PER_QUARTER } from './ppq';
 import { elementAt } from 'espressivo';
 import { timeSignatureAt, type DatedTimeSignature } from './timeSignature';
-import { returnToRest, switchTravel, type Travel } from '../performance/pedalTravel';
+import { returnToRest, switchTravel, travelFrom, type Travel } from '../performance/pedalTravel';
 
 /**
  * When the recording sounds an event, in the two attributes MSM states a performance in:
@@ -36,6 +36,11 @@ type TemporaryAttributes = Partial<{
 export type AlignedPedal = {
   'xml:id': string;
   type: 'sustain' | 'soft';
+  /**
+   * Decided by a choice over a range of the score (`MakeChoice`), which a choice of the pedalling
+   * of the whole piece leaves as it is. Not written into an MSM.
+   */
+  chosen?: true;
   /**
    * The line the pedal drew over the press, in vertices since `milliseconds.date`, where the
    * record holds one. Without it the press is a switch: down at the date, up again at the end.
@@ -395,10 +400,14 @@ export class Alignment {
     if (!min) return;
 
     // A pedal already down before the first note starts at zero and keeps its release, which
-    // is the same subtraction as every other event's — the clamp only moves the start.
+    // is the same subtraction as every other event's — the clamp only moves the start. Its line
+    // is counted from the start, so it loses what lay before zero and keeps every vertex where it
+    // was: counted from the clamped start as it stood, it would all fall that much later.
     this.pedals.forEach((p) => {
+      const onset = p['milliseconds.date'] - min;
       p['milliseconds.date.end'] -= min;
-      p['milliseconds.date'] = Math.max(0, p['milliseconds.date'] - min);
+      p['milliseconds.date'] = Math.max(0, onset);
+      if (onset < 0 && p.travel) p.travel = travelFrom(p.travel, -onset);
     });
 
     notesWithOnset.forEach((n) => {

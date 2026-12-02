@@ -1,10 +1,15 @@
-import { Alignment, type AlignedGrace, type AlignedNote } from '../../alignment';
+import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal } from '../../alignment';
 import { AbstractTransformer, idsOf, type ScopedTransformationOptions } from '../Transformer';
 import { type Range, rangeOfNotes } from '../range';
 
 export interface RangeChoice {
   from: number;
   to: number;
+  /**
+   * The pedals whose pedalling the choice decides over its range; every pedal where it names none.
+   * A choice of one pedal's pedalling leaves the other's to the choice of the whole piece.
+   */
+  pedals?: AlignedPedal['type'][];
 }
 
 export interface NoteChoice {
@@ -40,6 +45,15 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
     );
   }
 
+  /**
+   * A choice over a range or of notes before the choice of the whole piece, which leaves to it what
+   * it decided: the readings it rejects are no longer there for the default to choose among, and
+   * the presses it took are marked as taken.
+   */
+  override precedence(): number {
+    return 'from' in this.options || 'noteIDs' in this.options ? 0 : 1;
+  }
+
   /** The default choice, made for the whole piece, is about no one place in it. */
   range(msm: Alignment): Range | undefined {
     const options = this.options;
@@ -58,6 +72,8 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
 
   protected transform(msm: Alignment): void {
     let affected: AlignedNote[] = [];
+    // where each reading has the range, before the choice leaves one reading of its notes
+    const windows = 'from' in this.options ? windowsOf(msm.allNotes, this.options) : null;
 
     // (1) range mode
     if ('from' in this.options && 'to' in this.options) {
@@ -125,19 +141,16 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
       msm.allNotes = msm.allNotes.filter((note) => !discarded.has(note)).concat(chosen);
     }
 
-    if (pedallingPreference) {
-      // The range is not applied to pedals. Comparing `pedal.date` against it does nothing:
-      // nothing writes a symbolic date onto a pedal — the field is optional and left unset
-      // by every producer — so the comparison is `undefined < number`, false, and every
-      // pedal falls through to the source test regardless of the range. Said plainly, a
-      // ranged branch and an unranged one are the same filter, so there is one. Giving
-      // pedals a symbolic position is a change of its own; they are placed in milliseconds
-      // only.
-      //
-      // Filtered rather than spliced, too: splicing out of the array being iterated skips
-      // the element after each removal, so two adjacent pedals from the rejected source
-      // would leave the second one in.
-      msm.pedals = msm.pedals.filter((pedal) => pedal.source === pedallingPreference);
+    if (pedallingPreference && windows && 'from' in this.options) {
+      choosePedalling(msm, windows, pedallingPreference, this.options.pedals);
+    } else if (pedallingPreference) {
+      // The presses a choice over a range took are left as they are; of the rest, the preferred
+      // reading's. Filtered rather than spliced: splicing out of the array being iterated skips
+      // the element after each removal, so two adjacent pedals from the rejected source would
+      // leave the second one in.
+      msm.pedals = msm.pedals.filter(
+        (pedal) => pedal.chosen === true || pedal.source === pedallingPreference,
+      );
     }
 
     this.chooseGraces(msm, timingPreference, velocityPreference);
@@ -171,4 +184,58 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
       msm.graces = msm.graces.filter((grace) => !dropped.has(grace)).concat(kept);
     }
   }
+}
+
+/** Where a reading has a range of the score: from its first onset in it to its last, in its milliseconds. */
+type Windows = ReadonlyMap<string, readonly [number, number]>;
+
+const windowsOf = (notes: readonly AlignedNote[], { from, to }: RangeChoice): Windows => {
+  const windows = new Map<string, [number, number]>();
+  for (const note of notes) {
+    if (!note.source || note.date < from || note.date > to) continue;
+    const onset = note['milliseconds.date'];
+    const window = windows.get(note.source);
+    if (window) {
+      window[0] = Math.min(window[0], onset);
+      window[1] = Math.max(window[1], onset);
+    } else windows.set(note.source, [onset, onset]);
+  }
+  return windows;
+};
+
+const overlaps = (pedal: AlignedPedal, [from, to]: readonly [number, number]): boolean =>
+  pedal['milliseconds.date'] <= to && pedal['milliseconds.date.end'] >= from;
+
+/**
+ * The pedalling of a range as one reading has it. A press is placed in milliseconds only, each
+ * reading on its own clock, so the range is where each reading has the notes in it. Of the pedals
+ * the choice is about, the preferred reading's presses sounding there are taken, and marked, so
+ * that a choice of the whole piece leaves them; another reading's are dropped where they sound
+ * there too, or sound with a press taken: a press read alike by two readings but released apart
+ * is one press, which the reading it is taken from decides.
+ */
+function choosePedalling(
+  msm: Alignment,
+  windows: Windows,
+  preferred: string,
+  pedals: readonly AlignedPedal['type'][] = ['sustain', 'soft'],
+): void {
+  const about = (pedal: AlignedPedal): boolean => pedals.includes(pedal.type);
+  const within = (pedal: AlignedPedal): boolean => {
+    const window = pedal.source === undefined ? undefined : windows.get(pedal.source);
+    return window !== undefined && overlaps(pedal, window);
+  };
+  const taken = msm.pedals.filter((pedal) => about(pedal) && pedal.source === preferred && within(pedal));
+  const withTaken = (pedal: AlignedPedal): boolean =>
+    taken.some(
+      (press) =>
+        press.type === pedal.type &&
+        overlaps(pedal, [press['milliseconds.date'], press['milliseconds.date.end']]),
+    );
+  msm.pedals = msm.pedals.flatMap((pedal) => {
+    if (!about(pedal) || pedal.source === undefined) return [pedal];
+    if (taken.includes(pedal)) return [{ ...pedal, chosen: true as const }];
+    if (pedal.source === preferred) return [pedal];
+    return within(pedal) || withTaken(pedal) ? [] : [pedal];
+  });
 }

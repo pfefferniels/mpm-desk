@@ -81,6 +81,36 @@ describe('shifting a score to its first onset', () => {
     expect(at(msm.pedals, 0, 'pedal')['milliseconds.date.end']).toBe(1500);
   });
 
+  test('a pedal pressed before the first note keeps its line where it was', () => {
+    // A line is counted from the press's start; moved to zero, the start would take every vertex
+    // with it, the clamped stretch later.
+    const msm = new Alignment([note('a', 0, 720, 2000)]);
+    msm.pedals = [
+      {
+        ...pedal('p', 1500, 2000),
+        travel: [
+          { ms: 0, position: 1 },
+          { ms: 1000, position: 1 },
+          { ms: 1500, position: 0.5 },
+          { ms: 2000, position: 0 },
+        ],
+      },
+    ];
+
+    msm.shiftToFirstOnset();
+
+    const shifted = at(msm.pedals, 0, 'pedal');
+    expect(shifted['milliseconds.date']).toBe(0);
+    expect(shifted['milliseconds.date.end']).toBe(1500);
+    // the vertices at 2500, 3000 and 3500 ms of the recording, 500, 1000 and 1500 after the shift
+    expect(shifted.travel).toEqual([
+      { ms: 0, position: 1 },
+      { ms: 500, position: 1 },
+      { ms: 1000, position: 0.5 },
+      { ms: 1500, position: 0 },
+    ]);
+  });
+
   test('a score with no recorded onset is left alone', () => {
     // `Math.min()` of nothing is `Infinity`, and the pedal loop subtracted it unguarded.
     const msm = new Alignment([note('a', 0), note('b', 720)]);

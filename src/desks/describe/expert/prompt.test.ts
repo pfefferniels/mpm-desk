@@ -133,7 +133,7 @@ describe('the piece', () => {
         expect(presses.map((press) => press.split('\t')[0])).toEqual(
             pedals.played.map((press) => press.id),
         );
-        expect(presses[0]).toBe('soft-0\tsoft\t-1824\t75715');
+        expect(presses[0]).toBe('soft-0\tsoft\t-1824\t79425');
 
         const [columns, ...groups] = under(prompt, '## Grace-note groups');
         expect(columns).toBe('group\tprincipal\tbar:beat\tnotes');
@@ -227,7 +227,17 @@ describe('what was made by hand on the other desks', () => {
                 new RegExp(`^- InsertTempo ×${tempos.length}: ticks ${first} to ${last} \\(`),
             ),
         );
-        expect(rows.at(-1)).toMatch(/^- naming no place in the score: .*MakeChoice ×1/);
+        // The choice over a range speaks of it, the choice of the whole piece of no place.
+        const choices = byHand.filter(({ name }) => name === 'MakeChoice');
+        const ranged = choices.filter(({ options }) => 'from' in options);
+        expect(rows).toContainEqual(
+            expect.stringMatching(
+                new RegExp(
+                    `^- MakeChoice ×${choices.length}: ticks ${Math.min(...ranged.map(({ options }) => options['from'] as number))} to ${Math.max(...ranged.map(({ options }) => options['to'] as number))} \\(.*; ${choices.length - ranged.length} without a place$`,
+                ),
+            ),
+        );
+        expect(rows.at(-1)).toMatch(/^- naming no place in the score: .*AlignSource ×2/);
         // What they describe is no longer assumed, and little is left of it.
         expect(prompt).toContain('- level: none, dynamics are described throughout');
     });

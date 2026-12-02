@@ -7,6 +7,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runFit } from '../../../src/fitting/fit';
+import { buildChain } from '../../../src/fitting/chain';
+import { createMpm } from '../../../src/fitting/instructions/index';
 import {
     describe as runDescription,
     type DescribeRunOptions,
@@ -581,14 +583,14 @@ describe('what a description adds to the chain', () => {
         }
         // Each goes by the id the recording gives it, which is what a call names it by: traced
         // alone, it is the one press the step was fitted to and the one the MPM holds.
+        // The presses the choices leave: the preferred take's, and over a range chosen otherwise
+        // that range's.
         const ids = played.map((press) => press.id);
         expect(new Set(ids).size).toBe(played.length);
-        expect(ids.sort()).toEqual(
-            published.alignment.pedals
-                .filter((pedal) => pedal.source === choice[0]?.options['prefer'])
-                .map((pedal) => pedal['xml:id'])
-                .sort(),
-        );
+        const chosen = published.alignment.deepClone();
+        const choices = buildChain(choice).transformers;
+        for (const call of choices) call.run(chosen, createMpm());
+        expect(ids.sort()).toEqual(chosen.pedals.map((pedal) => pedal['xml:id']).sort());
         const press = played.find(({ kind }) => kind === 'sustain')!;
         const alone = run([...choice, remark('r1', [step('InsertPedal', { pedal: press.id })])]);
         expect(alone.remarks[0]?.steps[0]).toMatchObject({
