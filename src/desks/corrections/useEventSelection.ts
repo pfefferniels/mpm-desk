@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { Alignment } from '../../fitting/alignment';
 import type { Scope } from '../../fitting/instructions/index';
 import type { ModifySelector } from '../../fitting/transformers/modification/Modify';
-import { rangeCovering, reachedTo } from '../dateRange';
+import { selectNotes, type SelectionModifiers } from '../selection';
 
 /**
  * What was clicked. A pedal has no symbolic date, which is why only a note carries one.
@@ -14,24 +14,16 @@ export type Clicked =
     | { kind: 'note'; ids: readonly string[]; date: number }
     | { kind: 'pedal'; id: string };
 
-/** The two keys that mean something on a plot of events, and nothing else about the event. */
-export interface SelectionModifiers {
-    metaKey: boolean;
-    shiftKey: boolean;
-}
-
 /**
  * Which events a correction is about, and the three clicks that say so.
  *
  * - plain click — this one, and nothing else
- * - cmd/ctrl click — add to what is selected, as a list of ids
+ * - cmd click — add to what is selected, as a list of ids
  * - shift click — reach from what is selected to here, as a stretch of the tick grid
  *
  * The three produce the three arms of {@link ModifySelector} directly, so what the user drew and
- * what the call says are one thing. A shift click over a list of notes converts it into the
- * stretch spanning that list and the click; over a stretch it moves whichever end is nearer, so
- * the same gesture reaches out or pulls back in. Either way the ends come out in the grid's
- * order: see `dateRange`, and issue #26 for what an inverted pair costs.
+ * what the call says are one thing. Over notes they are the clicks Base Text scopes a choice with,
+ * and `selectNotes` answers them for both desks.
  *
  * **Pedals only ever form a list.** `from`/`to` is a stretch of the score, and a recorded pedal
  * has no place on the score — so shift over a pedal adds it to the list instead of reaching.
@@ -71,8 +63,7 @@ export const useEventSelection = (msm: Alignment, part: Scope) => {
                     };
                 }
 
-                const alone = { noteIDs: [...clicked.ids] };
-                if (!current || 'pedalIDs' in current) return alone;
+                if (!current || 'pedalIDs' in current) return { noteIDs: [...clicked.ids] };
 
                 // A press on something already selected leaves the selection alone, so that a
                 // group can be dragged by any of its members. Without it the press that begins
@@ -84,26 +75,7 @@ export const useEventSelection = (msm: Alignment, part: Scope) => {
                 )
                     return current;
 
-                if (modifiers.metaKey && 'noteIDs' in current) {
-                    // A new array, the spread being shallow: pushing into the existing one carries
-                    // the same reference into the "new" selection, and a consumer comparing
-                    // references sees no change.
-                    const held = new Set(current.noteIDs);
-                    return clicked.ids.every((id) => held.has(id))
-                        ? { noteIDs: current.noteIDs.filter((id) => !clicked.ids.includes(id)) }
-                        : { noteIDs: [...current.noteIDs, ...clicked.ids.filter((id) => !held.has(id))] };
-                }
-
-                if (modifiers.shiftKey) {
-                    if (!('noteIDs' in current)) return reachedTo(current, clicked.date);
-                    const dates = current.noteIDs
-                        .map((id) => msm.getByID(id)?.date)
-                        .filter((date): date is number => date !== undefined);
-                    if (!dates.length) return alone;
-                    return rangeCovering(clicked.date, ...dates);
-                }
-
-                return alone;
+                return selectNotes(current, clicked, modifiers, (id) => msm.getByID(id)?.date);
             });
         },
         [msm, covers],

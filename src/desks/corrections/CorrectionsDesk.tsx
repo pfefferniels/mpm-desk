@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
 import type { ScopedTransformerViewProps } from '../TransformerViewProps';
 import {
@@ -15,6 +15,9 @@ import { sameTravel } from '../../performance/pedalTravel';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
+import { PlotSwitch, type Plot } from '../PlotSwitch';
+import { usePlotInFront } from '../usePlotInFront';
+import { selectorWords } from '../selection';
 import { coveredBy, useEventSelection } from './useEventSelection';
 import { useCorrectionDeltas } from './useCorrectionDeltas';
 import { useLineGhosts } from './useLineGhosts';
@@ -31,9 +34,6 @@ import { useCallSelection } from '../../hooks/CallSelection';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
-
-/** Which plot is in front, and so which of the recording's properties is being corrected. */
-type Plot = 'velocity' | 'timing';
 
 /** A shift of the selected events in one aspect, or one press's line as drafted. */
 type Draft = { aspect: ModifyOptions['aspect']; change: number } | LineDraft;
@@ -60,8 +60,6 @@ const plotOf = ({ name, options }: Call): Plot | undefined => {
 };
 
 const signed = (change: number) => `${change > 0 ? '+' : ''}${String(change)}`;
-
-const count = (n: number, what: string) => `${String(n)} ${what}${n === 1 ? '' : 's'}`;
 
 /** Whether the drafted line says anything the recording does not. */
 const lineChanged = ({ change, before }: LineDraft): boolean =>
@@ -143,24 +141,15 @@ export const CorrectionsDesk = ({
     addTransformer,
 }: ScopedTransformerViewProps<Modify | CorrectPedal>) => {
     const editable = useEditable();
-    const { activeEvidence, activeCallIds, calls, setActiveCallIds, toggleActiveCall, removeCall } =
+    const { activeEvidence, activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } =
         useCallSelection();
     // From the document rather than the selection, whose `calls` deliberately re-renders nothing:
     // the list has to lose a correction the moment it is taken back, not when the fit answers.
     const { calls: held, editCall } = useWorkDocument();
     const corrections = useMemo(() => correctionsOf(held, part), [held, part]);
 
-    // In front, the plot the selected correction is drawn on, so that a link to a press's line
-    // opens on the line. Taken when the selection changes rather than held to it, so the reader can
-    // still switch plots with a call selected; compared by the ids, not by the set that holds them.
-    const selectedPlot = calls.filter((call) => activeCallIds.has(call.id)).map(plotOf).find(Boolean);
-    const selectedCalls = [...activeCallIds].sort().join(' ');
-    const [plot, setPlot] = useState<Plot>(selectedPlot ?? 'velocity');
-    const [lastSelectedCalls, setLastSelectedCalls] = useState(selectedCalls);
-    if (lastSelectedCalls !== selectedCalls) {
-        setLastSelectedCalls(selectedCalls);
-        if (selectedPlot) setPlot(selectedPlot);
-    }
+    // Which plot is in front, and so which of the recording's properties is being corrected.
+    const [plot, setPlot] = usePlotInFront(plotOf, 'velocity');
     const [draft, setDraft] = useState<Draft>();
     const [pending, setPending] = useState<Pending>();
     const [expanding, setExpanding] = useState(false);
@@ -208,13 +197,7 @@ export const CorrectionsDesk = ({
             : undefined;
 
     /** What the selection covers, or nothing at all while there is no selection to describe. */
-    const scopeLabel = !selection
-        ? undefined
-        : 'noteIDs' in selection
-          ? count(selection.noteIDs.length, 'note')
-          : 'pedalIDs' in selection
-            ? count(selection.pedalIDs.length, 'pedal')
-            : `ticks ${String(selection.from)}–${String(selection.to)}`;
+    const scopeLabel = selection && selectorWords(selection);
 
     const shift = draft && draft.aspect !== 'line' ? draft : undefined;
     const unit = shift?.aspect === 'velocity' ? '' : ' ms';
@@ -343,27 +326,16 @@ export const CorrectionsDesk = ({
     return (
         <div>
             <DeskToolbar>
-                <ToolGroup label="Plot">
-                    <ToggleButtonGroup
-                        value={plot}
-                        exclusive
-                        // An exclusive group answers a click on the pressed button with `null`,
-                        // and this desk has no "no plot" — dropping that click leaves the switch
-                        // where it was, which is what a two-way switch should do.
-                        onChange={(_, next: Plot | null) => {
-                            if (next === null || next === plot) return;
-                            // The selection carries over — the same events are on both plots —
-                            // but a draft cannot: its `change` is velocity steps on one plot and
-                            // milliseconds or a line on the other.
-                            setDraft(undefined);
-                            setPlot(next);
-                        }}
-                        size="small"
-                    >
-                        <ToggleButton value="velocity">Velocity</ToggleButton>
-                        <ToggleButton value="timing">Timing</ToggleButton>
-                    </ToggleButtonGroup>
-                </ToolGroup>
+                <PlotSwitch
+                    plot={plot}
+                    onChange={(next) => {
+                        // The selection carries over — the same events are on both plots — but a
+                        // draft cannot: its `change` is velocity steps on one plot and
+                        // milliseconds or a line on the other.
+                        setDraft(undefined);
+                        setPlot(next);
+                    }}
+                />
 
                 {editable && (
                     <ToolGroup>

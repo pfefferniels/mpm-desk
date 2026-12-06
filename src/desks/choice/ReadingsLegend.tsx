@@ -2,10 +2,11 @@ import { Box } from "@mui/material"
 import { Fragment } from "react"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { preferencesOf, readingName, type Preferred } from "./readings"
+import type { Plot } from "../PlotSwitch"
 
 interface ReadingsLegendProps {
     /** The plot in front, whose aspect the counts and the key are about. */
-    plot: 'velocity' | 'timing'
+    plot: Plot
     /** Every reading, in the order the desk colours them. */
     readings: readonly string[]
     colorFor: (source: string) => string

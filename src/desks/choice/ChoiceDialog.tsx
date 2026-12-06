@@ -18,6 +18,7 @@ import {
 } from "@mui/material"
 import type { AlignedPedal } from "../../fitting/alignment"
 import type { ChoiceAspect } from "../../fitting/transformers/choice/MakeChoice"
+import type { Plot } from "../PlotSwitch"
 
 type PedalType = AlignedPedal['type']
 
@@ -31,7 +32,7 @@ export interface Chosen {
 
 interface ChoiceDialogProps {
     /** The plot in front: what a choice made from it takes. */
-    plot: 'velocity' | 'timing'
+    plot: Plot
     /** Where the choice is: `3 notes`, `ticks 720–1440`, `the whole piece`. */
     about: string
     /** Whether it covers the whole piece, where a choice of the timing takes the pedalling too. */

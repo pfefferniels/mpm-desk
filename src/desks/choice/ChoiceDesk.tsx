@@ -1,4 +1,3 @@
-import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Clear } from "@mui/icons-material"
 import { useMemo, useState, type MouseEvent } from "react"
 import { ScopedTransformerViewProps } from "../TransformerViewProps"
@@ -11,7 +10,10 @@ import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { PEDAL_LABEL_WIDTH } from "../pedalGeometry"
-import { rangeCovering, reachedTo } from "../dateRange"
+import { rangeCovering } from "../dateRange"
+import { PlotSwitch, type Plot } from "../PlotSwitch"
+import { selectNotes, selectorWords } from "../selection"
+import { usePlotInFront } from "../usePlotInFront"
 import { useEditable } from "../../hooks/Editing"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useScoreDocument } from "../../hooks/ScoreDocument"
@@ -39,9 +41,6 @@ const colors = [
     "#911eb4"
 ]
 
-/** Which plot is in front, and so which of the readings' aspects a choice made now takes. */
-type Plot = 'velocity' | 'timing'
-
 /** What the choice being made covers: some notes, or a stretch, and of a stretch maybe its pedals. */
 type Scope = NoteChoice | RangeChoice
 
@@ -52,15 +51,9 @@ const plotOf = (call: Call): Plot | undefined => {
     return 'prefer' in options && options.aspect === 'velocity' ? 'velocity' : 'timing'
 }
 
-const count = (n: number, what: string) => `${String(n)} ${what}${n === 1 ? '' : 's'}`
-
 /** Where the scope is, in words: `3 notes`, `ticks 720–1440`, `the whole piece`. */
 const scopeWhere = (scope: Scope | undefined): string =>
-    !scope
-        ? 'the whole piece'
-        : 'noteIDs' in scope
-          ? count(scope.noteIDs.length, 'note')
-          : `ticks ${String(scope.from)}–${String(scope.to)}`
+    (scope && selectorWords(scope)) ?? 'the whole piece'
 
 /** The scope as the toolbar says it, which names the pedals of a stretch of the pedalling too. */
 const scopeLabel = (scope: Scope | undefined): string => {
@@ -99,7 +92,7 @@ const stretchOf = ([first, ...more]: readonly number[]) =>
  */
 export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
     const editable = useEditable()
-    const { activeEvidence, activeCallIds, calls } = useCallSelection()
+    const { activeEvidence } = useCallSelection()
     const { pristine } = useScoreDocument()
     const { followed } = useFollowBack()
     const followedNotes = useMemo(() => new Set(followed?.notes), [followed])
@@ -110,17 +103,8 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
     const takenVelocity = useMemo(() => takenVelocities(recorded, msm), [recorded, msm])
     const presses = useMemo(() => pressStates(recorded, msm), [recorded, msm])
 
-    // In front, the plot the selected choice is drawn on, so that a link to a choice of the
-    // velocity opens on the velocity. Taken when the selection changes rather than held to it, so
-    // the reader can still switch plots with a call selected, as on the corrections desk.
-    const selectedPlot = calls.filter(call => activeCallIds.has(call.id)).map(plotOf).find(Boolean)
-    const selectedCalls = [...activeCallIds].sort().join(' ')
-    const [plot, setPlot] = useState<Plot>(selectedPlot ?? 'timing')
-    const [lastSelectedCalls, setLastSelectedCalls] = useState(selectedCalls)
-    if (lastSelectedCalls !== selectedCalls) {
-        setLastSelectedCalls(selectedCalls)
-        if (selectedPlot) setPlot(selectedPlot)
-    }
+    // Which plot is in front, and so which of the readings' aspects a choice made now takes.
+    const [plot, setPlot] = usePlotInFront(plotOf, 'timing')
 
     const [scope, setScope] = useState<Scope>()
     const [choosing, setChoosing] = useState(false)
@@ -167,26 +151,11 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
     }, [scope, readings])
 
     const onNote = (e: MouseEvent<Element>, ids: readonly string[], date: number) => {
-        if (e.metaKey && scope && 'noteIDs' in scope) {
-            const all = ids.every(id => scope.noteIDs.includes(id))
-            const noteIDs = all
-                ? scope.noteIDs.filter(other => !ids.includes(other))
-                : [...scope.noteIDs, ...ids.filter(id => !scope.noteIDs.includes(id))]
-            setScope({ noteIDs })
-        }
-        else if (e.shiftKey && scope) {
-            if ('noteIDs' in scope) {
-                // A cmd-click can take the last id back out, leaving nothing to reach from — and
-                // `Math.min` over no dates is `Infinity`. The click stands on its own there.
-                const picked = datesOf(scope.noteIDs)
-                setScope(picked.length ? rangeCovering(date, ...picked) : { noteIDs: [...ids] })
-            }
-            else {
-                // A stretch of the pedalling stays one: the note says how far, not what is taken.
-                setScope({ ...reachedTo(scope, date), ...(scope.pedals && { pedals: scope.pedals }) })
-            }
-        }
-        else setScope({ noteIDs: [...ids] })
+        const next = selectNotes(scope, { ids, date }, e, id => dateOf.get(id))
+        // A stretch of the pedalling stays one as it reaches: the note says how far, not what is
+        // taken. Only a stretch can carry pedals, and a click leaves one a stretch only by reaching.
+        const pedals = 'from' in next && scope && 'pedals' in scope ? scope.pedals : undefined
+        setScope(pedals ? { ...next, pedals } : next)
     }
 
     const onPress = (e: MouseEvent<Element>, pedal: AlignedPedal) => {
@@ -261,22 +230,8 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
     return (
         <>
             <DeskToolbar>
-                <ToolGroup label="Plot">
-                    <ToggleButtonGroup
-                        value={plot}
-                        exclusive
-                        // An exclusive group answers a click on the pressed button with `null`, and
-                        // this desk has no "no plot": the switch stays where it was. The scope
-                        // carries over, since the same notes are on both plots.
-                        onChange={(_, next: Plot | null) => {
-                            if (next !== null) setPlot(next)
-                        }}
-                        size="small"
-                    >
-                        <ToggleButton value="velocity">Velocity</ToggleButton>
-                        <ToggleButton value="timing">Timing</ToggleButton>
-                    </ToggleButtonGroup>
-                </ToolGroup>
+                {/* The scope carries over, since the same notes are on both plots. */}
+                <PlotSwitch plot={plot} onChange={setPlot} />
 
                 {/*
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
