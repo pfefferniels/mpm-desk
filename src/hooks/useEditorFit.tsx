@@ -3,7 +3,7 @@ import { Alignment } from '../fitting/alignment';
 import { parseMPM, type Mpm } from '../fitting/instructions/index';
 import type { InstructionType } from '../fitting/instructions/index';
 import { deriveResidual, type Residual } from '../fitting/residual';
-import type { FitResult } from '../fitting/fit';
+import type { FitResult, Ground } from '../fitting/fit';
 import { isDocumentCall } from '../fitting/chain';
 import type { FitReply, FitRequest } from '../fitting/fit.worker';
 import type { WorkFile } from '../model/Work';
@@ -44,6 +44,8 @@ interface EditorFit {
     found: Mpm | null;
     /** The recording as the chain left it, rebuilt as an `Alignment`. */
     alignment: Alignment | null;
+    /** The recording as the corrections left it, for the desk that makes them; see `FitResult.corrected`. */
+    corrected: Alignment | null;
     /** What the MPM does not explain, with the open desk's own dimension held out. */
     residual: Residual | null;
     /** A newer fit is running; what is on screen is the one before it. */
@@ -173,14 +175,8 @@ export const useEditorFit = ({
         return xml === undefined ? null : parseMPM(xml);
     }, [result, input]);
 
-    const alignment = useMemo(() => {
-        if (!result) return null;
-        const rebuilt = new Alignment(result.ground.notes, result.ground.timeSignatures);
-        rebuilt.pedals = result.ground.pedals;
-        rebuilt.graces = result.ground.graces;
-        rebuilt.tiedPrincipals = result.ground.tiedPrincipals;
-        return rebuilt;
-    }, [result]);
+    const alignment = useMemo(() => (result ? alignmentOf(result.ground) : null), [result]);
+    const corrected = useMemo(() => (result ? alignmentOf(result.corrected) : null), [result]);
 
     /**
      * The hold-out, as one value that only changes when the hold-out does.
@@ -208,5 +204,13 @@ export const useEditorFit = ({
         return deriveResidual(alignment, mpm, without ? { without } : {});
     }, [alignment, mpm, without]);
 
-    return { result, mpm, found, alignment, residual, pending, problems, error };
+    return { result, mpm, found, alignment, corrected, residual, pending, problems, error };
+};
+
+const alignmentOf = (ground: Ground): Alignment => {
+    const rebuilt = new Alignment(ground.notes, ground.timeSignatures);
+    rebuilt.pedals = ground.pedals;
+    rebuilt.graces = ground.graces;
+    rebuilt.tiedPrincipals = ground.tiedPrincipals;
+    return rebuilt;
 };

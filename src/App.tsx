@@ -202,7 +202,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
         [selectedDesk],
     );
 
-    const { result, mpm, found, alignment, residual, pending, problems, error } = useEditorFit({
+    const { result, mpm, found, alignment, corrected, residual, pending, problems, error } = useEditorFit({
         work,
         pristine,
         holdOut: deskEntry?.holdOut,
@@ -961,7 +961,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
             ?.unavailable?.(documentFacts);
 
     const deskProps = {
-        msm: alignment,
+        msm: deskEntry?.plotsCorrected && corrected ? corrected : alignment,
         mpm,
         found,
         residual,

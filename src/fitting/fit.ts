@@ -16,9 +16,10 @@
  */
 import { buildChain } from './chain';
 import { validate } from './transformers/Order';
+import { getTransformerOrder } from './transformers/TransformerRegistry';
 import { createMpm, exportMPM } from './instructions/index';
 import { clearResidualCache, deriveResidual, residualStats } from './residual';
-import type { AlignedGrace, AlignedNote, AlignedPedal, Alignment, ScoreNote } from './alignment';
+import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal, type ScoreNote } from './alignment';
 import type { DatedTimeSignature } from './timeSignature';
 import type { Call, WorkFile } from '../model/Work';
 
@@ -47,6 +48,37 @@ export interface Ground {
     /** Needed to rebuild an `Alignment`; the accentuation and tempo desks read the metre off it. */
     timeSignatures: DatedTimeSignature[];
 }
+
+/**
+ * The last of the calls that edit the recording rather than fit to it. Everything ranked after it
+ * reads the recording, and some of what does also writes into it: `InsertDynamicsGradient` sets
+ * every note of a rolled chord to the velocity its ramp starts from, `InsertTemporalSpread`
+ * collapses the chord's onsets onto one, `InsertTempo` moves every onset to the first.
+ */
+const LAST_CORRECTION = 'Modify';
+
+/**
+ * The copy moved by as much as the chain moved the recording after it was taken, so that an event
+ * the chain did not otherwise touch is at the same millisecond in both: `InsertTempo` puts the
+ * first onset at zero, and a desk drawing the copy shares its time axis with every other desk.
+ */
+const onTheSameClock = (ground: Ground, shifted: number): Ground => {
+    if (!shifted) return ground;
+    const moved = new Alignment(ground.notes, ground.timeSignatures);
+    moved.pedals = ground.pedals;
+    moved.graces = ground.graces;
+    moved.shiftBy(shifted);
+    return { ...ground, pedals: moved.pedals, graces: moved.graces };
+};
+
+const groundOf = (alignment: Alignment): Ground =>
+    structuredClone({
+        notes: alignment.allNotes,
+        pedals: alignment.pedals,
+        graces: alignment.graces,
+        tiedPrincipals: alignment.tiedPrincipals,
+        timeSignatures: alignment.timeSignatures,
+    });
 
 /**
  * What one call of the run is answerable for: the elements it wrote, where it acted, and what of
@@ -94,6 +126,17 @@ export interface FitResult {
     before: Partial<Record<string, string>>;
     /** The recording the chain was fitted to, as the chain left it — every desk's ground. */
     ground: Ground;
+    /**
+     * The recording as the corrections left it: after `MakeChoice`, `CorrectPedal` and `Modify`,
+     * before the first call that reads it.
+     *
+     * What the corrections desk draws. A correction is a claim about what the roll recorded, so it
+     * has to be made on the recording, not on what the fitters left of it — over {@link ground}, a
+     * rolled chord shows one velocity, the one `InsertDynamicsGradient` reduced its notes to once
+     * it had written their spread into an ornament, and every note of it is corrected from there.
+     * A copy, since the chain goes on writing into the alignment after it is taken.
+     */
+    corrected: Ground;
     /** Per call: the elements it is answerable for, and where it acted. */
     outcomes: CallOutcome[];
     /** Calls naming a transformer this build does not have. Reported, never dropped in silence. */
@@ -154,13 +197,26 @@ export function runFit(
 
     const mpm = createMpm();
     const before: Partial<Record<string, string>> = {};
+    // By rank rather than by watching for the last correction to go past: a chain may hold none,
+    // and the recording as the corrections left it is then the one the first fitter is handed. A
+    // name the registry does not know ranks after everything, as `compareTransformers` has it.
+    const order = getTransformerOrder();
+    const lastCorrection = order.indexOf(LAST_CORRECTION);
+    const correcting = (name: string) => {
+        const rank = order.indexOf(name);
+        return rank !== -1 && rank <= lastCorrection;
+    };
+    let corrected: Ground | undefined;
     const startedAt = Date.now();
     for (const transformer of transformers) {
         if (wanted.includes(transformer.name) && before[transformer.name] === undefined) {
             before[transformer.name] = exportMPM(mpm);
         }
+        if (corrected === undefined && !correcting(transformer.name)) corrected = groundOf(alignment);
         transformer.run(alignment, mpm);
     }
+    corrected ??= groundOf(alignment);
+    corrected = onTheSameClock(corrected, alignment.shifted);
     const chainMs = Date.now() - startedAt;
 
     // Read once, after the run. A `<pedal>` has no symbolic date of its own, so placing one is
@@ -199,6 +255,7 @@ export function runFit(
             tiedPrincipals: alignment.tiedPrincipals,
             timeSignatures: alignment.timeSignatures,
         },
+        corrected,
         outcomes,
         unknown,
         timing: { chainMs, residual: { ...residualStats } },

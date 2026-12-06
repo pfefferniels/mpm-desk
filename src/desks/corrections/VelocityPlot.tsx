@@ -106,6 +106,22 @@ export const VelocityPlot = ({
     );
     const screenY = axis.y;
 
+    /**
+     * The notes behind each dot, by `date:velocity`: every note of the chord struck at that
+     * velocity. A dot is pressed, selected and dragged as all of them, since nothing on the plot
+     * tells them apart.
+     */
+    const notesOfDot = useMemo(() => {
+        const notes = new Map<string, string[]>();
+        for (const note of msm.in(part).notes()) {
+            const key = `${String(note.date)}:${String(note.velocity)}`;
+            const ids = notes.get(key);
+            if (ids) ids.push(note['xml:id']);
+            else notes.set(key, [note['xml:id']]);
+        }
+        return notes;
+    }, [msm, part]);
+
     /** `date:velocity` of every dot a corrected note is drawn as. */
     const evidenced = useMemo(() => {
         const dots = new Set<string>();
@@ -146,7 +162,10 @@ export const VelocityPlot = ({
         // of flattening against the ends, and rounded inwards, so a corrected velocity that is
         // not a whole number still moves by whole steps.
         for (const segment of segments) {
-            if (!segment.noteID || !selected.has(segment.noteID)) continue;
+            if (!segment.noteID) continue;
+            const dot = `${String(segment.date.start)}:${String(segment.velocity)}`;
+            const ids = notesOfDot.get(dot) ?? [segment.noteID];
+            if (!ids.some((id) => selected.has(id))) continue;
             if (segment.velocity + delta > axis.max) delta = Math.floor(axis.max - segment.velocity);
             if (segment.velocity + delta < axis.min) delta = Math.ceil(axis.min - segment.velocity);
         }
@@ -160,6 +179,8 @@ export const VelocityPlot = ({
 
     for (const [i, segment] of segments.entries()) {
         const x = segment.date.start * stretchX;
+        const dot = `${String(segment.date.start)}:${String(segment.velocity)}`;
+        const ids = notesOfDot.get(dot) ?? (segment.noteID ? [segment.noteID] : []);
         const committed = segment.noteID ? ghosts.get(segment.noteID) : undefined;
         if (committed) {
             marks.push(
@@ -175,7 +196,7 @@ export const VelocityPlot = ({
             );
         }
 
-        const displaced = segment.noteID !== undefined && previewIds.has(segment.noteID) && preview !== 0;
+        const displaced = preview !== 0 && ids.some((id) => previewIds.has(id));
         if (displaced) {
             marks.push(
                 <DeltaGhost
@@ -190,7 +211,7 @@ export const VelocityPlot = ({
             );
         }
 
-        if (evidenced.has(`${String(segment.date.start)}:${String(segment.velocity)}`)) {
+        if (evidenced.has(dot)) {
             marks.push(
                 // The date in `data-evidence` itself: `data-date` names the dot, and a ring
                 // stamped with it would be found in its place.
@@ -213,7 +234,7 @@ export const VelocityPlot = ({
                 key={`velocity_${segment.date.start}_${i}`}
                 segment={{
                     ...segment,
-                    active: segment.noteID !== undefined && selected.has(segment.noteID),
+                    active: ids.some((id) => selected.has(id)),
                 }}
                 datePlayed={datePlayed}
                 stretchX={stretchX}
@@ -221,12 +242,12 @@ export const VelocityPlot = ({
                 handlePlay={handlePlay}
                 cursor={editable ? 'ns-resize' : undefined}
                 onDragStart={editable ? (_, e) => {
-                    if (!segment.noteID) return;
+                    if (ids.length === 0) return;
                     // Selecting comes first and is not conditional on the rest: the same press
                     // says what the correction is about and opens the drag that says how much,
                     // and only the second half needs the element's screen matrix.
                     onSelect(
-                        { kind: 'note', id: segment.noteID, date: segment.date.start },
+                        { kind: 'note', ids, date: segment.date.start },
                         { metaKey: e.metaKey, shiftKey: e.shiftKey },
                     );
 

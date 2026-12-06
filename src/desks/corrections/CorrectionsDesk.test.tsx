@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useReducer, useState } from 'react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
 import type { Call } from '../../model/Work';
+import { EMPTY_WORK, initialHistory, workHistoryReducer } from '../../model/workReducer';
+import { WorkDocumentProvider } from '../../hooks/WorkDocument';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import type { CallOutcome } from '../../fitting/fit';
@@ -92,8 +94,8 @@ const pressWithLine = (id: string): AlignedPedal => ({
     travel: line,
 });
 
-const alignment = () => {
-    const msm = new Alignment([note('a', 0), note('b', 720, { velocity: 80 })]);
+const alignment = (notes: readonly AlignedNote[] = [note('a', 0), note('b', 720, { velocity: 80 })]) => {
+    const msm = new Alignment(notes.map((n) => ({ ...n })));
     msm.pedals = [pedal('p1'), pressWithLine('p2')];
     return msm;
 };
@@ -115,10 +117,12 @@ interface MountOptions {
     editable?: boolean;
     /** The calls selected, and what the run reported for them. */
     selected?: { ids: string[]; outcomes: CallOutcome[] };
+    /** The recording, where the two notes of the default one will not do. */
+    notes?: readonly AlignedNote[];
 }
 
-const mount = (initialCalls: readonly Call[] = [], { editable = true, selected }: MountOptions = {}) => {
-    const msm = alignment();
+const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, notes }: MountOptions = {}) => {
+    const msm = alignment(notes);
     const mpm = createMpm();
     const addTransformer = vi.fn();
 
@@ -127,13 +131,26 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected }
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
+    // What the document holds and what is selected, as the harness last rendered them.
+    const state: { calls: readonly Call[]; active: ReadonlySet<string> } = { calls: initialCalls, active: new Set() };
+
     const Harness = () => {
-        const [calls, setCalls] = useState<readonly Call[]>(initialCalls);
+        // The editor's own reducer, so that a call removed or edited from the desk's list is
+        // removed or edited as `App` would do it.
+        const [history, dispatch] = useReducer(
+            workHistoryReducer,
+            initialHistory({ ...EMPTY_WORK, provenance: [...initialCalls] }),
+        );
+        const calls = history.present.provenance;
+        const [active, setActive] = useState<Set<string>>(() => new Set(selected?.ids ?? []));
+        state.calls = calls;
+        state.active = active;
 
         return (
             <EditingContext value={editable}>
+                <WorkDocumentProvider history={history} dispatch={dispatch}>
                 <NotesProvider notes={msm.allNotes}>
-                    <ScoreDocumentProvider mei={undefined} setMei={vi.fn()} recording="" pristine={alignment()}>
+                    <ScoreDocumentProvider mei={undefined} setMei={vi.fn()} recording="" pristine={alignment(notes)}>
                         <ScrollSyncProvider
                             symbolicZoom={20}
                             physicalZoom={20}
@@ -143,9 +160,9 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected }
                             <CallSelectionProvider
                                 calls={calls}
                                 outcomes={selected?.outcomes ?? []}
-                                activeCallIds={new Set(selected?.ids ?? [])}
-                                setActiveCallIds={vi.fn()}
-                                onRemoveCalls={vi.fn()}
+                                activeCallIds={active}
+                                setActiveCallIds={setActive}
+                                onRemoveCalls={(ids) => dispatch({ type: 'remove-calls', ids })}
                                 focusCall={vi.fn()}
                             >
                                 <DeskToolbarProvider target={bar}>
@@ -159,14 +176,14 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected }
                                         setSecondary={vi.fn()}
                                         addTransformer={(transformer) => {
                                             addTransformer(transformer);
-                                            setCalls((current) => [
-                                                ...current,
-                                                {
+                                            dispatch({
+                                                type: 'add-call',
+                                                call: {
                                                     id: transformer.id,
                                                     name: transformer.name,
                                                     options: transformer.options as unknown as Record<string, unknown>,
                                                 },
-                                            ]);
+                                            });
                                         }}
                                     />
                                 </DeskToolbarProvider>
@@ -174,14 +191,19 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected }
                         </ScrollSyncProvider>
                     </ScoreDocumentProvider>
                 </NotesProvider>
+                </WorkDocumentProvider>
             </EditingContext>
         );
     };
 
     render(<Harness />);
 
-    return { msm, addTransformer };
+    return { msm, addTransformer, state };
 };
+
+/** The hollow rings of the ghosts on the plot, and not the ones the key draws to explain them. */
+const plotGhosts = () =>
+    [...document.querySelectorAll('circle[fill="none"]')].filter((ring) => !ring.closest('[data-key]'));
 
 /** The dot the velocity plot draws for a note, found by the date it is stamped with. */
 const dotAt = (date: number) => {
@@ -278,6 +300,33 @@ describe('the velocity plot', () => {
         expect(document.querySelectorAll('circle[data-date]')).toHaveLength(2);
     });
 
+    it('draws a chord struck at two velocities as two dots, and a dot moves every note under it', () => {
+        const { addTransformer } = mount([], {
+            notes: [
+                note('a', 0, { velocity: 50 }),
+                note('b', 0, { velocity: 50, 'midi.pitch': 64 }),
+                note('c', 0, { velocity: 70, 'midi.pitch': 67 }),
+            ],
+        });
+
+        const dots = [...document.querySelectorAll('circle[data-date="0"]')];
+        expect(dots).toHaveLength(2);
+
+        // The softer one sits lower on the plot.
+        const soft = dots.reduce((lower, dot) =>
+            Number(dot.getAttribute('cy')) > Number(lower.getAttribute('cy')) ? dot : lower,
+        );
+        drag(soft, { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
+        clickToolbarButton('Apply +5 to 2 notes');
+
+        expect(sentOptions(addTransformer)).toEqual({
+            noteIDs: ['a', 'b'],
+            scope: 'global',
+            aspect: 'velocity',
+            change: 5,
+        });
+    });
+
     it('sends nothing until a selected dot has actually been dragged', () => {
         const { addTransformer } = mount();
 
@@ -298,7 +347,7 @@ describe('the velocity plot', () => {
         ]);
 
         // One ghost, drawn three velocity steps above the dot it belongs to.
-        const ghosts = document.querySelectorAll('circle[fill="none"]');
+        const ghosts = plotGhosts();
         expect(ghosts).toHaveLength(1);
     });
 
@@ -529,7 +578,7 @@ describe('what a gesture turns into', () => {
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
         // The sent correction is previewed once and only once: the blue ghost that says where the
         // dot came from, and no grey one beside it double-counting the call now in the chain.
-        const ghosts = [...document.querySelectorAll('circle[fill="none"]')];
+        const ghosts = plotGhosts();
         expect(ghosts).toHaveLength(1);
         expect(ghosts[0]?.getAttribute('stroke')).toBe('hsl(220, 60%, 50%)');
     });
@@ -849,5 +898,161 @@ describe('what a selected call corrected', () => {
         showRoll();
 
         expect(document.querySelectorAll('[data-evidence]')).toHaveLength(0);
+    });
+});
+
+describe('the corrections already made', () => {
+    const shift: Call = {
+        id: 'shift',
+        name: 'Modify',
+        options: { scope: 'global', aspect: 'velocity', change: -6, noteIDs: ['b'] },
+    };
+    const expansion: Call = {
+        id: 'expansion',
+        name: 'Modify',
+        options: { scope: 'global', aspect: 'velocity', points: [[35, 20], [54, 46]] },
+    };
+    const later: Call = {
+        id: 'later',
+        name: 'Modify',
+        options: { scope: 'global', aspect: 'onset', change: 30, noteIDs: ['a'] },
+    };
+    /** What the run reported each of them corrected, none of them selected yet. */
+    const reported: MountOptions = {
+        selected: {
+            ids: [],
+            outcomes: [
+                { id: 'shift', elements: [], range: null, evidence: ['b'] },
+                { id: 'expansion', elements: [], range: null, evidence: ['a', 'b'] },
+            ],
+        },
+    };
+
+    const list = () => element('[data-corrections]');
+    const rowOf = (id: string) => element(`[data-corrections] [data-call="${id}"]`);
+    const clickIn = (row: Element, name: string | RegExp) => {
+        const button = within(row as HTMLElement).getByRole('button', { name });
+        act(() => {
+            button.click();
+        });
+    };
+
+    it('lists those the plot in front draws, the expansions first, and counts the others', () => {
+        mount([shift, later, expansion], reported);
+
+        expect([...list().querySelectorAll('[data-call]')].map((row) => row.getAttribute('data-call'))).toEqual([
+            'expansion',
+            'shift',
+        ]);
+        expect(rowOf('expansion')).toHaveTextContent('Expand velocity 35 → 20, 54 → 46 · every note');
+        expect(rowOf('shift')).toHaveTextContent('-6 velocity · 1 note');
+        expect(list()).toHaveTextContent('1 more on the Timing plot.');
+
+        showRoll();
+        expect(rowOf('later')).toHaveTextContent('+30 ms onset · 1 note');
+    });
+
+    it('selects one on a click, which rings what it corrected, and lets go of it on another', () => {
+        mount([shift, expansion], reported);
+
+        clickIn(rowOf('shift'), /^-6 velocity/);
+        expect(within(rowOf('shift') as HTMLElement).getByRole('button', { name: /^-6 velocity/ })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+        expect([...document.querySelectorAll('circle[data-evidence]')].map((ring) => ring.getAttribute('data-evidence'))).toEqual(['720']);
+
+        clickIn(rowOf('shift'), /^-6 velocity/);
+        expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(0);
+    });
+
+    it('takes one back with ✕', () => {
+        const { state } = mount([shift, expansion], reported);
+
+        clickIn(rowOf('shift'), /^Remove/);
+
+        expect(state.calls.map(({ id }) => id)).toEqual(['expansion']);
+        expect(document.querySelector('[data-corrections] [data-call="shift"]')).toBeNull();
+    });
+
+    it('changes the amount of a shift where it stands, under its id', () => {
+        const { state, addTransformer } = mount([shift, expansion], reported);
+
+        clickIn(rowOf('shift'), /^Edit/);
+        const field = screen.getByLabelText('Change (velocity steps)');
+        expect(field).toHaveValue(-6);
+        act(() => {
+            fireEvent.change(field, { target: { value: '-4' } });
+        });
+        act(() => {
+            screen.getByRole('button', { name: 'Apply' }).click();
+        });
+
+        expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
+        expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
+        expect(addTransformer).not.toHaveBeenCalled();
+        expect(rowOf('shift')).toHaveTextContent('-4 velocity · 1 note');
+    });
+
+    it('refuses a shift of nothing, or of what it shifts already', () => {
+        mount([shift], reported);
+
+        clickIn(rowOf('shift'), /^Edit/);
+        expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+        act(() => {
+            fireEvent.change(screen.getByLabelText('Change (velocity steps)'), { target: { value: '0' } });
+        });
+        expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    });
+
+    it('retypes the points of an expansion where it stands', () => {
+        const { state } = mount([expansion, shift], reported);
+
+        clickIn(rowOf('expansion'), /^Edit/);
+        const fresh = screen.getAllByLabelText('New (velocity)') as HTMLInputElement[];
+        expect(fresh.map((field) => field.value)).toEqual(['20', '46']);
+        expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+        act(() => {
+            fireEvent.change(fresh[0]!, { target: { value: '25' } });
+        });
+        act(() => {
+            screen.getByRole('button', { name: 'Apply' }).click();
+        });
+
+        expect(state.calls.map(({ id }) => id)).toEqual(['expansion', 'shift']);
+        expect(state.calls[0]?.options['points']).toEqual([
+            [35, 25],
+            [54, 46],
+        ]);
+    });
+
+    it('says how to make one where there is none', () => {
+        mount();
+
+        expect(list()).toHaveTextContent('No velocity corrections yet');
+        expect(list()).toHaveTextContent('Press a dot, drag it up or down, and Apply.');
+    });
+
+    it('in the viewer, can be selected and read, and neither edited nor taken back', () => {
+        mount([shift], { ...reported, editable: false });
+
+        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Edit/ })).toBeNull();
+        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Remove/ })).toBeNull();
+        clickIn(rowOf('shift'), /^-6 velocity/);
+        expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(1);
+    });
+});
+
+describe('the key', () => {
+    it('says what each mark of the plot in front means', () => {
+        mount();
+
+        expect(element('[data-key="velocity"]')).toHaveTextContent('where the roll had it, before the corrections');
+        expect(element('[data-key="velocity"]')).toHaveTextContent('Blue ring round a dot: changed by the correction selected');
+
+        showRoll();
+        expect(element('[data-key="timing"]')).toHaveTextContent('the pedal line the roll had, before it was redrawn');
+        expect(document.querySelector('[data-key="velocity"]')).toBeNull();
     });
 });

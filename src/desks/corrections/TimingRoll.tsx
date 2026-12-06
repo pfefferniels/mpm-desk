@@ -419,7 +419,7 @@ export const TimingRoll = ({
                 style={editable ? { cursor: 'ew-resize' } : undefined}
                 onMouseDown={
                     editable
-                        ? (e) => beginDrag(e, { kind: 'note', id, date: note.date }, x, rectWidth)
+                        ? (e) => beginDrag(e, { kind: 'note', ids: [id], date: note.date }, x, rectWidth)
                         : undefined
                 }
             />,

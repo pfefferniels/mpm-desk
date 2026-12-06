@@ -438,6 +438,21 @@ export class Alignment {
     // Folded rather than spread, for the reason given on `lastDate`.
     const min = notesWithOnset.reduce((acc, n) => Math.min(acc, n['milliseconds.date']), Infinity);
     if (!min) return;
+    this.shiftBy(min);
+  }
+
+  /**
+   * How far {@link shiftToFirstOnset} has moved the recording's zero, all told, in milliseconds.
+   *
+   * So that a copy taken before the move can be put on the same clock afterwards (`runFit`'s
+   * `corrected`), by {@link shiftBy}.
+   */
+  public shifted = 0;
+
+  /** Every recorded event `min` milliseconds earlier, as {@link shiftToFirstOnset} moves them. */
+  public shiftBy(min: number): void {
+    if (!min) return;
+    this.shifted += min;
 
     // A pedal already down before the first note starts at zero and keeps its release, which
     // is the same subtraction as every other event's — the clamp only moves the start. Its line
@@ -450,10 +465,12 @@ export class Alignment {
       if (onset < 0 && p.travel) p.travel = travelFrom(p.travel, -onset);
     });
 
-    notesWithOnset.forEach((n) => {
-      n['milliseconds.date'] -= min;
-      n['milliseconds.date.end'] -= min;
-    });
+    this.allNotes
+      .filter((n) => isDefined(n['milliseconds.date']))
+      .forEach((n) => {
+        n['milliseconds.date'] -= min;
+        n['milliseconds.date.end'] -= min;
+      });
 
     // A grace note may sound before the first note, so it may land below zero. It is left there:
     // only its distance from its principal is ever read, and clamping would change that.

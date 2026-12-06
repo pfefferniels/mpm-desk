@@ -4,8 +4,15 @@ import type { Scope } from '../../fitting/instructions/index';
 import type { ModifySelector } from '../../fitting/transformers/modification/Modify';
 import { rangeCovering, reachedTo } from '../dateRange';
 
-/** What was clicked. A pedal has no symbolic date, which is why only a note carries one. */
-export type Clicked = { kind: 'note'; id: string; date: number } | { kind: 'pedal'; id: string };
+/**
+ * What was clicked. A pedal has no symbolic date, which is why only a note carries one.
+ *
+ * A mark can stand for several notes: a dot on the velocity plot is every note of a chord struck
+ * at its velocity, and pressing it is about all of them. A bar on the roll is one note.
+ */
+export type Clicked =
+    | { kind: 'note'; ids: readonly string[]; date: number }
+    | { kind: 'pedal'; id: string };
 
 /** The two keys that mean something on a plot of events, and nothing else about the event. */
 export interface SelectionModifiers {
@@ -64,21 +71,27 @@ export const useEventSelection = (msm: Alignment, part: Scope) => {
                     };
                 }
 
-                if (!current || 'pedalIDs' in current) return { noteIDs: [clicked.id] };
+                const alone = { noteIDs: [...clicked.ids] };
+                if (!current || 'pedalIDs' in current) return alone;
 
                 // A press on something already selected leaves the selection alone, so that a
                 // group can be dragged by any of its members. Without it the press that begins
                 // the drag would first throw away everything but the one event under the cursor.
-                if (!modifiers.metaKey && !modifiers.shiftKey && covers(current, clicked.id))
+                if (
+                    !modifiers.metaKey &&
+                    !modifiers.shiftKey &&
+                    clicked.ids.every((id) => covers(current, id))
+                )
                     return current;
 
                 if (modifiers.metaKey && 'noteIDs' in current) {
                     // A new array, the spread being shallow: pushing into the existing one carries
                     // the same reference into the "new" selection, and a consumer comparing
                     // references sees no change.
-                    return current.noteIDs.includes(clicked.id)
-                        ? { noteIDs: current.noteIDs.filter((id) => id !== clicked.id) }
-                        : { noteIDs: [...current.noteIDs, clicked.id] };
+                    const held = new Set(current.noteIDs);
+                    return clicked.ids.every((id) => held.has(id))
+                        ? { noteIDs: current.noteIDs.filter((id) => !clicked.ids.includes(id)) }
+                        : { noteIDs: [...current.noteIDs, ...clicked.ids.filter((id) => !held.has(id))] };
                 }
 
                 if (modifiers.shiftKey) {
@@ -86,11 +99,11 @@ export const useEventSelection = (msm: Alignment, part: Scope) => {
                     const dates = current.noteIDs
                         .map((id) => msm.getByID(id)?.date)
                         .filter((date): date is number => date !== undefined);
-                    if (!dates.length) return { noteIDs: [clicked.id] };
+                    if (!dates.length) return alone;
                     return rangeCovering(clicked.date, ...dates);
                 }
 
-                return { noteIDs: [clicked.id] };
+                return alone;
             });
         },
         [msm, covers],

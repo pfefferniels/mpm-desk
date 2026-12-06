@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
 import type { ScopedTransformerViewProps } from '../TransformerViewProps';
 import {
@@ -22,8 +22,14 @@ import type { LineDraft } from './lineDraft';
 import { VelocityPlot } from './VelocityPlot';
 import { TimingRoll, type TimingAspect, type TimingPreview } from './TimingRoll';
 import { ExpandDialog } from './ExpandDialog';
+import { ChangeDialog } from './ChangeDialog';
+import { CorrectionsKey } from './CorrectionsKey';
+import { CorrectionsList } from './CorrectionsList';
+import { correctionsOf, type Correction } from './describeCorrection';
 import { useEditable } from '../../hooks/Editing';
 import { useCallSelection } from '../../hooks/CallSelection';
+import { useWorkDocument } from '../../hooks/WorkDocument';
+import { isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
 
 /** Which plot is in front, and so which of the recording's properties is being corrected. */
@@ -39,7 +45,9 @@ type SelectedShift = ShiftOptions & ModifySelector;
 type Pending =
     | { call: 'shift'; options: SelectedShift }
     | { call: 'line'; draft: LineDraft }
-    | { call: 'expansion'; id: string };
+    | { call: 'expansion'; id: string }
+    /** A correction said again from the list: `was` is the call as the fit still has it. */
+    | { call: 'edit'; was: Call };
 
 /**
  * The plot a correction is drawn on: a press's line and a shift in time on the roll, a velocity on
@@ -108,12 +116,26 @@ const lineTooltip = ({ change, before }: LineDraft): string =>
  * selected it is about every event of the part: the case it is made for, a claim about the scale
  * the whole roll was recorded on.
  *
+ * ## The corrections already made, and what the marks mean
+ *
+ * Under the plot, every correction the document holds that the plot in front draws, in the order
+ * the chain runs them, and a key to the marks. A correction writes no instruction, so nothing on
+ * the plot can be clicked to reach one: the list is where one is selected — which rings what it
+ * changed — said again (Edit…) or taken back (✕). An edit keeps the call where it stands, under
+ * its id; see `edit-call` in `workReducer.ts`.
+ *
+ * ## What it draws
+ *
+ * The recording as the corrections left it (`plotsCorrected` in the desk registry), not as the
+ * whole chain did: the fitters after them write back into the recording what they have explained,
+ * and a chord the dynamics gradient has read shows one velocity where the roll has several.
+ *
  * ## In the viewer
  *
  * The two plots and the switch between them, and nothing that makes a correction: no selection,
- * no drag, no line, no Apply or Expand. What the chain corrected is still drawn as it always is,
- * as the grey ghost each event or press carries back to where the roll had it, and the events a
- * selected call corrected are marked in the evidence colour.
+ * no drag, no line, no Apply or Expand, no Edit… or ✕. What the chain corrected is still drawn as
+ * it always is, as the grey ghost each event or press carries back to where the roll had it, and
+ * the events a selected call corrected are marked in the evidence colour. The list still selects.
  */
 export const CorrectionsDesk = ({
     part,
@@ -121,7 +143,12 @@ export const CorrectionsDesk = ({
     addTransformer,
 }: ScopedTransformerViewProps<Modify | CorrectPedal>) => {
     const editable = useEditable();
-    const { activeEvidence, activeCallIds, calls } = useCallSelection();
+    const { activeEvidence, activeCallIds, calls, setActiveCallIds, toggleActiveCall, removeCall } =
+        useCallSelection();
+    // From the document rather than the selection, whose `calls` deliberately re-renders nothing:
+    // the list has to lose a correction the moment it is taken back, not when the fit answers.
+    const { calls: held, editCall } = useWorkDocument();
+    const corrections = useMemo(() => correctionsOf(held, part), [held, part]);
 
     // In front, the plot the selected correction is drawn on, so that a link to a press's line
     // opens on the line. Taken when the selection changes rather than held to it, so the reader can
@@ -137,6 +164,7 @@ export const CorrectionsDesk = ({
     const [draft, setDraft] = useState<Draft>();
     const [pending, setPending] = useState<Pending>();
     const [expanding, setExpanding] = useState(false);
+    const [editing, setEditing] = useState<Correction>();
 
     const { selection, select, clear, selected } = useEventSelection(msm, part);
 
@@ -150,6 +178,7 @@ export const CorrectionsDesk = ({
         if (lastFit.part !== part) {
             setDraft(undefined);
             setExpanding(false);
+            setEditing(undefined);
             clear();
         }
         setLastFit({ msm, part });
@@ -157,9 +186,10 @@ export const CorrectionsDesk = ({
 
     const pendingModify = pending?.call === 'shift' ? pending.options : undefined;
     const unfitted = pending?.call === 'expansion' ? pending.id : undefined;
-    const velocityGhosts = useCorrectionDeltas(msm, part, 'velocity', pendingModify, unfitted);
-    const onsetGhosts = useCorrectionDeltas(msm, part, 'onset', pendingModify, unfitted);
-    const durationGhosts = useCorrectionDeltas(msm, part, 'duration', pendingModify, unfitted);
+    const stale = pending?.call === 'edit' ? pending.was : undefined;
+    const velocityGhosts = useCorrectionDeltas(msm, part, 'velocity', pendingModify, unfitted, stale);
+    const onsetGhosts = useCorrectionDeltas(msm, part, 'onset', pendingModify, unfitted, stale);
+    const durationGhosts = useCorrectionDeltas(msm, part, 'duration', pendingModify, unfitted, stale);
     const lineGhosts = useLineGhosts(msm, onsetGhosts);
 
     const preview: Draft | undefined = pending
@@ -284,6 +314,24 @@ export const CorrectionsDesk = ({
         clear();
     };
 
+    /** Say a correction again from the list, where it stands. */
+    const reword = (call: Call, options: Call['options']) => {
+        editCall(call.id, options);
+        // Until the fit answers, the alignment shows what the call said before, and its ghosts are
+        // read off that.
+        setPending({ call: 'edit', was: call });
+        setEditing(undefined);
+    };
+
+    /** A plain click selects one correction, or lets go of the one selected; ⌘ adds or drops it. */
+    const selectCorrection = (id: string, additive: boolean) => {
+        if (additive) toggleActiveCall(id);
+        else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(id) ? new Set() : new Set([id]));
+    };
+
+    const shown = corrections.filter((correction) => correction.plot === plot);
+    const editedModify = editing && isCallOf('Modify')(editing.call) ? editing.call : undefined;
+
     const applyTooltip = line
         ? lineTooltip(line)
         : !scopeLabel
@@ -374,6 +422,27 @@ export const CorrectionsDesk = ({
                 />
             )}
 
+            {editing && editedModify && editedModify.options.points !== undefined && (
+                <ExpandDialog
+                    about={editing.about}
+                    aspects={[editedModify.options.aspect]}
+                    recorded={recorded}
+                    initial={{ aspect: editedModify.options.aspect, points: editedModify.options.points }}
+                    onClose={() => setEditing(undefined)}
+                    onApply={(_, points) => reword(editedModify, { ...editedModify.options, points })}
+                />
+            )}
+
+            {editing && editedModify && editedModify.options.change !== undefined && (
+                <ChangeDialog
+                    about={editing.about}
+                    aspect={editedModify.options.aspect}
+                    change={editedModify.options.change}
+                    onClose={() => setEditing(undefined)}
+                    onApply={(change) => reword(editedModify, { ...editedModify.options, change })}
+                />
+            )}
+
             {plot === 'velocity' ? (
                 <VelocityPlot
                     msm={msm}
@@ -409,6 +478,24 @@ export const CorrectionsDesk = ({
                     evidence={activeEvidence}
                 />
             )}
+
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, pt: 1.5, px: 1 }}>
+                <Box sx={{ flex: '1 1 360px', minWidth: 0 }}>
+                    <CorrectionsList
+                        corrections={shown}
+                        plot={plot}
+                        elsewhere={corrections.length - shown.length}
+                        active={activeCallIds}
+                        editable={editable}
+                        onSelect={selectCorrection}
+                        onEdit={setEditing}
+                        onRemove={removeCall}
+                    />
+                </Box>
+                <Box sx={{ flex: '1 1 360px', minWidth: 0 }}>
+                    <CorrectionsKey plot={plot} />
+                </Box>
+            </Box>
         </div>
     );
 };

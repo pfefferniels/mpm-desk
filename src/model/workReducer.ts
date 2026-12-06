@@ -65,6 +65,13 @@ export type WorkAction =
      * The calls named by `remove` go, then `add` lands at the end of the chain in the order given.
      */
     | { type: 'replace-calls'; remove: readonly string[]; add: readonly Call[] }
+    /**
+     * One call saying something else, where it stands: the points of an expansion retyped, the
+     * amount of a shift changed. Its id and its place in the chain are kept, so the selection, an
+     * address that names it and a remark that points to it all still find it, and two expansions
+     * of one aspect still run in the order they were made.
+     */
+    | { type: 'edit-call'; id: string; options: Call['options'] }
     /** The desk bag replaced, or updated from its previous value. */
     | { type: 'set-secondary'; update: SecondaryUpdate }
     /**
@@ -471,6 +478,25 @@ export const workReducer = (state: WorkFile, action: WorkAction): WorkFile => {
                 provenance.length === state.provenance.length &&
                 provenance.every((call, i) => call === state.provenance[i]);
             return unchanged ? state : { ...state, provenance };
+        }
+
+        case 'edit-call': {
+            const was = state.provenance.find((call) => call.id === action.id);
+            if (!was) return state;
+            const call: Call = { ...was, options: action.options };
+            // Saying what it said already is no edit, and no step of undo.
+            if (spelled(call) === spelled(was)) return state;
+
+            const provenance = state.provenance.map((entry) => (entry === was ? call : entry));
+            // An expansion of velocity retyped moves the guides from the scale it drew to the one it
+            // draws now, as one taken away and put back would. See `guides.ts`.
+            return {
+                ...state,
+                provenance:
+                    movesGuides(was) || movesGuides(call)
+                        ? followExpansions(state.provenance, provenance)
+                        : provenance,
+            };
         }
 
         case 'set-secondary': {
