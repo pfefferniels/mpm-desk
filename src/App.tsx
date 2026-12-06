@@ -65,6 +65,7 @@ import { buildWorkArchive } from './model/exportWork';
 import { parseWorkFile, sourcesOf, type Call, type WorkFile } from './model/Work';
 import { callAddress, callAt, missedAddress } from './model/callAddress';
 import { publishedUrl } from './model/published';
+import { planOpen } from './model/openFiles';
 import { EditingContext } from './hooks/Editing';
 import { ViewerAddress } from './components/ViewerAddress';
 import { ViewHistory, type View } from './components/ViewHistory';
@@ -334,22 +335,28 @@ export const App = ({ mode = 'edit' }: AppProps) => {
         [editable],
     );
 
+    const loadWork = useCallback(
+        (loaded: WorkFile) => {
+            dispatch({ type: 'load', work: loaded });
+            setSavedWork(loaded);
+
+            setMessage(undefined);
+
+            // A link into a call opens it, and this is the moment that can be decided: the
+            // document is in hand and the URL has not moved. Nothing of this document is
+            // selected yet, so a link that names no call leaves no address behind.
+            const address = window.location.hash.slice(1);
+            const match = callAt(address, loaded.provenance);
+            if (match) openCall(match);
+            else if (address) missedLink(address, loaded.provenance, new Set());
+        },
+        [openCall, missedLink],
+    );
+
     const loadWorkFromJson = useCallback(
         (content: string) => {
             try {
-                const loaded = parseWorkFile(content);
-                dispatch({ type: 'load', work: loaded });
-                setSavedWork(loaded);
-
-                setMessage(undefined);
-
-                // A link into a call opens it, and this is the moment that can be decided: the
-                // document is in hand and the URL has not moved. Nothing of this document is
-                // selected yet, so a link that names no call leaves no address behind.
-                const address = window.location.hash.slice(1);
-                const match = callAt(address, loaded.provenance);
-                if (match) openCall(match);
-                else if (address) missedLink(address, loaded.provenance, new Set());
+                loadWork(parseWorkFile(content));
             } catch (reason) {
                 setMessage({
                     text: reason instanceof Error ? reason.message : String(reason),
@@ -357,7 +364,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                 });
             }
         },
-        [openCall, missedLink],
+        [loadWork],
     );
 
     /**
@@ -490,22 +497,50 @@ export const App = ({ mode = 'edit' }: AppProps) => {
         [loadMei, loadWorkFromJson, addPerformance],
     );
 
-    const handleOpenFile = useCallback(
-        (file: File) => {
-            if (file.name.endsWith('.zip')) void handleOpenZip(file);
-            else if (file.name.endsWith('.mei') || file.name.endsWith('.xml'))
-                void handleOpenMei(file);
-            else if (file.name.endsWith('.mid') || file.name.endsWith('.midi'))
-                void handleOpenMidi(file);
+    /**
+     * Open what was picked: a project zip, or the files a project is made of — a score, the work
+     * JSON made against it, recordings of it — in any combination `planOpen` accepts.
+     *
+     * The work is parsed before the score is loaded, so that a JSON which is not a work refuses
+     * the pair instead of opening the score under whatever chain was there before. The
+     * recordings are added after it, because loading a score empties the takes.
+     */
+    const handleOpenFiles = useCallback(
+        async (files: readonly File[]) => {
+            // Whatever was said about the last attempt is not about this one. On the start
+            // screen especially, where it stands until it is replaced.
+            setMessage(undefined);
+
+            const plan = planOpen(files, mei !== undefined);
             // An unrecognised suffix must say so, or it is indistinguishable from a file that
             // failed to parse.
-            else
-                setMessage({
-                    text: `Cannot open ${file.name} — expected a .zip, .mei, .xml or .mid.`,
-                    severity: 'error',
-                });
+            if ('problem' in plan) {
+                setMessage({ text: plan.problem, severity: 'error' });
+                return;
+            }
+            if (plan.zip) {
+                await handleOpenZip(plan.zip);
+                return;
+            }
+
+            let loaded: WorkFile | undefined;
+            if (plan.work) {
+                try {
+                    loaded = parseWorkFile(await plan.work.text());
+                } catch (reason) {
+                    setMessage({
+                        text: `${plan.work.name}: ${reason instanceof Error ? reason.message : String(reason)}`,
+                        severity: 'error',
+                    });
+                    return;
+                }
+            }
+
+            if (plan.mei) await handleOpenMei(plan.mei);
+            if (loaded) loadWork(loaded);
+            for (const recording of plan.recordings) await handleOpenMidi(recording);
         },
-        [handleOpenZip, handleOpenMei, handleOpenMidi],
+        [mei, handleOpenZip, handleOpenMei, loadWork, handleOpenMidi],
     );
 
     /** Opens the picker below. */
@@ -855,7 +890,13 @@ export const App = ({ mode = 'edit' }: AppProps) => {
 
     if (!mei) {
         if (!editable) return <LoadingScreen error={loadError} />;
-        return <StartScreen onOpenZip={handleOpenZip} onOpenMei={handleOpenMei} />;
+        return (
+            <StartScreen
+                onOpen={(files) => void handleOpenFiles(files)}
+                problem={message?.severity === 'error' ? message.text : undefined}
+                onDismiss={() => setMessage(undefined)}
+            />
+        );
     }
     // No `residual` here. A document whose readings still stand side by side has none — and it is
     // exactly the document the reader has to be able to open, because Base Text is where the
@@ -1056,12 +1097,14 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                     <input
                         ref={fileInputRef}
                         type="file"
-                        accept="application/xml,.mei,.zip,.mid,.midi"
+                        accept="application/xml,.mei,.zip,.json,.mid,.midi"
+                        multiple
                         style={{ display: 'none' }}
                         onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) handleOpenFile(file);
+                            // Copied out first: emptying the value empties the list.
+                            const files = [...(event.target.files ?? [])];
                             event.target.value = '';
+                            if (files.length > 0) void handleOpenFiles(files);
                         }}
                     />
 

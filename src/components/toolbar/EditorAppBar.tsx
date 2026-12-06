@@ -424,7 +424,7 @@ export const EditorAppBar = ({
                     <>
                         <ToolbarButton
                             icon={<UploadFile fontSize="small" />}
-                            tooltip={`Open a ZIP or MEI (${shortcut('O')})`}
+                            tooltip={`Open a ZIP, or an MEI with its work JSON (${shortcut('O')})`}
                             onClick={onOpen}
                         >
                             Open

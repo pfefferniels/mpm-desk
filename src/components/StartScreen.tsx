@@ -1,10 +1,13 @@
 import React, { useRef } from 'react';
-import { Button, Divider, Stack } from '@mui/material';
+import { Alert, Button, Divider, Stack, Typography } from '@mui/material';
 import { FolderOpen, NoteAdd } from '@mui/icons-material';
 
 interface StartScreenProps {
-    onOpenZip: (file: File) => void;
-    onOpenMei: (file: File) => void;
+    /** What was picked, as picked: which files open together is the editor's to decide. */
+    onOpen: (files: File[]) => void;
+    /** Why the last pick did not open. Said here, since the editor's snackbar is not on this screen. */
+    problem?: string;
+    onDismiss: () => void;
 }
 
 /**
@@ -14,25 +17,41 @@ interface StartScreenProps {
  * recording of nothing is nothing, and until a score is open there is nothing to say a MIDI file
  * is a performance *of*. So an unaligned score opens on the alignment desk, and the takes are
  * added there, against the score they belong to.
+ *
+ * An existing project is its zip, or the score and the work JSON it was saved as, picked
+ * together.
  */
-export const StartScreen: React.FC<StartScreenProps> = ({ onOpenZip, onOpenMei }) => {
-    const zipInputRef = useRef<HTMLInputElement>(null);
+export const StartScreen: React.FC<StartScreenProps> = ({ onOpen, problem, onDismiss }) => {
+    const projectInputRef = useRef<HTMLInputElement>(null);
     const meiInputRef = useRef<HTMLInputElement>(null);
+
+    /** Copied out before the value is emptied, which empties the list with it. */
+    const picked = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const files = [...(event.target.files ?? [])];
+        event.target.value = '';
+        if (files.length > 0) onOpen(files);
+    };
 
     return (
         <Stack
             alignItems="center"
             justifyContent="center"
+            spacing={2}
             sx={{ height: '100vh', bgcolor: 'background.default' }}
         >
             <Stack direction="row" alignItems="center" sx={{ height: 100 }}>
-                <Button
-                    size="large"
-                    startIcon={<FolderOpen />}
-                    onClick={() => zipInputRef.current?.click()}
-                >
-                    Open existing project
-                </Button>
+                <Stack alignItems="center">
+                    <Button
+                        size="large"
+                        startIcon={<FolderOpen />}
+                        onClick={() => projectInputRef.current?.click()}
+                    >
+                        Open existing project
+                    </Button>
+                    <Typography variant="caption" color="text.secondary">
+                        a .zip, or an .mei with its work .json
+                    </Typography>
+                </Stack>
 
                 <Divider orientation="vertical" flexItem sx={{ mx: 3 }}>
                     or
@@ -47,27 +66,26 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onOpenZip, onOpenMei }
                 </Button>
             </Stack>
 
+            {problem && (
+                <Alert severity="error" onClose={onDismiss} sx={{ maxWidth: 560 }}>
+                    {problem}
+                </Alert>
+            )}
+
             <input
-                ref={zipInputRef}
+                ref={projectInputRef}
                 type="file"
-                accept=".zip"
+                accept=".zip,.mei,.xml,.json,application/xml,application/json"
+                multiple
                 style={{ display: 'none' }}
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onOpenZip(file);
-                    e.target.value = '';
-                }}
+                onChange={picked}
             />
             <input
                 ref={meiInputRef}
                 type="file"
                 accept="application/xml,.mei"
                 style={{ display: 'none' }}
-                onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) onOpenMei(file);
-                    e.target.value = '';
-                }}
+                onChange={picked}
             />
         </Stack>
     );
