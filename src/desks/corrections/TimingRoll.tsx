@@ -33,7 +33,8 @@ import { COMMITTED_GHOST, DeltaGhost, PENDING_GHOST } from './DeltaGhost';
 import { defaultPress, withDraft, type LineDraft } from './lineDraft';
 import { PressLine, SELECTED, SELECTED_EDGE, type Grab } from './PressLine';
 import type { LineGhost } from './useLineGhosts';
-import type { Clicked, SelectionModifiers } from './useEventSelection';
+import type { Clicked } from './useEventSelection';
+import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 
 /** Which end of an event was grabbed, and so which of its two times the drag is about. */

@@ -3,6 +3,7 @@ import { Box } from '@mui/material';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { COMMITTED_GHOST, PENDING_GHOST } from './DeltaGhost';
 import { PEDAL_LINE, SELECTED, SELECTED_EDGE } from './PressLine';
+import type { Plot } from '../PlotSwitch';
 
 const WIDTH = 30;
 const HEIGHT = 20;
@@ -171,7 +172,7 @@ const TIMING: readonly { swatch: ReactNode; says: string }[] = [
  * any of it. Nothing on the plot itself says which is which, and a reader who has only seen the
  * desk once has no way to tell. So each is drawn here as the plot draws it, beside what it means.
  */
-export const CorrectionsKey = ({ plot }: { plot: 'velocity' | 'timing' }) => (
+export const CorrectionsKey = ({ plot }: { plot: Plot }) => (
     <Box
         component="ul"
         data-key={plot}

@@ -1,11 +1,13 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { Close, EditOutlined } from '@mui/icons-material';
-import type { Correction, CorrectionPlot } from './describeCorrection';
+import type { Correction } from './describeCorrection';
+import type { Plot } from '../PlotSwitch';
+import { count } from '../../utils/utils';
 
 interface CorrectionsListProps {
     /** The corrections that reach the scope on the picker and are drawn on the plot in front. */
     corrections: readonly Correction[];
-    plot: CorrectionPlot;
+    plot: Plot;
     /** How many more reach the scope, drawn on the other plot. */
     elsewhere: number;
     active: ReadonlySet<string>;
@@ -17,9 +19,7 @@ interface CorrectionsListProps {
     onRemove: (id: string) => void;
 }
 
-const OTHER: Record<CorrectionPlot, string> = { velocity: 'Timing', timing: 'Velocity' };
-
-const count = (n: number, what: string) => `${String(n)} ${what}${n === 1 ? '' : 's'}`;
+const OTHER: Record<Plot, string> = { velocity: 'Timing', timing: 'Velocity' };
 
 /**
  * Every correction the document holds that the plot in front draws, and the handles on each.

@@ -47,6 +47,9 @@ export const documentSlug = (title: string): string => {
 
 export type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>
 
+/** `count(3, 'note')` ⇒ `3 notes`, `count(1, 'note')` ⇒ `1 note`: a plural by `s`, which is all anything here asks of one. */
+export const count = (n: number, what: string) => `${String(n)} ${what}${n === 1 ? '' : 's'}`;
+
 /** Whether two sets hold the same members — for a state setter that must not re-render on an equal set. */
 export const setsEqual = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean => {
     if (a.size !== b.size) return false;

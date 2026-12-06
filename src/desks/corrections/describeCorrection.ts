@@ -2,9 +2,8 @@ import { isCallOf } from '../../fitting/calls';
 import type { Scope } from '../../fitting/instructions/index';
 import { isExpansion } from '../../fitting/transformers/modification/Modify';
 import type { Call } from '../../model/Work';
-
-/** Which plot a correction is drawn on, and so in which list it stands. */
-export type CorrectionPlot = 'velocity' | 'timing';
+import type { Plot } from '../PlotSwitch';
+import { selectorWords } from '../selection';
 
 /**
  * One correction the document holds, in words: what the corrections desk lists.
@@ -15,7 +14,8 @@ export type CorrectionPlot = 'velocity' | 'timing';
  */
 export interface Correction {
     call: Call;
-    plot: CorrectionPlot;
+    /** Which plot it is drawn on, and so in which list it stands. */
+    plot: Plot;
     /** What it does: `+5 velocity`, `−30 ms onset`, `Expand velocity 35 → 20, 54 → 46`. */
     what: string;
     /** What it reaches: `3 notes`, `ticks 1440–2880`, `every note`, `pedal soft-0`. */
@@ -33,8 +33,6 @@ export interface Correction {
 }
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${String(n)}`;
-
-const count = (n: number, what: string) => `${String(n)} ${what}${n === 1 ? '' : 's'}`;
 
 /** Two decimals at most, which is as fine as anything on either plot can be read. */
 const shown = (n: number) => String(Math.round(n * 100) / 100);
@@ -80,17 +78,8 @@ const describeCorrection = (call: Call, part: Scope): Correction | undefined => 
         : `${signed(options.change)}${unit} ${options.aspect}`;
 
     const about =
-        Array.isArray(options.noteIDs)
-            ? count(options.noteIDs.length, 'note')
-            : Array.isArray(options.pedalIDs)
-              ? count(options.pedalIDs.length, 'pedal')
-              : options.from !== undefined && options.to !== undefined
-                ? options.from === options.to
-                    ? `tick ${String(options.from)}`
-                    : `ticks ${String(options.from)}–${String(options.to)}`
-                : options.aspect !== 'velocity' && scope === 'global'
-                  ? 'every note and pedal'
-                  : 'every note';
+        selectorWords(options) ??
+        (options.aspect !== 'velocity' && scope === 'global' ? 'every note and pedal' : 'every note');
 
     return {
         call,

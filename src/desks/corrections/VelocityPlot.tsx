@@ -12,7 +12,8 @@ import { VerticalScale } from '../dynamics/VerticalScale';
 import { MarkedRegion } from '../dynamics/MarkedRegion';
 import { extractDynamicsSegments } from '../dynamics/segments';
 import { COMMITTED_GHOST, DeltaGhost, PENDING_GHOST } from './DeltaGhost';
-import type { Clicked, SelectionModifiers } from './useEventSelection';
+import type { Clicked } from './useEventSelection';
+import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { velocityAxis } from '../velocityAxis';
 

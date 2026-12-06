@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkDocument } from "../../hooks/WorkDocument";
 import { useEditable } from "../../hooks/Editing";
 import { describesPerformance } from "../../model/workReducer";
+import { count } from "../../utils/utils";
 
 interface Metadata {
     author: string
@@ -109,8 +110,6 @@ const field = {
     '&:hover': { backgroundColor: '#f3f4f6' },
     '&:focus': { backgroundColor: '#ffffff', boxShadow: 'inset 0 -1px 0 #e5e7eb' },
 } as const;
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export const MetadataDesk = ({
     metadata,

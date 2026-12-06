@@ -2,6 +2,7 @@ import { rowId, type AlignedNote, type AlignedPedal, type Alignment } from "../.
 import { isCallOf } from "../../fitting/calls"
 import type { ChoiceAspect, MakeChoiceOptions } from "../../fitting/transformers/choice/MakeChoice"
 import { rangeCovering, type DateRange } from "../dateRange"
+import { selectorWords } from "../selection"
 import type { Call } from "../../model/Work"
 import { callAddress } from "../../model/callAddress"
 
@@ -188,11 +189,9 @@ export const preferencesOf = (calls: readonly Call[]): Preferred[] =>
         const options: MakeChoiceOptions = call.options
         const whole = !('from' in options) && !('noteIDs' in options)
         const pedals = 'pedals' in options && options.pedals?.length === 1 ? ` (${options.pedals[0]})` : ''
-        const scope = 'from' in options
-            ? `ticks ${options.from}–${options.to}${pedals}`
-            : 'noteIDs' in options
-                ? `${options.noteIDs.length} ${options.noteIDs.length === 1 ? 'note' : 'notes'}`
-                : `the whole piece${pedals}`
+        // Only a stretch or the whole piece can name its pedals, so a list of notes adds nothing.
+        const where = whole ? undefined : selectorWords(options)
+        const scope = `${where ?? 'the whole piece'}${pedals}`
 
         if ('prefer' in options) {
             if (!options.prefer) return []
