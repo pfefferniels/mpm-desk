@@ -46,6 +46,10 @@ A project is saved as a zip containing:
 | `recordings/*.mid` | the recordings |
 | `takes/*.wav` | voice recordings from the take desk |
 
+Open reads such a zip, or the files themselves: an `.mei` with its work `.json` (any name),
+picked together, and any `.mid` recordings of it. With a score already open, a `.json` alone
+replaces the work.
+
 ## Tests and the published reconstruction
 
 The reconstruction of WM 225 is kept in `mpm/` of the
