@@ -438,6 +438,15 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'reach from the scope to it',
                     edits: true,
                 },
+                {
+                    gesture: 'Space, or ▶',
+                    does: 'play the bars of the scope, or the whole piece, in the reading chosen beside it',
+                },
+                {
+                    gesture: 'A reading beside ▶, or 1–9',
+                    does: 'hear that reading, or the base text, from where the music is',
+                },
+                { gesture: 'Loop', does: 'play the passage over and over, to switch readings while it repeats' },
             ],
         },
         // A choice needs something to choose between. With one take every preference the dialog
@@ -525,6 +534,15 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'take the selected correction back',
                     edits: true,
                 },
+                {
+                    gesture: 'Space, or ▶',
+                    does: 'play the bars of the selection, or of the line being drawn, or the whole piece',
+                },
+                {
+                    gesture: 'as read / corrected / draft, or 1–3',
+                    does: 'hear the roll as scanned, as corrected, or with the drag not yet applied, from where the music is',
+                },
+                { gesture: 'Loop', does: 'play the passage over and over, to switch while it repeats' },
             ],
         },
         // No hold-out: like the dynamics desk, this one plots the recording raw. There is nothing

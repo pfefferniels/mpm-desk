@@ -405,6 +405,13 @@ export const PlaybackProvider = ({ scoreMsm, performanceMpm, dateByNoteId, child
     );
 };
 
+/**
+ * What stops the document's playback, for a desk that plays on the piano itself and has to take it
+ * from the app bar's transport first. Undefined where there is no transport, as for a desk mounted
+ * on its own.
+ */
+export const useStopPlayback = (): (() => void) | undefined => useContext(PlaybackContext)?.stop;
+
 export const usePlayback = (): PlaybackContextValue => {
     const context = useContext(PlaybackContext);
     if (!context) {

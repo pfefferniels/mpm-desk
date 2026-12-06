@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
@@ -33,6 +33,14 @@ import { useCallSelection } from '../../hooks/CallSelection';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
+import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
+import { withDraft } from './lineDraft';
+import { drafted, type Unfitted } from './drafted';
+import { HearTools } from '../compare/HearTools';
+import { light, PLAYING_STYLE, quoted } from '../compare/light';
+import { useComparePlayback } from '../compare/useComparePlayback';
+import { heardOf, passageAround, type Version } from '../compare/versions';
+import { useStopPlayback } from '../../hooks/PlaybackProvider';
 
 /** A shift of the selected events in one aspect, or one press's line as drafted. */
 type Draft = { aspect: ModifyOptions['aspect']; change: number } | LineDraft;
@@ -77,6 +85,41 @@ const lineTooltip = ({ change, before }: LineDraft): string =>
         : before === null && 'type' in change
           ? `Add a ${change.type} press the roll lacks`
           : 'Redraw the line of the press';
+
+/** The three ways a passage is heard here: as the roll read it, as corrected, and with the draft. */
+const AS_READ = 'as read';
+const CORRECTED = 'corrected';
+const DRAFT = 'draft';
+
+/**
+ * The dates of the notes struck while a press is down, which are where it is in the score; with
+ * none, those of the notes either side of it.
+ */
+const heldOver = (pedal: AlignedPedal, notes: readonly AlignedNote[]): number[] => {
+    const from = pedal['milliseconds.date'];
+    const to = pedal['milliseconds.date.end'];
+    const under = notes.filter((note) => note['milliseconds.date'] >= from && note['milliseconds.date'] <= to);
+    if (under.length > 0) return under.map((note) => note.date);
+    const before = notes.filter((note) => note['milliseconds.date'] < from);
+    const after = notes.filter((note) => note['milliseconds.date'] > to);
+    const latest = before.reduce<AlignedNote | undefined>(
+        (last, note) => (!last || note['milliseconds.date'] > last['milliseconds.date'] ? note : last),
+        undefined,
+    );
+    const earliest = after.reduce<AlignedNote | undefined>(
+        (first, note) => (!first || note['milliseconds.date'] < first['milliseconds.date'] ? note : first),
+        undefined,
+    );
+    return [latest, earliest].flatMap((note) => (note ? [note.date] : []));
+};
+
+/** Why a recording cannot be heard as one: its readings still stand side by side. */
+const unheard = (alignment: Alignment): string | undefined => {
+    const unchosen = alignment.unchosenNotes();
+    return unchosen > 0
+        ? `Choose a base text first: ${String(unchosen)} notes still have several readings, which would sound together`
+        : undefined;
+};
 
 /**
  * Corrections to the recording.
@@ -127,9 +170,18 @@ const lineTooltip = ({ change, before }: LineDraft): string =>
  * whole chain did: the fitters after them write back into the recording what they have explained,
  * and a chord the dynamics gradient has read shows one velocity where the roll has several.
  *
+ * ## Heard before and after
+ *
+ * A correction is a claim about what the roll sounded like, and the ear checks it best. The bars
+ * of what is selected, or the whole piece, can be played as the roll read it (`chosen`), as the
+ * corrections left it, and with the correction being drafted, which is heard before it is
+ * applied, and changes as the drag does. A change of version while it plays goes on from the same
+ * place in the score (`../compare`), and the loop plays it over for as long as it takes to hear the
+ * difference. A line being drawn is played over the bars of its press.
+ *
  * ## In the viewer
  *
- * The two plots and the switch between them, and nothing that makes a correction: no selection,
+ * The two plots and the switch between them, the transport, and nothing that makes a correction: no selection,
  * no drag, no line, no Apply or Expand, no Edit… or ✕. What the chain corrected is still drawn as
  * it always is, as the grey ghost each event or press carries back to where the roll had it, and
  * the events a selected call corrected are marked in the evidence colour. The list still selects.
@@ -137,6 +189,7 @@ const lineTooltip = ({ change, before }: LineDraft): string =>
 export const CorrectionsDesk = ({
     part,
     msm,
+    chosen,
     addTransformer,
 }: ScopedTransformerViewProps<Modify | CorrectPedal>) => {
     const editable = useEditable();
@@ -311,6 +364,96 @@ export const CorrectionsDesk = ({
         else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(id) ? new Set() : new Set([id]));
     };
 
+    // What is heard: the roll as read, the recording with what has been sent and not yet fitted,
+    // and that with the draft.
+    const sent = useMemo((): Unfitted[] => {
+        if (pending?.call === 'shift') {
+            const { aspect, change } = pending.options;
+            return [{ shift: { aspect, change }, ids: coveredBy(pending.options, msm, part) }];
+        }
+        return pending?.call === 'line' ? [{ line: pending.draft }] : [];
+    }, [pending, msm, part]);
+    const unsent = useMemo(
+        (): Unfitted[] => (line ? [{ line }] : shift && correction ? [{ shift, ids: selected }] : []),
+        [line, shift, correction, selected],
+    );
+    const heardAsRead = useMemo(() => (chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined), [chosen]);
+    const heardCorrected = useMemo(() => {
+        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, sent);
+        return heardOf([...notes, ...msm.graces], pedals);
+    }, [msm, sent]);
+    const heardDraft = useMemo(() => {
+        if (unsent.length === 0) return undefined;
+        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, [...sent, ...unsent]);
+        return heardOf([...notes, ...msm.graces], pedals);
+    }, [msm, sent, unsent]);
+    const several = unheard(msm);
+    const versions: Version[] = [
+        {
+            key: AS_READ,
+            label: 'as read',
+            title: 'The recording as the roll scan read it, before any correction',
+            notes: heardAsRead?.notes ?? [],
+            pedals: heardAsRead?.pedals ?? [],
+            unavailable: !chosen ? 'Nothing has been fitted yet to hear as read' : unheard(chosen),
+        },
+        {
+            key: CORRECTED,
+            label: 'corrected',
+            title: 'The recording as the corrections applied so far leave it',
+            ...heardCorrected,
+            unavailable: several,
+        },
+        {
+            key: DRAFT,
+            label: 'draft',
+            title: 'The recording with the correction drafted on the plot, before it is applied',
+            notes: heardDraft?.notes ?? [],
+            pedals: heardDraft?.pedals ?? [],
+            unavailable:
+                several ??
+                (heardDraft
+                    ? undefined
+                    : 'Nothing is drafted: drag a selected event, or a pedal’s line, to hear the correction before applying it'),
+        },
+    ];
+
+    // The bars of the press whose line is drawn, or of what is selected.
+    const drawn = line ?? (pending?.call === 'line' ? pending.draft : undefined);
+    const press = drawn
+        ? (withDraft(msm.pedals, drawn).find((pedal) => pedal['xml:id'] === drawn.change.pedal) ??
+          msm.pedals.find((pedal) => pedal['xml:id'] === drawn.change.pedal))
+        : undefined;
+    const passageDates = press
+        ? heldOver(press, msm.allNotes)
+        : !selection
+          ? []
+          : 'noteIDs' in selection
+            ? selection.noteIDs.flatMap((id) => msm.getByID(id)?.date ?? [])
+            : 'pedalIDs' in selection
+              ? msm.pedals
+                    .filter((pedal) => selection.pedalIDs.includes(pedal['xml:id']))
+                    .flatMap((pedal) => heldOver(pedal, msm.allNotes))
+              : [selection.from, selection.to];
+    const passage = passageAround(passageDates, msm.timeSignatures);
+
+    const plots = useRef<HTMLDivElement>(null);
+    const silence = useStopPlayback();
+    const playback = useComparePlayback({
+        versions,
+        passage,
+        initial: CORRECTED,
+        silence,
+        // A bar on the roll is one note; a dot on the velocity plot is every note at its date.
+        onNote: (id) => {
+            const date = msm.getByID(id)?.date;
+            light(
+                plots.current,
+                `[data-id="${quoted(id)}"]${date === undefined ? '' : `, circle[data-date="${String(date)}"]`}`,
+            );
+        },
+    });
+
     const shown = corrections.filter((correction) => correction.plot === plot);
     const editedModify = editing && isCallOf('Modify')(editing.call) ? editing.call : undefined;
 
@@ -335,6 +478,8 @@ export const CorrectionsDesk = ({
                         setPlot(next);
                     }}
                 />
+
+                <HearTools playback={playback} versions={versions} passage={passage} />
 
                 {editable && (
                     <ToolGroup>
@@ -414,6 +559,7 @@ export const CorrectionsDesk = ({
                 />
             )}
 
+            <Box ref={plots} sx={PLAYING_STYLE}>
             {plot === 'velocity' ? (
                 <VelocityPlot
                     msm={msm}
@@ -449,6 +595,7 @@ export const CorrectionsDesk = ({
                     evidence={activeEvidence}
                 />
             )}
+            </Box>
 
             <Box sx={{ pt: 1.5, px: 1 }}>
                 <CorrectionsList

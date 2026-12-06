@@ -1,5 +1,6 @@
 import { Clear } from "@mui/icons-material"
-import { useMemo, useState, type MouseEvent } from "react"
+import { Box } from "@mui/material"
+import { useMemo, useRef, useState, type MouseEvent } from "react"
 import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { MakeChoice } from "../../fitting/transformers/choice/MakeChoice"
 import type { MakeChoiceOptions, NoteChoice, RangeChoice } from "../../fitting/transformers/choice/MakeChoice"
@@ -31,6 +32,11 @@ import { ReadingsLegend } from "./ReadingsLegend"
 import { TimingReadings } from "./TimingReadings"
 import { VelocityReadings } from "./VelocityReadings"
 import { ChoiceDialog, type Chosen } from "./ChoiceDialog"
+import { HearTools } from "../compare/HearTools"
+import { light, PLAYING_STYLE, quoted } from "../compare/light"
+import { useComparePlayback } from "../compare/useComparePlayback"
+import { heardOf, passageAround, type Version } from "../compare/versions"
+import { useStopPlayback } from "../../hooks/PlaybackProvider"
 
 const colors = [
     "#e6194B",
@@ -66,6 +72,9 @@ const scopeLabel = (scope: Scope | undefined): string => {
 const stretchOf = ([first, ...more]: readonly number[]) =>
     first === undefined ? undefined : rangeCovering(first, ...more)
 
+/** The version of the base text as chosen, among the readings' own, which are their `@source`s. */
+const BASE_TEXT = 'base text'
+
 /**
  * The readings of the score side by side, aspect by aspect, and the choice of which to take.
  *
@@ -84,13 +93,21 @@ const stretchOf = ([first, ...more]: readonly number[]) =>
  * the legend can count it. The editor draws the same, so a choice made over the whole piece leaves
  * the other reading there to narrow it against.
  *
+ * ## Heard against each other
+ *
+ * What the plots show can be listened to: the bars of what is clicked, or the whole piece, in one
+ * reading, and in another from the same place on at a click, without the passage starting again
+ * (`../compare`). Once every note has its reading, the base text as the choices take it is a
+ * version of its own, so that what has been put together can be heard against what it was put
+ * together from. What sounds is lit in the reading heard.
+ *
  * In the viewer the readings are only shown: nothing is chosen, so the bar is empty but for the
- * switch between the plots, and a click on a note scopes nothing. It opens the symbol of the roll
- * the reading performs instead, where the transcription names one. A choice is selected from the
- * legend, which brings its plot to the front, and the notes it chose for are marked. A note clicked
- * on another desk of the viewer opens this one scrolled to it and marked.
+ * switch between the plots and the transport, and a click on a note scopes nothing. It opens the
+ * symbol of the roll the reading performs instead, where the transcription names one. A choice is
+ * selected from the legend, which brings its plot to the front, and the notes it chose for are
+ * marked. A note clicked on another desk of the viewer opens this one scrolled to it and marked.
  */
-export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
+export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
     const editable = useEditable()
     const { activeEvidence } = useCallSelection()
     const { pristine } = useScoreDocument()
@@ -198,6 +215,63 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
         setScope(undefined)
     }
 
+    // Each reading as it was recorded, and the base text as the choices so far have taken it.
+    const heardReadings = useMemo(
+        () => new Map(Array.from(recorded.sources(), source => [
+            source,
+            heardOf(
+                [...recorded.allNotes, ...recorded.graces].filter(note => note.source === source),
+                recorded.pedals.filter(pedal => pedal.source === source),
+            ),
+        ])),
+        [recorded],
+    )
+    const heardBase = useMemo(() => chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined, [chosen])
+    const unchosen = chosen?.unchosenNotes() ?? 0
+    const versions: Version[] = [
+        ...sources.flatMap((source): Version[] => {
+            const heard = heardReadings.get(source)
+            return heard ? [{
+                key: source,
+                label: nameFor(source),
+                title: `The reading ${nameFor(source)}, as it was recorded`,
+                colour: colorFor(source),
+                ...heard,
+            }] : []
+        }),
+        {
+            key: BASE_TEXT,
+            label: 'base text',
+            title: 'The base text as the choices take it: each note from the reading chosen for it',
+            notes: heardBase?.notes ?? [],
+            pedals: heardBase?.pedals ?? [],
+            unavailable: !heardBase
+                ? 'Nothing has been fitted yet to hear the base text of'
+                : unchosen > 0
+                  ? `There is no base text to hear until every note has its reading: ${String(unchosen)} still have several`
+                  : undefined,
+        },
+    ]
+
+    // Where the scope is, as bars to play: a press's stretch, or the dates of the notes clicked.
+    const passage = passageAround(
+        !scope ? [] : 'noteIDs' in scope ? datesOf(scope.noteIDs) : [scope.from, scope.to],
+        recorded.timeSignatures,
+    )
+
+    const plots = useRef<HTMLDivElement>(null)
+    const silence = useStopPlayback()
+    const playback = useComparePlayback({
+        versions,
+        passage,
+        silence,
+        // A reading lights its own bar or dot of the note; the base text the one taken.
+        onNote: (id, version) => light(
+            plots.current,
+            `[data-id="${quoted(id)}"]${version === BASE_TEXT ? '[data-taken]' : `[data-source="${quoted(version)}"]`}`,
+        ),
+    })
+
     const label = scopeLabel(scope)
     const plotTaken = plot === 'velocity' ? takenVelocity : takenTiming
 
@@ -232,6 +306,8 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
             <DeskToolbar>
                 {/* The scope carries over, since the same notes are on both plots. */}
                 <PlotSwitch plot={plot} onChange={setPlot} />
+
+                <HearTools playback={playback} versions={versions} passage={passage} />
 
                 {/*
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
@@ -268,18 +344,20 @@ export const ChoiceDesk = ({ msm, addTransformer }: ScopedTransformerViewProps<M
                 )}
             </DeskToolbar>
 
-            {plot === 'velocity' ? (
-                <VelocityReadings {...shared} notes={readings.notes} taken={takenVelocity} />
-            ) : (
-                <TimingReadings
-                    {...shared}
-                    readings={readings}
-                    taken={takenTiming}
-                    pressStates={presses}
-                    selectedPresses={selectedPresses}
-                    onPress={editable ? onPress : undefined}
-                />
-            )}
+            <Box ref={plots} sx={PLAYING_STYLE}>
+                {plot === 'velocity' ? (
+                    <VelocityReadings {...shared} notes={readings.notes} taken={takenVelocity} />
+                ) : (
+                    <TimingReadings
+                        {...shared}
+                        readings={readings}
+                        taken={takenTiming}
+                        pressStates={presses}
+                        selectedPresses={selectedPresses}
+                        onPress={editable ? onPress : undefined}
+                    />
+                )}
+            </Box>
 
             <ReadingsLegend
                 plot={plot}

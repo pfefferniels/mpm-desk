@@ -102,6 +102,34 @@ describe('the recording as the corrections left it', () => {
   });
 });
 
+describe('the recording as the choice left it', () => {
+  test('is the roll as read, before the correction made to it', () => {
+    const { chosen, corrected } = runFit(work, rolledChord());
+
+    expect(byId(chosen.notes).get('n_60')).toMatchObject({ velocity: 40 });
+    expect(byId(corrected.notes).get('n_60')).toMatchObject({ velocity: 44 });
+  });
+
+  test('is on the clock of the other copies, and a copy of its own', () => {
+    // The correction and a tempo, which moves the first onset to zero after both copies are taken.
+    // Without the spread, which would collapse the chord onto its later onset and move the zero
+    // further.
+    const tempo: WorkFile = {
+      ...work,
+      provenance: [
+        ...work.provenance.filter((call) => call.id === 'louder'),
+        { id: 'tempo', name: 'InsertTempo', options: { scope: 'global', beatLength: 0.25 } },
+      ],
+    };
+    const { chosen, corrected } = runFit(tempo, rolledChord());
+
+    const onsets = (notes: typeof chosen.notes) => notes.map((note) => note['milliseconds.date']).sort((a, b) => a - b);
+    expect(onsets(chosen.notes)).toEqual([0, 1000]);
+    expect(onsets(corrected.notes)).toEqual([0, 1000]);
+    for (const note of chosen.notes) expect(corrected.notes).not.toContain(note);
+  });
+});
+
 describe('the zero the chain moves the recording to', () => {
   test('is recorded, so a copy taken before can be moved by as much', () => {
     const alignment = rolledChord();

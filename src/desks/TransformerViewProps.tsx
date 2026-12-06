@@ -55,6 +55,14 @@ export interface ViewProps {
     found?: Mpm | null;
 
     /**
+     * The recording as the choice between its readings left it, before any correction: what Base
+     * Text plays as the base text chosen, and the corrections desk as the roll read it.
+     *
+     * Absent where nothing has been fitted, as for a desk mounted on its own.
+     */
+    chosen?: Alignment | null;
+
+    /**
      * What the MPM does not yet explain, with this desk's own dimension held out.
      *
      * Derived once per fit and shared, because deriving one renders the whole document: deriving

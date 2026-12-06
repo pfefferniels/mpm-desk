@@ -42,6 +42,7 @@ export default tseslint.config(
             'useNotes',
             'usePerformances',
             'usePlayback',
+            'useStopPlayback',
             'useScoreDocument',
             'useScrollSync',
             'useSelection',
