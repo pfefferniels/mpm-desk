@@ -488,6 +488,18 @@ describe('a plot for the velocity and one for the timing', () => {
         expect(first?.getAttribute('cy')).not.toBe(second?.getAttribute('cy'));
     });
 
+    it('joins the readings of a note dot to dot, wherever each stands', () => {
+        const { container, showPlot } = mount();
+
+        showPlot('Velocity');
+        // `rec1` stands left of `rec2` and is the softer: the left dot is the lower one, so a line
+        // with one dot's x and the other's y at each end would cross between them, touching neither.
+        const centres = [...container.querySelectorAll('g[data-note="b"] circle[data-source]')]
+            .map((dot) => `${dot.getAttribute('cx') ?? ''},${dot.getAttribute('cy') ?? ''}`);
+        const line = container.querySelector('g[data-note="b"] polyline');
+        expect(line?.getAttribute('points')?.split(' ').toSorted()).toEqual(centres.toSorted());
+    });
+
     it('marks the velocity taken on the one plot and the timing taken on the other', () => {
         const { showPlot, dots, taken, legendOf } = mount({
             choices: [{ prefer: 'rec2', aspect: 'velocity' }, { prefer: 'rec1', aspect: 'timing' }],
