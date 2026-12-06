@@ -227,3 +227,20 @@ describe('an expansion', () => {
         expect(result.get('c')).toBeCloseTo(1440, 9);
     });
 });
+
+describe('a correction edited in the list, before the fit answers', () => {
+    it('is read as the alignment still has it, not as it now says', () => {
+        const now: Call = {
+            id: 'edited',
+            name: 'Modify',
+            options: { scope: 'global', aspect: 'velocity', change: -4, noteIDs: ['a'] },
+        };
+        const was: Call = { ...now, options: { ...now.options, change: -6 } };
+
+        const result = renderHook(() => useCorrectionDeltas(msm, 'global', 'velocity', undefined, undefined, was), {
+            wrapper: wrapperFor([now]),
+        }).result.current;
+
+        expect([...result]).toEqual([['a', -6]]);
+    });
+});

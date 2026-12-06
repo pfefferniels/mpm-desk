@@ -54,6 +54,14 @@ const reaches = (expansion: VelocityExpansion, scope: unknown, date: number) =>
 export const movesGuides = (call: Call): boolean => velocityExpansion(call) !== null;
 
 /**
+ * Whether two expansions are one: the same call, saying the same. A call edited where it stands
+ * keeps its id and draws another map, and is undone and applied again like one replaced.
+ */
+const sameExpansion = (a: VelocityExpansion, b: VelocityExpansion): boolean =>
+    a.id === b.id &&
+    JSON.stringify([a.scope, a.range, a.points]) === JSON.stringify([b.scope, b.range, b.points]);
+
+/**
  * A guide's value moved from the scale one series of expansions drew to the one another draws.
  *
  * What the two series share from the start ran on the guide alike and is kept. The rest of the
@@ -64,7 +72,7 @@ export const movesGuides = (call: Call): boolean => velocityExpansion(call) !== 
  */
 const move = (value: number, was: readonly VelocityExpansion[], is: readonly VelocityExpansion[]): number => {
     let shared = 0;
-    while (shared < was.length && shared < is.length && was[shared].id === is[shared].id) shared++;
+    while (shared < was.length && shared < is.length && sameExpansion(was[shared], is[shared])) shared++;
     if (shared === was.length && shared === is.length) return value;
 
     let moved = value;

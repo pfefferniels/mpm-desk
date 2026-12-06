@@ -57,6 +57,8 @@ interface WorkDocumentValue {
      * undo, and none at all where the document comes out as it went in.
      */
     replaceCalls: (remove: readonly string[], add: readonly Call[]) => void;
+    /** Give a call other options where it stands, keeping its id and its place in the chain. */
+    editCall: (id: string, options: Call['options']) => void;
     setMetadata: (update: MetadataUpdate) => void;
     setVoices: (update: VoicesUpdate) => void;
     /**
@@ -102,6 +104,13 @@ export const WorkDocumentProvider = ({
     const replaceCalls = useCallback(
         (remove: readonly string[], add: readonly Call[]) => {
             dispatch({ type: 'replace-calls', remove, add });
+        },
+        [dispatch],
+    );
+
+    const editCall = useCallback(
+        (id: string, options: Call['options']) => {
+            dispatch({ type: 'edit-call', id, options });
         },
         [dispatch],
     );
@@ -156,6 +165,7 @@ export const WorkDocumentProvider = ({
             alignments,
             removeCalls,
             replaceCalls,
+            editCall,
             setMetadata,
             setVoices,
             setAlignment,
@@ -171,6 +181,7 @@ export const WorkDocumentProvider = ({
             alignments,
             removeCalls,
             replaceCalls,
+            editCall,
             setMetadata,
             setVoices,
             setAlignment,

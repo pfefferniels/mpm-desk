@@ -28,7 +28,7 @@ interface PressLineProps {
     onHover: (hovered: boolean) => void;
 }
 
-const PEDAL_LINE = '#4b5563';
+export const PEDAL_LINE = '#4b5563';
 export const SELECTED = 'hsl(220, 60%, 50%)';
 export const SELECTED_EDGE = 'hsl(220, 60%, 35%)';
 const HANDLE_RADIUS = 3.5;

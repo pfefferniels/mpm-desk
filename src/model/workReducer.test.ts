@@ -412,6 +412,66 @@ describe('replacing calls', () => {
     });
 });
 
+describe('editing a call where it stands', () => {
+    const expansion = (points: number[][]): Call => ({
+        id: 'e',
+        name: 'Modify',
+        options: { scope: 'global', aspect: 'velocity', points },
+    });
+    const curve: Call = {
+        id: 'curve',
+        name: 'InsertDynamics',
+        options: { scope: 'global', from: 0, to: 2880, guides: new Map([[720, 20]]) },
+    };
+    const remark: Call = { id: 'r', name: 'Describe', options: { pointsTo: ['e'] } };
+    const shift: Call = {
+        id: 's',
+        name: 'Modify',
+        options: { scope: 'global', aspect: 'velocity', change: -6, noteIDs: ['n1'] },
+    };
+    const work = () =>
+        deepFrozen({ ...EMPTY_WORK, provenance: [expansion([[35, 20], [54, 46]]), shift, curve, remark] });
+
+    it('keeps its id and its place in the chain, and says the new thing', () => {
+        const next = workReducer(work(), {
+            type: 'edit-call',
+            id: 's',
+            options: { ...shift.options, change: -4 },
+        });
+
+        expect(next.provenance.map(({ id }) => id)).toEqual(['e', 's', 'curve', 'r']);
+        expect(byId(next, 's').options.change).toBe(-4);
+    });
+
+    it('says nothing happened for the options it already has, or for a call the chain lacks', () => {
+        const before = work();
+
+        expect(workReducer(before, { type: 'edit-call', id: 's', options: { ...shift.options } })).toBe(before);
+        expect(workReducer(before, { type: 'edit-call', id: 'gone', options: {} })).toBe(before);
+    });
+
+    it('moves the guides from the scale the expansion drew to the one it draws now', () => {
+        // 20 is where 35 lands on the old scale, and 35 lands on 25 on the new one.
+        const next = workReducer(work(), {
+            type: 'edit-call',
+            id: 'e',
+            options: { scope: 'global', aspect: 'velocity', points: [[35, 25], [54, 46]] },
+        });
+
+        expect([...(byId(next, 'curve').options.guides as Map<number, number>)]).toEqual([[720, 25]]);
+    });
+
+    it('keeps the remarks that point to it pointing to it', () => {
+        const next = workReducer(work(), {
+            type: 'edit-call',
+            id: 'e',
+            options: { scope: 'global', aspect: 'velocity', points: [[35, 25], [54, 46]] },
+        });
+
+        expect(byId(next, 'r').options.pointsTo).toEqual(['e']);
+    });
+});
+
 describe('a remark pointing to calls made by hand', () => {
     const remark = (pointsTo: string[]): Call => ({
         id: 'r',

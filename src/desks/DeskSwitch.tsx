@@ -165,6 +165,18 @@ interface DeskEntry {
     plotsInput?: true;
 
     /**
+     * The desk is given the recording as the corrections left it, as `msm`, rather than as the
+     * whole chain did.
+     *
+     * For the corrections desk, whose subject is what the roll recorded. Some fitters write back
+     * into the recording once they have read it — `InsertDynamicsGradient` reduces a rolled chord
+     * to the one velocity its ramp starts from, `InsertTemporalSpread` its onsets to one — and over
+     * what they leave, a chord would show one velocity and one onset where the roll has several,
+     * and a correction made there would be made to a value the roll never held.
+     */
+    plotsCorrected?: true;
+
+    /**
      * The instruction types this desk writes **into whichever scope the picker is on**, where a
      * part may not hold its own map beside a global one.
      *
@@ -499,11 +511,26 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'drop the selection and the drawn correction',
                     edits: true,
                 },
+                {
+                    gesture: 'Click a correction in the list',
+                    does: 'select it and ring what it changed',
+                },
+                {
+                    gesture: 'Edit… beside a correction',
+                    does: 'change its amount, or the points of an expansion',
+                    edits: true,
+                },
+                {
+                    gesture: 'Delete, or ✕ beside a correction',
+                    does: 'take the selected correction back',
+                    edits: true,
+                },
             ],
         },
         // No hold-out: like the dynamics desk, this one plots the recording raw. There is nothing
         // for the MPM to explain away when the subject is what the roll scan read.
         unavailable: needsRecording,
+        plotsCorrected: true,
     },
     // The describe desk, between the desks that settle the recording and the desks that each
     // describe one dimension of it: it describes all of them at once, in the reader's words, and

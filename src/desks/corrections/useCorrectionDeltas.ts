@@ -63,15 +63,19 @@ const reachOf = (options: ModifyOptions, msm: Alignment, part: Scope): ReadonlyS
  * Desks that only read the ghosts — the dynamics desk — pass nothing.
  * @param unfitted the id of an expansion that has just been sent and is not in `msm` yet. It is
  * left out until the fit answers: the alignment does not show it, so there is nothing to undo.
+ * @param stale a call that has just been edited, as `msm` still has it. Read in place of the
+ * edited one until the fit answers, since what the alignment shows is what the call said before.
  */
 const correctionDeltas = (
-    calls: readonly Call[],
+    edited: readonly Call[],
     msm: Alignment,
     part: Scope,
     aspect: Aspect,
     pending?: ShiftOptions,
     unfitted?: string,
+    stale?: Call,
 ): Map<string, number> => {
+    const calls = stale ? edited.map((call) => (call.id === stale.id ? stale : call)) : edited;
     const deltas = new Map<string, number>();
 
     // A global call reaches every part; a call on some other part reaches none of this desk's
@@ -158,11 +162,12 @@ export const useCorrectionDeltas = (
     aspect: Aspect,
     pending?: ShiftOptions,
     unfitted?: string,
+    stale?: Call,
 ): Map<string, number> => {
     const { calls } = useCallSelection();
 
     return useMemo(
-        () => correctionDeltas(calls, msm, part, aspect, pending, unfitted),
-        [calls, msm, part, aspect, pending, unfitted],
+        () => correctionDeltas(calls, msm, part, aspect, pending, unfitted, stale),
+        [calls, msm, part, aspect, pending, unfitted, stale],
     );
 };
