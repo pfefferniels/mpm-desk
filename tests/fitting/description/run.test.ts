@@ -95,7 +95,8 @@ describe('the calls made by hand', () => {
         const after = left(result);
         // The choice of take, the corrections and the rest: none is refused as not for a reader.
         expect(result.problems).toEqual([]);
-        expect(result.remarks).toEqual([]);
+        // Its remarks are said of what was made by hand, and come to no call of their own.
+        expect(result.remarks.flatMap(({ concrete, steps }) => [...concrete, ...steps])).toEqual([]);
         expect(after.pulse).toBeLessThan(before.pulse / 50);
         expect(after.spread).toBeLessThan(before.spread / 3);
         expect(after.loud).toBeLessThan(before.loud);
@@ -657,6 +658,20 @@ describe('a remark in the document', () => {
         expect(
             run([...choice, ...owned, remark('r1', steps, { calls: ['r1.0.0'] })]).mpm,
         ).toContain('bpm="200"');
+    });
+
+    it('runs the calls a remark only points to as made by hand, and makes nothing of them', () => {
+        const drawn: Call = {
+            id: 'drawn',
+            name: 'InsertTempo',
+            options: { scope: 'global', from: bar(10), to: bar(11), bpm: 200, beatLength: 0.25 },
+        };
+        const byHand = run([...choice, drawn]);
+        const said = run([...choice, drawn, remark('r1', [], { pointsTo: ['drawn'] })]);
+
+        expect(said.mpm).toBe(byHand.mpm);
+        expect(said.mpm).toContain('bpm="200"');
+        expect(said.remarks).toEqual([{ id: 'r1', concrete: [], steps: [] }]);
     });
 
     it('names the calls after the remark, the step and their place in it, the same from run to run', () => {

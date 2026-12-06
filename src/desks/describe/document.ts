@@ -10,6 +10,9 @@ import { serializeWorkFile, type Call } from '../../model/Work';
  * document after it and are *derived*: a run resolves the steps again, and what they come to is
  * written in their place.
  *
+ * A remark can also point to calls made by hand (`pointsTo`), which it speaks of and does not
+ * own. Those stay made by hand: nothing here moves them, makes them again or takes them out.
+ *
  * Everything here is a function from the calls to an edit, `{ remove, add }`, which is what
  * `useWorkDocument().replaceCalls` takes: one step of undo, and none where nothing changed. An
  * edit always names **every** remark, in the order the document has them. `replaceCalls` puts
@@ -34,6 +37,8 @@ export interface Remark {
     steps: Step[];
     /** The ids of the calls its steps resolved to the last time they were resolved. */
     calls: string[];
+    /** The ids of calls made by hand it speaks of, which are not its own. */
+    pointsTo: string[];
 }
 
 /** What `replaceCalls` takes. */
@@ -61,10 +66,10 @@ const stepsOf = (value: unknown): Step[] =>
         typeof step?.name === 'string' ? [{ name: step.name, options: step.options ?? {} }] : [],
     );
 
-const ownedBy = (call: Call): string[] => {
-    const owned = call.options['calls'];
-    return Array.isArray(owned) ? owned.filter((id): id is string => typeof id === 'string') : [];
-};
+const idsIn = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
+
+const ownedBy = (call: Call): string[] => idsIn(call.options['calls']);
 
 /** A `Describe` call read as a remark, whatever a file left out of it. */
 const remarkOf = (call: Call): Remark => ({
@@ -75,11 +80,12 @@ const remarkOf = (call: Call): Remark => ({
     date: typeof call.options['date'] === 'string' ? call.options['date'] : null,
     steps: stepsOf(call.options['steps']),
     calls: ownedBy(call),
+    pointsTo: idsIn(call.options['pointsTo']),
 });
 
 /**
  * What was made by hand on the other desks: the calls that are no remark and that no remark
- * owns.
+ * owns. A call a remark only points to is among them.
  */
 export const byHand = (calls: readonly Call[]): Call[] => {
     const owned = new Set(calls.filter(isDescribe).flatMap(ownedBy));

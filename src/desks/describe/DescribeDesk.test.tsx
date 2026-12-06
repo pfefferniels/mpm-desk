@@ -1126,6 +1126,48 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
     });
 });
 
+describe('the describe desk and a remark said of what was made by hand', () => {
+    const DRAWN: Call = { id: 'drawn', name: 'InsertTempo', options: { scope: 'global', from: 720, to: 1440, bpm: 72, beatLength: 0.25 } };
+    const PRESSED: Call = { id: 'pressed', name: 'InsertPedal', options: { pedal: 'sustain-0' } };
+    const about = describeCall('about', 'drawn steady', { pointsTo: ['drawn', 'pressed'] });
+
+    it('shows it done, with links to the calls it points to, and writes nothing', async () => {
+        const calls = [DRAWN, PRESSED, about];
+        const desk = mount({ calls });
+        await drawn();
+        await desk.settled();
+        expect(desk.held.history.present.provenance).toBe(calls);
+        expect(desk.held.history.past).toHaveLength(0);
+        expect(document.querySelector('[data-remark="about"]')?.getAttribute('data-state')).toBe('done');
+
+        fireEvent.click(screen.getByText('drawn steady'));
+        const card = desk.card();
+        expect(card.getByText(/Said of what was made by hand: 1 tempo and 1 pedal line\./)).toBeInTheDocument();
+        expect(card.queryByText(/has not been turned into steps/)).toBeNull();
+        fireEvent.click(card.getByRole('button', { name: 'bar 1, beat 2' }));
+        expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('drawn');
+    });
+
+    it('leaves what it points to standing when it is deleted', async () => {
+        const desk = mount({ calls: [DRAWN, PRESSED, about] });
+        await drawn();
+        fireEvent.click(screen.getByText('drawn steady'));
+        fireEvent.click(desk.card().getByRole('button', { name: 'Delete' }));
+        expect(desk.calls()).toEqual([DRAWN, PRESSED]);
+    });
+
+    it('keeps pointing to them when its words are changed', async () => {
+        const desk = mount({ calls: [DRAWN, PRESSED, about] });
+        await drawn();
+        fireEvent.click(screen.getByText('drawn steady'));
+        const words = desk.card().getByLabelText('The remark');
+        fireEvent.change(words, { target: { value: 'drawn steady, then pressing on' } });
+        fireEvent.blur(words);
+        expect(desk.remarks()[0].options).toMatchObject({ text: 'drawn steady, then pressing on', pointsTo: ['drawn', 'pressed'] });
+        expect(desk.calls().slice(0, 2)).toEqual([DRAWN, PRESSED]);
+    });
+});
+
 describe('the describe desk without a key', () => {
     it('records the remark all the same, asks nobody, and says so where the remark is called up', async () => {
         const desk = mount({ expertKey: null });

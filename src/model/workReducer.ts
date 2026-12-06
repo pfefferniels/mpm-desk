@@ -390,6 +390,25 @@ const spelled = ({ id, name, options }: Call): string =>
     serializeWorkFile({ ...EMPTY_WORK, provenance: [{ id, name, options }] });
 
 /**
+ * The calls with every remark's pointers to calls they no longer hold taken out.
+ *
+ * A remark points to calls made by hand without owning them (`DescribeOptions.pointsTo`), so an
+ * edit on another desk can take one away from under it: what it pointed to has gone, and so has
+ * the pointer. Returns `provenance` itself where no pointer was left without its call.
+ */
+const withoutLostPointers = (provenance: Call[]): Call[] => {
+    const held = new Set(provenance.map((call) => call.id));
+    let lost = false;
+    const kept = provenance.map((call) => {
+        const pointsTo = call.name === 'Describe' ? call.options['pointsTo'] : undefined;
+        if (!Array.isArray(pointsTo) || pointsTo.every((id) => typeof id === 'string' && held.has(id))) return call;
+        lost = true;
+        return { ...call, options: { ...call.options, pointsTo: pointsTo.filter((id) => typeof id === 'string' && held.has(id)) } };
+    });
+    return lost ? kept : provenance;
+};
+
+/**
  * Apply one edit to the document.
  *
  * Returns the state it was given, by reference, for an edit that changes nothing.
@@ -421,7 +440,7 @@ export const workReducer = (state: WorkFile, action: WorkAction): WorkFile => {
                 ? followExpansions(state.provenance, kept)
                 : kept;
 
-            return { ...state, provenance };
+            return { ...state, provenance: withoutLostPointers(provenance) };
         }
 
         case 'replace-calls': {
@@ -445,7 +464,7 @@ export const workReducer = (state: WorkFile, action: WorkAction): WorkFile => {
             const staying = [...dropped, ...added].some(movesGuides)
                 ? followExpansions(state.provenance, [...kept, ...added]).slice(0, kept.length)
                 : kept;
-            const provenance = [...staying, ...added];
+            const provenance = withoutLostPointers([...staying, ...added]);
 
             // Resolved again and come to the same calls in the same places: not a step to undo.
             const unchanged =

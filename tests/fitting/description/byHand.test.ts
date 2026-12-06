@@ -49,9 +49,10 @@ const write = (calls: Call[], remarks: Call[], result: DescriptionRun): Call[] =
             add: [
                 ...displaced.flatMap(({ left: remainders }) => remainders),
                 ...result.remarks.flatMap(({ id, concrete }) => {
-                    const said = remarks.find((call) => call.id === id)!;
-                    const calls = concrete.map((call) => call.id);
-                    return [{ ...said, options: { ...said.options, calls } }, ...concrete];
+                    // A remark said now, or one the document holds already.
+                    const said = (remarks.find((call) => call.id === id) ?? calls.find((call) => call.id === id))!;
+                    const ids = concrete.map((call) => call.id);
+                    return [{ ...said, options: { ...said.options, calls: ids } }, ...concrete];
                 }),
             ],
         },
@@ -207,7 +208,7 @@ describe('a remark over bars that are described by hand', () => {
         expect(replaced).toHaveLength(document.length - 14 + 2 + 1 + tried.concrete.length);
         expect(tried.concrete).toHaveLength(7);
 
-        const written = after.remarks[0]!;
+        const written = after.remarks.at(-1)!;
         expect(written.concrete).toEqual(tried.concrete);
         expect(written.displaced).toBeUndefined();
         expect(written.steps.map(({ gaveWayTo, behind }) => gaveWayTo ?? behind)).toEqual(
@@ -222,7 +223,7 @@ describe('a remark over bars that are described by hand', () => {
     });
 
     it('written with the calls made by hand kept, stands behind them and changes nothing', () => {
-        const report = kept.remarks[0]!;
+        const report = kept.remarks.at(-1)!;
         expect(kept.problems).toEqual([]);
         expect(report.concrete).toEqual([]);
         expect(report.displaced).toBeUndefined();

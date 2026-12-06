@@ -32,6 +32,14 @@ export interface DescribeOptions extends TransformationOptions {
    * the remarks are resolved.
    */
   calls: string[];
+  /**
+   * The ids of calls made by hand that the remark speaks of. It points to them and does not own
+   * them: a run neither passes over them nor makes them again, and they stay where the remark is
+   * said anew or taken out. A pointer to a call the document no longer holds goes with that call.
+   *
+   * Absent where it points to none.
+   */
+  pointsTo?: string[];
 }
 
 const NOTHING: DescribeOptions = {
@@ -49,6 +57,9 @@ const NOTHING: DescribeOptions = {
  * It writes nothing: the calls it names do. It is a step of the chain so that the list of calls
  * stays flat and still says which of them came from which remark, by whom and when. Its steps
  * are resolved against the recording by `src/fitting/description`, never by the chain.
+ *
+ * A remark can also be about calls made by hand on the other desks (`pointsTo`): words said of
+ * what was drawn there, not turned into steps. Those calls are not its own and stay made by hand.
  */
 export class Describe extends AbstractTransformer<DescribeOptions> {
   readonly name = 'Describe';

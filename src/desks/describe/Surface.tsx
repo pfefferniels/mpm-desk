@@ -45,8 +45,9 @@ const stateOf = (remark: Remark, run: DescriptionRun | null, asked: Asked | unde
     if (asked?.failure) return 'trouble';
     const report = run?.remarks.find((told) => told.id === remark.id);
     if (report?.steps.some((step) => step.error !== undefined || step.withheld !== undefined)) return 'trouble';
-    // Words that nothing has come of yet: kept, and not what the roll shows.
-    if (remark.steps.length === 0 && remark.model === null) return 'trouble';
+    // Words that nothing has come of yet: kept, and not what the roll shows. Words said of what was
+    // made by hand have come to those calls.
+    if (remark.steps.length === 0 && remark.model === null && remark.pointsTo.length === 0) return 'trouble';
     // Every step behind what was made by hand: it says nothing at the moment, and nothing is wrong.
     return report && report.steps.length > 0 && report.steps.every((step) => step.behind !== undefined) ? 'muted' : 'done';
 };

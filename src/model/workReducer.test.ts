@@ -412,6 +412,41 @@ describe('replacing calls', () => {
     });
 });
 
+describe('a remark pointing to calls made by hand', () => {
+    const remark = (pointsTo: string[]): Call => ({
+        id: 'r',
+        name: 'Describe',
+        options: { text: 'drawn steady', model: null, date: null, steps: [], calls: [], pointsTo },
+    });
+    const pointing = (): WorkFile => deepFrozen({ ...base(), provenance: [...base().provenance, remark(['a', 'b'])] });
+    const pointsOf = (work: WorkFile) => byId(work, 'r').options['pointsTo'];
+
+    it('loses the pointer to a call that is taken out, and keeps the others', () => {
+        const before = pointing();
+        const next = workReducer(before, { type: 'remove-calls', ids: ['a'] });
+        expect(pointsOf(next)).toEqual(['b']);
+        expect(byId(next, 'r').options['text']).toBe('drawn steady');
+        expect(pointsOf(before)).toEqual(['a', 'b']);
+    });
+
+    it('loses the pointer to a call replaced by another, and keeps it to one put back under its id', () => {
+        const next = workReducer(pointing(), {
+            type: 'replace-calls',
+            remove: ['a', 'b'],
+            add: [{ id: 'a', name: 'InsertTempo', options: { from: 720 } }, { id: 'x', name: 'InsertRubato', options: { date: 720 } }],
+        });
+        expect(pointsOf(next)).toEqual(['a']);
+    });
+
+    it('leaves the remark as it was where every call it points to stays', () => {
+        const before = pointing();
+        const next = workReducer(before, { type: 'remove-calls', ids: ['c'] });
+        expect(byId(next, 'r')).toBe(byId(before, 'r'));
+        // Put back as it was, the remark is no edit at all.
+        expect(workReducer(before, { type: 'replace-calls', remove: ['r'], add: [remark(['a', 'b'])] })).toBe(before);
+    });
+});
+
 const add = (id: string): WorkAction => ({
     type: 'add-call',
     call: { id, name: 'InsertPedal', options: {} },

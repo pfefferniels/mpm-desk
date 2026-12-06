@@ -119,6 +119,7 @@ const Calls = ({
  * In the editor the words are a field: changing them is saying the remark anew, and it is asked
  * again. What a step became is a list of links to the calls it resolved to, which are plain calls
  * of the Desk: a link selects one on the desk that shows it, as a link to a call does anywhere.
+ * The calls made by hand that a remark points to are links of the same kind, under its words.
  */
 export const RemarkCard = ({
     remark,
@@ -150,6 +151,7 @@ export const RemarkCard = ({
     const question = asked?.question ?? null;
     const failure = asked?.failure ?? null;
     const concrete = new Map((report?.concrete ?? []).map((call) => [call.id, call]));
+    const pointed = remark.pointsTo.flatMap((id) => madeByHand.get(id) ?? []);
     const untold =
         remark.steps.length === 0 && remark.model === null && !awaited && displaced === null && question === null && failure === null;
     const doing =
@@ -210,6 +212,17 @@ export const RemarkCard = ({
             <Typography variant="caption" color="text.secondary">
                 {[place, answered].filter(Boolean).join(' · ')}
             </Typography>
+
+            {remark.pointsTo.length > 0 && (
+                <Box data-points-to sx={{ typography: 'caption', color: 'text.secondary' }}>
+                    Said of what was made by hand: {gaveWayOf(remark.pointsTo, madeByHand)}.
+                    {pointed.length > 0 && (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 8px', mt: 0.25 }}>
+                            <Calls calls={pointed} bars={bars} named={false} onOpen={onOpenCall} />
+                        </Box>
+                    )}
+                </Box>
+            )}
 
             {awaited && (
                 <Typography variant="body2" color="text.secondary" data-reading>
@@ -280,7 +293,7 @@ export const RemarkCard = ({
 
             {failure !== null && <Note tone="trouble">{failureOf(failure)}</Note>}
 
-            {untold && (
+            {untold && remark.pointsTo.length === 0 && (
                 <Note tone="plain">
                     This remark has not been turned into steps{editable && !hasKey ? ': there is no key to ask the expert with.' : '.'}
                     {editable && !hasKey && <Box sx={{ mt: 1 }}>{keyField}</Box>}
