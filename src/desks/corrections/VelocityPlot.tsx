@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type JSX } from 'react';
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { usePiano } from '../../performance/piano';
 import type { Alignment, AlignedNote } from '../../fitting/alignment';
 import type { Scope } from '../TransformerViewProps';
@@ -12,6 +12,7 @@ import { VerticalScale } from '../dynamics/VerticalScale';
 import { MarkedRegion } from '../dynamics/MarkedRegion';
 import { extractDynamicsSegments } from '../dynamics/segments';
 import { COMMITTED_GHOST, DeltaGhost, PENDING_GHOST } from './DeltaGhost';
+import { ExplodedDot } from './ExplodedDot';
 import type { Clicked } from './useEventSelection';
 import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
@@ -50,6 +51,17 @@ const SCALE_WIDTH = 34;
  * it — an outermost <svg> clips to its viewport, and half the stroke would go missing.
  */
 const AXIS_BLEED = 1;
+/**
+ * How long the pointer rests on a dot of several notes before it opens into them: long enough
+ * that a pointer passing over the plot leaves the dots it crosses as they are.
+ */
+const OPEN_AFTER = 200;
+
+/** Whether `set` holds some of `ids` and not the others. */
+const divides = (set: ReadonlySet<string>, ids: readonly string[]) => {
+    const held = ids.filter((id) => set.has(id)).length;
+    return held > 0 && held < ids.length;
+};
 
 /**
  * The recording's velocities, one dot per chord, and nothing drawn over them.
@@ -60,6 +72,13 @@ const AXIS_BLEED = 1;
  *
  * A dot a selected call corrected is ringed in the evidence colour. A dot stands for every note of
  * its chord struck at its velocity, so it is ringed where any of them was corrected.
+ *
+ * ## A dot of several notes
+ *
+ * Pressed, it is about all of them. Rested on, it opens into its notes (see `ExplodedDot`), each of
+ * which can then be pressed, selected and dragged on its own. It stays open for as long as the
+ * pointer is over it, and for as long as the selection or the preview holds some of its notes and
+ * not the others, since closed it could not show which.
  */
 export const VelocityPlot = ({
     msm,
@@ -78,6 +97,10 @@ export const VelocityPlot = ({
     const svgRef = useRef<SVGSVGElement>(null);
     const [dragStartY, setDragStartY] = useState<number>();
     const [datePlayed, setDatePlayed] = useState<number>();
+    // The dot the pointer has opened, by `date:velocity`, and the wait before it does.
+    const [opened, setOpened] = useState<string>();
+    const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
+    useEffect(() => () => clearTimeout(dwell.current), []);
 
     const { play, stop } = usePiano();
     const { slice } = useNotes();
@@ -109,17 +132,17 @@ export const VelocityPlot = ({
 
     /**
      * The notes behind each dot, by `date:velocity`: every note of the chord struck at that
-     * velocity. A dot is pressed, selected and dragged as all of them, since nothing on the plot
-     * tells them apart.
+     * velocity, lowest first. Pressed, a dot is all of them; opened, each of them.
      */
     const notesOfDot = useMemo(() => {
-        const notes = new Map<string, string[]>();
+        const notes = new Map<string, AlignedNote[]>();
         for (const note of msm.in(part).notes()) {
             const key = `${String(note.date)}:${String(note.velocity)}`;
-            const ids = notes.get(key);
-            if (ids) ids.push(note['xml:id']);
-            else notes.set(key, [note['xml:id']]);
+            const held = notes.get(key);
+            if (held) held.push(note);
+            else notes.set(key, [note]);
         }
+        for (const held of notes.values()) held.sort((a, b) => a['midi.pitch'] - b['midi.pitch']);
         return notes;
     }, [msm, part]);
 
@@ -132,7 +155,8 @@ export const VelocityPlot = ({
         return dots;
     }, [msm, part, evidence]);
 
-    const handlePlay = (from: number, to?: number) => {
+    /** Play the notes from `from` to `to`, or only those of them among `only`. */
+    const handlePlay = (from: number, to?: number, only?: readonly string[]) => {
         let notes = slice(from, to).map((n) => {
             // Play off the score grid, not off the recording: the recording states itself in
             // `milliseconds.date` / `milliseconds.date.end`, so dropping those two leaves
@@ -144,6 +168,7 @@ export const VelocityPlot = ({
         });
 
         if (typeof part === 'number') notes = notes.filter((n) => n.part - 1 === part);
+        if (only) notes = notes.filter((n) => only.includes(n['xml:id']));
         const midi = asMIDI(notes);
         if (!midi) return;
         stop();
@@ -165,7 +190,7 @@ export const VelocityPlot = ({
         for (const segment of segments) {
             if (!segment.noteID) continue;
             const dot = `${String(segment.date.start)}:${String(segment.velocity)}`;
-            const ids = notesOfDot.get(dot) ?? [segment.noteID];
+            const ids = notesOfDot.get(dot)?.map((note) => note['xml:id']) ?? [segment.noteID];
             if (!ids.some((id) => selected.has(id))) continue;
             if (segment.velocity + delta > axis.max) delta = Math.floor(axis.max - segment.velocity);
             if (segment.velocity + delta < axis.min) delta = Math.ceil(axis.min - segment.velocity);
@@ -173,15 +198,82 @@ export const VelocityPlot = ({
         onDrag(delta);
     };
 
-    const endDrag = () => setDragStartY(undefined);
+    /**
+     * The press on a dot or on a slot of an opened one: it selects the notes it stands for and
+     * opens the drag that says how far they move.
+     */
+    const startDrag = (ids: readonly string[], date: number, e: React.MouseEvent) => {
+        clearTimeout(dwell.current);
+        if (ids.length === 0) return;
+        // Selecting comes first and is not conditional on the rest: the same press says what the
+        // correction is about and opens the drag that says how much, and only the second half
+        // needs the element's screen matrix.
+        onSelect({ kind: 'note', ids, date }, { metaKey: e.metaKey, shiftKey: e.shiftKey });
+
+        const svg = svgRef.current;
+        if (!svg) return;
+        // Where the drag starts is what every later delta is measured against, so without it
+        // there is no drag to begin.
+        const pt = svgPoint(svg, 0, e.clientY);
+        if (!pt) return;
+        setDragStartY(pt.y);
+    };
+
+    /**
+     * The end of a drag, and of the opened dot with it where the pointer is no longer over it — a
+     * drag holds a dot open, since the pointer leaving it on the way is not the user leaving it.
+     */
+    const endDrag = (e: React.MouseEvent) => {
+        setDragStartY(undefined);
+        const over = e.target instanceof Element ? e.target.closest('[data-chord]') : null;
+        if (over?.getAttribute('data-chord') !== opened) setOpened(undefined);
+    };
 
     const marks: JSX.Element[] = [];
     const circles: JSX.Element[] = [];
+    const exploded: JSX.Element[] = [];
 
     for (const [i, segment] of segments.entries()) {
         const x = segment.date.start * stretchX;
         const dot = `${String(segment.date.start)}:${String(segment.velocity)}`;
-        const ids = notesOfDot.get(dot) ?? (segment.noteID ? [segment.noteID] : []);
+        const notes = notesOfDot.get(dot) ?? [];
+        const ids = notes.length ? notes.map((note) => note['xml:id']) : segment.noteID ? [segment.noteID] : [];
+
+        if (
+            notes.length > 1 &&
+            (opened === dot || divides(selected, ids) || (preview !== 0 && divides(previewIds, ids)))
+        ) {
+            exploded.push(
+                <ExplodedDot
+                    key={`exploded_${dot}`}
+                    dot={dot}
+                    x={x}
+                    y={screenY(segment.velocity)}
+                    velocity={segment.velocity}
+                    members={notes.map((note) => {
+                        const id = note['xml:id'];
+                        const committed = ghosts.get(id);
+                        return {
+                            note,
+                            selected: selected.has(id),
+                            offset: preview !== 0 && previewIds.has(id) ? -preview * axis.perStep : 0,
+                            committedY: committed ? screenY(segment.velocity - committed) : undefined,
+                            evidence: evidence?.has(id) ?? false,
+                        };
+                    })}
+                    right={msm.end * stretchX}
+                    playing={datePlayed === segment.date.start}
+                    onPress={editable ? (pressed, e) => startDrag(pressed, segment.date.start, e) : undefined}
+                    onAudition={(heard) => handlePlay(segment.date.start, segment.date.start + 1, heard)}
+                    onListen={() => handlePlay(segment.date.start)}
+                    onLeave={() => {
+                        if (dragStartY === undefined) setOpened(undefined);
+                    }}
+                />,
+            );
+            continue;
+        }
+
         const committed = segment.noteID ? ghosts.get(segment.noteID) : undefined;
         if (committed) {
             marks.push(
@@ -230,7 +322,7 @@ export const VelocityPlot = ({
             );
         }
 
-        circles.push(
+        const circle = (
             <DynamicsCircle
                 key={`velocity_${segment.date.start}_${i}`}
                 segment={{
@@ -242,26 +334,28 @@ export const VelocityPlot = ({
                 screenY={screenY}
                 handlePlay={handlePlay}
                 cursor={editable ? 'ns-resize' : undefined}
-                onDragStart={editable ? (_, e) => {
-                    if (ids.length === 0) return;
-                    // Selecting comes first and is not conditional on the rest: the same press
-                    // says what the correction is about and opens the drag that says how much,
-                    // and only the second half needs the element's screen matrix.
-                    onSelect(
-                        { kind: 'note', ids, date: segment.date.start },
-                        { metaKey: e.metaKey, shiftKey: e.shiftKey },
-                    );
-
-                    const svg = svgRef.current;
-                    if (!svg) return;
-                    // Where the drag starts is what every later delta is measured against, so
-                    // without it there is no drag to begin.
-                    const pt = svgPoint(svg, 0, e.clientY);
-                    if (!pt) return;
-                    setDragStartY(pt.y);
-                } : undefined}
+                onDragStart={editable ? (_, e) => startDrag(ids, segment.date.start, e) : undefined}
                 yOffset={displaced ? -preview * axis.perStep : 0}
-            />,
+            />
+        );
+        circles.push(
+            notes.length > 1 ? (
+                // Resting on it opens it, unless a drag is under way: the pointer crossing a dot
+                // on the way is not resting on it.
+                <g
+                    key={`velocity_${segment.date.start}_${i}`}
+                    onMouseEnter={() => {
+                        clearTimeout(dwell.current);
+                        if (dragStartY !== undefined) return;
+                        dwell.current = setTimeout(() => setOpened(dot), OPEN_AFTER);
+                    }}
+                    onMouseLeave={() => clearTimeout(dwell.current)}
+                >
+                    {circle}
+                </g>
+            ) : (
+                circle
+            ),
         );
     }
 
@@ -296,6 +390,7 @@ export const VelocityPlot = ({
                 >
                     {marks}
                     {circles}
+                    {exploded}
                     <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
                 </svg>
             </div>
