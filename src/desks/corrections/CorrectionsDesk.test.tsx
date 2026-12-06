@@ -201,9 +201,8 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     return { msm, addTransformer, state };
 };
 
-/** The hollow rings of the ghosts on the plot, and not the ones the key draws to explain them. */
-const plotGhosts = () =>
-    [...document.querySelectorAll('circle[fill="none"]')].filter((ring) => !ring.closest('[data-key]'));
+/** The hollow rings of the ghosts on the plot. */
+const plotGhosts = () => [...document.querySelectorAll('circle[fill="none"]')];
 
 /** The dot the velocity plot draws for a note, found by the date it is stamped with. */
 const dotAt = (date: number) => {
@@ -1041,18 +1040,5 @@ describe('the corrections already made', () => {
         expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Remove/ })).toBeNull();
         clickIn(rowOf('shift'), /^-6 velocity/);
         expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(1);
-    });
-});
-
-describe('the key', () => {
-    it('says what each mark of the plot in front means', () => {
-        mount();
-
-        expect(element('[data-key="velocity"]')).toHaveTextContent('where the roll had it, before the corrections');
-        expect(element('[data-key="velocity"]')).toHaveTextContent('Blue ring round a dot: changed by the correction selected');
-
-        showRoll();
-        expect(element('[data-key="timing"]')).toHaveTextContent('the pedal line the roll had, before it was redrawn');
-        expect(document.querySelector('[data-key="velocity"]')).toBeNull();
     });
 });

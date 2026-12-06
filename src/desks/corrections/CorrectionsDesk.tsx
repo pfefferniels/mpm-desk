@@ -26,7 +26,6 @@ import { VelocityPlot } from './VelocityPlot';
 import { TimingRoll, type TimingAspect, type TimingPreview } from './TimingRoll';
 import { ExpandDialog } from './ExpandDialog';
 import { ChangeDialog } from './ChangeDialog';
-import { CorrectionsKey } from './CorrectionsKey';
 import { CorrectionsList } from './CorrectionsList';
 import { correctionsOf, type Correction } from './describeCorrection';
 import { useEditable } from '../../hooks/Editing';
@@ -451,22 +450,17 @@ export const CorrectionsDesk = ({
                 />
             )}
 
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 3, pt: 1.5, px: 1 }}>
-                <Box sx={{ flex: '1 1 360px', minWidth: 0 }}>
-                    <CorrectionsList
-                        corrections={shown}
-                        plot={plot}
-                        elsewhere={corrections.length - shown.length}
-                        active={activeCallIds}
-                        editable={editable}
-                        onSelect={selectCorrection}
-                        onEdit={setEditing}
-                        onRemove={removeCall}
-                    />
-                </Box>
-                <Box sx={{ flex: '1 1 360px', minWidth: 0 }}>
-                    <CorrectionsKey plot={plot} />
-                </Box>
+            <Box sx={{ pt: 1.5, px: 1 }}>
+                <CorrectionsList
+                    corrections={shown}
+                    plot={plot}
+                    elsewhere={corrections.length - shown.length}
+                    active={activeCallIds}
+                    editable={editable}
+                    onSelect={selectCorrection}
+                    onEdit={setEditing}
+                    onRemove={removeCall}
+                />
             </Box>
         </div>
     );
