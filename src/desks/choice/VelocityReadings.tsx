@@ -84,11 +84,16 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
             {followed && band(FOLLOWED_COLOUR, 0.35)}
             {selected && band(SELECTED, 0.2)}
             {notes.length > 1 && (
-                <line
-                    x1={placed[0]?.cx}
-                    x2={placed.at(-1)?.cx}
-                    y1={Math.min(...placed.map(dot => dot.cy))}
-                    y2={Math.max(...placed.map(dot => dot.cy))}
+                // Through the dots themselves, from the loudest down to the softest, so that it
+                // meets each where it is drawn. The dots stand side by side in the readings' order,
+                // which is not their order in height, so taking an end's x from one dot and its y
+                // from another would draw a line that leans away from both.
+                <polyline
+                    points={placed
+                        .toSorted((a, b) => a.cy - b.cy)
+                        .map(dot => `${String(dot.cx)},${String(dot.cy)}`)
+                        .join(' ')}
+                    fill='none'
                     stroke='#9ca3af'
                     strokeWidth={1}
                     pointerEvents='none'
