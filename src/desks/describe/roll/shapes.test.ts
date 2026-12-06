@@ -269,7 +269,6 @@ const placed = (id: string, date: number, now: NoteRect, over: { part?: number; 
     note: {
         id,
         part: over.part ?? 1,
-        staff: 'treble',
         pitch: 60,
         letter: 'c',
         alter: 0,
@@ -283,7 +282,6 @@ const placed = (id: string, date: number, now: NoteRect, over: { part?: number; 
     was: over.was ?? now,
     shadowed: over.was !== undefined,
     arrived: null,
-    ledgers: [],
     accidental: null,
 });
 

@@ -97,6 +97,8 @@ const grace = (
     date,
     slot: 0,
     'midi.pitch': 67,
+    pitchname: 'g',
+    accidentals: 0,
     velocity: 50,
     'milliseconds.date': ms,
     'milliseconds.date.end': ms + 80,

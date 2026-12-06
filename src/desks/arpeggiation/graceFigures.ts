@@ -80,8 +80,8 @@ export const describeFigure = ({ graces, tied }: GraceFigure): string =>
  * A grace note as a note a desk can sound.
  *
  * `asMIDI` reads a pitch, a velocity and the two times, and is typed for a score note, which a
- * grace note is not: it has no staff, layer or spelling in the alignment, and no time of its own
- * in the score. What it lacks is stated empty here, once, where a desk would otherwise cast.
+ * grace note is not: it has no staff or layer in the alignment, and no time of its own in the
+ * score. What it lacks is stated empty here, once, where a desk would otherwise cast.
  */
 const soundable = (grace: AlignedGrace): AlignedNote => ({
   'xml:id': grace['xml:id'],
@@ -90,8 +90,8 @@ const soundable = (grace: AlignedGrace): AlignedNote => ({
   layer: '',
   date: grace.date,
   duration: 0,
-  pitchname: '',
-  accidentals: 0,
+  pitchname: grace.pitchname,
+  accidentals: grace.accidentals,
   octave: 0,
   'midi.pitch': grace['midi.pitch'],
   velocity: grace.velocity,

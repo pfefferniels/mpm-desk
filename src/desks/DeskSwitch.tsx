@@ -509,7 +509,9 @@ export const correspondingDesks: DeskEntry[] = [
     // what is assumed where nothing is described (`src/fitting/description`). No `writes` either:
     // a remark's steps name their own scopes, and the picker decides nothing here.
     //
-    // Offered in the viewer, where it is the roll, the remarks and the hearing.
+    // The editor's alone: a remark is work on the document, and what it comes to are calls of
+    // the desks below, which the viewer offers. The reconstruction's remarks are read on
+    // welte225.org, over their passages.
     {
         transformerName: 'Describe',
         aspect: 'describe',
@@ -517,9 +519,10 @@ export const correspondingDesks: DeskEntry[] = [
             import('./describe/DescribeDesk').then((m) => ({ default: m.DescribeDesk })),
         ),
         group: 'description',
+        editOnly: true,
         help: {
             summary:
-                'The recording as a piano roll over a grand staff: every note as the MPM so far ' +
+                'The recording as a piano roll, its notes by their spelling: every note as the MPM so far ' +
                 'renders it, over a gray shadow where it was played. What is said of it is ' +
                 'written on the roll in words, and an expert turns each remark into calls of ' +
                 'the other desks.',

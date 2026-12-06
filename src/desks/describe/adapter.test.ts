@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { RollNote as Laid } from '../../fitting/description/client';
 import type { Call } from '../../model/Work';
-import { notesOf, scaleOf } from './adapter';
+import { groundOf, notesOf, scaleOf, spellingOf } from './adapter';
+import type { AlignedGrace } from '../../fitting/alignment';
+import type { Roll, RollNote as Laid } from '../../fitting/description/client';
 
 /**
  * What the roll is told of a note that arrived elsewhere than it now stands.
@@ -83,5 +84,30 @@ describe('a note as it arrived', () => {
     it('is still outlined where an expansion was made of one place only', () => {
         const here: Call = { ...OPENED, options: { ...OPENED.options, from: 0, to: 0 } };
         expect(arrivedOf([here], laid('a', 20, { velocity: 35 }))[0]).toEqual({ ms: 1000, msEnd: 1900, velocity: 35 });
+    });
+});
+
+describe('how a note is written', () => {
+    it('is the score\'s spelling, where the score has the note', () => {
+        const spelling = spellingOf({ allNotes: [{ 'xml:id': 'a', pitchname: 'c', accidentals: 1 }] as never });
+        const [spelled, unspelled] = notesOf({ notes: [{ ...laid('a', 40), pitch: 61 }, laid('b', 40)] }, spelling, scaleOf([]), null);
+        expect(spelled).toMatchObject({ letter: 'c', alter: 1 });
+        // A note the score does not spell is left for the roll to spell in the key, not taken for a C.
+        expect(unspelled.letter).toBeUndefined();
+        expect(unspelled.alter).toBeUndefined();
+    });
+
+    it('is the score\'s spelling for a grace note too: the key would write a C sharp in F major as a D flat', () => {
+        const grace = { 'xml:id': 'g', pitchname: 'c', accidentals: 1 } as AlignedGrace;
+        const roll = {
+            graces: [{ id: 'g', group: 'gg', principal: 'p', pitch: 49, ms: 900, velocity: 40 }],
+            pedals: { played: [], mpm: [] },
+            beats: [],
+            assumed: { tempo: [], level: null, levelDates: [] },
+            timeSignatures: [],
+            end: 0,
+        } as unknown as Roll;
+        expect(groundOf(roll, { graces: [grace] }).graces).toEqual([{ id: 'g', pitch: 49, letter: 'c', alter: 1, ms: 900 }]);
+        expect(groundOf(roll, { graces: [] }).graces).toEqual([{ id: 'g', pitch: 49, ms: 900 }]);
     });
 });

@@ -1,24 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ACCIDENTAL, BASS, TREBLE, ledgersOf, signatureMarks, signatureOf, spell, stepOf } from './staff';
+import { accidentalOf, signatureOf, spell, stepOf, writes } from './staff';
 
 /** A natural, by letter and MIDI pitch. */
 const natural = (letter: string, pitch: number) => ({ letter, alter: 0, pitch });
 
 describe('stepOf', () => {
-    it('puts middle C at 28, between the two staves', () => {
+    it('puts middle C at 28', () => {
         expect(stepOf(natural('c', 60))).toBe(28);
-        expect(stepOf(natural('c', 60))).toBe(TREBLE[0] - 2);
-        expect(stepOf(natural('c', 60))).toBe(BASS[4] + 2);
     });
 
-    it('puts the lines of the treble staff on E G B D F', () => {
+    it('puts the lines of the treble staff on E G B D F, at 30 to 38', () => {
         const lines = [natural('e', 64), natural('g', 67), natural('b', 71), natural('d', 74), natural('f', 77)];
-        expect(lines.map(stepOf)).toEqual(TREBLE);
+        expect(lines.map(stepOf)).toEqual([30, 32, 34, 36, 38]);
     });
 
-    it('puts the lines of the bass staff on G B D F A', () => {
+    it('puts the lines of the bass staff on G B D F A, at 18 to 26, with no break before the treble', () => {
         const lines = [natural('g', 43), natural('b', 47), natural('d', 50), natural('f', 53), natural('a', 57)];
-        expect(lines.map(stepOf)).toEqual(BASS);
+        expect(lines.map(stepOf)).toEqual([18, 20, 22, 24, 26]);
+        expect([natural('a', 57), natural('b', 59), natural('c', 60), natural('d', 62), natural('e', 64)].map(stepOf)).toEqual([26, 27, 28, 29, 30]);
     });
 
     it('puts the spaces between them, on odd numbers', () => {
@@ -45,38 +44,45 @@ describe('stepOf', () => {
     });
 });
 
-describe('ledgersOf', () => {
-    it('needs none for a note on the staff, or in the space next to it', () => {
-        for (const step of [29, 30, 34, 38, 39]) expect(ledgersOf(step, TREBLE)).toEqual([]);
-        for (const step of [17, 18, 22, 26, 27]) expect(ledgersOf(step, BASS)).toEqual([]);
+describe('writes', () => {
+    it('holds a spelling that sounds the key', () => {
+        expect(writes({ letter: 'c', alter: 1, pitch: 61 })).toBe(true);
+        expect(writes({ letter: 'd', alter: -1, pitch: 61 })).toBe(true);
+        expect(writes({ letter: 'c', alter: -1, pitch: 59 })).toBe(true);
+        expect(writes({ letter: 'b', alter: 1, pitch: 72 })).toBe(true);
     });
 
-    it('gives middle C its one line, under the treble staff and over the bass', () => {
-        expect(ledgersOf(28, TREBLE)).toEqual([28]);
-        expect(ledgersOf(28, BASS)).toEqual([28]);
-    });
-
-    it('counts outwards from the staff to the note', () => {
-        // A5 is on the first line above, B5 in the space over it, C6 on the second.
-        expect(ledgersOf(40, TREBLE)).toEqual([40]);
-        expect(ledgersOf(41, TREBLE)).toEqual([40]);
-        expect(ledgersOf(42, TREBLE)).toEqual([40, 42]);
-        // F3 written on the treble staff hangs three lines under it.
-        expect(ledgersOf(24, TREBLE)).toEqual([28, 26, 24]);
-        // E2 is on the first line under the bass staff, C2 on the second.
-        expect(ledgersOf(16, BASS)).toEqual([16]);
-        expect(ledgersOf(14, BASS)).toEqual([16, 14]);
+    it('refuses one that sounds another key, and a letter that is none', () => {
+        expect(writes({ letter: 'c', alter: 0, pitch: 61 })).toBe(false);
+        expect(writes({ letter: 'd', alter: 1, pitch: 61 })).toBe(false);
+        expect(writes({ letter: '', alter: 0, pitch: 60 })).toBe(false);
+        expect(writes({ letter: 'h', alter: 0, pitch: 71 })).toBe(false);
     });
 });
 
 describe('signatureOf', () => {
     const notes = (letter: string, alters: number[]) => alters.map((alter) => ({ letter, alter }));
 
-    it('reads the flats and sharps most notes of a letter carry', () => {
+    it('reads the signature that leaves the fewest notes to be marked', () => {
         const signature = signatureOf([...notes('b', [-1, -1, -1, 0]), ...notes('e', [-1, -1]), ...notes('f', [0, 0, 0])]);
         expect([...signature]).toEqual([
-            ['e', -1],
             ['b', -1],
+            ['e', -1],
+        ]);
+    });
+
+    it('is always a signature a score could have', () => {
+        // A minor's raised seventh is no key: it is marked, and nothing is put in the signature.
+        expect(signatureOf([...notes('g', [1, 1, 1, 0]), ...notes('a', [0, 0, 0]), ...notes('f', [0, 0])]).size).toBe(0);
+        // E flat without B flat is none either: the signature that writes the E flats takes the B flat as well.
+        expect([...signatureOf([...notes('e', [-1, -1, -1]), ...notes('b', [-1])])]).toEqual([
+            ['b', -1],
+            ['e', -1],
+        ]);
+        // And sharps are taken in their own order, from F.
+        expect([...signatureOf([...notes('f', [1, 1]), ...notes('c', [1, 1]), ...notes('g', [0, 0, 0])])]).toEqual([
+            ['f', 1],
+            ['c', 1],
         ]);
     });
 
@@ -85,40 +91,26 @@ describe('signatureOf', () => {
         expect(signatureOf(notes('f', [1, 1, 0, 1, 1])).get('f')).toBe(1);
     });
 
-    it('takes a double accidental for the single one of the signature', () => {
-        expect(signatureOf(notes('f', [2, 2])).get('f')).toBe(1);
+    it('takes the one with fewer accidentals of its own, of two that mark as many notes', () => {
+        // A double sharp is marked whatever the signature.
+        expect(signatureOf(notes('f', [2, 2])).size).toBe(0);
+        expect(signatureOf(notes('c', [0, 0])).size).toBe(0);
     });
 
     it('is empty for no notes at all', () => {
         expect(signatureOf([]).size).toBe(0);
     });
-});
 
-describe('signatureMarks', () => {
-    it('writes one flat on the middle line of the treble staff and the second line of the bass', () => {
-        const signature = new Map([['b', -1]]);
-        expect(signatureMarks(signature, 'treble')).toEqual([{ glyph: '♭', step: 34 }]);
-        expect(signatureMarks(signature, 'bass')).toEqual([{ glyph: '♭', step: 20 }]);
-    });
-
-    it('writes sharps in their own order, from F on the top line', () => {
-        const signature = new Map([
-            ['c', 1],
-            ['f', 1],
-            ['g', 1],
-        ]);
-        expect(signatureMarks(signature, 'treble').map((mark) => mark.step)).toEqual([38, 35, 39]);
-        expect(signatureMarks(signature, 'bass').map((mark) => mark.step)).toEqual([24, 21, 25]);
-        expect(signatureMarks(signature, 'treble').every((mark) => mark.glyph === '♯')).toBe(true);
-    });
-
-    it('stops at the first accidental the signature lacks', () => {
-        // E flat without B flat is no key signature: nothing can be written in order.
-        expect(signatureMarks(new Map([['e', -1]]), 'treble')).toEqual([]);
-    });
-
-    it('writes nothing for no signature', () => {
-        expect(signatureMarks(new Map(), 'treble')).toEqual([]);
+    it('reads one flat off Schumann\'s Träumerei, as its score spells it', () => {
+        // The published reconstruction's 476 notes: B flat throughout, and E flat, A flat, C sharp and F sharp now and then.
+        const traumerei = [
+            ...notes('a', [...Array<number>(2).fill(-1), ...Array<number>(81).fill(0)]),
+            ...notes('b', [...Array<number>(35).fill(-1), ...Array<number>(6).fill(0)]),
+            ...notes('c', [...Array<number>(92).fill(0), ...Array<number>(5).fill(1)]),
+            ...notes('e', [...Array<number>(6).fill(-1), ...Array<number>(40).fill(0)]),
+            ...notes('f', [...Array<number>(88).fill(0), ...Array<number>(7).fill(1)]),
+        ];
+        expect([...signatureOf(traumerei)]).toEqual([['b', -1]]);
     });
 });
 
@@ -147,8 +139,17 @@ describe('spell', () => {
     });
 });
 
-describe('ACCIDENTAL', () => {
-    it('has a sign for every alteration from two flats to two sharps', () => {
-        expect([-2, -1, 0, 1, 2].map((alter) => ACCIDENTAL.get(alter))).toEqual(['𝄫', '♭', '♮', '♯', '𝄪']);
+describe('accidentalOf', () => {
+    const f = new Map([['b', -1]]);
+
+    it('marks a note that departs from the key signature with what it is', () => {
+        expect(accidentalOf({ letter: 'c', alter: 1 }, f)).toBe(1);
+        expect(accidentalOf({ letter: 'b', alter: 0 }, f)).toBe(0);
+        expect(accidentalOf({ letter: 'e', alter: -1 }, f)).toBe(-1);
+    });
+
+    it('leaves one that keeps to it unmarked', () => {
+        expect(accidentalOf({ letter: 'b', alter: -1 }, f)).toBeNull();
+        expect(accidentalOf({ letter: 'c', alter: 0 }, f)).toBeNull();
     });
 });

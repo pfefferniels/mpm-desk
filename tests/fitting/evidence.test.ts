@@ -121,6 +121,8 @@ describe('what a call was fitted to', () => {
             date: 1440,
             slot: 0,
             'midi.pitch': 62,
+            pitchname: 'd',
+            accidentals: 0,
             velocity: 50,
             'milliseconds.date': 1300,
             'milliseconds.date.end': 1400,

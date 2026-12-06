@@ -26,9 +26,9 @@ export const WORDS_FONT = `${String(WORDS_SIZE)}px ${WORDS_FAMILY}`;
 export interface Tones {
     paper: string;
     ink: string;
-    /** The second ink: bar lines, clefs, ledger lines, and the shadows. */
+    /** The second ink: bar lines, the key signature, and the shadows. */
     soft: string;
-    /** The third: staff lines, whatever is only assumed, a remark that is set aside. */
+    /** The third: whatever is only assumed, a remark that is set aside, the names in the gutter. */
     faint: string;
     rule: string;
     /** What the reader's marks are drawn in. */

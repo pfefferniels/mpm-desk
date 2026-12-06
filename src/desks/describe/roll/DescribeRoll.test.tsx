@@ -6,7 +6,6 @@ import { ZoomContext } from '../../../hooks/ZoomProvider';
 import { theme } from '../../../theme';
 import { DescribeRoll, type DescribeRollProps } from './DescribeRoll';
 import { RULER } from './geometry';
-import { F_CLEF, G_CLEF } from './smufl';
 import type { About, RollNote, RollRemark, Sounded } from './types';
 
 /**
@@ -37,7 +36,6 @@ const sound = (ms: number, msEnd: number, velocity = 64): Sounded => ({ ms, msEn
 const note = (id: string, over: Partial<RollNote> & Pick<RollNote, 'pitch' | 'letter' | 'date' | 'played'>): RollNote => ({
     id,
     part: 1,
-    staff: 'treble',
     alter: 0,
     duration: 720,
     rendered: over.played,
@@ -53,9 +51,9 @@ const notes: RollNote[] = [
     note('a', { pitch: 72, letter: 'c', date: 0, played: sound(1000, 2000) }),
     note('b', { pitch: 76, letter: 'e', date: 720, played: sound(2000, 3000), rendered: sound(2400, 3400) }),
     note('c', { pitch: 79, letter: 'g', date: 1440, played: sound(3000, 4000, 90), rendered: sound(3000, 4000, 64) }),
-    note('d', { part: 2, staff: 'bass', pitch: 41, letter: 'f', date: 0, played: sound(1000, 3000) }),
-    note('e', { part: 2, staff: 'bass', pitch: 54, letter: 'f', alter: 1, date: 1440, played: sound(3000, 4000, 100) }),
-    note('f', { part: 2, staff: 'bass', pitch: 60, letter: 'c', date: 2160, played: sound(4000, 5000), arrived: sound(4200, 5000) }),
+    note('d', { part: 2, pitch: 41, letter: 'f', date: 0, played: sound(1000, 3000) }),
+    note('e', { part: 2, pitch: 54, letter: 'f', alter: 1, date: 1440, played: sound(3000, 4000, 100) }),
+    note('f', { part: 2, pitch: 60, letter: 'c', date: 2160, played: sound(4000, 5000), arrived: sound(4200, 5000) }),
 ];
 
 const whole: About = { kind: 'piece', from: 0, to: 2880, notes: [] };
@@ -69,7 +67,7 @@ const remarks: RollRemark[] = [
 
 const base: DescribeRollProps = {
     notes,
-    graces: [{ id: 'g', pitch: 46, staff: 'bass', ms: 900 }],
+    graces: [{ id: 'g', pitch: 49, letter: 'c', alter: 1, ms: 900 }],
     pedals: {
         played: [
             { kind: 'sustain', ms: 1000, msEnd: 2500 },
@@ -88,7 +86,7 @@ const base: DescribeRollProps = {
     ],
     assumed: [{ from: 2880, to: 5760 }],
     remarks,
-    view: { staff: true, shadows: true, loudnessGain: 1 },
+    view: { spelled: true, shadows: true, loudnessGain: 1 },
     editable: true,
 };
 
@@ -178,7 +176,7 @@ describe('DescribeRoll draws the notes', () => {
         expect(taller.boxOf('[data-note="d"]').h).toBeCloseTo(boxOf('[data-note="d"]').h, 6);
     });
 
-    it('puts a higher note higher, and the treble staff over the bass', () => {
+    it('puts a higher note higher, whichever hand plays it', () => {
         const { boxOf } = mount();
         expect(boxOf('[data-note="b"]').cy).toBeLessThan(boxOf('[data-note="a"]').cy);
         expect(boxOf('[data-note="c"]').cy).toBeLessThan(boxOf('[data-note="b"]').cy);
@@ -211,49 +209,58 @@ describe('DescribeRoll draws the notes', () => {
         expect(all('[data-note]')).toHaveLength(6);
     });
 
-    it('draws an accidental where a note departs from the key, and a ledger line where it leaves the staff', () => {
+    it('draws an accidental where a note or a grace note departs from the key', () => {
         const { all, one, boxOf } = mount();
-        expect(ids(all('[data-accidental]'), 'data-accidental')).toEqual(['e']);
-        expect(one('[data-accidental="e"]').textContent).toBe('');
-        // To the left of its note.
+        expect(ids(all('[data-accidental]'), 'data-accidental').sort()).toEqual(['e', 'g']);
+        expect(one('[data-accidental="e"]').textContent).toBe('\ue262');
+        expect(one('[data-accidental="g"]').textContent).toBe('\ue262');
+        // To the left of its note, and of its grace note.
         expect(Number(one('[data-accidental="e"]').getAttribute('x'))).toBeLessThan(boxOf('[data-note="e"]').x);
-        // Middle C over the bass staff is the one note here off its staff: one line, through its box.
-        const ledgers = one('[data-ledgers]').getAttribute('d') ?? '';
-        expect(ledgers.match(/M/g)).toHaveLength(1);
-        const [, x, y, to] = /M(-?[\d.]+) (-?[\d.]+)H(-?[\d.]+)/.exec(ledgers) ?? [];
-        const middleC = boxOf('[data-note="f"]');
-        expect(Number(x)).toBe(middleC.x - 5);
-        expect(Number(to)).toBe(middleC.x + middleC.w + 5);
-        expect(Math.abs(Number(y) - middleC.cy)).toBeLessThanOrEqual(1);
+        expect(Number(one('[data-accidental="g"]').getAttribute('x'))).toBeLessThan(90);
     });
 
-    it('draws the two staves with their clefs beside them', () => {
-        const { one, all } = mount();
-        expect(one('[data-layer="staves"]').getAttribute('d')?.match(/M/g)).toHaveLength(10);
-        expect(one('[data-clef="treble"]').textContent).toBe(G_CLEF);
-        expect(one('[data-clef="bass"]').textContent).toBe(F_CLEF);
-        expect(one('[data-clef="treble"]').closest('[data-layer="gutter"]')).not.toBeNull();
-        // The G clef stands over the F clef.
-        expect(Number(one('[data-clef="treble"]').getAttribute('y'))).toBeLessThan(Number(one('[data-clef="bass"]').getAttribute('y')));
+    it('draws a grace note where the score spells it, not where the key would', () => {
+        // A C sharp: by the key of the flats around it a D flat, a row higher.
+        const flat = (id: string, date: number): RollNote => note(id, { pitch: 70, letter: 'b', alter: -1, date, played: sound(1000 + date, 1500 + date) });
+        const natural = note('n', { pitch: 62, letter: 'd', date: 1440, played: sound(3000, 3500) });
+        const spelled = mount({ notes: [flat('x', 0), flat('y', 720), natural], graces: [{ id: 'g', pitch: 61, letter: 'c', alter: 1, ms: 900 }], remarks: [] });
+        const wedge = (mounted: ReturnType<typeof mount>) => {
+            const [top, , bottom] = (mounted.one('[data-grace="g"]').getAttribute('d') ?? '').match(/-?[\d.]+/g)?.filter((_, i) => i % 2 === 1).map(Number) ?? [];
+            return (top + bottom) / 2;
+        };
+        expect(wedge(spelled)).toBeGreaterThan(spelled.boxOf('[data-note="n"]').cy);
+        expect(spelled.one('[data-accidental="g"]').textContent).toBe('\ue262');
+    });
+
+    it('draws no staff, but a line under every C, named beside the roll', () => {
+        const { one, all, boxOf } = mount();
+        expect(all('[data-layer="staves"]')).toHaveLength(0);
+        expect(all('[data-clef]')).toHaveLength(0);
+        // From F2 to G5: C3, C4 and C5.
+        expect(one('[data-layer="octaves"]').getAttribute('d')?.match(/M/g)).toHaveLength(3);
+        expect(ids(all('[data-octave]'), 'data-octave')).toEqual(['C3', 'C4', 'C5']);
+        expect(one('[data-octave="C4"]').closest('[data-layer="gutter"]')).not.toBeNull();
+        // Middle C has its name beside its row.
+        expect(Math.abs(Number(one('[data-octave="C4"]').getAttribute('y')) - boxOf('[data-note="f"]').cy)).toBeLessThan(1);
         expect(all('[data-signature]')).toHaveLength(0);
     });
 
-    it('writes the key signature on both staves', () => {
+    it('writes the key signature beside the roll', () => {
         const flat = (id: string, date: number): RollNote => note(id, { pitch: 70, letter: 'b', alter: -1, date, played: sound(1000 + date, 1500 + date) });
-        const { all, one } = mount({ notes: [flat('x', 0), flat('y', 720)], remarks: [] });
-        expect(ids(all('[data-signature]'), 'data-signature')).toEqual(['treble', 'bass']);
-        expect(one('[data-signature="treble"]').textContent).toBe('');
+        const { all, one } = mount({ notes: [flat('x', 0), flat('y', 720)], graces: [], remarks: [] });
+        expect(ids(all('[data-signature]'), 'data-signature')).toEqual(['-1']);
+        expect(one('[data-signature]').closest('[data-layer="gutter"]')).not.toBeNull();
+        expect(one('[data-signature] text').textContent).toBe('\ue260');
         // And a note the signature covers needs no accidental of its own.
         expect(all('[data-accidental]')).toHaveLength(0);
     });
 
     it('can be put back key by key', () => {
-        const { all, boxOf, one } = mount({ view: { ...base.view, staff: false } });
-        expect(all('[data-clef]')).toHaveLength(0);
+        const { all, boxOf } = mount({ view: { ...base.view, spelled: false } });
         expect(all('[data-accidental]')).toHaveLength(0);
-        expect(one('[data-ledgers]').getAttribute('d')).toBe('');
+        expect(all('[data-signature]')).toHaveLength(0);
         expect(screen.getByText('C4')).toBeInTheDocument();
-        // Middle C is one key below the C sharp that was a line apart from it on the staves.
+        // Every key a row: the F sharp under middle C, and both under the C an octave up.
         expect(boxOf('[data-note="f"]').cy).toBeGreaterThan(boxOf('[data-note="a"]').cy);
         expect(boxOf('[data-note="e"]').cy).toBeGreaterThan(boxOf('[data-note="f"]').cy);
     });
@@ -281,8 +288,8 @@ describe('DescribeRoll draws the notes', () => {
         const { all, one } = mount({ notes: [], graces: [], pedals: { played: [], rendered: [] }, beats: [], bars: [], assumed: [], remarks: [] });
         expect(all('[data-note]')).toHaveLength(0);
         expect(all('[data-pedal]')).toHaveLength(0);
-        // The staves are there all the same, as wide as the window.
-        expect(one('[data-layer="staves"]').getAttribute('d')?.match(/M/g)).toHaveLength(10);
+        // Middle C is there all the same, its line as wide as the window.
+        expect(one('[data-layer="octaves"]').getAttribute('d')?.match(/M/g)).toHaveLength(1);
         expect(Number(one('[data-layer="roll"]').getAttribute('width'))).toBeGreaterThan(0);
     });
 
@@ -677,7 +684,8 @@ describe('DescribeRoll reports gestures', () => {
         expect(all('[data-apart]')).toHaveLength(0);
         // That is for reading, and is shown to a reader who may not write as well.
         const viewer = mount({ editable: false });
-        viewer.pointer.move(b.cx, b.cy);
+        const there = viewer.boxOf('[data-note="b"]');
+        viewer.pointer.move(there.cx, there.cy);
         expect(viewer.all('[data-apart]')).toHaveLength(1);
         expect(viewer.roll().style.cursor).toBe('default');
     });

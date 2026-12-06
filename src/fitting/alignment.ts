@@ -169,6 +169,12 @@ export type AlignedGrace = {
   /** The position of the note's event in its group, from 0. */
   readonly slot: number;
   readonly 'midi.pitch': number;
+  /**
+   * The spelling, as the score writes the grace note and espressivo reads it (an MSM note's two
+   * attributes): its letter, and its alteration in semitones.
+   */
+  readonly pitchname: string;
+  readonly accidentals: number;
 } & PerformedAttributes & {
     velocity: number;
   } & TemporaryAttributes;

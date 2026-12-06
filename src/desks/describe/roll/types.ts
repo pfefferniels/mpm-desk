@@ -1,5 +1,3 @@
-import type { StaffName } from './staff';
-
 /**
  * What the roll is handed, and what it hands back.
  *
@@ -19,11 +17,10 @@ export interface Sounded {
 export interface RollNote {
     id: string;
     part: number;
-    staff: StaffName;
-    /** MIDI pitch, and how it is spelled. */
+    /** MIDI pitch; and how the score spells it, where it does: its letter, and its alteration in semitones. */
     pitch: number;
-    letter: string;
-    alter: number;
+    letter?: string;
+    alter?: number;
     /** Ticks. */
     date: number;
     duration: number;
@@ -35,11 +32,12 @@ export interface RollNote {
     arrived?: Sounded;
 }
 
-/** A grace note as it was recorded; the score gives it neither a date nor a spelling. */
+/** A grace note as it was recorded, and as the score spells it; the score gives it no date. */
 export interface RollGrace {
     id: string;
     pitch: number;
-    staff: StaffName;
+    letter?: string;
+    alter?: number;
     ms: number;
 }
 
@@ -71,8 +69,8 @@ export interface RollRemark {
 }
 
 export interface RollView {
-    /** On the grand staff, or key by key. */
-    staff: boolean;
+    /** By spelling, a row to each staff position, or key by key. */
+    spelled: boolean;
     /** Whether the notes as played stand behind the notes as rendered. */
     shadows: boolean;
     /** How much taller a louder note is drawn; 1 is the prototype's own. */

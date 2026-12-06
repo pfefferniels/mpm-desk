@@ -46,6 +46,15 @@ const note = (id: string, date: number, pitch: number, ms: number, part = 1): Al
   velocity: 60,
 });
 
+/** A pitch's spelling with sharps, where a test has no score to say otherwise. */
+const spellingOf = (pitch: number): Pick<AlignedGrace, 'pitchname' | 'accidentals'> => {
+  const [pitchname, accidentals] = SHARPS[((pitch % 12) + 12) % 12];
+  return { pitchname, accidentals };
+};
+const SHARPS: readonly (readonly [string, number])[] = [
+  ['c', 0], ['c', 1], ['d', 0], ['d', 1], ['e', 0], ['f', 0], ['f', 1], ['g', 0], ['g', 1], ['a', 0], ['a', 1], ['b', 0],
+];
+
 /** A grace note of `group`, recorded at `ms`, leading to `principal` at `date`. */
 const grace = (
   id: string,
@@ -64,6 +73,7 @@ const grace = (
   date,
   slot,
   'midi.pitch': pitch,
+  ...spellingOf(pitch),
   'milliseconds.date': ms,
   'milliseconds.date.end': ms + 100,
   velocity: 40,

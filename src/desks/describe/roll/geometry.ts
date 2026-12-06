@@ -1,4 +1,4 @@
-import { BASS, TREBLE, ledgersOf, signatureOf, spell, stepOf, type Signature, type StaffName } from './staff';
+import { accidentalOf, signatureOf, spell, stepOf, writes, type Signature, type Spelled } from './staff';
 import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './types';
 
 /**
@@ -9,8 +9,8 @@ import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './type
  * `ScrollSyncProvider` multiplies by. Down, it is a ruler, then room for what is written over the
  * notes, then the notes on their rows, then the pedals.
  *
- * A **row** is one staff position on the grand staff, or one key when the roll is put back key
- * by key. Rows count upwards, as pitches do; y counts downwards.
+ * A **row** is one staff position, where the notes are drawn by their spelling, or one key, where
+ * they are drawn key by key. Rows count upwards, as pitches do; y counts downwards.
  */
 
 /** The ruler along the top: bar numbers, and the line under what has a described tempo. */
@@ -19,48 +19,40 @@ export const RULER = 18;
 export const TOP = RULER + 6;
 /** Room above the top row, for the words of the remarks. */
 export const HEAD = 62;
-/** Pixels per staff position at most; a staff is eight positions tall. */
+/** Pixels per staff position at most. */
 export const STAFF_STEP = 8.5;
 /** How tall a pedal row is, and what parts it from the next. */
 export const PEDAL = 9;
 const PEDAL_GAP = 4;
 
-/** Beside the roll: room for the clefs, and for each accidental of the key signature; or for the name of a C. */
-export const GUTTER_STAFF = 68;
-const GUTTER_KEYS = 34;
+/** Beside the roll: room for the name of a C; and by spelling, for each accidental of the key signature. */
+const GUTTER = 34;
 export const SIGN = 7;
+/** Where the key signature's first accidental stands in the gutter. */
+export const SIGN_LEFT = 9;
 
 export const clamp = (value: number, lo: number, hi: number): number => Math.min(Math.max(value, lo), Math.max(lo, hi));
 
 /** A line one pixel wide falls on a pixel only half-way between two. */
 export const crisp = (value: number): number => Math.round(value) + 0.5;
 
-/** How wide the gutter is: on the staff as wide as the clefs and the key signature need. */
-export const gutterOf = (staff: boolean, signature: Signature): number => (staff ? GUTTER_STAFF + SIGN * signature.size : GUTTER_KEYS);
+/** How wide the gutter is: by spelling, as wide as the key signature needs. */
+export const gutterOf = (spelled: boolean, signature: Signature): number =>
+    spelled ? Math.max(GUTTER, SIGN_LEFT + SIGN * signature.size + 8) : GUTTER;
 
 // ---------------------------------------------------------------------------------------------
 // What is written
 // ---------------------------------------------------------------------------------------------
 
-/** A note as it stands on paper: its staff, and its position there (see `stepOf`). */
-export interface Written {
-    staff: StaffName;
+/** A note as it is written: its spelling, and the staff position that puts it at (see `stepOf`). */
+export interface Written extends Spelled {
     step: number;
-    pitch: number;
-    letter: string;
-    alter: number;
 }
 
-interface Span {
-    lo: number;
-    hi: number;
-}
-
-/** What the roll has to show: the keys the piece uses, and each staff with what is written on it. */
+/** What the roll has to show: the keys the piece uses, and the staff positions it is written on. */
 export interface Reach {
     keys: readonly [number, number];
-    treble: Span;
-    bass: Span;
+    steps: readonly [number, number];
 }
 
 export interface Notation {
@@ -71,31 +63,37 @@ export interface Notation {
     reach: Reach;
 }
 
-export const reachOf = (written: readonly Written[]): Reach => {
+/** Middle C, where nothing is written. */
+const MIDDLE_C = { pitch: 60, step: 28 };
+
+export const reachOf = (written: readonly Pick<Written, 'pitch' | 'step'>[]): Reach => {
     const pitches = written.map((note) => note.pitch);
-    // A staff is shown whole, and a position beyond its outer lines, whatever is written on it.
-    const reach = (staff: StaffName, lines: readonly number[]): Span => {
-        const steps = [...written.filter((note) => note.staff === staff).map((note) => note.step), lines[0] - 1, lines[4] + 1];
-        return { lo: Math.min(...steps), hi: Math.max(...steps) };
-    };
-    return {
-        keys: pitches.length ? [Math.min(...pitches), Math.max(...pitches)] : [48, 72],
-        treble: reach('treble', TREBLE),
-        bass: reach('bass', BASS),
-    };
+    const steps = written.map((note) => note.step);
+    return written.length
+        ? { keys: [Math.min(...pitches), Math.max(...pitches)], steps: [Math.min(...steps), Math.max(...steps)] }
+        : { keys: [MIDDLE_C.pitch, MIDDLE_C.pitch], steps: [MIDDLE_C.step, MIDDLE_C.step] };
 };
 
-/** The notes as they are written, and what follows from all of them together. */
+/** How a note or a grace note is written, where the score says and what it says sounds the note. */
+type Given = Pick<Spelled, 'pitch'> & Partial<Pick<Spelled, 'letter' | 'alter'>>;
+
+const given = ({ pitch, letter, alter }: Given): Spelled | null =>
+    letter !== undefined && alter !== undefined && writes({ letter, alter, pitch }) ? { letter, alter, pitch } : null;
+
+/**
+ * The notes and grace notes as they are written, and what follows from all of them together.
+ *
+ * Each is written as the score spells it. One the score gives no spelling, or one that does not
+ * sound the note, is spelled in the key: a sharp or a flat on the wrong key would put it a row
+ * off where it sounds.
+ */
 export const notationOf = (notes: readonly RollNote[], graces: readonly RollGrace[]): Notation => {
-    const signature = signatureOf(notes);
+    const spelled = [...notes, ...graces].map((note) => ({ id: note.id, pitch: note.pitch, spelling: given(note) }));
+    const signature = signatureOf(spelled.flatMap(({ spelling }) => (spelling ? [spelling] : [])));
     const written = new Map<string, Written>();
-    for (const { id, staff, pitch, letter, alter } of notes) {
-        written.set(id, { staff, pitch, letter, alter, step: stepOf({ letter, alter, pitch }) });
-    }
-    // The score gives a grace note no spelling of its own.
-    for (const { id, staff, pitch } of graces) {
-        const spelled = spell(pitch, signature);
-        written.set(id, { staff, ...spelled, step: stepOf(spelled) });
+    for (const { id, pitch, spelling } of spelled) {
+        const as = spelling ?? spell(pitch, signature);
+        written.set(id, { ...as, step: stepOf(as) });
     }
     return { signature, written, reach: reachOf([...written.values()]) };
 };
@@ -106,8 +104,8 @@ export const notationOf = (notes: readonly RollNote[], graces: readonly RollGrac
 
 /** The vertical mapping. */
 export interface Frame {
-    /** On the grand staff, or key by key. */
-    staff: boolean;
+    /** By spelling, a row to each staff position; or key by key. */
+    spelled: boolean;
     /** Where the roll begins under the ruler, and where the notes' share of it ends over the pedals. */
     top: number;
     bottom: number;
@@ -115,8 +113,6 @@ export interface Frame {
     rowHeight: number;
     /** How tall a note at the level is. */
     unit: number;
-    /** How many rows the treble staff is lifted off the bass. */
-    shift: number;
     /** The lowest and the highest row shown. */
     low: number;
     high: number;
@@ -128,60 +124,63 @@ interface FrameOptions {
     /** How tall the roll is, ruler and pedals included. */
     height: number;
     pedalRows: number;
-    staff: boolean;
+    spelled: boolean;
     reach: Reach;
 }
 
 /**
  * Lays the rows out in the height there is.
  *
- * On the staff: two compact staves, the treble lifted clear of the bass, far enough that what
- * hangs under the one never meets what stands on the other, and further where there is room. A
- * position is never more than `STAFF_STEP` tall; of the height that leaves, the gap between the
- * staves takes the larger share and the margins the rest.
+ * By spelling, as welte225.org's roll does: a row to every staff position from the lowest the
+ * piece is written on to the highest, one continuous system for both hands, with no break
+ * between the staves and no lines. So a key is in one place whichever hand plays it, and a third
+ * is as far as a third wherever it is. A position is never more than `STAFF_STEP` tall; what
+ * height that leaves is shared above and below.
  *
  * Key by key: every key from the lowest to the highest its row, and the rows share the height.
  */
-export const frameOf = ({ height, pedalRows, staff, reach }: FrameOptions): Frame => {
+export const frameOf = ({ height, pedalRows, spelled, reach }: FrameOptions): Frame => {
     const top = TOP;
     const bottom = height - 8 - pedalRows * (PEDAL + PEDAL_GAP);
     const room = bottom - top - HEAD;
-    if (!staff) {
+    if (!spelled) {
         const [low, high] = reach.keys;
         const rowHeight = Math.max(3, room / (high - low + 1));
-        return { staff, top, bottom, rowHeight, unit: rowHeight, shift: 0, low, high, pad: 0 };
+        return { spelled, top, bottom, rowHeight, unit: rowHeight, low, high, pad: 0 };
     }
-    const { treble, bass } = reach;
-    const least = Math.max(bass.hi - treble.lo + 3, 6);
-    const rows = (shift: number) => treble.hi + shift - bass.lo + 1;
-    const rowHeight = clamp(room / rows(least), 3, STAFF_STEP);
-    const shift = least + clamp((room / rowHeight - rows(least)) * 0.6, 0, 18);
+    const [low, high] = reach.steps;
+    const rows = high - low + 1;
+    const rowHeight = clamp(room / rows, 3, STAFF_STEP);
     return {
-        staff,
+        spelled,
         top,
         bottom,
         rowHeight,
-        // A note at the level is a good half of a notehead, so a box on a line is told from one in a space.
+        // A note at the level is a little taller than its row, so that a soft one stays in sight
+        // and a box on one position is still told from one on the next.
         unit: rowHeight * 1.15,
-        shift,
-        low: bass.lo,
-        high: treble.hi + shift,
-        pad: (room - rowHeight * rows(shift)) / 2,
+        low,
+        high,
+        pad: Math.max(0, (room - rowHeight * rows) / 2),
     };
 };
 
-/** How far a staff's positions are lifted, in rows: the treble staff stands apart from the bass. */
-export const liftOf = (frame: Frame, staff: StaffName): number => (staff === 'treble' ? frame.shift : 0);
-
-/** The row a note is drawn in: its position on its staff, or its key. */
-export const rowOf = (frame: Frame, { staff, step, pitch }: Pick<Written, 'staff' | 'step' | 'pitch'>): number =>
-    frame.staff ? step + liftOf(frame, staff) : pitch;
+/** The row a note is drawn in: its staff position, or its key. */
+export const rowOf = (frame: Frame, { step, pitch }: Pick<Written, 'step' | 'pitch'>): number => (frame.spelled ? step : pitch);
 
 /** The middle of a row. */
 export const yOf = (frame: Frame, row: number): number => frame.top + HEAD + frame.pad + (frame.high - row + 0.5) * frame.rowHeight;
 
-/** The rows of the ten staff lines, from the bottom. */
-export const staffRows = (frame: Frame): number[] => [...BASS, ...TREBLE.map((step) => step + frame.shift)];
+/** The rows a line runs under, one under every C, so that the octaves can be counted; and what each C is called. */
+export const octavesOf = (frame: Frame): { row: number; name: string }[] => {
+    const cs: { row: number; name: string }[] = [];
+    if (frame.spelled) {
+        for (let step = Math.ceil(frame.low / 7) * 7; step <= frame.high; step += 7) cs.push({ row: step, name: `C${String(step / 7)}` });
+    } else {
+        for (let pitch = Math.ceil(frame.low / 12) * 12; pitch <= frame.high; pitch += 12) cs.push({ row: pitch, name: `C${String(pitch / 12 - 1)}` });
+    }
+    return cs;
+};
 
 /** The pedals the roll has a row for, in the order they are stacked, with what each is called in the gutter. */
 export const pedalRowsOf = ({ played, rendered }: RollPedals): { kind: PedalKind; label: string }[] =>
@@ -384,7 +383,7 @@ export const apart = (a: Rect, b: Rect): boolean =>
 
 export interface PlacedNote {
     note: RollNote;
-    /** The middle of the line or space it is on. */
+    /** The middle of the row it is on. */
     y: number;
     /** As the MPM so far renders it. */
     now: NoteRect;
@@ -394,20 +393,18 @@ export interface PlacedNote {
     shadowed: boolean;
     /** As the roll had it before a correction. */
     arrived: NoteRect | null;
-    /** Where its ledger lines run. */
-    ledgers: number[];
-    /** The accidental it carries, where it departs from the key signature. */
+    /** By spelling, the accidental it carries, where it departs from the key signature. */
     accidental: number | null;
 }
 
 export const placeNotes = (notes: readonly RollNote[], { written, signature }: Notation, drawing: Drawing): PlacedNote[] => {
     const { frame } = drawing;
     return notes.map((note) => {
-        const place = written.get(note.id) ?? { ...note, step: stepOf(note) };
+        const spelling = written.get(note.id) ?? spell(note.pitch, signature);
+        const place = { ...spelling, step: stepOf(spelling) };
         const row = rowOf(frame, place);
         const now = rectOf(note.rendered, row, drawing);
         const was = rectOf(note.played, row, drawing);
-        const lift = liftOf(frame, place.staff);
         return {
             note,
             y: yOf(frame, row),
@@ -415,10 +412,7 @@ export const placeNotes = (notes: readonly RollNote[], { written, signature }: N
             was,
             shadowed: apart(was, now),
             arrived: note.arrived ? rectOf(note.arrived, row, drawing) : null,
-            ledgers: frame.staff
-                ? ledgersOf(place.step, place.staff === 'treble' ? TREBLE : BASS).map((line) => yOf(frame, line + lift))
-                : [],
-            accidental: frame.staff && place.alter !== (signature.get(place.letter) ?? 0) ? place.alter : null,
+            accidental: frame.spelled ? accidentalOf(place, signature) : null,
         };
     });
 };

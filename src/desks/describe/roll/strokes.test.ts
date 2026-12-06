@@ -6,7 +6,6 @@ import type { About, RollNote } from './types';
 const note = (id: string, date: number, pitch = 60, part = 1): RollNote => ({
     id,
     part,
-    staff: part === 1 ? 'treble' : 'bass',
     pitch,
     letter: 'c',
     alter: 0,
@@ -18,7 +17,7 @@ const note = (id: string, date: number, pitch = 60, part = 1): RollNote => ({
 
 const placed = (entry: RollNote, x: number, y: number, w = 40): PlacedNote => {
     const now: NoteRect = { x, y, w, h: 10, ink: 0.7 };
-    return { note: entry, y: y + 5, now, was: now, shadowed: false, arrived: null, ledgers: [], accidental: null };
+    return { note: entry, y: y + 5, now, was: now, shadowed: false, arrived: null, accidental: null };
 };
 
 /** A beat every hundred pixels: a melody over a bass, and a chord on the third beat. */

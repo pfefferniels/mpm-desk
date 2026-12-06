@@ -266,6 +266,8 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
                     date: group.date,
                     slot: note.slot,
                     'midi.pitch': note.pitch,
+                    pitchname: note.pitchname,
+                    accidentals: note.accidentals,
                     ...performed,
                 }
                 return [row]

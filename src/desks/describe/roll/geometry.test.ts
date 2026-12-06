@@ -8,11 +8,11 @@ import {
     frameOf,
     HEAD,
     lastMs,
-    liftOf,
     loudness,
     msOf,
     notationOf,
     noteAt,
+    octavesOf,
     PEDAL,
     pedalRowsOf,
     pedalY,
@@ -23,7 +23,6 @@ import {
     scaleOf,
     solid,
     STAFF_STEP,
-    staffRows,
     tall,
     TOP,
     xOf,
@@ -31,20 +30,18 @@ import {
     type Drawing,
     type Frame,
 } from './geometry';
-import { accidentalBaseline, accidentalSize, clefSize } from './smufl';
-import { BASS, TREBLE } from './staff';
+import { accidentalBaseline, accidentalSize } from './smufl';
 import type { RollNote, Sounded } from './types';
 
 const LETTERS = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];
 const KEYS = [0, 2, 4, 5, 7, 9, 11];
 
 /** A natural note by its staff position (see `stepOf`), sounding for half a second. */
-const note = (id: string, staff: 'treble' | 'bass', step: number, over: Partial<RollNote> = {}): RollNote => {
+const note = (id: string, hand: 'right' | 'left', step: number, over: Partial<RollNote> = {}): RollNote => {
     const sounded: Sounded = { ms: 1000, msEnd: 1500, velocity: 64 };
     return {
         id,
-        part: staff === 'treble' ? 1 : 2,
-        staff,
+        part: hand === 'right' ? 1 : 2,
         pitch: (Math.floor(step / 7) + 1) * 12 + KEYS[step % 7],
         letter: LETTERS[step % 7],
         alter: 0,
@@ -56,95 +53,102 @@ const note = (id: string, staff: 'treble' | 'bass', step: number, over: Partial<
     };
 };
 
-/** Two hands that keep to their staves: C4 to A5 above, F2 to C4 below. */
-const piece = [note('t-low', 'treble', 28), note('t-high', 'treble', 40), note('b-low', 'bass', 17), note('b-high', 'bass', 28)];
+/** Two hands that meet on middle C: C4 to A5 in the right, F2 to C4 in the left. */
+const piece = [note('t-low', 'right', 28), note('t-high', 'right', 40), note('b-low', 'left', 17), note('b-high', 'left', 28)];
 
-const frameFor = (notes: readonly RollNote[], height: number, staff = true, pedalRows = 0): Frame =>
-    frameOf({ height, pedalRows, staff, reach: notationOf(notes, []).reach });
+const frameFor = (notes: readonly RollNote[], height: number, spelled = true, pedalRows = 0): Frame =>
+    frameOf({ height, pedalRows, spelled, reach: notationOf(notes, []).reach });
 
 describe('notationOf', () => {
-    it('places every note by its spelling on its own staff', () => {
+    it('places every note by its spelling, both hands on one system', () => {
         const { written } = notationOf(piece, []);
-        expect(written.get('t-low')).toMatchObject({ staff: 'treble', step: 28, pitch: 60 });
-        expect(written.get('b-high')).toMatchObject({ staff: 'bass', step: 28, pitch: 60 });
+        expect(written.get('t-low')).toMatchObject({ step: 28, pitch: 60, letter: 'c', alter: 0 });
+        expect(written.get('b-high')).toMatchObject({ step: 28, pitch: 60 });
     });
 
-    it('reads the key signature off the notes, and spells a grace note by it', () => {
-        const flat = (id: string): RollNote => ({ ...note(id, 'treble', 34), alter: -1, pitch: 70 });
-        const { signature, written } = notationOf([flat('a'), flat('b')], [{ id: 'g', pitch: 46, staff: 'bass', ms: 0 }]);
+    it('reads the key signature off the notes, and spells a grace note as the score does', () => {
+        const flat = (id: string): RollNote => ({ ...note(id, 'right', 34), alter: -1, pitch: 70 });
+        // F major, and a C sharp grace note: by the key alone it would be a D flat, a row higher.
+        const { signature, written } = notationOf([flat('a'), flat('b')], [{ id: 'g', pitch: 49, letter: 'c', alter: 1, ms: 0 }]);
         expect([...signature]).toEqual([['b', -1]]);
-        expect(written.get('g')).toMatchObject({ staff: 'bass', letter: 'b', alter: -1, step: 20 });
+        expect(written.get('g')).toMatchObject({ letter: 'c', alter: 1, step: 21 });
+    });
+
+    it('spells in the key a note or a grace note the score does not spell, or spells as another key', () => {
+        const flat = (id: string): RollNote => ({ ...note(id, 'right', 34), alter: -1, pitch: 70 });
+        const unspelled: RollNote = { ...note('u', 'left', 20), letter: undefined, alter: undefined, pitch: 58 };
+        const misspelled: RollNote = { ...note('m', 'left', 21), pitch: 61 };
+        const { written } = notationOf([flat('a'), flat('b'), unspelled, misspelled], [{ id: 'g', pitch: 46, ms: 0 }]);
+        expect(written.get('u')).toMatchObject({ letter: 'b', alter: -1, step: 27 });
+        expect(written.get('m')).toMatchObject({ letter: 'd', alter: -1, step: 29 });
+        expect(written.get('g')).toMatchObject({ letter: 'b', alter: -1, step: 20 });
+    });
+
+    it('reads the signature off what the score spells, and not off what the roll had to spell itself', () => {
+        const sharp = (id: string): RollNote => ({ ...note(id, 'right', 31), alter: 1, pitch: 66 });
+        const unspelled = (id: string, pitch: number): RollNote => ({ ...note(id, 'left', 20), letter: undefined, alter: undefined, pitch });
+        const { signature } = notationOf([sharp('a'), sharp('b'), unspelled('u1', 58), unspelled('u2', 58), unspelled('u3', 58)], []);
+        expect([...signature]).toEqual([['f', 1]]);
     });
 });
 
 describe('reachOf', () => {
-    it('shows each staff whole, and a position beyond its outer lines, whatever is written on it', () => {
-        const reach = reachOf([{ staff: 'treble', step: 34, pitch: 71, letter: 'b', alter: 0 }]);
-        expect(reach.treble).toEqual({ lo: TREBLE[0] - 1, hi: TREBLE[4] + 1 });
-        expect(reach.bass).toEqual({ lo: BASS[0] - 1, hi: BASS[4] + 1 });
+    it('reaches from the lowest staff position written on to the highest', () => {
+        const { reach } = notationOf(piece, []);
+        expect(reach.steps).toEqual([17, 40]);
+        expect(reach.keys).toEqual([41, 81]);
     });
 
-    it('reaches as far as the notes of each staff go', () => {
-        const { reach } = notationOf(piece, []);
-        expect(reach.treble).toEqual({ lo: 28, hi: 40 });
-        expect(reach.bass).toEqual({ lo: 17, hi: 28 });
-        expect(reach.keys).toEqual([41, 81]);
+    it('stands on middle C where nothing is written', () => {
+        expect(reachOf([])).toEqual({ keys: [60, 60], steps: [28, 28] });
     });
 });
 
-describe('frameOf, on the grand staff', () => {
+describe('frameOf, by spelling', () => {
     it('never gives a staff position more than its 8.5 pixels', () => {
-        for (const height of [300, 500, 800, 1600]) {
+        for (const height of [200, 300, 500, 800, 1600]) {
             expect(frameFor(piece, height).rowHeight).toBeLessThanOrEqual(STAFF_STEP);
         }
         expect(frameFor(piece, 1600).rowHeight).toBe(STAFF_STEP);
     });
 
     it('makes the positions smaller where the height is short, and never smaller than three pixels', () => {
-        const short = frameFor(piece, 300);
+        const short = frameFor(piece, 200);
         expect(short.rowHeight).toBeLessThan(STAFF_STEP);
         expect(short.rowHeight).toBeGreaterThanOrEqual(3);
         expect(frameFor(piece, 60).rowHeight).toBe(3);
     });
 
-    it('lifts the treble staff clear of the bass, whatever the height', () => {
-        const { written } = notationOf(piece, []);
-        const rowOfNote = (frame: Frame, id: string) => rowOf(frame, written.get(id)!);
-        for (const height of [60, 300, 500, 800, 1600]) {
-            const frame = frameFor(piece, height);
-            // The lowest note of the upper staff stands at least three positions over the highest of the lower.
-            expect(rowOfNote(frame, 't-low') - rowOfNote(frame, 'b-high')).toBeGreaterThanOrEqual(3);
-            expect(yOf(frame, rowOfNote(frame, 't-low'))).toBeLessThan(yOf(frame, rowOfNote(frame, 'b-high')));
-            // And the staves themselves never share a line.
-            expect(TREBLE[0] + frame.shift - BASS[4]).toBeGreaterThanOrEqual(6);
-        }
+    it('gives a row to every position from the lowest written to the highest, and nothing more', () => {
+        const frame = frameFor(piece, 800);
+        expect([frame.low, frame.high]).toEqual([17, 40]);
     });
 
-    it('draws the same key on two staves in two places: each note on the staff it is written on', () => {
+    it('draws a key in one place, whichever hand plays it', () => {
         const frame = frameFor(piece, 800);
         const { written } = notationOf(piece, []);
         // Both are middle C.
-        expect(written.get('t-low')!.pitch).toBe(written.get('b-high')!.pitch);
-        expect(rowOf(frame, written.get('t-low')!)).toBe(28 + frame.shift);
+        expect(rowOf(frame, written.get('t-low')!)).toBe(28);
         expect(rowOf(frame, written.get('b-high')!)).toBe(28);
-        expect(liftOf(frame, 'treble')).toBe(frame.shift);
-        expect(liftOf(frame, 'bass')).toBe(0);
     });
 
-    it('shares the height that is left between the gap and the margins', () => {
-        const tight = frameFor(piece, 420);
+    it('keeps every step the same height, with no break between the staves', () => {
+        const frame = frameFor(piece, 800);
+        for (let row = frame.low; row < frame.high; row++) expect(yOf(frame, row) - yOf(frame, row + 1)).toBeCloseTo(frame.rowHeight, 10);
+    });
+
+    it('shares the height that is left above and below the rows', () => {
         const roomy = frameFor(piece, 700);
-        // More height sets the staves further apart, and leaves more above and below them.
-        expect(roomy.shift).toBeGreaterThan(tight.shift);
         expect(roomy.pad).toBeGreaterThan(0);
-        // Rows, gap and both margins make up the room there is under the remarks' share.
         const rows = roomy.high - roomy.low + 1;
         expect(rows * roomy.rowHeight + 2 * roomy.pad).toBeCloseTo(roomy.bottom - roomy.top - HEAD, 6);
+        // And where the rows are as small as they go, nothing is left over to share.
+        expect(frameFor(piece, 60).pad).toBe(0);
     });
 
-    it('does not set the staves apart without end', () => {
-        const least = frameFor(piece, 60).shift;
-        expect(frameFor(piece, 5000).shift).toBe(least + 18);
+    it('draws a note at the level a little taller than its row', () => {
+        const frame = frameFor(piece, 800);
+        expect(frame.unit).toBeCloseTo(frame.rowHeight * 1.15, 10);
     });
 
     it('puts the top row under the room for the remarks and the bottom row over the pedals', () => {
@@ -157,13 +161,13 @@ describe('frameOf, on the grand staff', () => {
         expect(pedalY(frame, 1) - pedalY(frame, 0)).toBe(PEDAL + 4);
     });
 
-    it('has ten staff lines, evenly two positions apart within a staff', () => {
+    it('runs a line under every C, and names it', () => {
         const frame = frameFor(piece, 800);
-        const ys = staffRows(frame).map((row) => yOf(frame, row));
-        expect(ys).toHaveLength(10);
-        for (const i of [0, 1, 2, 3, 5, 6, 7, 8]) expect(ys[i] - ys[i + 1]).toBeCloseTo(2 * frame.rowHeight, 6);
-        // The treble staff is the upper one.
-        expect(ys[5]).toBeLessThan(ys[4]);
+        expect(octavesOf(frame)).toEqual([
+            { row: 21, name: 'C3' },
+            { row: 28, name: 'C4' },
+            { row: 35, name: 'C5' },
+        ]);
     });
 });
 
@@ -171,17 +175,24 @@ describe('frameOf, key by key', () => {
     it('gives every key from the lowest to the highest a row, and the rows the height', () => {
         const frame = frameFor(piece, 600, false);
         expect([frame.low, frame.high]).toEqual([41, 81]);
-        expect(frame.shift).toBe(0);
         expect(frame.rowHeight * (81 - 41 + 1)).toBeCloseTo(frame.bottom - frame.top - HEAD, 6);
         expect(frame.unit).toBe(frame.rowHeight);
     });
 
-    it('draws a note in the row of its key, whichever staff it is written on', () => {
+    it('draws a note in the row of its key, whichever hand plays it', () => {
         const frame = frameFor(piece, 600, false);
         const { written } = notationOf(piece, []);
         expect(rowOf(frame, written.get('t-low')!)).toBe(60);
         expect(rowOf(frame, written.get('b-high')!)).toBe(60);
         expect(yOf(frame, 61)).toBeLessThan(yOf(frame, 60));
+    });
+
+    it('runs a line under every C, and names it', () => {
+        expect(octavesOf(frameFor(piece, 600, false))).toEqual([
+            { row: 48, name: 'C3' },
+            { row: 60, name: 'C4' },
+            { row: 72, name: 'C5' },
+        ]);
     });
 });
 
@@ -273,7 +284,7 @@ describe('along the roll', () => {
     it('ends where the last sound or the last beat does', () => {
         const pedals = { played: [{ kind: 'sustain' as const, ms: 0, msEnd: 9000 }], rendered: [] };
         expect(lastMs(piece, [{ ms: 0 }, { ms: 4000 }], { played: [], rendered: [] })).toBe(4000);
-        expect(lastMs([note('a', 'treble', 30, { rendered: { ms: 0, msEnd: 7000, velocity: 1 } })], [], { played: [], rendered: [] })).toBe(7000);
+        expect(lastMs([note('a', 'right', 30, { rendered: { ms: 0, msEnd: 7000, velocity: 1 } })], [], { played: [], rendered: [] })).toBe(7000);
         expect(lastMs(piece, [{ ms: 4000 }], pedals)).toBe(9000);
     });
 });
@@ -374,14 +385,14 @@ describe('apart', () => {
 });
 
 describe('placeNotes', () => {
-    const sharp: RollNote = { ...note('sharp', 'treble', 31), alter: 1, pitch: 66 };
-    const moved = note('moved', 'treble', 34, { rendered: { ms: 1200, msEnd: 1700, velocity: 64 } });
-    const louder = note('louder', 'bass', 22, { rendered: { ms: 1000, msEnd: 1500, velocity: 40 } });
-    const corrected = note('corrected', 'bass', 20, { arrived: { ms: 800, msEnd: 1300, velocity: 64 } });
+    const sharp: RollNote = { ...note('sharp', 'right', 31), alter: 1, pitch: 66 };
+    const moved = note('moved', 'right', 34, { rendered: { ms: 1200, msEnd: 1700, velocity: 64 } });
+    const louder = note('louder', 'left', 22, { rendered: { ms: 1000, msEnd: 1500, velocity: 40 } });
+    const corrected = note('corrected', 'left', 20, { arrived: { ms: 800, msEnd: 1300, velocity: 64 } });
     const notes = [...piece, sharp, moved, louder, corrected];
     const notation = notationOf(notes, []);
-    const place = (staff: boolean) => {
-        const frame = frameOf({ height: 800, pedalRows: 0, staff, reach: notation.reach });
+    const place = (spelled: boolean) => {
+        const frame = frameOf({ height: 800, pedalRows: 0, spelled, reach: notation.reach });
         const drawing: Drawing = { frame, scale: scaleOf(notes.map((n) => n.played.velocity)), gain: 1, pxPerSecond: 20 };
         return new Map(placeNotes(notes, notation, drawing).map((entry) => [entry.note.id, entry]));
     };
@@ -408,31 +419,19 @@ describe('placeNotes', () => {
         expect(placed.get('moved')!.arrived).toBeNull();
     });
 
-    it('gives ledger lines to the notes that stand off their staff, each line where it runs', () => {
-        const placed = place(true);
-        const frame = frameOf({ height: 800, pedalRows: 0, staff: true, reach: notation.reach });
-        expect(placed.get('t-low')!.ledgers).toEqual([yOf(frame, 28 + frame.shift)]);
-        expect(placed.get('b-high')!.ledgers).toEqual([yOf(frame, 28)]);
-        expect(placed.get('t-high')!.ledgers).toEqual([yOf(frame, 40 + frame.shift)]);
-        expect(placed.get('moved')!.ledgers).toEqual([]);
-        // Middle C under the treble staff is not where middle C over the bass staff is.
-        expect(placed.get('t-low')!.ledgers[0]).toBeLessThan(placed.get('b-high')!.ledgers[0]);
-    });
-
     it('gives an accidental to the note that departs from the key signature, and to no other', () => {
         const placed = place(true);
         expect(placed.get('sharp')!.accidental).toBe(1);
         expect(placed.get('moved')!.accidental).toBeNull();
         // In a key with that sharp, the sharp is in the signature and a natural is the departure.
-        const inKey = notationOf([sharp, { ...sharp, id: 'sharp2' }, note('nat', 'treble', 38)], []);
-        const frame = frameOf({ height: 800, pedalRows: 0, staff: true, reach: inKey.reach });
-        const drawn = placeNotes([sharp, note('nat', 'treble', 38)], inKey, { frame, scale: scaleOf([64]), gain: 1, pxPerSecond: 20 });
+        const inKey = notationOf([sharp, { ...sharp, id: 'sharp2' }, note('nat', 'right', 38)], []);
+        const frame = frameOf({ height: 800, pedalRows: 0, spelled: true, reach: inKey.reach });
+        const drawn = placeNotes([sharp, note('nat', 'right', 38)], inKey, { frame, scale: scaleOf([64]), gain: 1, pxPerSecond: 20 });
         expect(drawn.map((entry) => entry.accidental)).toEqual([null, 0]);
     });
 
-    it('has neither ledger lines nor accidentals key by key', () => {
+    it('has no accidentals key by key', () => {
         const placed = place(false);
-        expect(placed.get('t-low')!.ledgers).toEqual([]);
         expect(placed.get('sharp')!.accidental).toBeNull();
         // And the same key is in the same row for both hands.
         expect(placed.get('t-low')!.y).toBe(placed.get('b-high')!.y);
@@ -440,20 +439,20 @@ describe('placeNotes', () => {
 });
 
 describe('noteAt', () => {
-    const quiet = note('quiet', 'treble', 34, {
+    const quiet = note('quiet', 'right', 34, {
         played: { ms: 1000, msEnd: 1500, velocity: 40 },
         rendered: { ms: 1000, msEnd: 1500, velocity: 40 },
     });
-    const loud = note('loud', 'treble', 34, {
+    const loud = note('loud', 'right', 34, {
         played: { ms: 500, msEnd: 2500, velocity: 100 },
         rendered: { ms: 500, msEnd: 2500, velocity: 100 },
     });
-    const late = note('late', 'bass', 22, { played: { ms: 3000, msEnd: 3500, velocity: 64 }, rendered: { ms: 4000, msEnd: 4500, velocity: 64 } });
+    const late = note('late', 'left', 22, { played: { ms: 3000, msEnd: 3500, velocity: 64 }, rendered: { ms: 4000, msEnd: 4500, velocity: 64 } });
     const notes = [quiet, loud, late];
     const notation = notationOf(notes, []);
-    const frame = frameOf({ height: 800, pedalRows: 0, staff: true, reach: notation.reach });
+    const frame = frameOf({ height: 800, pedalRows: 0, spelled: true, reach: notation.reach });
     const placed = placeNotes(notes, notation, { frame, scale: scaleOf([40, 64, 100]), gain: 1, pxPerSecond: 20 });
-    const y = yOf(frame, 34 + frame.shift);
+    const y = yOf(frame, 34);
     const low = yOf(frame, 22);
 
     it('finds the note under the pointer, with a little to spare around it', () => {
@@ -489,11 +488,6 @@ describe('the pedal rows', () => {
 });
 
 describe('the music font', () => {
-    it('sets a clef at ten staff positions to the em, so that it fits its staff', () => {
-        expect(clefSize(8.5)).toBe(85);
-        expect(clefSize(3)).toBe(30);
-    });
-
     it('draws an accidental to go with the boxes, and never too small to read', () => {
         expect(accidentalSize(8.5)).toBeCloseTo(35.7, 10);
         expect(accidentalSize(3)).toBe(20);

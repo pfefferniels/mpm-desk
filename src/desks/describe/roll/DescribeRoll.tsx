@@ -22,7 +22,7 @@ import {
     TOP,
     xOf,
 } from './geometry';
-import { Apart, Bars, Graces, Gutter, Notes, Pedals, Playhead, Ruler, Shadows, Staves, type Dimming } from './layers';
+import { Apart, Bars, Graces, Gutter, Notes, Octaves, Pedals, Playhead, Ruler, Shadows, type Dimming } from './layers';
 import { Held, Lanes, Pencil, Preview, Remarks, Said, type Lane } from './marks';
 import { LANE, lanesOf, markOf, markPath, measurer, rowY, seatAll, widthOfWords, type Seated } from './shapes';
 import { aboutOf, caughtBy, endOf, hasMoved, notesOf, remarkAt, wholePiece, type Drag } from './strokes';
@@ -110,8 +110,8 @@ const pulse = keyframes({ from: { opacity: 0.15 }, to: { opacity: 0.75 } });
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The piano roll of a recorded performance, laid over a grand staff, on which a reader's remarks
- * stand over the passages they are about.
+ * The piano roll of a recorded performance, its notes by their spelling, on which a reader's
+ * remarks stand over the passages they are about.
  *
  * The roll is on the recording's clock. Its notes are what the MPM so far renders, and behind
  * each stands its shadow, the same note as it was played. A reader writes on it as on paper: a
@@ -124,7 +124,7 @@ const pulse = keyframes({ from: { opacity: 0.15 }, to: { opacity: 0.75 } });
  * keeps is only what belongs to the pointer: the stroke under way, and what it rests on.
  *
  * **Its size is the box it is put in.** It fills its parent in both directions and lays the
- * staves out in whatever height that comes to, so the desk decides how tall the roll is by
+ * rows out in whatever height that comes to, so the desk decides how tall the roll is by
  * giving it a box of that height. Across, it is as long as the recording at the Desk's physical
  * zoom, and scrolls with every other physical scroller.
  */
@@ -188,7 +188,7 @@ export const DescribeRoll = ({
     const scale = useMemo(() => scaleOf(notes.map((note) => note.played.velocity)), [notes]);
     const end = useMemo(() => endOf(notes, bars), [notes, bars]);
     const pedalRows = useMemo(() => pedalRowsOf(pedals), [pedals]);
-    const gutter = gutterOf(view.staff, notation.signature);
+    const gutter = gutterOf(view.spelled, notation.signature);
 
     // The remarks about the whole piece, in rows over the roll, with one spare for the next.
     const widths = useMemo(
@@ -214,8 +214,8 @@ export const DescribeRoll = ({
     // The roll itself: what is left of the height, and as long as the recording.
     const rollHeight = height - lanesHeight;
     const frame = useMemo(
-        () => frameOf({ height: rollHeight, pedalRows: pedalRows.length, staff: view.staff, reach: notation.reach }),
-        [rollHeight, pedalRows.length, view.staff, notation.reach],
+        () => frameOf({ height: rollHeight, pedalRows: pedalRows.length, spelled: view.spelled, reach: notation.reach }),
+        [rollHeight, pedalRows.length, view.spelled, notation.reach],
     );
     const total = useMemo(() => lastMs(notes, beats, pedals), [notes, beats, pedals]);
     const width = Math.max(size.width, Math.ceil(xOf(total, pxPerSecond) + MARGIN));
@@ -396,8 +396,8 @@ export const DescribeRoll = ({
             }}
         >
             {/* The gutter has a column of its own beside the scroller, as the lane names of the
-                corrections roll have, so a clef still stands on its staff once the roll has been
-                scrolled on, and second zero of the recording is the scroller's own left edge. */}
+                corrections roll have, so the names of the octaves stay in sight once the roll has
+                been scrolled on, and second zero of the recording is the scroller's own left edge. */}
             <div style={{ flex: '0 0 auto', width: gutter, paddingTop: lanesHeight }}>
                 {viewport && (
                     <Gutter frame={frame} width={gutter} height={rollHeight} signature={notation.signature} pedalRows={pedalRows} tones={tones} />
@@ -470,7 +470,7 @@ export const DescribeRoll = ({
                             onPointerCancel={() => setDrag(null)}
                             onPointerLeave={leave}
                         >
-                            <Staves frame={frame} width={width} tones={tones} />
+                            <Octaves frame={frame} width={width} tones={tones} />
                             {draftSpan && draftSpan.xb > draftSpan.xa && (
                                 <rect
                                     data-draft-span
@@ -485,7 +485,7 @@ export const DescribeRoll = ({
                             )}
                             <Bars lines={ruled.lines} beats={ruled.beats} frame={frame} tones={tones} />
                             {view.shadows && <Shadows placed={placed} dimming={dimming} tones={tones} />}
-                            <Notes placed={placed} frame={frame} dimming={dimming} tones={tones} />
+                            <Notes placed={placed} frame={frame} dimming={dimming} />
                             {view.shadows && pointedNote && <Apart entry={pointedNote} tones={tones} />}
                             <Pedals pedals={pedals} rows={pedalRows} frame={frame} shadows={view.shadows} pxPerSecond={pxPerSecond} end={total} tones={tones} />
                             <Graces graces={graces} notation={notation} frame={frame} pxPerSecond={pxPerSecond} dimmed={litRemark !== undefined && dimming !== null} />

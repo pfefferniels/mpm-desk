@@ -6,29 +6,20 @@ import { PULSES_PER_WHOLE } from '../../fitting/ppq';
 import { bars } from '../../fitting/timeSignature';
 import type { Call } from '../../model/Work';
 import type { DescribeRollProps } from './roll/DescribeRoll';
-import type { StaffName } from './roll/staff';
 import type { RollGrace, RollNote, RollPedals } from './roll/types';
 
 /**
  * A run, as the roll is handed it.
  *
  * The run knows every note as it sounded and as the MPM renders it; how a note is written, its
- * spelling and its staff, is the score's to say, and is read off the alignment.
+ * spelling, is the score's to say, and is read off the alignment.
  */
 
-/** How each note of the score is written. */
-type Spelling = ReadonlyMap<string, { staff: StaffName; letter: string; alter: number }>;
-
-/** The upper staff is the treble; every other one is drawn on the bass. */
-const staffOf = (written: string | number): StaffName => (String(written) === '1' ? 'treble' : 'bass');
+/** How each note of the score is written: its letter, and its alteration in semitones. */
+type Spelling = ReadonlyMap<string, { letter: string; alter: number }>;
 
 export const spellingOf = ({ allNotes }: Pick<AlignmentData, 'allNotes'>): Spelling =>
-    new Map(
-        allNotes.map((note) => [
-            note['xml:id'],
-            { staff: staffOf(note.staff ?? note.part), letter: note.pitchname, alter: note.accidentals },
-        ]),
-    );
+    new Map(allNotes.map((note) => [note['xml:id'], { letter: note.pitchname, alter: note.accidentals }]));
 
 /** The velocity a note of a part stands at on the document's scale, given the one it arrived at. */
 type Scale = (part: number, velocity: number) => number;
@@ -90,10 +81,9 @@ export const notesOf = (
         return {
             id: note.id,
             part: note.part,
-            staff: written?.staff ?? staffOf(note.part),
             pitch: note.pitch,
-            letter: written?.letter ?? 'c',
-            alter: written?.alter ?? 0,
+            // Where the score has none, the roll spells the note in the key.
+            ...written,
             date: note.date,
             duration: note.duration,
             played: { ms: note.ms, msEnd: note.msEnd, velocity: note.velocity },
@@ -115,11 +105,10 @@ export const groundOf = (
     roll: Roll,
     { graces }: Pick<AlignmentData, 'graces'>,
 ): Pick<DescribeRollProps, 'graces' | 'pedals' | 'beats' | 'bars' | 'assumed'> => {
-    const partOf = new Map(graces.map((grace) => [grace['xml:id'], grace.part]));
+    // As the score spells it: the key alone would write a C sharp in F major as a D flat.
+    const spelling = new Map(graces.map((grace) => [grace['xml:id'], { letter: grace.pitchname, alter: grace.accidentals }]));
     return {
-        graces: roll.graces.map(
-            (grace): RollGrace => ({ id: grace.id, pitch: grace.pitch, staff: staffOf(partOf.get(grace.id) ?? 1), ms: grace.ms }),
-        ),
+        graces: roll.graces.map((grace): RollGrace => ({ id: grace.id, pitch: grace.pitch, ...spelling.get(grace.id), ms: grace.ms })),
         pedals: { played: roll.pedals.played, rendered: roll.pedals.mpm } satisfies RollPedals,
         beats: roll.beats,
         bars: barsOf(roll),

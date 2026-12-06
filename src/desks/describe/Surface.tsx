@@ -131,7 +131,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     // The roll
     // -----------------------------------------------------------------------------------------
 
-    const [view, setView] = useState<RollView>({ staff: true, shadows: true, loudnessGain: 1 });
+    const [view, setView] = useState<RollView>({ spelled: true, shadows: true, loudnessGain: 1 });
     /** What is in hand, and what has been written of it so far. */
     const [draft, setDraft] = useState<{ about: About; text: string } | null>(null);
     /** The remark called up. */
@@ -399,12 +399,12 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                 </ToolGroup>
                 <ToolGroup label="Roll">
                     <ToolbarToggle
-                        selected={view.staff}
-                        tooltip="Draw the notes on the two staves, by their spelling, or key by key"
-                        label="Grand staff"
-                        onChange={(staff) => setView((held) => ({ ...held, staff }))}
+                        selected={view.spelled}
+                        tooltip="Draw the notes by their spelling, a row to each staff position and both hands on one system, or key by key"
+                        label="Notes by their spelling"
+                        onChange={(spelled) => setView((held) => ({ ...held, spelled }))}
                     >
-                        Staff
+                        Spelled
                     </ToolbarToggle>
                     <ToolbarToggle
                         selected={view.shadows}

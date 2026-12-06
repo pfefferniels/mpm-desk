@@ -125,6 +125,12 @@ const NAMES_NO_CALL: ReadonlyMap<string, string> = new Map([
  */
 const EDITOR_SHOWS_ONLY: ReadonlyMap<string, string> = new Map([
     [
+        'Describe',
+        'a remark is work on the document and writes nothing of its own: what its steps came to ' +
+            'are calls of the other desks, which the viewer offers, and the remarks themselves are ' +
+            'read on welte225.org',
+    ],
+    [
         'Take',
         'a take is a voice, which the published files do not carry, and writes nothing of its own: ' +
             'what it was read as are calls of the tempo, dynamics, rubato, accentuation and ' +

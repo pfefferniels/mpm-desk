@@ -1,14 +1,13 @@
 import {
     clamp,
     crisp,
-    GUTTER_STAFF,
-    liftOf,
+    octavesOf,
     PEDAL,
     pedalY,
     rowOf,
     RULER,
     SIGN,
-    staffRows,
+    SIGN_LEFT,
     TOP,
     xOf,
     yOf,
@@ -17,15 +16,15 @@ import {
     type Notation,
     type PlacedNote,
 } from './geometry';
-import { ACCIDENTAL_GLYPH, accidentalBaseline, accidentalSize, clefSize, F_CLEF, G_CLEF, MUSIC_FONT } from './smufl';
-import { BASS, signatureMarks, TREBLE, type Signature } from './staff';
+import { ACCIDENTAL_GLYPH, accidentalBaseline, accidentalSize, MUSIC_FONT } from './smufl';
+import { accidentalOf, type Signature } from './staff';
 import { DESCRIBED, GRACE, LEFT_HAND, RIGHT_HAND, type Tones } from './tones';
 import type { PedalKind, RollGrace, RollPedals } from './types';
 
 /**
- * The music as the roll draws it, layer by layer in the order they lie on one another: the
- * staves, the bar lines, the shadows, the notes, the pedals, and over them the ruler and the
- * playhead; and beside the roll, the gutter.
+ * The music as the roll draws it, layer by layer in the order they lie on one another: a line
+ * under every C, the bar lines, the shadows, the notes, the pedals, and over them the ruler and
+ * the playhead; and beside the roll, the gutter.
  *
  * Each layer is handed where things are and draws them; none of them knows of the pointer.
  */
@@ -34,22 +33,26 @@ import type { PedalKind, RollGrace, RollPedals } from './types';
 // Under the notes
 // ---------------------------------------------------------------------------------------------
 
-/** The two staves, or a line under every C. */
-export const Staves = ({ frame, width, tones }: { frame: Frame; width: number; tones: Tones }) => {
-    const rows: number[] = [];
-    if (frame.staff) rows.push(...staffRows(frame));
-    else for (let pitch = Math.ceil(frame.low / 12) * 12; pitch <= frame.high; pitch += 12) rows.push(pitch - 0.5);
-    return (
-        <path
-            data-layer="staves"
-            d={rows.map((row) => `M0 ${String(crisp(yOf(frame, row)))}H${String(width)}`).join('')}
-            fill="none"
-            stroke={frame.staff ? tones.faint : tones.rule}
-            strokeOpacity={0.8}
-            pointerEvents="none"
-        />
-    );
-};
+/** A line under every C: no staff is drawn, and these are what the octaves are counted by. */
+export const Octaves = ({ frame, width, tones }: { frame: Frame; width: number; tones: Tones }) => (
+    <path
+        data-layer="octaves"
+        d={octavesOf(frame)
+            .map(({ row }) => `M0 ${String(crisp(yOf(frame, row - 0.5)))}H${String(width)}`)
+            .join('')}
+        fill="none"
+        stroke={tones.rule}
+        strokeOpacity={0.8}
+        pointerEvents="none"
+    />
+);
+
+/** An accidental ending at `right`, on the row whose middle is `y`. */
+const Accidental = ({ id, alter, right, y, size, ...ink }: { id: string; alter: number; right: number; y: number; size: number; fill: string; fillOpacity: number }) => (
+    <text data-accidental={id} x={right} y={accidentalBaseline(y, size)} textAnchor="end" fontFamily={MUSIC_FONT} fontSize={size} {...ink}>
+        {ACCIDENTAL_GLYPH.get(alter)}
+    </text>
+);
 
 interface BarsProps {
     lines: readonly BarLine[];
@@ -145,24 +148,19 @@ interface NotesProps {
     placed: readonly PlacedNote[];
     frame: Frame;
     dimming: Dimming | null;
-    tones: Tones;
 }
 
 /**
- * The notes as the MPM so far renders them: each a box on its line or in its space, in its hand's
- * colour, the louder the taller and the more solid, with its ledger lines and, where it departs
- * from the key signature, its accidental.
+ * The notes as the MPM so far renders them: each a box on its row, in its hand's colour, the
+ * louder the taller and the more solid, and by spelling, where it departs from the key
+ * signature, with its accidental.
  */
-export const Notes = ({ placed, frame, dimming, tones }: NotesProps) => {
+export const Notes = ({ placed, frame, dimming }: NotesProps) => {
     // Loudest first, so that a soft note over a loud one stays visible.
     const order = [...placed].sort((a, b) => b.note.rendered.velocity - a.note.rendered.velocity);
-    const ledgers = placed
-        .flatMap(({ now, ledgers: lines }) => lines.map((y) => `M${String(now.x - 5)} ${String(crisp(y))}H${String(now.x + now.w + 5)}`))
-        .join('');
     const size = accidentalSize(frame.rowHeight);
     return (
         <g data-layer="notes" pointerEvents="none">
-            <path data-ledgers d={ledgers} fill="none" stroke={tones.soft} strokeOpacity={0.75} />
             {order.map(({ note, now, y, accidental }) => {
                 const dim = dimming !== null && !dimming.keep.has(note.id);
                 const left = dim && dimming ? dimming.left : 1;
@@ -185,18 +183,7 @@ export const Notes = ({ placed, frame, dimming, tones }: NotesProps) => {
                         {/* Its head, drawn firmer: where one note ends and the next begins on the same row would not show otherwise. */}
                         <rect x={now.x} y={now.y} width={Math.min(2, now.w)} height={now.h} fill={hand} fillOpacity={edge} />
                         {accidental !== null && (
-                            <text
-                                data-accidental={note.id}
-                                x={now.x - 2.5}
-                                y={accidentalBaseline(y, size)}
-                                textAnchor="end"
-                                fontFamily={MUSIC_FONT}
-                                fontSize={size}
-                                fill={hand}
-                                fillOpacity={edge}
-                            >
-                                {ACCIDENTAL_GLYPH.get(accidental)}
-                            </text>
+                            <Accidental id={note.id} alter={accidental} right={now.x - 2.5} y={y} size={size} fill={hand} fillOpacity={edge} />
                         )}
                     </g>
                 );
@@ -222,22 +209,33 @@ interface GracesProps {
     dimmed: boolean;
 }
 
-/** The grace notes, each a small wedge where it was struck: the score gives them no time to be drawn against. */
+/**
+ * The grace notes, each a small wedge where it was struck: the score gives them no time to be
+ * drawn against. By spelling, one that departs from the key signature has its accidental, as a
+ * note has.
+ */
 export const Graces = ({ graces, notation, frame, pxPerSecond, dimmed }: GracesProps) => {
     const size = clamp(frame.unit, 5, 13);
+    const sign = accidentalSize(frame.rowHeight);
+    const fillOpacity = dimmed ? 0.25 : 0.85;
     return (
-        <g data-layer="graces" fill={GRACE} fillOpacity={dimmed ? 0.25 : 0.85} pointerEvents="none">
+        <g data-layer="graces" fill={GRACE} fillOpacity={fillOpacity} pointerEvents="none">
             {graces.map((grace) => {
                 const place = notation.written.get(grace.id);
                 if (!place) return null;
                 const x = xOf(grace.ms, pxPerSecond);
                 const y = yOf(frame, rowOf(frame, place));
+                const accidental = frame.spelled ? accidentalOf(place, notation.signature) : null;
                 return (
-                    <path
-                        key={grace.id}
-                        data-grace={grace.id}
-                        d={`M${String(x)} ${String(y - size * 0.7)}L${String(x + size)} ${String(y)}L${String(x)} ${String(y + size * 0.7)}Z`}
-                    />
+                    <g key={grace.id}>
+                        <path
+                            data-grace={grace.id}
+                            d={`M${String(x)} ${String(y - size * 0.7)}L${String(x + size)} ${String(y)}L${String(x)} ${String(y + size * 0.7)}Z`}
+                        />
+                        {accidental !== null && (
+                            <Accidental id={grace.id} alter={accidental} right={x - 1.5} y={y} size={sign} fill={GRACE} fillOpacity={fillOpacity} />
+                        )}
+                    </g>
                 );
             })}
         </g>
@@ -365,57 +363,30 @@ interface GutterProps {
 }
 
 /**
- * Beside the roll, where it stays when the roll is scrolled: the clefs and the key signature on
- * the ends of the staff lines, or the name of every C, and the names of the pedal rows.
+ * Beside the roll, where it stays when the roll is scrolled: the name of every C, at the line
+ * under it; by spelling, the key signature the accidentals are drawn against, over the rows; and
+ * the names of the pedal rows.
  */
 export const Gutter = ({ frame, width, height, signature, pedalRows, tones }: GutterProps) => {
     const sign = [...signature.values()].some((alter) => alter < 0) ? -1 : 1;
     const size = accidentalSize(frame.rowHeight);
-    const cs: number[] = [];
-    if (!frame.staff) for (let pitch = Math.ceil(frame.low / 12) * 12; pitch <= frame.high; pitch += 12) cs.push(pitch);
     const small = { fontFamily: tones.type, fontSize: 10.5, fill: tones.faint, dominantBaseline: 'central' } as const;
     return (
         <svg data-layer="gutter" width={width} height={height} viewBox={[0, 0, width, height].join(' ')} style={{ display: 'block' }} aria-hidden>
             <line x1={width - 0.5} y1={0} x2={width - 0.5} y2={height} stroke={tones.rule} />
             <line x1={0} y1={RULER + 0.5} x2={width} y2={RULER + 0.5} stroke={tones.rule} />
-            {frame.staff && (
-                <>
-                    <path
-                        d={staffRows(frame)
-                            .map((row) => `M5 ${String(crisp(yOf(frame, row)))}H${String(width)}`)
-                            .join('')}
-                        fill="none"
-                        stroke={tones.faint}
-                        strokeOpacity={0.8}
-                    />
-                    {/* Each set on the bottom line of its staff, which is where the font has the clef stand on its own line. */}
-                    <g fontFamily={MUSIC_FONT} fill={tones.soft}>
-                        <text data-clef="treble" x={7} y={crisp(yOf(frame, TREBLE[0] + frame.shift))} fontSize={clefSize(frame.rowHeight)}>
-                            {G_CLEF}
+            {frame.spelled && signature.size > 0 && (
+                <g data-signature={signature.size * sign} fontFamily={MUSIC_FONT} fill={tones.soft}>
+                    {[...signature.keys()].map((letter, index) => (
+                        <text key={letter} x={SIGN_LEFT + (index + 1) * SIGN} y={accidentalBaseline(TOP + 16, size)} textAnchor="end" fontSize={size}>
+                            {ACCIDENTAL_GLYPH.get(sign)}
                         </text>
-                        <text data-clef="bass" x={7} y={crisp(yOf(frame, BASS[0]))} fontSize={clefSize(frame.rowHeight)}>
-                            {F_CLEF}
-                        </text>
-                        {(['treble', 'bass'] as const).flatMap((staff) =>
-                            signatureMarks(signature, staff).map(({ step }, index) => (
-                                <text
-                                    key={`${staff}_${String(index)}`}
-                                    data-signature={staff}
-                                    x={GUTTER_STAFF - 2 + index * SIGN}
-                                    y={accidentalBaseline(yOf(frame, step + liftOf(frame, staff)), size)}
-                                    textAnchor="end"
-                                    fontSize={size}
-                                >
-                                    {ACCIDENTAL_GLYPH.get(sign)}
-                                </text>
-                            )),
-                        )}
-                    </g>
-                </>
+                    ))}
+                </g>
             )}
-            {cs.map((pitch) => (
-                <text key={pitch} x={7} y={yOf(frame, pitch)} {...small}>
-                    {`C${String(Math.floor(pitch / 12) - 1)}`}
+            {octavesOf(frame).map(({ row, name }) => (
+                <text key={row} data-octave={name} x={7} y={yOf(frame, row)} {...small}>
+                    {name}
                 </text>
             ))}
             {pedalRows.map(({ kind, label }, row) => (
