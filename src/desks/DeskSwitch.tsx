@@ -400,10 +400,17 @@ export const correspondingDesks: DeskEntry[] = [
         group: 'general',
         help: {
             summary:
-                'Every reading on one roll, a brace over each set of readings of a note, so that ' +
-                'one source can be preferred for the piece or for a narrower scope.',
+                'Every reading side by side: their velocities on one plot, their timing and ' +
+                'pedalling on a roll. A reading is taken for one of the three at a time, for the ' +
+                'piece or for a narrower scope, and the plot in front says which.',
             actions: [
+                { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
                 { gesture: 'Click a note', does: 'scope the choice to it', edits: true },
+                {
+                    gesture: 'Click a press',
+                    does: 'scope a choice of the pedalling to the stretch it is held over',
+                    edits: true,
+                },
                 {
                     gesture: 'Click a reading',
                     does: 'open the symbol of the roll that sounds it',
@@ -415,7 +422,7 @@ export const correspondingDesks: DeskEntry[] = [
                     edits: true,
                 },
                 {
-                    gesture: 'Shift-click a later note',
+                    gesture: 'Shift-click a later note or press',
                     does: 'reach from the scope to it',
                     edits: true,
                 },

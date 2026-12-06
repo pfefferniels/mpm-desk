@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -78,10 +78,13 @@ interface MountOptions {
     symbols?: Record<string, string>;
     /** Notes the reader followed here from another desk. */
     followed?: Followed;
+    /** The presses each reading recorded. */
+    pedals?: AlignedPedal[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined }: MountOptions = {}) => {
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [] }: MountOptions = {}) => {
     const pristine = alignment();
+    pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => {
         const symbol = symbols[`${row['xml:id']}/${row.source ?? ''}`];
         if (symbol) row.symbol = symbol;
@@ -94,7 +97,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     const calls: Call[] = choices.map((options, i) => ({
         id: i === 0 ? 'choice' : `choice${String(i + 1)}`,
         name: 'MakeChoice',
-        options: options as Record<string, unknown>,
+        options: options as unknown as Record<string, unknown>,
     }));
     const msm = pristine.deepClone();
     for (const options of choices) new MakeChoice(options).run(msm, createMpm());
@@ -138,16 +141,41 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         </EditingContext>,
     );
 
-    /** A note is drawn once per reading, so the first rect carrying the id is as good as any. */
+    /**
+     * A note is drawn once per reading, so the first bar or dot carrying the id is as good as any:
+     * a bar on the timing roll, a dot on the velocity plot.
+     */
     const click = (id: string, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) => {
-        const rect = container.querySelector(`rect[data-id="${id}"]`);
-        if (!rect) throw new Error(`no note ${id} on the roll`);
-        fireEvent.click(rect, modifiers);
+        const mark = container.querySelector(`rect[data-id="${id}"], circle[data-id="${id}"]`);
+        if (!mark) throw new Error(`no note ${id} on the plot`);
+        fireEvent.click(mark, modifiers);
+    };
+
+    /** A press, by its id and the reading it is of. */
+    const press = (id: string, source: string, modifiers: { shiftKey?: boolean } = {}) => {
+        const hit = container.querySelector(`rect[data-press="${id}"][data-source="${source}"]`);
+        if (!hit) throw new Error(`no press ${id} of ${source} in the lanes`);
+        fireEvent.click(hit, modifiers);
     };
 
     /** In the toolbar, as the legend under the roll counts notes too. */
-    const scope = () => within(bar).getByText(/notes$|^ticks|^default$/).textContent;
-    const readout = () => within(bar).queryByText(/notes$|^ticks|^default$/);
+    const SCOPE = /notes?$|ticks \d|^whole piece$/;
+    const scope = () => within(bar).getByText(SCOPE).textContent;
+    const readout = () => within(bar).queryByText(SCOPE);
+
+    const showPlot = (name: 'Velocity' | 'Timing') => fireEvent.click(within(bar).getByRole('button', { name }));
+
+    /** Make Choice, taking the reading named, and on the timing roll what the dialog is set to. */
+    const makeChoice = (reading: string, take?: 'Timing' | 'Pedalling') => {
+        fireEvent.click(within(bar).getByRole('button', { name: 'Make Choice' }));
+        const dialog = within(screen.getByRole('dialog'));
+        if (take) fireEvent.click(dialog.getByRole('button', { name: take }));
+        fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Reading' }));
+        fireEvent.click(screen.getByRole('option', { name: reading }));
+        fireEvent.click(dialog.getByRole('button', { name: 'Make Choice' }));
+        const [[call]] = addTransformer.mock.calls as [[MakeChoice]];
+        return call.options;
+    };
 
     /** The score notes whose group is marked as evidence. */
     const marked = () =>
@@ -172,11 +200,18 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         return button as HTMLButtonElement;
     };
 
+    /** The dots drawn on the velocity plot, as `note/reading`, and those marked as taken. */
+    const dots = (selector = 'circle[data-source]') => bars(selector);
+
     return {
         container,
         click,
+        press,
         scope,
         readout,
+        showPlot,
+        makeChoice,
+        dots,
         addTransformer,
         setActiveCallIds,
         marked,
@@ -209,7 +244,7 @@ describe('marking out what a choice covers', () => {
 
         click('b');
 
-        expect(scope()).toBe('1 notes');
+        expect(scope()).toBe('1 note');
     });
 
     /**
@@ -255,7 +290,7 @@ describe('marking out what a choice covers', () => {
         click('b', { metaKey: true });
         click('a', { shiftKey: true });
 
-        expect(scope()).toBe('1 notes');
+        expect(scope()).toBe('1 note');
     });
 });
 
@@ -358,9 +393,9 @@ describe('every reading, and what the chain took of each', () => {
         expect(legendOf('rec1')).toContain('rec1');
         expect(legendOf('rec1')).toContain('preferred');
         expect(legendOf('rec1')).toContain('for the whole piece');
-        expect(legendOf('rec1')).toContain('taken for 4 of 4 notes');
+        expect(legendOf('rec1')).toContain('timing taken for 4 of 4 notes');
         expect(legendOf('rec2')).toContain('not preferred');
-        expect(legendOf('rec2')).toContain('taken for 0 of 4 notes');
+        expect(legendOf('rec2')).toContain('timing taken for 0 of 4 notes');
     });
 
     it('says a narrower choice by its range, and takes the reading there alone', () => {
@@ -386,7 +421,7 @@ describe('every reading, and what the chain took of each', () => {
         });
 
         expect(legendOf('rec1')).toContain('for timing and pedalling, over the whole piece');
-        expect(legendOf('rec2')).toContain('for loudness, over the whole piece');
+        expect(legendOf('rec2')).toContain('for velocity, over the whole piece');
         // The row kept is the timing reading's, carrying the other's velocity.
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
     });
@@ -430,5 +465,164 @@ describe('every reading, and what the chain took of each', () => {
 
         const xs = [...container.querySelectorAll('rect[data-id="a"]')].map((rect) => rect.getAttribute('x'));
         expect(xs).toEqual(['0', '0']);
+    });
+});
+
+/**
+ * Two plots, as on the corrections desk: the velocity on the score's time, where every reading of a
+ * note stands at its date and the readings differ only in height, and the timing on the
+ * recording's, with the pedalling beneath. The plot a choice is made from says what it takes.
+ */
+describe('a plot for the velocity and one for the timing', () => {
+    it('opens on the timing, and draws a dot per reading of each note on the velocity plot', () => {
+        const { container, showPlot, dots } = mount();
+
+        expect(container.querySelector('svg[data-plot="timing"]')).not.toBeNull();
+        showPlot('Velocity');
+        expect(container.querySelector('svg[data-plot="velocity"]')).not.toBeNull();
+        expect(dots()).toHaveLength(8);
+        // At the note's date, not where either reading struck it: the two dots of a note stand
+        // side by side at one place, a few pixels apart, and differ in height.
+        const [first, second] = [...container.querySelectorAll('circle[data-id="b"]')];
+        expect(Math.abs(Number(first?.getAttribute('cx')) - Number(second?.getAttribute('cx')))).toBeLessThan(10);
+        expect(first?.getAttribute('cy')).not.toBe(second?.getAttribute('cy'));
+    });
+
+    it('marks the velocity taken on the one plot and the timing taken on the other', () => {
+        const { showPlot, dots, taken, legendOf } = mount({
+            choices: [{ prefer: 'rec2', aspect: 'velocity' }, { prefer: 'rec1', aspect: 'timing' }],
+        });
+
+        expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
+        expect(legendOf('rec1')).toContain('timing taken for 4 of 4 notes');
+        showPlot('Velocity');
+        expect(dots('circle[data-taken]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
+        expect(legendOf('rec2')).toContain('velocity taken for 4 of 4 notes');
+        expect(legendOf('rec2')).toContain('for velocity, over the whole piece');
+    });
+
+    it('leaves every reading’s timing standing after a choice of the velocity alone', () => {
+        const { taken, showPlot, dots } = mount({ choices: [{ prefer: 'rec2', aspect: 'velocity' }] });
+
+        expect(taken()).toEqual([]);
+        showPlot('Velocity');
+        expect(dots('circle[data-taken]')).toHaveLength(4);
+    });
+
+    it('opens on the velocity where the choice selected is one of the velocity', () => {
+        const { container } = mount({
+            editable: false,
+            choices: [{ prefer: 'rec2', aspect: 'velocity' }],
+            selected: { ids: ['choice'], outcomes: [] },
+        });
+
+        expect(container.querySelector('svg[data-plot="velocity"]')).not.toBeNull();
+    });
+
+    it('scopes a choice from a dot as from a bar, and keeps it across the switch', () => {
+        const { click, scope, showPlot, container } = mount();
+
+        showPlot('Velocity');
+        click('b');
+        click('c', { shiftKey: true });
+        expect(scope()).toBe('ticks 720–1440');
+        showPlot('Timing');
+        expect(scope()).toBe('ticks 720–1440');
+        expect([...container.querySelectorAll('g[data-selected]')].map((g) => g.getAttribute('data-note'))).toEqual(['b', 'c']);
+    });
+});
+
+describe('the choice the dialog makes', () => {
+    it('takes the velocity of what was clicked on the velocity plot', () => {
+        const { click, showPlot, makeChoice } = mount();
+
+        showPlot('Velocity');
+        click('b');
+        expect(makeChoice('rec2')).toEqual({ scope: 'global', noteIDs: ['b'], prefer: 'rec2', aspect: 'velocity' });
+    });
+
+    it('takes the timing of the whole piece where nothing is clicked on the roll', () => {
+        const { makeChoice } = mount();
+
+        expect(makeChoice('rec1')).toEqual({ prefer: 'rec1', aspect: 'timing' });
+    });
+
+    it('takes the timing of a stretch reached on the roll', () => {
+        const { click, makeChoice } = mount();
+
+        click('a');
+        click('c', { shiftKey: true });
+        expect(makeChoice('rec1')).toEqual({ scope: 'global', from: 0, to: 1440, prefer: 'rec1', aspect: 'timing' });
+    });
+
+    it('takes the pedalling of the stretch of notes picked, where it is asked for', () => {
+        const { click, makeChoice } = mount({ pedals: lanes() });
+
+        click('b');
+        click('d', { metaKey: true });
+        expect(makeChoice('rec2', 'Pedalling')).toEqual({ scope: 'global', from: 720, to: 2160, prefer: 'rec2', aspect: 'pedalling' });
+    });
+});
+
+/** A sustain press under notes b and c in either reading, and a soft one under d in rec1 alone. */
+const lanes = (): AlignedPedal[] => [
+    { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec1' },
+    { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 710, 'milliseconds.date.end': 1600, source: 'rec2' },
+    { 'xml:id': 'p2', type: 'soft', 'milliseconds.date': 2100, 'milliseconds.date.end': 2600, source: 'rec1' },
+];
+
+describe('the pedalling, press by press', () => {
+    it('scopes a choice of the pedalling to the stretch a press is held over', () => {
+        const { press, scope, makeChoice } = mount({ pedals: lanes() });
+
+        press('p1', 'rec2');
+        expect(scope()).toBe('sustain, ticks 720–1440');
+        expect(makeChoice('rec1')).toEqual({
+            scope: 'global',
+            from: 720,
+            to: 1440,
+            pedals: ['sustain'],
+            prefer: 'rec1',
+            aspect: 'pedalling',
+        });
+    });
+
+    it('reaches a stretch of the pedalling over a note without making it one of the timing', () => {
+        const { press, click, scope } = mount({ pedals: lanes() });
+
+        press('p1', 'rec1');
+        click('d', { shiftKey: true });
+        expect(scope()).toBe('sustain, ticks 720–2160');
+    });
+
+    it('takes the timing of the stretch instead, where the dialog is switched to it', () => {
+        const { press, makeChoice } = mount({ pedals: lanes() });
+
+        press('p1', 'rec1');
+        expect(makeChoice('rec2', 'Timing')).toEqual({ scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'timing' });
+    });
+
+    it('draws the presses taken heavier, one by one, and counts them', () => {
+        const { container, legendOf } = mount({
+            pedals: lanes(),
+            choices: [
+                { scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'pedalling' },
+                { prefer: 'rec1', aspect: 'timing' },
+            ],
+        });
+
+        const heavy = [...container.querySelectorAll('polyline[data-taken]')].map(
+            (line) => `${line.getAttribute('data-press') ?? ''}/${line.getAttribute('data-source') ?? ''}`,
+        );
+        expect(heavy.sort()).toEqual(['p1/rec2', 'p2/rec1']);
+        expect(legendOf('rec2')).toContain('1 of 1 presses');
+        expect(legendOf('rec1')).toContain('1 of 2 presses');
+    });
+
+    it('lets the viewer read the presses but scope nothing with them', () => {
+        const { container, readout } = mount({ editable: false, pedals: lanes() });
+
+        expect(container.querySelector('rect[data-press]')).toBeNull();
+        expect(readout()).toBeNull();
     });
 });

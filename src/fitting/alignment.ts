@@ -33,12 +33,44 @@ type TemporaryAttributes = Partial<{
   symbol: string;
 }>;
 
+/** How one reading had a note that a choice of timing set aside. */
+export interface SetAsideReading {
+  velocity: number;
+  'milliseconds.date': number;
+}
+
+/**
+ * What a choice between readings (`MakeChoice`) has settled about a note, and what it set aside
+ * that a later choice may still want. Neither is written into an MSM.
+ *
+ * A choice takes a note's velocity, its timing or the pedalling around it from a reading, each on
+ * its own, so the three can come from different readings over different stretches. Taking the
+ * timing keeps one row of the note and drops the others, and so would take with it what a
+ * choice of the velocity or the pedalling that runs later needs of them: `readings` keeps it.
+ */
+type ChosenAttributes = Partial<{
+  /**
+   * The reading whose velocity the note carries, once a choice has taken one: written onto every
+   * row of the note, so that the row a choice of timing keeps carries it, and a later choice of
+   * the velocity leaves it as it is. Absent where none has, and the note sounds at the velocity
+   * of the reading its timing was taken from.
+   */
+  velocitySource: string;
+  /**
+   * The readings a choice of timing set aside, by `@source`, on the one row it kept: their
+   * velocity, for a choice of the velocity to take, and their onset, for a choice of the pedalling
+   * to find where each reading has a stretch of the score. Replaced, never written into.
+   */
+  readings: Readonly<Record<string, SetAsideReading>>;
+}>;
+
 export type AlignedPedal = {
   'xml:id': string;
   type: 'sustain' | 'soft';
   /**
-   * Decided by a choice over a range of the score (`MakeChoice`), which a choice of the pedalling
-   * of the whole piece leaves as it is. Not written into an MSM.
+   * Decided by a choice of the pedalling (`MakeChoice`), which every later choice leaves as it is:
+   * choices over a stretch of the score run before those of the whole piece, so the narrower
+   * decides. Not written into an MSM.
    */
   chosen?: true;
   /**
@@ -105,7 +137,8 @@ export type AlignedNote = {
      * arpeggio would have put the principal.
      */
     spread?: number;
-  } & TemporaryAttributes;
+  } & TemporaryAttributes &
+  ChosenAttributes;
 
 /**
  * What the score says of a note: an {@link AlignedNote} without what the recording did with it,
@@ -177,7 +210,8 @@ export type AlignedGrace = {
   readonly accidentals: number;
 } & PerformedAttributes & {
     velocity: number;
-  } & TemporaryAttributes;
+  } & TemporaryAttributes &
+  ChosenAttributes;
 
 export const rowId = (event: Pick<AlignedNote, 'xml:id' | 'source'>): string =>
   `${event['xml:id']}/${event.source ?? ''}`;

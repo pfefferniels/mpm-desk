@@ -106,6 +106,16 @@ describe('injectChoices', () => {
         });
     });
 
+    it('writes it for a choice of the timing, and not for one of the velocity or the pedalling', () => {
+        const folded = injectChoices(mei(), alignment(), [
+            { prefer: 'take-a', aspect: 'velocity' },
+            { prefer: 'take-a', aspect: 'pedalling' },
+            { scope: 'global', noteIDs: ['n2'], prefer: 'take-a', aspect: 'timing' },
+        ]);
+
+        expect(correspondences(folded)).toEqual({ n1: null, n2: 'symbol_a2', n3: null });
+    });
+
     it('writes it onto every note for a choice that names no place at all', () => {
         const folded = injectChoices(mei(), alignment(), [{ prefer: 'take-a' }]);
 
