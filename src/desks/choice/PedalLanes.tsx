@@ -1,16 +1,21 @@
-import type { MouseEvent } from 'react'
+import { useId, type MouseEvent } from 'react'
 import { rowId, type AlignedPedal } from '../../fitting/alignment'
 import { PedalRails } from '../PedalBand'
 import { pedalLine, pressLine, pressesOf, type PedalLane } from '../pedalGeometry'
 import { pedalHeldSeconds, pedalOnsetSeconds } from '../noteTiming'
 import { SELECTED } from '../corrections/PressLine'
 import type { PressState } from './readings'
+import type { Span } from './differences'
+import { AGREED_EDGE } from './plot'
 
 /** Two readings that pedal alike would draw one line over the other, so each gets its own track. */
 const SEPARATION = 2
 
 /** How far past a press's line a click still lands on it, in pixels. */
 const REACH = 3
+
+/** How far either side of a stretch where the readings diverge its colour reaches, in pixels. */
+const BLEED = 3
 
 interface PedalLanesProps {
     pedals: readonly AlignedPedal[]
@@ -19,6 +24,8 @@ interface PedalLanesProps {
     sources: readonly string[]
     /** What the chain did with each press, by `rowId` — see `pressStates`. */
     states: ReadonlyMap<string, PressState>
+    /** By pedal, where the readings do not have it down alike, in seconds — see `pedalDivergence`. */
+    diverging: ReadonlyMap<AlignedPedal['type'], readonly Span[]>
     stretchX: number
     /** How wide the plot is, so a line reaches the end of the piece. */
     width: number
@@ -44,6 +51,12 @@ interface PedalLanesProps {
  * that pedal identically would otherwise draw one line over the other, and the one underneath
  * would look like it was never there.
  *
+ * Where the readings have the pedal down alike, every line is grey, as the notes they agree on
+ * are; each is in its reading's colour only over a stretch where one reading has the pedal down
+ * and another has it up, and a little either side, so that the step that begins the difference is
+ * coloured too. Takes of one roll pedal alike nearly throughout, and the few places they do not
+ * were otherwise two coloured lines among a hundred.
+ *
  * What the chain did is said press by press, since a choice over a stretch takes one reading's
  * presses there and another's elsewhere. A press taken is drawn over its reading's line, heavier,
  * so the heavy line is the one the performance pedals by. A reading none of whose presses in the
@@ -56,88 +69,127 @@ export const PedalLanes = ({
     lanes,
     sources,
     states,
+    diverging,
     stretchX,
     width,
     colorFor,
     nameFor,
     selected,
     onClick,
-}: PedalLanesProps) => (
-    <g>
-        <PedalRails lanes={lanes} width={width} />
+}: PedalLanesProps) => {
+    // `useId` is not a valid fragment identifier everywhere, and a clip path is referred to by one.
+    const clip = `pedals_${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
 
-        {lanes.map(lane => {
-            const ofLane = pedals.filter(pedal => pedal.type === lane.type)
-            return (
-                <g key={`lane_${lane.type}`} data-lane={lane.type}>
-                    {sources.map((source, index) => {
-                        const offset = (index - (sources.length - 1) / 2) * SEPARATION
-                        const own = ofLane.filter(pedal => pedal.source === source)
-                        const rest = lane.rest + offset
-                        const pressed = lane.pressed + offset
-                        const setAside = own.length > 0 && own.every(pedal => states.get(rowId(pedal)) === 'set aside')
-                        const placed = own.map(pedal => {
-                            const from = pedalOnsetSeconds(pedal) * stretchX
-                            return { pedal, from, to: from + pedalHeldSeconds(pedal) * stretchX }
-                        }).filter(({ from, to }) => Number.isFinite(from) && Number.isFinite(to))
+    return (
+        <g>
+            <PedalRails lanes={lanes} width={width} />
 
-                        return (
-                            <g key={`pedal_${lane.type}_${source}`} data-source={source}>
-                                <polyline
-                                    data-type={lane.type}
-                                    data-source={source}
-                                    points={pedalLine(pressesOf(pedals, lane.type, source, stretchX), rest, pressed, width)}
-                                    fill='none'
-                                    stroke={colorFor(source)}
-                                    strokeWidth={1.5}
-                                    strokeDasharray={setAside ? '3 2' : undefined}
-                                    opacity={setAside ? 0.45 : undefined}
-                                >
-                                    <title>{`${nameFor(source)}, ${lane.type} pedal${setAside ? ', set aside' : ''}`}</title>
-                                </polyline>
-
-                                {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'taken').map(({ pedal, from, to }) => (
-                                    <polyline
-                                        key={`taken_${rowId(pedal)}`}
-                                        data-press={pedal['xml:id']}
-                                        data-source={source}
-                                        data-taken
-                                        points={pressLine(from, to, rest, pressed)}
-                                        fill='none'
-                                        stroke={colorFor(source)}
-                                        strokeWidth={3}
-                                        pointerEvents='none'
-                                    />
-                                ))}
-
-                                {placed.map(({ pedal, from, to }) => {
-                                    const state = states.get(rowId(pedal))
-                                    const isSelected = selected?.has(rowId(pedal)) ?? false
-                                    if (!onClick && !isSelected) return null
-                                    return (
+            {lanes.map(lane => {
+                const ofLane = pedals.filter(pedal => pedal.type === lane.type)
+                const spans = diverging.get(lane.type) ?? []
+                const top = Math.min(lane.rest, lane.pressed) - 2 * SEPARATION * sources.length
+                const height = Math.abs(lane.pressed - lane.rest) + 4 * SEPARATION * sources.length
+                return (
+                    <g key={`lane_${lane.type}`} data-lane={lane.type}>
+                        {spans.length > 0 && (
+                            <defs>
+                                <clipPath id={`${clip}_${lane.type}`}>
+                                    {spans.map(span => (
                                         <rect
-                                            key={`hit_${rowId(pedal)}`}
-                                            data-press={pedal['xml:id']}
-                                            data-source={source}
-                                            data-selected={isSelected || undefined}
-                                            x={from - REACH}
-                                            y={Math.min(rest, pressed) - REACH}
-                                            width={to - from + 2 * REACH}
-                                            height={Math.abs(pressed - rest) + 2 * REACH}
-                                            fill={isSelected ? SELECTED : 'transparent'}
-                                            fillOpacity={isSelected ? 0.2 : undefined}
-                                            style={onClick ? { cursor: 'pointer' } : undefined}
-                                            onClick={onClick && (e => onClick(e, pedal))}
-                                        >
-                                            <title>{`${nameFor(source)}, ${lane.type} pedal${state ? `, ${state}` : ''}`}</title>
-                                        </rect>
-                                    )
-                                })}
-                            </g>
-                        )
-                    })}
-                </g>
-            )
-        })}
-    </g>
-)
+                                            key={`diverging_${String(span.from)}`}
+                                            x={span.from * stretchX - BLEED}
+                                            y={top}
+                                            width={(span.to - span.from) * stretchX + 2 * BLEED}
+                                            height={height}
+                                        />
+                                    ))}
+                                </clipPath>
+                            </defs>
+                        )}
+
+                        {sources.map((source, index) => {
+                            const offset = (index - (sources.length - 1) / 2) * SEPARATION
+                            const own = ofLane.filter(pedal => pedal.source === source)
+                            const rest = lane.rest + offset
+                            const pressed = lane.pressed + offset
+                            const setAside = own.length > 0 && own.every(pedal => states.get(rowId(pedal)) === 'set aside')
+                            const placed = own.map(pedal => {
+                                const from = pedalOnsetSeconds(pedal) * stretchX
+                                return { pedal, from, to: from + pedalHeldSeconds(pedal) * stretchX }
+                            }).filter(({ from, to }) => Number.isFinite(from) && Number.isFinite(to))
+
+                            // The reading's line and the presses of it taken, once in grey to be
+                            // read by, and again in colour where it diverges, unmarked so that a
+                            // press is found once.
+                            const line = (colour: string, marked: boolean) => (
+                                <>
+                                    <polyline
+                                        data-type={marked ? lane.type : undefined}
+                                        data-source={marked ? source : undefined}
+                                        points={pedalLine(pressesOf(pedals, lane.type, source, stretchX), rest, pressed, width)}
+                                        fill='none'
+                                        stroke={colour}
+                                        strokeWidth={1.5}
+                                        strokeDasharray={setAside ? '3 2' : undefined}
+                                        opacity={setAside ? 0.45 : undefined}
+                                    >
+                                        {marked && <title>{`${nameFor(source)}, ${lane.type} pedal${setAside ? ', set aside' : ''}`}</title>}
+                                    </polyline>
+
+                                    {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'taken').map(({ pedal, from, to }) => (
+                                        <polyline
+                                            key={`taken_${rowId(pedal)}`}
+                                            data-press={marked ? pedal['xml:id'] : undefined}
+                                            data-source={marked ? source : undefined}
+                                            data-taken={marked || undefined}
+                                            points={pressLine(from, to, rest, pressed)}
+                                            fill='none'
+                                            stroke={colour}
+                                            strokeWidth={3}
+                                            pointerEvents='none'
+                                        />
+                                    ))}
+                                </>
+                            )
+
+                            return (
+                                <g key={`pedal_${lane.type}_${source}`} data-source={source}>
+                                    {line(AGREED_EDGE, true)}
+                                    {spans.length > 0 && (
+                                        <g data-diverging clipPath={`url(#${clip}_${lane.type})`} pointerEvents='none'>
+                                            {line(colorFor(source), false)}
+                                        </g>
+                                    )}
+
+                                    {placed.map(({ pedal, from, to }) => {
+                                        const state = states.get(rowId(pedal))
+                                        const isSelected = selected?.has(rowId(pedal)) ?? false
+                                        if (!onClick && !isSelected) return null
+                                        return (
+                                            <rect
+                                                key={`hit_${rowId(pedal)}`}
+                                                data-press={pedal['xml:id']}
+                                                data-source={source}
+                                                data-selected={isSelected || undefined}
+                                                x={from - REACH}
+                                                y={Math.min(rest, pressed) - REACH}
+                                                width={to - from + 2 * REACH}
+                                                height={Math.abs(pressed - rest) + 2 * REACH}
+                                                fill={isSelected ? SELECTED : 'transparent'}
+                                                fillOpacity={isSelected ? 0.2 : undefined}
+                                                style={onClick ? { cursor: 'pointer' } : undefined}
+                                                onClick={onClick && (e => onClick(e, pedal))}
+                                            >
+                                                <title>{`${nameFor(source)}, ${lane.type} pedal${state ? `, ${state}` : ''}`}</title>
+                                            </rect>
+                                        )
+                                    })}
+                                </g>
+                            )
+                        })}
+                    </g>
+                )
+            })}
+        </g>
+    )
+}

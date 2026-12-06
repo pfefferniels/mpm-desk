@@ -2,6 +2,7 @@ import { Box } from "@mui/material"
 import { Fragment } from "react"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { preferencesOf, readingName, type Preferred } from "./readings"
+import { AGREE_MS } from "./differences"
 import type { Plot } from "../PlotSwitch"
 
 interface ReadingsLegendProps {
@@ -86,10 +87,12 @@ export const ReadingsLegend = ({ plot, readings, colorFor, taken, presses, notes
                             + 'A line joins the readings of one note.'
                         : 'No velocity has been taken yet: every reading of every note still stands. '
                             + 'A line joins the readings of one note.'
-                    : decided
-                        ? 'A solid bar is the reading whose timing was taken, a dashed one a reading set aside. '
-                            + 'A heavy pedal line is a press taken.'
-                        : 'No timing has been taken yet: every reading of every note still stands.'}
+                    : `Grey where the readings agree to within ${String(AGREE_MS)} ms, in their colours where they differ; `
+                        + 'the lanes above the roll say how far a reading strikes and holds a note from the one taken, or else the first. '
+                        + (decided
+                            ? 'A solid bar is the reading whose timing was taken, a dashed one a reading set aside. '
+                                + 'A heavy pedal line is a press taken.'
+                            : 'No timing has been taken yet: every reading of every note still stands.')}
             </Box>
         </Box>
     )

@@ -7,6 +7,16 @@ import type { AlignedNote } from "../../fitting/alignment"
  */
 export const FOLLOWED_COLOUR = '#f59e0b'
 
+/**
+ * What a note or a pedal line is drawn in on the timing roll where every reading has it alike: no
+ * reading's colour, since there is no telling them apart there, so that the colour of a reading is
+ * only seen where it differs from the others.
+ */
+export const AGREED = '#d1d5db'
+
+/** The edge of a bar drawn in {@link AGREED}, and a pedal line where the readings agree. */
+export const AGREED_EDGE = '#9ca3af'
+
 /** How tall either plot of the readings is: what is left of the window under the toolbar. */
 export const PLOT_HEIGHT = 'calc(100vh - 370px)'
 
