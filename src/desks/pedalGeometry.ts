@@ -168,3 +168,11 @@ export const pedalLine = (
         ...presses.flatMap(press => pressCorners(press, rest, pressed)),
         [end, rest],
     ])
+
+/**
+ * One press on its own, as a line: down where the foot lands, held, and up where it lifts, with
+ * none of the rest on either side — to draw over a reading's {@link pedalLine} what is said of
+ * that press alone.
+ */
+export const pressLine = (from: number, to: number, rest: number, pressed: number): string =>
+    asPoints(pressCorners({ from, to }, rest, pressed))

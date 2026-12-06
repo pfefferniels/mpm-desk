@@ -270,7 +270,15 @@ describe('the work file', () => {
       timing: 'take2',
       pedalling: 'take2',
     });
-    expect(sourcesOf([split])).toEqual(['take1', 'take2']);
+    // The timing's first: it is the reading the notes are played from.
+    expect(sourcesOf([split])).toEqual(['take2', 'take1']);
+  });
+
+  test('names first the reading a choice of one aspect took the timing from', () => {
+    const velocity = call('MakeChoice', { prefer: 'take1', aspect: 'velocity' });
+    const pedalling = call('MakeChoice', { prefer: 'take3', aspect: 'pedalling', from: 0, to: 720 });
+    const timing = call('MakeChoice', { prefer: 'take2', aspect: 'timing' });
+    expect(sourcesOf([velocity, pedalling, timing])).toEqual(['take2', 'take1', 'take3']);
   });
 });
 

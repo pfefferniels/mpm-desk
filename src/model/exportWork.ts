@@ -52,6 +52,10 @@ export const injectChoices = (
     const meiDoc = new DOMParser().parseFromString(mei, 'application/xml');
 
     for (const choice of choices) {
+        // A choice of the velocity or the pedalling alone keeps every reading's row of a note, so
+        // it says nothing about which symbol of the roll the note was read from.
+        if ('aspect' in choice && choice.aspect !== undefined && choice.aspect !== 'timing') continue;
+
         const notesAffectedByChoice: AlignedNote[] = [];
 
         if ('from' in choice && 'to' in choice) {

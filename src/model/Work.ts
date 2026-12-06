@@ -194,16 +194,25 @@ export function serializeWorkFile(work: WorkFile): string {
 /**
  * The recording ids a `MakeChoice` call preferred — which reading each note was taken from.
  *
- * Read off the provenance rather than stored.
+ * Read off the provenance rather than stored. Those a choice took the timing from come first,
+ * since the timing is what keeps a reading's row of a note: a reading only the velocity or the
+ * pedalling was taken from is not the one the notes are played from.
  */
 export const sourcesOf = (provenance: readonly Call[]): string[] => {
     const options = provenance
         .filter((call) => call.name === 'MakeChoice')
         .map((call) => call.options);
-    const ids = options.flatMap((o) =>
+    const timing = options.flatMap((o) =>
         typeof o['prefer'] === 'string'
-            ? [o['prefer']]
-            : [o['velocity'], o['timing'], o['pedalling']],
+            ? o['aspect'] === undefined || o['aspect'] === 'timing'
+                ? [o['prefer']]
+                : []
+            : [o['timing']],
     );
-    return Array.from(new Set(ids.filter((id): id is string => typeof id === 'string')));
+    const rest = options.flatMap((o) =>
+        typeof o['prefer'] === 'string' ? [o['prefer']] : [o['velocity'], o['pedalling']],
+    );
+    return Array.from(
+        new Set([...timing, ...rest].filter((id): id is string => typeof id === 'string')),
+    );
 };
