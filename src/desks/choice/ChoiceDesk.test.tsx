@@ -12,6 +12,11 @@ import { MakeChoice, type MakeChoiceOptions } from '../../fitting/transformers/c
 import type { Call } from '../../model/Work';
 import { ChoiceDesk } from './ChoiceDesk';
 import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
+import { AGREED } from './plot';
+
+/** The fills of a note's bars on the timing roll, reading by reading. */
+const fills = (container: HTMLElement, id: string) =>
+    [...container.querySelectorAll(`rect[data-id="${id}"][data-source]`)].map((bar) => bar.getAttribute('fill'));
 
 /**
  * What the desk holds after a click, read off the toolbar's own scope readout.
@@ -80,11 +85,18 @@ interface MountOptions {
     followed?: Followed;
     /** The presses each reading recorded. */
     pedals?: AlignedPedal[];
+    /** Rows struck later or held longer than the rest, in milliseconds, by `note/reading`. */
+    moved?: Record<string, { onset?: number; length?: number }>;
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [] }: MountOptions = {}) => {
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {} }: MountOptions = {}) => {
     const pristine = alignment();
     pristine.pedals = pedals;
+    pristine.allNotes.forEach((row) => {
+        const { onset = 0, length = 0 } = moved[`${row['xml:id']}/${row.source ?? ''}`] ?? {};
+        row['milliseconds.date'] += onset;
+        row['milliseconds.date.end'] += onset + length;
+    });
     pristine.allNotes.forEach((row) => {
         const symbol = symbols[`${row['xml:id']}/${row.source ?? ''}`];
         if (symbol) row.symbol = symbol;
@@ -216,6 +228,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
 
     return {
         container,
+        bar,
         click,
         press,
         scope,
@@ -354,11 +367,13 @@ describe('in the viewer', () => {
             group.getAttribute('data-note'),
         );
         expect(marked).toEqual(['c']);
-        // A band behind both readings of the note, and at full strength however alike they are.
+        // A band behind both readings of the note, and each in its reading's colour, however
+        // alike they are: a note the readings agree on is otherwise grey.
         const group = container.querySelector('g[data-followed]')!;
         expect(group.firstElementChild?.tagName).toBe('rect');
         expect(group.firstElementChild).not.toHaveAttribute('data-source');
-        expect(group).toHaveAttribute('opacity', '1');
+        expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
+        expect(fills(container, 'b')).toEqual([AGREED, AGREED]);
     });
 });
 
@@ -677,5 +692,94 @@ describe('hearing the readings against each other', () => {
         mount({ editable: false });
 
         expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
+    });
+});
+
+/**
+ * Takes of one roll agree to the millisecond on nearly every note, so the roll is drawn to show
+ * where they do not: grey where the readings agree, in colour where they differ, with how far
+ * apart in the lanes above and a way through the places in the toolbar.
+ */
+describe('what differs between the readings', () => {
+    /** Note `d` struck 100 ms later in rec2, and `a` held 60 ms longer: the rest agree. */
+    const moved = { 'd/rec2': { onset: 100 }, 'a/rec2': { length: 60 } };
+
+    it('draws the notes the readings agree on in grey, and those they differ on in colour', () => {
+        const { container } = mount({ moved: { 'c/rec2': { onset: 100 } } });
+
+        expect(fills(container, 'b')).toEqual([AGREED, AGREED]);
+        expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
+        expect([...container.querySelectorAll('g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['c']);
+    });
+
+    it('stands what differs in the lane of what it is, in the colour of the reading that differs', () => {
+        const { container } = mount({ moved });
+
+        const stems = [...container.querySelectorAll('[data-lanes="differences"] [data-departure]')].map(
+            (stem) => `${stem.closest('[data-note]')?.getAttribute('data-note') ?? ''} ${stem.getAttribute('data-aspect') ?? ''} ${stem.getAttribute('data-departure') ?? ''}`,
+        );
+        expect(stems.sort()).toEqual(['a length rec2', 'd onset rec2']);
+        expect(container.querySelector('[data-lanes="differences"] g[data-note="d"] title')?.textContent).toBe(
+            'rec2 strikes it 100 ms later than rec1',
+        );
+    });
+
+    it('measures from the reading taken', () => {
+        const { container } = mount({ moved, choices: [{ prefer: 'rec2', aspect: 'timing' }] });
+
+        expect(container.querySelector('[data-lanes="differences"] g[data-note="d"] title')?.textContent).toBe(
+            'rec1 strikes it 100 ms earlier than rec2',
+        );
+    });
+
+    it('scopes the choice to the note a difference stands for', () => {
+        const { container, scope } = mount({ moved });
+
+        fireEvent.click(container.querySelector('[data-lanes="differences"] g[data-note="d"]')!);
+        expect(scope()).toBe('1 note');
+    });
+
+    it('colours a pedal line only where the readings pedal differently', () => {
+        const { container } = mount({ pedals: lanes() });
+
+        const diverging = (type: string) =>
+            container.querySelectorAll(`g[data-lane="${type}"] defs rect`).length;
+        // The sustain is pressed 10 ms and lifted 100 ms later in rec2, the soft pedal pressed in
+        // rec1 alone.
+        expect(diverging('sustain')).toBe(2);
+        expect(diverging('soft')).toBe(1);
+        // Read once: the coloured copy carries no press for a click or a count to find twice.
+        expect(container.querySelectorAll('g[data-diverging] [data-press]')).toHaveLength(0);
+    });
+
+    it('goes from one place to the next, and round again', () => {
+        const { container, bar } = mount({ moved });
+        const toolbar = within(bar);
+        const roll = container.querySelector('svg[data-plot="timing"]')!.parentElement!;
+        const next = () => fireEvent.click(toolbar.getByRole('button', { name: 'Next difference' }));
+        const at = () => container.querySelector('rect[data-at]')?.getAttribute('data-place');
+
+        expect(toolbar.getByText('2 places')).toBeInTheDocument();
+        expect(at()).toBeUndefined();
+
+        next();
+        expect(at()).toBe('0');
+        expect(toolbar.getByText('1 of 2')).toBeInTheDocument();
+        next();
+        expect(at()).toBe('1');
+        // To the middle of note d, from its onset in rec1 to its release in rec2, at 20 px a second.
+        expect(roll.scrollLeft).toBeCloseTo(((2.16 + 2.76) / 2) * 20);
+        next();
+        expect(at()).toBe('0');
+        fireEvent.click(toolbar.getByRole('button', { name: 'Previous difference' }));
+        expect(at()).toBe('1');
+    });
+
+    it('has nowhere to go where the readings agree throughout', () => {
+        const { container, bar } = mount();
+
+        expect(within(bar).getByRole('button', { name: 'Next difference' })).toBeDisabled();
+        expect(container.querySelectorAll('rect[data-place]')).toHaveLength(0);
+        expect(container.querySelectorAll('[data-lanes="differences"] [data-departure]')).toHaveLength(0);
     });
 });

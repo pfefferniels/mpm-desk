@@ -417,6 +417,10 @@ export const correspondingDesks: DeskEntry[] = [
                 'piece or for a narrower scope, and the plot in front says which.',
             actions: [
                 { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
+                {
+                    gesture: '‹ ›',
+                    does: 'go to the places where the readings differ: on the roll they are in colour, and grey where they agree',
+                },
                 { gesture: 'Click a note', does: 'scope the choice to it', edits: true },
                 {
                     gesture: 'Click a press',
