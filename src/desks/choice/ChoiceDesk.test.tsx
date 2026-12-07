@@ -14,9 +14,9 @@ import { ChoiceDesk } from './ChoiceDesk';
 import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
 import { AGREED } from './plot';
 
-/** The fills of a note's bars on the timing roll, reading by reading. */
+/** The fills of a note's bars on the timing roll: one per reading, or one for all of them. */
 const fills = (container: HTMLElement, id: string) =>
-    [...container.querySelectorAll(`rect[data-id="${id}"][data-source]`)].map((bar) => bar.getAttribute('fill'));
+    [...container.querySelectorAll(`svg[data-plot="timing"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
 
 /**
  * What the desk holds after a click, read off the toolbar's own scope readout.
@@ -206,12 +206,21 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
             group.getAttribute('data-note'),
         );
 
-    /** The bars drawn, as `note/reading`, and those of them marked as what the chain took. */
-    const bars = (selector = 'rect[data-source]') =>
-        [...container.querySelectorAll(selector)].map(
-            (rect) => `${rect.getAttribute('data-id') ?? ''}/${rect.getAttribute('data-source') ?? ''}`,
+    /**
+     * The readings drawn, as `note/reading`: a bar of its own for each where the readings of a note
+     * differ, and one bar for all of them where they are alike.
+     */
+    const bars = (selector = 'rect[data-source], rect[data-readings]') =>
+        [...container.querySelectorAll(selector)].flatMap((rect) => {
+            const id = rect.getAttribute('data-id') ?? '';
+            const readings = rect.getAttribute('data-readings')?.split(' ') ?? [rect.getAttribute('data-source') ?? ''];
+            return readings.map((reading) => `${id}/${reading}`);
+        });
+    /** The notes whose timing the chain took, as `note/reading`, whether or not the readings differ. */
+    const taken = () =>
+        [...container.querySelectorAll('rect[data-taken]')].map(
+            (rect) => `${rect.getAttribute('data-id') ?? ''}/${rect.getAttribute('data-taken') ?? ''}`,
         );
-    const taken = () => bars('rect[data-taken]');
 
     /** What the legend says of one reading. */
     const legendOf = (source: string) =>
@@ -367,13 +376,11 @@ describe('in the viewer', () => {
             group.getAttribute('data-note'),
         );
         expect(marked).toEqual(['c']);
-        // A band behind both readings of the note, and each in its reading's colour, however
-        // alike they are: a note the readings agree on is otherwise grey.
+        // A band behind the note, here the one bar its two readings, being alike, are drawn as.
         const group = container.querySelector('g[data-followed]')!;
         expect(group.firstElementChild?.tagName).toBe('rect');
-        expect(group.firstElementChild).not.toHaveAttribute('data-source');
-        expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
-        expect(fills(container, 'b')).toEqual([AGREED, AGREED]);
+        expect(group.firstElementChild).not.toHaveAttribute('data-id');
+        expect(fills(container, 'c')).toEqual([AGREED]);
     });
 });
 
@@ -489,8 +496,9 @@ describe('every reading, and what the chain took of each', () => {
     it('draws the recorded readings on the axis the chain left the recording on', () => {
         const { container } = mount({ editable: false, choices: [{ prefer: 'rec1' }], shift: true, leader: 28618 });
 
+        // One bar, the two readings striking the note alike.
         const xs = [...container.querySelectorAll('rect[data-id="a"]')].map((rect) => rect.getAttribute('x'));
-        expect(xs).toEqual(['0', '0']);
+        expect(xs).toEqual(['0']);
     });
 });
 
@@ -704,12 +712,34 @@ describe('what differs between the readings', () => {
     /** Note `d` struck 100 ms later in rec2, and `a` held 60 ms longer: the rest agree. */
     const moved = { 'd/rec2': { onset: 100 }, 'a/rec2': { length: 60 } };
 
-    it('draws the notes the readings agree on in grey, and those they differ on in colour', () => {
+    it('draws a note the readings time alike as one grey bar, unbraced, and one they differ on a bar each, braced', () => {
         const { container } = mount({ moved: { 'c/rec2': { onset: 100 } } });
 
-        expect(fills(container, 'b')).toEqual([AGREED, AGREED]);
+        expect(fills(container, 'b')).toEqual([AGREED]);
+        expect(container.querySelector('rect[data-id="b"]')).toHaveAttribute('data-readings', 'rec1 rec2');
+        expect(container.querySelector('g[data-note="b"] path')).toBeNull();
         expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
+        expect(container.querySelector('g[data-note="c"] path')).not.toBeNull();
         expect([...container.querySelectorAll('g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['c']);
+    });
+
+    it('says of the one bar which readings it stands for, and which was taken', () => {
+        const { container, taken } = mount({ choices: [{ prefer: 'rec2', aspect: 'timing' }] });
+
+        expect(container.querySelector('rect[data-id="a"] title')?.textContent).toBe('rec1 and rec2, alike, taken');
+        expect(taken()).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
+    });
+
+    it('keeps the readings of a note apart where they time it alike from different symbols of the roll', () => {
+        const { container } = mount({
+            editable: false,
+            symbols: { 'b/rec1': 'https://example.org/symbol_b1', 'b/rec2': 'https://example.org/symbol_b2', 'c/rec1': 'https://example.org/symbol_c', 'c/rec2': 'https://example.org/symbol_c' },
+        });
+
+        expect(fills(container, 'b')).toEqual([AGREED, AGREED]);
+        // One symbol for both, which the one bar opens.
+        expect(fills(container, 'c')).toEqual([AGREED]);
+        expect(container.querySelector('rect[data-id="c"]')?.closest('a')).toHaveAttribute('href', 'https://example.org/symbol_c');
     });
 
     it('stands what differs in the lane of what it is, in the colour of the reading that differs', () => {
