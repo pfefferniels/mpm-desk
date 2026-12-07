@@ -1122,7 +1122,7 @@ describe('the corrections already made', () => {
         });
     };
 
-    it('draws those the plot in front draws, the expansions first, and counts the others', () => {
+    it('draws those the plot in front draws, the expansions first', () => {
         mount([shift, later, expansion], reported);
 
         expect([...list().querySelectorAll('[data-call]')].map((row) => row.getAttribute('data-call'))).toEqual([
@@ -1134,11 +1134,10 @@ describe('the corrections already made', () => {
         expect(rowOf('expansion')).toHaveTextContent('35 → 20, 54 → 46');
         expect(markOf('shift', '-6 velocity · 1 note')).toBeInTheDocument();
         expect(rowOf('shift')).toHaveTextContent('-6');
-        expect(element('[data-corrections-elsewhere]')).toHaveTextContent('1 more on the Timing plot.');
 
         showRoll();
         expect(rowOf('later')).toHaveTextContent('+30 ms onset · 1 note');
-        expect(list()).toHaveTextContent('2 more on the Velocity plot.');
+        expect(list().querySelector('[data-call="shift"]')).toBeNull();
     });
 
     it('draws each under what it reaches, below those that run before it on the same notes', () => {

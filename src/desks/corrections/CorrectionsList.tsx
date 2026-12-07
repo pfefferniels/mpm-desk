@@ -6,8 +6,6 @@ import { count } from '../../utils/utils';
 interface CorrectionsListProps {
     /** The corrections that reach the scope on the picker and are drawn on the roll. */
     corrections: readonly Correction[];
-    /** How many more reach the scope, drawn on the velocity plot. */
-    elsewhere: number;
     active: ReadonlySet<string>;
     /** False in the viewer: a correction can be selected and read, and nothing else. */
     editable: boolean;
@@ -34,7 +32,6 @@ interface CorrectionsListProps {
  */
 export const CorrectionsList = ({
     corrections,
-    elsewhere,
     active,
     editable,
     onSelect,
@@ -132,12 +129,6 @@ export const CorrectionsList = ({
                         </Box>
                     );
                 })}
-            </Box>
-        )}
-
-        {elsewhere > 0 && (
-            <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                {`${String(elsewhere)} more on the Velocity plot.`}
             </Box>
         )}
     </Box>

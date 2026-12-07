@@ -620,11 +620,10 @@ export const CorrectionsDesk = ({
             )}
             </Box>
 
-            {plot === 'timing' ? (
+            {plot === 'timing' && (
                 <Box sx={{ pt: 1.5, px: 1 }}>
                     <CorrectionsList
                         corrections={shown}
-                        elsewhere={corrections.length - shown.length}
                         active={activeCallIds}
                         editable={editable}
                         onSelect={selectCorrection}
@@ -632,15 +631,6 @@ export const CorrectionsDesk = ({
                         onRemove={removeCall}
                     />
                 </Box>
-            ) : (
-                corrections.length > shown.length && (
-                    <Box
-                        data-corrections-elsewhere
-                        sx={{ pt: 0.75, px: 1, color: 'text.secondary', fontSize: '0.75rem' }}
-                    >
-                        {`${String(corrections.length - shown.length)} more on the Timing plot.`}
-                    </Box>
-                )
             )}
         </div>
     );
