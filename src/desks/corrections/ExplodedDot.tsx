@@ -37,8 +37,11 @@ interface ExplodedDotProps {
     onLeave: () => void;
 }
 
-/** How far apart the slots are, wide enough for a name such as C♯4 at the label's size. */
-const SLOT = 22;
+/**
+ * How far apart the slots are: as close as two names such as C♯4 can stand, about 15 wide at the
+ * label's size, without running into each other.
+ */
+const SLOT = 16;
 /** The dot's own slot, set apart from the notes' ids. */
 const ALL = 'all';
 
