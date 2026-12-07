@@ -14,12 +14,12 @@ interface ArticulationOverlayProps {
     /** Where each note's recorded span sits on the tick grid — the same figures the notes are drawn from. */
     residual: Residual
     stretchX: number
-    stretchY: number
+    /** The middle of a note's row, as the notes are drawn on. */
+    yOf: (note: AlignedNote) => number
     active: boolean
     onClick: () => void
 }
 
-const max = 90
 const padding = 4
 
 /**
@@ -45,7 +45,7 @@ const statedBy = (def: ArticulationDef): ArticulationModifiers => {
     }
 }
 
-export const ArticulationOverlay = ({ instruction, def, notes, residual, stretchX, stretchY, active, onClick }: ArticulationOverlayProps) => {
+export const ArticulationOverlay = ({ instruction, def, notes, residual, stretchX, yOf, active, onClick }: ArticulationOverlayProps) => {
     const [hovered, setHovered] = useState(false)
 
     const noteIds = instruction.noteid?.split(' ') || []
@@ -66,7 +66,7 @@ export const ArticulationOverlay = ({ instruction, def, notes, residual, stretch
 
         const x = onset * stretchX
         const w = Math.max(1, (onset + duration) * stretchX - x)
-        const cy = (max - note["midi.pitch"]) * stretchY
+        const cy = yOf(note)
         const top = cy - noteHeight / 2
         const bottom = cy + noteHeight / 2
 

@@ -18,6 +18,11 @@ import { AGREE_MS, timingDifferences, type NoteDifference } from "./differences"
 import { DIFFERENCE_AREA, DifferenceLaneLabels, DifferenceLanes } from "./DifferenceLanes"
 import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, PLOT_HEIGHT, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
 import { Strike } from "./Strike"
+import { Accidental, Octaves } from "../pitch/marks"
+import { PitchLabels } from "../pitch/PitchGutter"
+import { gutterOf, notationOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
+import { accidentalSize } from "../pitch/smufl"
+import { accidentalOf } from "../pitch/staff"
 
 // Cf. https://gist.github.com/alexhornbake/6005176
 // returns <path> attribute @d.
@@ -51,6 +56,21 @@ const makeCurlyBrace = (x1: number, y1: number, x2: number, y2: number, w: numbe
         " T " + tx1 + " " + ty1);
 }
 
+/** What parts the readings of one note from those of a note on the next row. */
+const ROW_GAP = 1.5
+
+/** How far the brace that holds the readings of a note together reaches before its onset. */
+const BRACE = 5
+
+/** What parts the bar of one reading of a note from the next. */
+const READING_GAP = 1
+
+/** The tallest a reading's share of a row is drawn: past it, a narrow piece would be a few fat bars. */
+const READING_MOST = 7
+
+/** Above the rows, the room the key signature stands in beside them: just over the top row, wherever that is. */
+const HEAD = 30
+
 const signedMs = (seconds: number): string => {
     const ms = Math.round(seconds * 1000)
     return `${ms > 0 ? '+' : ms < 0 ? '−' : '±'}${Math.abs(ms)} ms`
@@ -62,7 +82,10 @@ interface NoteReadingsProps {
     /** How its readings differ, and from which of them that is measured. */
     difference: NoteDifference
     stretchX: number
-    stretchY: number
+    /** The row the note stands on: where its upper edge is, and how tall it is. */
+    row: { top: number; height: number }
+    /** By spelling, the accidental the note is written with and how large, where it departs from the key signature. */
+    accidental: { alter: number; size: number } | null
     /** Scopes the choice to the note. Absent in the viewer, where a choice is not made. */
     onClick?: ReadingsPlotProps['onNote']
     colorFor: (source: string) => string
@@ -90,6 +113,11 @@ interface NoteReadingsProps {
  * reading, in no reading's colour, so it does not read as one take with the others missing. In
  * the viewer it opens the symbol they share.
  *
+ * The bars share the note's row, one under the other in the order the readings are coloured, so
+ * that the readings of a note never stand on the row of another; one bar for all fills the row.
+ * Where the note departs from the key signature, its accidental stands before the brace, or before
+ * the one bar where there is none.
+ *
  * Where they differ, every reading gets its bar in its colour, including one that agrees with
  * another to the millisecond: a reading drawn only where it differs looks like a take with holes in
  * it, and leaves the one the chain took undrawn wherever it was the one that agreed. So a reading's
@@ -113,24 +141,27 @@ interface NoteReadingsProps {
  * In the viewer a reading's bar is a link to the symbol of the roll that sounds it, opened beside
  * the reconstruction rather than in its place. In the editor a click scopes the choice instead.
  */
-const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor, nameFor, evidence, followed, selected, taken }: NoteReadingsProps) => {
+const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, colorFor, nameFor, evidence, followed, selected, taken }: NoteReadingsProps) => {
     const [hovered, setHovered] = useState(false)
 
     const { reference } = difference
     const refOnset = onsetSeconds(reference)
     const refLength = soundedSeconds(reference)
-    const refPitch = reference["midi.pitch"]
     const merged = !difference.differs && new Set(notes.map(note => note.symbol)).size === 1
     // The reference stands for them all where they are alike: it is the one taken, where one is.
     const drawn = merged ? [reference] : notes
     const vivid = !merged && (difference.differs || hovered || followed)
 
+    // Each bar has its share of the row, and stands in the middle of it.
+    const slot = (row.height - ROW_GAP) / drawn.length
+    const height = Math.max(1, slot - READING_GAP)
+    const topOf = (i: number) => row.top + ROW_GAP / 2 + i * slot + (slot - height) / 2
+
     // Where each bar is drawn, as the loop below draws it, for a band to cover them all.
     const placed = drawn.map((note, i) => {
-        const yOffset = i - (drawn.length / 2) + 0.5
-        const top = (100 - note["midi.pitch"] + yOffset) * stretchY - (stretchY - 0.4) / 2
+        const top = topOf(i)
         const onset = onsetSeconds(note)
-        return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + stretchY * 0.5 }
+        return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + height }
     })
     const pad = 3
     const band = (colour: string, opacity: number) => (
@@ -164,11 +195,8 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
             {drawn.map((note, i) => {
                 const duration = soundedSeconds(note)
                 const onset = onsetSeconds(note)
-                const yOffset = i - (drawn.length / 2) + 0.5
                 const source = note.source || 'unknown'
                 const state = taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
-
-                const y = (100 - note["midi.pitch"] + yOffset) * stretchY
 
                 const color = vivid ? colorFor(source) : AGREED
                 // The symbol of the roll the reading performs, where its take names one, followed
@@ -187,8 +215,7 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                 const said = state === 'set aside'
                     ? apart ? [who, struck(apart)] : [struck(who)]
                     : [who, apart]
-                const top = y - (stretchY - 0.4) / 2
-                const height = stretchY * 0.5
+                const top = topOf(i)
 
                 const bar = (
                     <rect
@@ -236,15 +263,27 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                 )
             })}
 
+            {accidental && (
+                <Accidental
+                    id={reference['xml:id']}
+                    alter={accidental.alter}
+                    right={refOnset * stretchX - (merged ? 0 : BRACE) - 3}
+                    y={row.top + row.height / 2}
+                    size={accidental.size}
+                    fill={vivid ? 'black' : AGREED_EDGE}
+                    fillOpacity={0.7}
+                />
+            )}
+
             {!merged && (
                 <path
                     d={
                         makeCurlyBrace(
                             refOnset * stretchX,
-                            (100 - refPitch - 1.5) * stretchY,
+                            row.top,
                             refOnset * stretchX,
-                            (100 - refPitch + 1.5) * stretchY,
-                            5,
+                            row.top + row.height,
+                            BRACE,
                             0.55
                         )}
                     stroke={evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
@@ -264,6 +303,8 @@ interface TimingReadingsProps extends ReadingsPlotProps {
     selectedPresses: ReadonlySet<string>
     /** Scopes a choice of the pedalling to the press. Absent in the viewer. */
     onPress?: (e: MouseEvent<Element>, pedal: AlignedPedal) => void
+    /** By their spelling, a row to each staff position, or key by key: see `../pitch/rows.ts`. */
+    spelled?: boolean
 }
 
 /** Behind each place where the readings differ, across the whole height of the plot. */
@@ -291,6 +332,14 @@ const PLACE_BLEED = 6
  * say by how much a reading strikes or holds a note apart from the reference, which on the roll
  * itself is a fraction of a pixel. Each place where something differs has a faint band
  * behind it from top to bottom, and the toolbar goes from one to the next.
+ *
+ * ## Down the roll
+ *
+ * The notes stand on the Desk's rows, as on the describe desk's roll (`../pitch/rows.ts`): by
+ * their spelling, a row to each staff position from the lowest note to the highest, the name of
+ * every C beside them and a line under it; or key by key. A row is shared out among the readings of
+ * its note where they differ, and filled by the one bar where they do not, so it is as tall as the
+ * readings need and no taller.
  */
 export const TimingReadings = ({
     readings,
@@ -306,14 +355,27 @@ export const TimingReadings = ({
     pressStates,
     selectedPresses,
     onPress,
+    spelled = true,
 }: TimingReadingsProps) => {
     const stretchX = usePhysicalZoom()
     const [containerHeight, setContainerHeight] = useState(600)
     // The lanes of the differences and the band of the pedals come out of the height before the
-    // keys are scaled, so they sit above and under the roll instead of across its outer octaves.
+    // rows are laid out, so they sit above and under the roll instead of across its outer octaves.
     const rollTop = DIFFERENCE_AREA
     const rollHeight = Math.max(0, containerHeight - DIFFERENCE_AREA - PEDAL_GUTTER - PEDAL_AREA)
-    const stretchY = rollHeight / 100
+
+    // Every reading of a note is written alike, as the score writes it: the key signature is read
+    // off all of them, and the rows reach the lowest and the highest.
+    const notation = useMemo(() => notationOf(readings.notes.map(pitchedOf)), [readings.notes])
+    const rows = rowsOf({
+        top: rollTop + HEAD,
+        room: rollHeight - HEAD,
+        spelled,
+        reach: notation.reach,
+        most: ROW_GAP + READING_MOST * Math.max(1, sources.length),
+    })
+    const signSize = accidentalSize(rows.rowHeight)
+    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(spelled, notation.signature))
 
     // This plot's vertical scale is whatever height the container ends up with, so the node is
     // measured on the way past — the scroll registration is the one moment it is in hand. It is
@@ -354,7 +416,11 @@ export const TimingReadings = ({
         const difference = differences.notes.get(xmlId)
         // `Object.groupBy` makes no empty group, so this is for its type; and a note no reading
         // sounds has nowhere to be drawn.
-        return notes && notes.length > 0 && difference && (
+        if (!notes || notes.length === 0 || !difference) return null
+        const written = writtenOf(notation, pitchedOf(difference.reference))
+        const middle = yOf(rows, rowOf(rows, written))
+        const alter = spelled ? accidentalOf(written, notation.signature) : null
+        return (
             <NoteReadings
                 key={`group_${xmlId}`}
                 // A reading keeps its place within every note, so the eye can follow one take
@@ -362,7 +428,8 @@ export const TimingReadings = ({
                 notes={notes.toSorted((a, b) => order(a) - order(b))}
                 difference={difference}
                 stretchX={stretchX}
-                stretchY={stretchY}
+                row={{ top: middle - rows.rowHeight / 2, height: rows.rowHeight }}
+                accidental={alter === null ? null : { alter, size: signSize }}
                 colorFor={colorFor}
                 nameFor={nameFor}
                 evidence={evidence.has(xmlId)}
@@ -429,16 +496,17 @@ export const TimingReadings = ({
 
             {/* The lane names have a column of their own beside the scroller, so `sustain` still
                 says which rail it belongs to after the plot has been scrolled past the opening
-                bars. Both halves are `containerHeight` tall with the same viewBox extent, so one
+                bars, and the name of each C its row. Both halves are `containerHeight` tall with the same viewBox extent, so one
                 pixel is one unit in both and a name meets its own line. */}
             <div style={{ display: 'flex', alignItems: 'flex-start', width: '80vw', height: PLOT_HEIGHT }}>
                 <svg
                     style={{ flex: '0 0 auto' }}
-                    width={PEDAL_LABEL_WIDTH}
+                    width={gutter}
                     height={containerHeight}
-                    viewBox={`${-PEDAL_LABEL_WIDTH} 0 ${PEDAL_LABEL_WIDTH} ${containerHeight}`}
+                    viewBox={`${-gutter} 0 ${gutter} ${containerHeight}`}
                 >
                     <DifferenceLaneLabels />
+                    <PitchLabels rows={rows} signature={notation.signature} signatureY={Math.max(rollTop + 16, rows.first - 14)} left={-gutter} />
                     <PedalLaneLabels lanes={lanes} />
                 </svg>
 
@@ -460,6 +528,7 @@ export const TimingReadings = ({
                                 pointerEvents='none'
                             />
                         ))}
+                        <Octaves rows={rows} width={width} stroke='#e5e7eb' />
                         <DifferenceLanes
                             differences={differences.notes}
                             stretchX={stretchX}
@@ -468,9 +537,7 @@ export const TimingReadings = ({
                             nameFor={nameFor}
                             onClick={onNote}
                         />
-                        <g transform={`translate(0 ${String(rollTop)})`}>
-                            {groups}
-                        </g>
+                        <g>{groups}</g>
                         <PedalLanes
                             pedals={readings.pedals}
                             lanes={lanes}

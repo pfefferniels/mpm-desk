@@ -4,14 +4,13 @@ import { keyframes } from '@mui/material/styles';
 import { usePhysicalZoom } from '../../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../../hooks/useScrollRegistration';
 import { svgPoint } from '../../../utils/svgPoint';
+import { clamp, gutterOf } from '../../pitch/rows';
 import {
     barLinesOf,
     beatLinesOf,
-    clamp,
     clockOf,
     describedOf,
     frameOf,
-    gutterOf,
     lastMs,
     msOf,
     notationOf,

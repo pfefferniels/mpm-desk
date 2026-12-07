@@ -1,23 +1,8 @@
-import {
-    clamp,
-    crisp,
-    octavesOf,
-    PEDAL,
-    pedalY,
-    rowOf,
-    RULER,
-    SIGN,
-    SIGN_LEFT,
-    TOP,
-    xOf,
-    yOf,
-    type BarLine,
-    type Frame,
-    type Notation,
-    type PlacedNote,
-} from './geometry';
-import { ACCIDENTAL_GLYPH, accidentalBaseline, accidentalSize, MUSIC_FONT } from './smufl';
-import { accidentalOf, type Signature } from './staff';
+import { Accidental, KeySignature, OctaveNames, Octaves as OctaveLines } from '../../pitch/marks';
+import { clamp, crisp, rowOf, yOf, type Notation } from '../../pitch/rows';
+import { accidentalSize } from '../../pitch/smufl';
+import { accidentalOf, type Signature } from '../../pitch/staff';
+import { PEDAL, pedalY, RULER, TOP, xOf, type BarLine, type Frame, type PlacedNote } from './geometry';
 import { DESCRIBED, GRACE, LEFT_HAND, RIGHT_HAND, type Tones } from './tones';
 import type { PedalKind, RollGrace, RollPedals } from './types';
 
@@ -35,23 +20,7 @@ import type { PedalKind, RollGrace, RollPedals } from './types';
 
 /** A line under every C: no staff is drawn, and these are what the octaves are counted by. */
 export const Octaves = ({ frame, width, tones }: { frame: Frame; width: number; tones: Tones }) => (
-    <path
-        data-layer="octaves"
-        d={octavesOf(frame)
-            .map(({ row }) => `M0 ${String(crisp(yOf(frame, row - 0.5)))}H${String(width)}`)
-            .join('')}
-        fill="none"
-        stroke={tones.rule}
-        strokeOpacity={0.8}
-        pointerEvents="none"
-    />
-);
-
-/** An accidental ending at `right`, on the row whose middle is `y`. */
-const Accidental = ({ id, alter, right, y, size, ...ink }: { id: string; alter: number; right: number; y: number; size: number; fill: string; fillOpacity: number }) => (
-    <text data-accidental={id} x={right} y={accidentalBaseline(y, size)} textAnchor="end" fontFamily={MUSIC_FONT} fontSize={size} {...ink}>
-        {ACCIDENTAL_GLYPH.get(alter)}
-    </text>
+    <OctaveLines rows={frame} width={width} stroke={tones.rule} />
 );
 
 interface BarsProps {
@@ -351,27 +320,13 @@ interface GutterProps {
  * the names of the pedal rows.
  */
 export const Gutter = ({ frame, width, height, signature, pedalRows, tones }: GutterProps) => {
-    const sign = [...signature.values()].some((alter) => alter < 0) ? -1 : 1;
-    const size = accidentalSize(frame.rowHeight);
     const small = { fontFamily: tones.type, fontSize: 10.5, fill: tones.faint, dominantBaseline: 'central' } as const;
     return (
         <svg data-layer="gutter" width={width} height={height} viewBox={[0, 0, width, height].join(' ')} style={{ display: 'block' }} aria-hidden>
             <line x1={width - 0.5} y1={0} x2={width - 0.5} y2={height} stroke={tones.rule} />
             <line x1={0} y1={RULER + 0.5} x2={width} y2={RULER + 0.5} stroke={tones.rule} />
-            {frame.spelled && signature.size > 0 && (
-                <g data-signature={signature.size * sign} fontFamily={MUSIC_FONT} fill={tones.soft}>
-                    {[...signature.keys()].map((letter, index) => (
-                        <text key={letter} x={SIGN_LEFT + (index + 1) * SIGN} y={accidentalBaseline(TOP + 16, size)} textAnchor="end" fontSize={size}>
-                            {ACCIDENTAL_GLYPH.get(sign)}
-                        </text>
-                    ))}
-                </g>
-            )}
-            {octavesOf(frame).map(({ row, name }) => (
-                <text key={row} data-octave={name} x={7} y={yOf(frame, row)} {...small}>
-                    {name}
-                </text>
-            ))}
+            {frame.spelled && <KeySignature signature={signature} y={TOP + 16} size={accidentalSize(frame.rowHeight)} fill={tones.soft} />}
+            <OctaveNames rows={frame} fill={tones.faint} fontFamily={tones.type} />
             {pedalRows.map(({ kind, label }, row) => (
                 <text key={kind} x={7} y={pedalY(frame, row) + PEDAL / 2 + 0.5} {...small}>
                     {label}

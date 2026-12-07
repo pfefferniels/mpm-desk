@@ -1,4 +1,4 @@
-import { clamp } from './geometry';
+import { clamp } from './rows';
 
 /**
  * The accidentals, as Bravura Text holds them.

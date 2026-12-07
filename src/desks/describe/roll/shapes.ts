@@ -1,4 +1,5 @@
-import { clamp, type PlacedNote, type Rect } from './geometry';
+import { clamp } from '../../pitch/rows';
+import type { PlacedNote, Rect } from './geometry';
 import type { About, RollRemark } from './types';
 
 /**
