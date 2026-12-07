@@ -46,6 +46,8 @@ import { SampleLoadingNotice } from './components/SampleLoading';
 import { EditorAppBar } from './components/toolbar/EditorAppBar';
 import { FollowPlayback } from './components/FollowPlayback';
 import { AspectSelect } from './components/AspectSelect';
+import { RemarkLane } from './desks/describe/lane/RemarkLane';
+import { desksOf } from './desks/describe/lane/remarking';
 import { StartScreen } from './components/StartScreen';
 import { LoadingScreen } from './components/LoadingScreen';
 import { useEditorFit } from './hooks/useEditorFit';
@@ -159,6 +161,12 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     const [followed, setFollowed] = useState<Followed | null>(null);
     const [scope, setScope] = useState<'global' | number>('global');
     const [activeCallIds, setActiveCallIds] = useState<Set<string>>(new Set());
+    /**
+     * The remark taken in hand in the lane over the desks (`RemarkLane`): what A adds the
+     * selection to. Here rather than in the lane, so that the aspect menu can mark the desks
+     * whose calls it points to.
+     */
+    const [remarkInHand, setRemarkInHand] = useState<string | null>(null);
     const [stretchX, setStretchX] = useState<number>(20);
 
     /**
@@ -821,6 +829,9 @@ export const App = ({ mode = 'edit' }: AppProps) => {
 
     const { tickToSeconds, secondsToTick } = useTimeMapping(alignment);
 
+    /** The desks the remark in hand points to calls of, which the aspect menu marks. */
+    const desksInHand = useMemo(() => desksOf(work.provenance, remarkInHand), [work.provenance, remarkInHand]);
+
     const performancesValue = useMemo(
         () => ({ performances, openPerformance: handleOpenMidi }),
         [performances, handleOpenMidi],
@@ -1032,6 +1043,20 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                             page. No desk reserves a gutter for it; the menu collapses
                                             to an icon when it is in the way. */}
                                         <Box sx={{ position: 'relative' }}>
+                                            {/* The remarks, over whichever desk is open and at its
+                                                time scale; the describe desk writes them on its own
+                                                roll. The editor's alone, as remarks are. */}
+                                            {editable && deskEntry?.aspect !== 'describe' && (
+                                                <RemarkLane
+                                                    inHand={remarkInHand}
+                                                    setInHand={setRemarkInHand}
+                                                    desk={selectedDesk}
+                                                    outcomes={result.outcomes}
+                                                    alignment={alignment}
+                                                    tickToSeconds={tickToSeconds}
+                                                    secondsToTick={secondsToTick}
+                                                />
+                                            )}
                                             <DeskToolbarProvider target={deskRow}>
                                                 <NotesProvider notes={alignment.allNotes}>
                                                     {/* A desk that throws must not take the editor with it:
@@ -1073,6 +1098,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                                 selectedDesk={selectedDesk}
                                                 setSelectedDesk={setSelectedDesk}
                                                 documentFacts={documentFacts}
+                                                marked={desksInHand}
                                             />
                                         </Box>
                                         </FollowBackProvider>

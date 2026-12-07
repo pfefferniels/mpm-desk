@@ -158,7 +158,7 @@ export const VelocityReadings = ({
 }: ReadingsPlotProps & { notes: readonly AlignedNote[] }) => {
     const stretchX = useSymbolicZoom()
     const [containerHeight, setContainerHeight] = useState(400)
-    const registerScroll = useScrollRegistration('choice-velocity', 'symbolic')
+    const registerScroll = useScrollRegistration('choice-velocity', 'symbolic', MARGIN)
     const scrollContainerRef = useCallback((element: HTMLDivElement | null) => {
         // Less what a horizontal scrollbar takes, so the foot of the scale stays in view.
         if (element) setContainerHeight(Math.max(100, element.clientHeight - 16))

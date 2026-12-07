@@ -234,6 +234,10 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
         -height + margin * 2 // height
       ].join(' ')}
     >
+      {/* Where second 0 is drawn, for the remark lane above the desk to measure: the drawing
+          starts at the first onset, inside a margin, centred in an svg wider than its viewBox. */}
+      <rect data-axis-zero x={0} y={0} width={0} height={0} pointerEvents='none' />
+
       <HorizontalScale
         stretchX={stretchX}
         offset={Math.max(...(tempos.segments.map(t => tickToSeconds(t.date.end)))) || 0}

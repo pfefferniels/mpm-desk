@@ -34,11 +34,11 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
     const [frame, setFrame] = useState<Frame>()
     const stretchX = useSymbolicZoom()
 
-    const scrollContainerRef = useScrollRegistration('rubato-desk', 'symbolic')
+    const marginLeft = 200
+    const scrollContainerRef = useScrollRegistration('rubato-desk', 'symbolic', marginLeft)
 
     const svgWidth = msm.end * stretchX
     const svgHeight = 200
-    const marginLeft = 200
     const stretchY = 5
     const height = 20
 

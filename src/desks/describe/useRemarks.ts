@@ -271,9 +271,12 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         },
         reword: (id, text) => {
             const edit = reworded(migrated(calls), id, { text, date: services.now() });
+            // A remark said of calls made by hand, from any desk (`RemarkLane`), is about what was
+            // drawn there and is not the expert's to turn into calls: it is not asked anew.
+            const pointing = remarks.find((remark) => remark.id === id)?.pointsTo.length ?? 0;
             asking.forget(id);
             replaceCalls(edit.remove, edit.add);
-            if (canAsk) toAsk.current.add(id);
+            if (canAsk && pointing === 0) toAsk.current.add(id);
         },
         remove: (id) => {
             const edit = removed(migrated(calls), id);
