@@ -35,9 +35,9 @@ export const keyOf = (
  * Keys in the order they are struck. A pitch struck again ends the note before on it, pedal or no
  * pedal: the piano passes over a key that is still down, and the second note would not sound.
  */
-export const struck = (keys: readonly PlayableNote[]): PlayableNote[] => {
+export const struck = <Key extends PlayableNote>(keys: readonly Key[]): Key[] => {
     const ordered = keys.map((key) => ({ ...key })).sort((a, b) => a.onsetMs - b.onsetMs);
-    const last = new Map<number, PlayableNote>();
+    const last = new Map<number, Key>();
     for (const key of ordered) {
         const before = last.get(key.pitch);
         if (before && before.offsetMs > key.onsetMs) before.offsetMs = key.onsetMs;

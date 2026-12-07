@@ -126,6 +126,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                             <ChoiceDesk
                                 part="global"
                                 msm={msm}
+                                // What the fit keeps as the choice left it: here, with no correction
+                                // in the chain, the recording the choices made.
+                                chosen={msm}
                                 mpm={createMpm()}
                                 residual={null}
                                 performanceXml=""
@@ -158,10 +161,18 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         fireEvent.click(hit, modifiers);
     };
 
-    /** In the toolbar, as the legend under the roll counts notes too. */
+    /**
+     * In the toolbar, as the legend under the roll counts notes too; and beside Make Choice, as the
+     * transport says what it plays in the same words.
+     */
     const SCOPE = /notes?$|ticks \d|^whole piece$/;
-    const scope = () => within(bar).getByText(SCOPE).textContent;
-    const readout = () => within(bar).queryByText(SCOPE);
+    const readouts = () => within(bar).queryAllByText(SCOPE).filter((found) => !found.closest('[aria-label="Hear"]'));
+    const scope = () => {
+        const [only, ...more] = readouts();
+        if (!only || more.length > 0) throw new Error(`${String(readouts().length)} scope readouts in the toolbar`);
+        return only.textContent;
+    };
+    const readout = () => readouts()[0] ?? null;
 
     const showPlot = (name: 'Velocity' | 'Timing') => fireEvent.click(within(bar).getByRole('button', { name }));
 
@@ -636,5 +647,35 @@ describe('the pedalling, press by press', () => {
 
         expect(container.querySelector('rect[data-press]')).toBeNull();
         expect(readout()).toBeNull();
+    });
+});
+
+describe('hearing the readings against each other', () => {
+    const version = (name: RegExp) =>
+        within(screen.getByRole('group', { name: 'The version heard' })).getByRole('button', { name });
+
+    it('offers every reading, and the base text once every note has its reading', () => {
+        mount();
+
+        expect(version(/^The reading rec1/)).toHaveAttribute('aria-pressed', 'true');
+        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'false');
+        expect(version(/^The base text/)).toHaveAttribute('aria-disabled', 'true');
+
+        fireEvent.click(version(/^The reading rec2/));
+        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('offers the base text to hear once a reading is taken for the whole piece', () => {
+        mount({ choices: [{ prefer: 'rec2' }] });
+
+        expect(version(/^The base text/)).not.toHaveAttribute('aria-disabled');
+        fireEvent.click(version(/^The base text/));
+        expect(version(/^The base text/)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('can be listened to in the viewer', () => {
+        mount({ editable: false });
+
+        expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
     });
 });

@@ -46,6 +46,8 @@ interface EditorFit {
     alignment: Alignment | null;
     /** The recording as the corrections left it, for the desk that makes them; see `FitResult.corrected`. */
     corrected: Alignment | null;
+    /** The recording as the choice left it, to be heard as the roll read it; see `FitResult.chosen`. */
+    chosen: Alignment | null;
     /** What the MPM does not explain, with the open desk's own dimension held out. */
     residual: Residual | null;
     /** A newer fit is running; what is on screen is the one before it. */
@@ -177,6 +179,7 @@ export const useEditorFit = ({
 
     const alignment = useMemo(() => (result ? alignmentOf(result.ground) : null), [result]);
     const corrected = useMemo(() => (result ? alignmentOf(result.corrected) : null), [result]);
+    const chosen = useMemo(() => (result ? alignmentOf(result.chosen) : null), [result]);
 
     /**
      * The hold-out, as one value that only changes when the hold-out does.
@@ -204,7 +207,7 @@ export const useEditorFit = ({
         return deriveResidual(alignment, mpm, without ? { without } : {});
     }, [alignment, mpm, without]);
 
-    return { result, mpm, found, alignment, corrected, residual, pending, problems, error };
+    return { result, mpm, found, alignment, corrected, chosen, residual, pending, problems, error };
 };
 
 const alignmentOf = (ground: Ground): Alignment => {

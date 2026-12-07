@@ -1042,3 +1042,44 @@ describe('the corrections already made', () => {
         expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(1);
     });
 });
+
+describe('hearing the correction', () => {
+    /** The version buttons beside Play, by what each says it is. */
+    const version = (name: RegExp) =>
+        within(screen.getByRole('group', { name: 'The version heard' })).getByRole('button', { name });
+    const pressKey = (key: string) =>
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Digit${key}`, bubbles: true }));
+        });
+
+    it('is heard as corrected until another version is chosen, and the draft only once one is drawn', () => {
+        mount();
+
+        expect(version(/^The recording as the corrections/)).toHaveAttribute('aria-pressed', 'true');
+        expect(version(/^The recording with the correction drafted/)).toHaveAttribute('aria-disabled', 'true');
+        // No fit has run here to keep the roll as read.
+        expect(version(/^The recording as the roll scan read it/)).toHaveAttribute('aria-disabled', 'true');
+
+        drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
+        expect(version(/^The recording with the correction drafted/)).not.toHaveAttribute('aria-disabled');
+
+        pressKey('3');
+        expect(version(/^The recording with the correction drafted/)).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('plays what is selected, or the whole piece', () => {
+        mount();
+        const hear = () => within(screen.getByRole('group', { name: 'Hear' }));
+
+        expect(hear().getByText('the whole piece')).toBeInTheDocument();
+        pressDot(0);
+        // This recording states no metre to rule bars by, so it is the date of the note.
+        expect(hear().getByText('tick 0')).toBeInTheDocument();
+    });
+
+    it('can be listened to in the viewer', () => {
+        mount([], { editable: false });
+
+        expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
+    });
+});

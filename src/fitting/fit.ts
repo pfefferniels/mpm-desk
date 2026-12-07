@@ -50,6 +50,12 @@ export interface Ground {
 }
 
 /**
+ * The last of the calls that choose between the readings. Everything ranked after it is handed one
+ * reading of every note, which the corrections then correct and the fitters read.
+ */
+const LAST_CHOICE = 'MakeChoice';
+
+/**
  * The last of the calls that edit the recording rather than fit to it. Everything ranked after it
  * reads the recording, and some of what does also writes into it: `InsertDynamicsGradient` sets
  * every note of a rolled chord to the velocity its ramp starts from, `InsertTemporalSpread`
@@ -137,6 +143,15 @@ export interface FitResult {
      * A copy, since the chain goes on writing into the alignment after it is taken.
      */
     corrected: Ground;
+    /**
+     * The recording as the choice left it: after `MakeChoice`, before `CorrectPedal` and `Modify`.
+     *
+     * What is heard as the roll read it, against the readings on Base Text and against the
+     * corrections on theirs. The readings as loaded cannot stand in for it once a choice is made,
+     * since a choice takes the velocity of one reading and the timing of another, and
+     * {@link corrected} has the corrections in it. A copy, as that is.
+     */
+    chosen: Ground;
     /** Per call: the elements it is answerable for, and where it acted. */
     outcomes: CallOutcome[];
     /** Calls naming a transformer this build does not have. Reported, never dropped in silence. */
@@ -201,20 +216,30 @@ export function runFit(
     // and the recording as the corrections left it is then the one the first fitter is handed. A
     // name the registry does not know ranks after everything, as `compareTransformers` has it.
     const order = getTransformerOrder();
-    const lastCorrection = order.indexOf(LAST_CORRECTION);
-    const correcting = (name: string) => {
-        const rank = order.indexOf(name);
-        return rank !== -1 && rank <= lastCorrection;
+    const upTo = (last: string) => {
+        const bound = order.indexOf(last);
+        return (name: string) => {
+            const rank = order.indexOf(name);
+            return rank !== -1 && rank <= bound;
+        };
     };
+    const choosing = upTo(LAST_CHOICE);
+    const correcting = upTo(LAST_CORRECTION);
+    // Two copies even where no correction runs between them: `onTheSameClock` moves the events of
+    // the copy it is handed, and one copy handed over twice would be moved twice.
+    let chosen: Ground | undefined;
     let corrected: Ground | undefined;
     const startedAt = Date.now();
     for (const transformer of transformers) {
         if (wanted.includes(transformer.name) && before[transformer.name] === undefined) {
             before[transformer.name] = exportMPM(mpm);
         }
+        if (chosen === undefined && !choosing(transformer.name)) chosen = groundOf(alignment);
         if (corrected === undefined && !correcting(transformer.name)) corrected = groundOf(alignment);
         transformer.run(alignment, mpm);
     }
+    chosen ??= groundOf(alignment);
+    chosen = onTheSameClock(chosen, alignment.shifted);
     corrected ??= groundOf(alignment);
     corrected = onTheSameClock(corrected, alignment.shifted);
     const chainMs = Date.now() - startedAt;
@@ -256,6 +281,7 @@ export function runFit(
             timeSignatures: alignment.timeSignatures,
         },
         corrected,
+        chosen,
         outcomes,
         unknown,
         timing: { chainMs, residual: { ...residualStats } },
