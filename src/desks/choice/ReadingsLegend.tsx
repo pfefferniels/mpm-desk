@@ -87,8 +87,9 @@ export const ReadingsLegend = ({ plot, readings, colorFor, taken, presses, notes
                             + 'A line joins the readings of one note.'
                         : 'No velocity has been taken yet: every reading of every note still stands. '
                             + 'A line joins the readings of one note.'
-                    : `Grey where the readings agree to within ${String(AGREE_MS)} ms, in their colours where they differ; `
-                        + 'the lanes above the roll say how far a reading strikes and holds a note from the one taken, or else the first. '
+                    : `A note the readings time alike, to within ${String(AGREE_MS)} ms, is one grey bar; where they differ, `
+                        + 'each has a bar in its colour, braced together, and the lanes above the roll say how far a reading '
+                        + 'strikes and holds the note from the one taken, or else the first. '
                         + (decided
                             ? 'A solid bar is the reading whose timing was taken, a dashed one a reading set aside. '
                                 + 'A heavy pedal line is a press taken.'
