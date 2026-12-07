@@ -851,41 +851,54 @@ describe('what a choice set aside, struck through', () => {
         );
     });
 
-    it('keys the stroke in the legend, struck through itself', () => {
+    it('leaves the stroke to say itself, and names only the readings in the legend', () => {
         const { container } = mount({ choices: [{ prefer: 'rec1' }] });
 
-        expect(container.querySelector('[data-legend] s')?.textContent).toBe('struck through');
-        expect(container.querySelector('[data-legend]')?.textContent).not.toContain('dashed');
+        expect(container.querySelector('[data-legend]')?.textContent).toBe('rec1rec2');
     });
 });
 
 describe('hearing the readings against each other', () => {
-    const version = (name: RegExp) =>
-        within(screen.getByRole('group', { name: 'The version heard' })).getByRole('button', { name });
+    const reading = (name: RegExp) =>
+        within(screen.getByRole('group', { name: 'The readings' })).getByRole('button', { name });
+    const baseText = (bar: HTMLElement) => within(bar).getByRole('button', { name: /base text$|^Stop$/ });
 
-    it('offers every reading, and the base text once every note has its reading', () => {
-        mount();
+    it('plays each reading from its line in the legend, and leaves the bar the base text alone', () => {
+        const { bar } = mount();
 
-        expect(version(/^The reading rec1/)).toHaveAttribute('aria-pressed', 'true');
-        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'false');
-        expect(version(/^The base text/)).toHaveAttribute('aria-disabled', 'true');
+        expect(within(bar).queryByRole('group', { name: 'The version heard' })).toBeNull();
+        expect(reading(/^Hear rec1$/)).toBeEnabled();
+        expect(reading(/^Hear rec2$/)).toBeEnabled();
+        // Not until every note has its reading.
+        expect(baseText(bar)).toBeDisabled();
 
-        fireEvent.click(version(/^The reading rec2/));
-        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'true');
+        // Pressed, a reading plays, or waits for the samples to: its button stops it.
+        fireEvent.click(reading(/^Hear rec2$/));
+        expect(reading(/^Stop rec2$/)).toHaveAttribute('aria-pressed', 'true');
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        // Another reading is turned to where the music is.
+        fireEvent.click(reading(/^Hear rec1$/));
+        expect(reading(/^Stop rec1$/)).toBeInTheDocument();
+        expect(reading(/^Hear rec2$/)).toBeInTheDocument();
+        fireEvent.click(reading(/^Stop rec1$/));
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('offers the base text to hear once a reading is taken for the whole piece', () => {
-        mount({ choices: [{ prefer: 'rec2' }] });
+    it('plays the base text from the bar once a reading is taken for the whole piece', () => {
+        const { bar } = mount({ choices: [{ prefer: 'rec2' }] });
 
-        expect(version(/^The base text/)).not.toHaveAttribute('aria-disabled');
-        fireEvent.click(version(/^The base text/));
-        expect(version(/^The base text/)).toHaveAttribute('aria-pressed', 'true');
+        expect(baseText(bar)).toBeEnabled();
+        fireEvent.click(baseText(bar));
+        expect(within(bar).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+        // No reading sounds, so none of their buttons stops.
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(reading(/^Hear rec2$/)).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('can be listened to in the viewer', () => {
         mount({ editable: false });
 
-        expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
+        expect(reading(/^Hear rec1$/)).toBeEnabled();
     });
 });
 

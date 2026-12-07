@@ -158,7 +158,8 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
  * in height: one take louder than another over a passage is two rows of dots drawn apart, which on
  * the roll was a shade of each bar and a figure beside it. The plot a choice of the velocity is made
  * on; a click on a dot scopes a choice to its note. The choices of the velocity made already are
- * marked over the dots, each a handle on its call (`ChoiceLane`), with the legend under them.
+ * marked over the dots, each a handle on its call (`ChoiceLane`), and the legend stands over
+ * their top left, under them.
  */
 export const VelocityReadings = ({
     notes,
@@ -176,8 +177,7 @@ export const VelocityReadings = ({
     const stretchX = useSymbolicZoom()
     const editable = useEditable()
     const registerScroll = useScrollRegistration('choice-velocity', 'symbolic', MARGIN)
-    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>('client', 400, registerScroll)
-    const [legendRef, legendHeight] = useHeightOf<HTMLDivElement>('offset', 0)
+    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>(400, registerScroll)
 
     const end = notes.reduce((acc, note) => Math.max(acc, note.date + note.duration), 0)
     const width = end * stretchX + 2 * MARGIN
@@ -193,8 +193,8 @@ export const VelocityReadings = ({
         editable,
     )
 
-    // The dots stand under the choices and the legend.
-    const top = lane.height + legendHeight + LEGEND_GAP
+    // The dots stand under the choices; the legend stands over them.
+    const top = lane.height + LANE_GAP
     const axis = useMemo(
         () => velocityAxis(notes.map(note => note.velocity), Math.max(100, containerHeight - top)),
         [notes, containerHeight, top],
@@ -252,13 +252,13 @@ export const VelocityReadings = ({
                 <ChoiceLane {...lane} width={width} depth={containerHeight} colorFor={colorFor} nameFor={nameFor} />
             </div>
 
-            <PlotLegend ref={legendRef} top={lane.height} left={SCALE_WIDTH}>{legend}</PlotLegend>
+            <PlotLegend top={lane.height} left={SCALE_WIDTH}>{legend}</PlotLegend>
         </div>
     )
 }
 
-/** Between the legend over the dots and the loudest of them. */
-const LEGEND_GAP = 4
+/** Between the lane of the choices and the loudest dot. */
+const LANE_GAP = 4
 
 /**
  * Where on the velocity plot a choice reaches: over the dates of the notes it covers, its stretch

@@ -37,7 +37,7 @@ import { ChoiceDialog, type Chosen } from "./ChoiceDialog"
 import { HearTools } from "../compare/HearTools"
 import { light, PLAYING_STYLE, quoted } from "../compare/light"
 import { useComparePlayback } from "../compare/useComparePlayback"
-import { heardOf, passageAround, type Version } from "../compare/versions"
+import { heardOf, passageAround, passageWords, type Version } from "../compare/versions"
 import { useStopPlayback } from "../../hooks/PlaybackProvider"
 
 const colors = [
@@ -100,15 +100,16 @@ const BASE_TEXT = 'base text'
  * mark each as wide as what it covers, in the colour of the reading it prefers (`ChoiceLane`): a
  * `MakeChoice` writes nothing a plot can draw, so its mark is the handle that selects it, in the
  * editor and the viewer alike. Under them, the legend, which says which colour is which reading
- * and the marks of the plot in a word each; the desk's help says them in full.
+ * and no more; the desk's help keys the marks.
  *
  * ## Heard against each other
  *
  * What the plots show can be listened to: the bars of what is clicked, or the whole piece, in one
  * reading, and in another from the same place on at a click, without the passage starting again
- * (`../compare`). Once every note has its reading, the base text as the choices take it is a
- * version of its own, so that what has been put together can be heard against what it was put
- * together from. What sounds is lit in the reading heard.
+ * (`../compare`). Each reading is played from its line in the legend. Once every note has its
+ * reading, the base text as the choices take it is a version of its own, which the bar plays, so
+ * that what has been put together can be heard against what it was put together from. What
+ * sounds is lit in the reading heard.
  *
  * In the viewer the readings are only shown: nothing is chosen, so the bar is empty but for the
  * switch between the plots and the transport, and a click on a note scopes nothing. It opens the
@@ -276,6 +277,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     const playback = useComparePlayback({
         versions,
         passage,
+        // The bar plays the base text, and the legend each reading.
+        initial: BASE_TEXT,
         silence,
         // A reading lights its own bar or dot of the note; the base text the one taken.
         onNote: (id, version) => light(
@@ -285,6 +288,18 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     })
 
     const label = scopeLabel(scope)
+
+    // A reading's button in the legend: plays the passage in it, turns to it from what sounds, or
+    // stops it where it is the one sounding.
+    const sounding = playback.playing || playback.pending
+    const hearReading = (source: string) => {
+        if (sounding && playback.heard === source) {
+            playback.stop()
+            return
+        }
+        playback.hear(source)
+        if (!sounding) playback.toggle()
+    }
 
     const shared = {
         sources,
@@ -297,7 +312,14 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         onNote: editable ? onNote : undefined,
         choices: preferencesOf(calls),
         legend: (
-            <ReadingsLegend plot={plot} readings={sources} colorFor={colorFor} />
+            <ReadingsLegend
+                readings={sources}
+                colorFor={colorFor}
+                sounding={sounding && playback.heard !== BASE_TEXT ? playback.heard : null}
+                playing={sounding}
+                onPlay={hearReading}
+                where={passageWords(playback.playingPassage ?? passage)}
+            />
         ),
     }
 
@@ -307,7 +329,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                 {/* The scope carries over, since the same notes are on both plots. */}
                 <PlotSwitch plot={plot} onChange={setPlot} />
 
-                <HearTools playback={playback} versions={versions} passage={passage} />
+                {/* The base text alone: each reading is heard from its line in the legend. */}
+                <HearTools playback={playback} versions={versions} passage={passage} only={BASE_TEXT} />
 
                 {plot === 'timing' && (
                     <ToolGroup label='Roll'>

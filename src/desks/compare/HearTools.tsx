@@ -21,22 +21,43 @@ interface HearToolsProps {
     versions: readonly Version[];
     /** The passage selected, which plays at the next press of play. */
     passage: Passage | null;
+    /**
+     * The one version the bar plays, by its key, where the desk offers the others elsewhere: the
+     * bar then has no buttons for them, and its play button plays this one, or turns to it from
+     * another that sounds. The keys still choose any of them.
+     */
+    only?: string;
 }
 
 /**
  * The toolbar's controls for listening comparatively: play the passage, the version it is heard
- * in, and the loop.
+ * in, and the loop. Or, where the desk offers the versions beside what it draws, the one version
+ * the bar plays (`only`), and the loop.
  *
  * A version is chosen with its button or its number on the keyboard, and while the passage plays
  * a change of version is heard at once, at the same place in the score. Space plays and stops the
  * passage on this desk rather than the document's MPM, as on the describe desk.
  */
-export const HearTools = ({ playback, versions, passage }: HearToolsProps) => {
+export const HearTools = ({ playback, versions, passage, only }: HearToolsProps) => {
     const samples = useSampleLoading();
     const { playing, pending, heard, looping, playingPassage, toggle, hear, setLooping } = playback;
     const sounding = playing || pending;
-    const audible = versions.some((version) => !version.unavailable);
-    const named = versions.find((version) => version.key === heard);
+    const alone = only === undefined ? undefined : versions.find((version) => version.key === only);
+    const audible = alone ? !alone.unavailable : versions.some((version) => !version.unavailable);
+    const named = alone ?? versions.find((version) => version.key === heard);
+    // Of the one version, whether it is another that sounds, which the button turns to it; where
+    // the one cannot be heard, the button stops the other instead.
+    const elsewhere = alone !== undefined && audible && sounding && heard !== alone.key;
+
+    /** Plays, or stops; of the one version, plays it, or turns to it from another. */
+    const press = () => {
+        if (!alone || (sounding && !elsewhere)) {
+            toggle();
+            return;
+        }
+        hear(alone.key);
+        if (!sounding) toggle();
+    };
 
     // Space is the editor's key for playing the document's MPM. While this desk is open it plays
     // the passage instead, so it is taken before the editor's own binding hears it: both are bound
@@ -45,15 +66,17 @@ export const HearTools = ({ playback, versions, passage }: HearToolsProps) => {
         'space',
         (event) => {
             event.stopPropagation();
-            toggle();
+            // Space stops whatever sounds, and plays the one version where there is one.
+            if (sounding) toggle();
+            else press();
         },
         {
             preventDefault: true,
             eventListenerOptions: { capture: true },
-            enabled: audible,
+            enabled: audible || sounding,
             ignoreEventWhen: (event) => event.target instanceof Element && event.target.closest(TAKES_SPACE) !== null,
         },
-        [toggle, audible],
+        [toggle, press, audible, sounding],
     );
     useHotkeys(
         DIGITS,
@@ -66,30 +89,35 @@ export const HearTools = ({ playback, versions, passage }: HearToolsProps) => {
 
     const where = passageWords(playingPassage ?? passage);
     const playTooltip = !audible
-        ? 'There is nothing to hear yet'
+        ? (alone?.unavailable ?? 'There is nothing to hear yet')
         : samples.loading || samples.failed
           ? sampleLoadingHint(samples, pending)
-          : sounding
-            ? 'Stop (Space)'
-            : `Play ${where}${named ? `, ${named.label}` : ''} (Space)${passage ? '' : ' — click notes to play only their bars'}`;
+          : elsewhere
+            ? `Hear ${named?.label ?? ''} from here`
+            : sounding
+              ? 'Stop (Space)'
+              : `Play ${where}${named ? `, ${named.label}` : ''} (Space)${passage ? '' : ' — click notes to play only their bars'}`;
 
     return (
         <ToolGroup label="Hear">
             <ToolbarButton
                 icon={
-                    samples.loading && pending ? (
+                    samples.loading && pending && !elsewhere ? (
                         <SampleProgress size={18} />
-                    ) : sounding ? (
+                    ) : sounding && !elsewhere ? (
                         <Stop fontSize="small" />
                     ) : (
                         <PlayArrow fontSize="small" />
                     )
                 }
-                label={sounding ? 'Stop' : 'Play the passage'}
+                label={sounding && !elsewhere ? 'Stop' : alone ? `Play the passage, ${alone.label}` : 'Play the passage'}
                 tooltip={playTooltip}
-                disabled={!audible || samples.failed}
-                onClick={toggle}
-            />
+                disabled={(!audible && !sounding) || samples.failed}
+                onClick={press}
+            >
+                {alone?.label}
+            </ToolbarButton>
+            {!alone && (
             <ToggleButtonGroup
                 exclusive
                 size="small"
@@ -144,6 +172,7 @@ export const HearTools = ({ playback, versions, passage }: HearToolsProps) => {
                     </ToggleButton>
                 ))}
             </ToggleButtonGroup>
+            )}
             <ToolbarToggle
                 selected={looping}
                 icon={<Repeat fontSize="small" />}

@@ -42,19 +42,17 @@ export const useRestOfWindow = <T extends HTMLElement>() => {
 }
 
 /**
- * A callback ref, and the height of the element it is put on, kept as the element changes size:
- * `clientHeight` for a box whose inside is what counts, as a scroller's is under its scrollbar,
- * and `offsetHeight` for one that takes up room.
+ * A callback ref, and the height inside the element it is put on, under its scrollbar, kept as the
+ * element changes size; `also` is run with the element as well, and undone with it.
  *
  * `fallback` until the element has been measured, and where it cannot be, as in the tests.
  */
-export const useHeightOf = <T extends HTMLElement>(of: 'client' | 'offset', fallback: number, also?: (element: T) => (() => void) | undefined) => {
+export const useHeightOf = <T extends HTMLElement>(fallback: number, also?: (element: T) => (() => void) | undefined) => {
     const [height, setHeight] = useState(fallback)
     const ref = useCallback((element: T | null) => {
         if (!element) return
         const measure = () => {
-            const measured = of === 'client' ? element.clientHeight : element.offsetHeight
-            if (measured > 0) setHeight(measured)
+            if (element.clientHeight > 0) setHeight(element.clientHeight)
         }
         measure()
         const quit = also?.(element)
@@ -64,6 +62,6 @@ export const useHeightOf = <T extends HTMLElement>(of: 'client' | 'offset', fall
             observer?.disconnect()
             quit?.()
         }
-    }, [of, also])
+    }, [also])
     return [ref, height] as const
 }

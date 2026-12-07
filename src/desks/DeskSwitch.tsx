@@ -464,13 +464,14 @@ export const correspondingDesks: DeskEntry[] = [
                 },
                 { gesture: 'Make Choice', does: 'take a reading for what is scoped, or for the whole piece where nothing is', edits: true },
                 {
-                    gesture: 'Space, or ▶',
-                    does: 'play the bars of the scope, or the whole piece, in the reading chosen beside it',
+                    gesture: '▶ base text, or Space',
+                    does: 'play the bars of the scope, or the whole piece, as the choices take it; Space stops whatever plays',
                 },
                 {
-                    gesture: 'A reading beside ▶, or 1–9',
-                    does: 'hear that reading, or the base text, from where the music is',
+                    gesture: '▶ beside a reading',
+                    does: 'play the passage as that reading recorded it, or turn to it from where the music is',
                 },
+                { gesture: '1–9', does: 'turn to the reading of that number, or after the last to the base text' },
                 { gesture: 'Loop', does: 'play the passage over and over, to switch readings while it repeats' },
             ],
             key: [

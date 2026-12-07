@@ -88,9 +88,6 @@ const HALO = 2
 /** Above the rows, the room the key signature stands in beside them: just over the top row, wherever that is. */
 const HEAD = 30
 
-/** Between the legend over the roll and the top row. */
-const LEGEND_GAP = 6
-
 const signedMs = (seconds: number): string => {
     const ms = Math.round(seconds * 1000)
     return `${ms > 0 ? '+' : ms < 0 ? '−' : '±'}${Math.abs(ms)} ms`
@@ -380,8 +377,8 @@ const PLACE_BLEED = 6
  *
  * The plot a choice of the timing is made on, and one of the pedalling: a click on a note scopes a
  * choice to it, and a click on a press to the stretch of the score the press is held over. The
- * choices made of either are marked over the roll, each a handle on its call (`ChoiceLane`), with
- * the legend under them.
+ * choices made of either are marked over the roll, each a handle on its call (`ChoiceLane`), and
+ * the legend stands over its top left, under them.
  *
  * ## What differs
  *
@@ -398,7 +395,7 @@ const PLACE_BLEED = 6
  * The notes stand on the Desk's rows, as on the describe desk's roll (`../pitch/rows.ts`): by
  * their spelling, a row to each staff position from the lowest note to the highest, the name of
  * every C beside them and a line under it; or key by key. The rows share out what the window
- * leaves under the choices and the legend, down to the pedals.
+ * leaves under the choices, down to the pedals.
  */
 export const TimingReadings = ({
     readings,
@@ -429,8 +426,7 @@ export const TimingReadings = ({
         scroller.current = element
         return registerScroll(element)
     }, [registerScroll])
-    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>('client', 600, joinScroll)
-    const [legendRef, legendHeight] = useHeightOf<HTMLDivElement>('offset', 0)
+    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>(600, joinScroll)
 
     // Far enough for the last thing that sounds, which is not always a note: a pedal held over the
     // final chord ends after every release.
@@ -455,10 +451,11 @@ export const TimingReadings = ({
         editable,
     )
 
-    // The lane of the choices, the legend and the band of the pedals come out of the height before
-    // the rows are laid out, so they sit above and under the roll instead of across its outer octaves.
+    // The lane of the choices and the band of the pedals come out of the height before the rows
+    // are laid out, so they sit above and under the roll instead of across its outer octaves. The
+    // legend stands over the roll.
     const rollTop = lane.height
-    const head = Math.max(HEAD, legendHeight + LEGEND_GAP)
+    const head = HEAD
     const rollHeight = Math.max(0, containerHeight - rollTop - PEDAL_GUTTER - PEDAL_AREA)
 
     // Every reading of a note is written alike, as the score writes it: the key signature is read
@@ -627,7 +624,7 @@ export const TimingReadings = ({
                     <ChoiceLane {...lane} width={width} depth={containerHeight} colorFor={colorFor} nameFor={nameFor} />
                 </div>
 
-                <PlotLegend ref={legendRef} top={rollTop} left={gutter}>{legend}</PlotLegend>
+                <PlotLegend top={rollTop} left={gutter}>{legend}</PlotLegend>
             </div>
         </>
     )
