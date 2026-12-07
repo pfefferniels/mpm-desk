@@ -281,7 +281,6 @@ const placed = (id: string, date: number, now: NoteRect, over: { part?: number; 
     now,
     was: over.was ?? now,
     shadowed: over.was !== undefined,
-    arrived: null,
     accidental: null,
 });
 

@@ -387,12 +387,10 @@ export interface PlacedNote {
     y: number;
     /** As the MPM so far renders it. */
     now: NoteRect;
-    /** As it was played: its shadow. */
+    /** As the base text has it: its shadow. */
     was: NoteRect;
     /** Whether the shadow differs visibly from the note, and so is drawn. */
     shadowed: boolean;
-    /** As the roll had it before a correction. */
-    arrived: NoteRect | null;
     /** By spelling, the accidental it carries, where it departs from the key signature. */
     accidental: number | null;
 }
@@ -411,7 +409,6 @@ export const placeNotes = (notes: readonly RollNote[], { written, signature }: N
             now,
             was,
             shadowed: apart(was, now),
-            arrived: note.arrived ? rectOf(note.arrived, row, drawing) : null,
             accidental: frame.spelled ? accidentalOf(place, signature) : null,
         };
     });

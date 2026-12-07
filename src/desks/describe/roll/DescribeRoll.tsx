@@ -114,7 +114,7 @@ const pulse = keyframes({ from: { opacity: 0.15 }, to: { opacity: 0.75 } });
  * remarks stand over the passages they are about.
  *
  * The roll is on the recording's clock. Its notes are what the MPM so far renders, and behind
- * each stands its shadow, the same note as it was played. A reader writes on it as on paper: a
+ * each stands its shadow, the same note as the base text has it. A reader writes on it as on paper: a
  * stroke along it brackets a passage, a stroke down it boxes some of its notes, a stroke from one
  * note to another is an arrow, and a click picks a note.
  *
@@ -459,7 +459,7 @@ export const DescribeRoll = ({
 
                         <svg
                             data-layer="roll"
-                            aria-label="Piano roll on the recording's clock: the notes as the MPM so far renders them, each with a shadow where it was played."
+                            aria-label="Piano roll on the recording's clock: the notes as the MPM so far renders them, each with a gray shadow where the base text has it."
                             width={width}
                             height={rollHeight}
                             viewBox={[0, 0, width, rollHeight].join(' ')}

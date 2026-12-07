@@ -98,47 +98,30 @@ interface ShadowsProps {
 }
 
 /**
- * The notes as they were played, gray and dashed behind the notes: drawn only where one differs
- * visibly from its note, so that a note covering its shadow leaves nothing to see. A note the
- * recording was corrected in has a second, dotted outline where the roll had it.
+ * The notes as the base text has them, gray and dashed behind the notes: drawn only where one
+ * differs visibly from its note, so that a note covering its shadow leaves nothing to see.
  */
 export const Shadows = ({ placed, dimming, tones }: ShadowsProps) => (
     <g data-layer="shadows" pointerEvents="none">
-        {placed.map(({ note, was, shadowed, arrived }) => {
+        {placed.map(({ note, was, shadowed }) => {
+            if (!shadowed) return null;
             const dim = dimming !== null && !dimming.keep.has(note.id);
             return (
-                <g key={note.id}>
-                    {shadowed && (
-                        <rect
-                            data-shadow={note.id}
-                            x={was.x + 0.5}
-                            y={was.y + 0.5}
-                            width={Math.max(1, was.w - 1)}
-                            height={Math.max(1, was.h - 1)}
-                            rx={round(was)}
-                            fill={tones.soft}
-                            // A shadow stays fainter than any note, and within that the louder is the darker.
-                            fillOpacity={(0.08 + 0.48 * (was.ink - 0.3)) * (dim ? 0.3 : 1)}
-                            stroke={tones.soft}
-                            strokeOpacity={dim ? 0.18 : 0.7}
-                            strokeDasharray="3 2"
-                        />
-                    )}
-                    {arrived && (
-                        <rect
-                            data-arrived={note.id}
-                            x={arrived.x + 0.5}
-                            y={arrived.y + 0.5}
-                            width={Math.max(1, arrived.w - 1)}
-                            height={Math.max(1, arrived.h - 1)}
-                            rx={round(arrived)}
-                            fill="none"
-                            stroke={tones.soft}
-                            strokeOpacity={dim ? 0.15 : 0.6}
-                            strokeDasharray="1 3"
-                        />
-                    )}
-                </g>
+                <rect
+                    key={note.id}
+                    data-shadow={note.id}
+                    x={was.x + 0.5}
+                    y={was.y + 0.5}
+                    width={Math.max(1, was.w - 1)}
+                    height={Math.max(1, was.h - 1)}
+                    rx={round(was)}
+                    fill={tones.soft}
+                    // A shadow stays fainter than any note, and within that the louder is the darker.
+                    fillOpacity={(0.08 + 0.48 * (was.ink - 0.3)) * (dim ? 0.3 : 1)}
+                    stroke={tones.soft}
+                    strokeOpacity={dim ? 0.18 : 0.7}
+                    strokeDasharray="3 2"
+                />
             );
         })}
     </g>
@@ -192,7 +175,7 @@ export const Notes = ({ placed, frame, dimming }: NotesProps) => {
     );
 };
 
-/** How far the note under the pointer is from where it was played: a line between the two, and the shadow outlined. */
+/** How far the note under the pointer is from where the base text has it: a line between the two, and the shadow outlined. */
 export const Apart = ({ entry, tones }: { entry: PlacedNote; tones: Tones }) => (
     <g data-apart={entry.note.id} fill="none" stroke={tones.trouble} strokeWidth={1.5} strokeOpacity={0.9} pointerEvents="none">
         <line x1={entry.now.x} y1={crisp(entry.y)} x2={entry.was.x} y2={crisp(entry.y)} />

@@ -59,8 +59,8 @@ import type { Transformer } from '../transformers/Transformer';
 import { parseWorkFile, serializeWorkFile, type Call } from '../../model/Work';
 import { assume, AssumeLevel, AssumeTempo, levelOf, STANDS_FOR } from './assume';
 import { expand, rolledBy, type Step } from './expand';
-import { silently, type Sounded } from './perform';
-import { layRoll, soundOf, type Assumed, type Roll } from './roll';
+import { silently } from './perform';
+import { layRoll, type Assumed, type Roll } from './roll';
 import {
     DYNAMICS,
     everywhere,
@@ -164,9 +164,12 @@ export interface DescribeRunOptions {
 
 const DESCRIBE = 'Describe';
 
-/** The calls that edit the recording by hand. What is read off the recording is read after them. */
+/**
+ * The calls that edit the recording by hand. With them applied the recording is the base text:
+ * the readings chosen, and the editor's corrections to them. What is read off it is read after them.
+ */
 const GROUND = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
-/** Those of them that correct what was played: with them applied, the recording is "as played". */
+/** Those of them that correct the readings chosen: the editorial modifications. */
 const CORRECTIONS = new Set(['CorrectPedal', 'Modify']);
 
 const TEMPO_CALLS = new Set(['AssumeTempo', ...TEMPO]);
@@ -443,13 +446,7 @@ const resolve = (
         ...ofRemarks(corrections).map((entry) => entry.call),
     ]).transformers.filter((transformer) => GROUND.has(transformer.name));
 
-    let arrived: Map<string, Sounded> | undefined;
-    const sounding = () => new Map(piece.allNotes.map((note) => [note['xml:id'], soundOf(note)]));
-    for (const transformer of ground) {
-        if (CORRECTIONS.has(transformer.name)) arrived ??= sounding();
-        attempt(transformer);
-    }
-    arrived ??= sounding();
+    for (const transformer of ground) attempt(transformer);
 
     const unchosen = piece.unchosenNotes();
     if (unchosen > 0) {
@@ -578,7 +575,6 @@ const resolve = (
         layRoll({
             fitted: piece,
             played,
-            arrived,
             shifted,
             mpm,
             xml,

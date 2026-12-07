@@ -11,7 +11,7 @@ import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
 import { usePhysicalZoom } from '../../hooks/ZoomProvider';
 import { useLatest } from '../../hooks/useLatest';
-import { groundOf, notesOf, scaleOf, spellingOf } from './adapter';
+import { groundOf, notesOf, spellingOf } from './adapter';
 import type { Asked } from './asking';
 import { byHand, type Remark } from './document';
 import { ExpertKey, KeyField } from './ExpertKey';
@@ -141,12 +141,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
 
     const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
     const ground = useMemo(() => (run && alignment ? groundOf(run.roll, alignment) : null), [run, alignment]);
-    // What the run was made of by hand, and what its remarks came to in it.
-    const scale = useMemo(
-        () => scaleOf(run ? [...byHand(told.ran), ...run.remarks.flatMap((remark) => remark.concrete)] : []),
-        [run, told.ran],
-    );
-    const notes = useMemo(() => (run ? notesOf(run.roll, spelling, scale, playback.moved) : []), [run, spelling, scale, playback.moved]);
+    const notes = useMemo(() => (run ? notesOf(run.roll, spelling, playback.moved) : []), [run, spelling, playback.moved]);
     const madeByHand = useMemo(() => new Map(byHand(told.ran).map((call) => [call.id, call])), [told.ran]);
     const end = run?.roll.end ?? endOf(notes, ground?.bars ?? []);
     const bars = ground?.bars;
@@ -345,9 +340,9 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         ? run.problems.join(' ')
                         : remarks.length === 0
                           ? editable
-                              ? 'Nothing is described yet. Notes: what the MPM so far renders. Shadows: what was played. Drag to bracket a passage, click a note, or just type.'
-                              : 'Nothing is described here. Notes: what the MPM renders. Shadows: what was played.'
-                          : `Notes: what the MPM so far renders. Shadows: what was played. ${ground && ground.assumed.length > 0 ? 'Dashed bar lines: tempo only assumed. ' : ''}Click a remark to see what it became; rest on it to hear it brought out. Space plays.`;
+                              ? 'Nothing is described yet. Notes: what the MPM so far renders. Gray: the base text. Drag to bracket a passage, click a note, or just type.'
+                              : 'Nothing is described here. Notes: what the MPM renders. Gray: the base text.'
+                          : `Notes: what the MPM so far renders. Gray: the base text. ${ground && ground.assumed.length > 0 ? 'Dashed bar lines: tempo only assumed. ' : ''}Click a remark to see what it became; rest on it to hear it brought out. Space plays.`;
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
@@ -409,8 +404,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     </ToolbarToggle>
                     <ToolbarToggle
                         selected={view.shadows}
-                        tooltip="Behind each note, gray and dashed: the note as it was played"
-                        label="Shadows of the notes as played"
+                        tooltip="Behind each note, in gray: the note as the base text has it, the readings chosen and corrected"
+                        label="Shadows of the notes as the base text has them"
                         onChange={(shadows) => setView((held) => ({ ...held, shadows }))}
                     >
                         Shadows

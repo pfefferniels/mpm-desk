@@ -24,12 +24,10 @@ export interface RollNote {
     /** Ticks. */
     date: number;
     duration: number;
-    /** The recording, as corrected: the shadow. */
+    /** The base text, the readings chosen and corrected, on the recording's clock: the shadow. */
     played: Sounded;
     /** What the MPM so far renders, on the recording's clock: the note. */
     rendered: Sounded;
-    /** What the roll had before a correction. */
-    arrived?: Sounded;
 }
 
 /** A grace note as it was recorded, and as the score spells it; the score gives it no date. */
