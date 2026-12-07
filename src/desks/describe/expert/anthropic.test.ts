@@ -55,6 +55,7 @@ const RUN: DescriptionRun = {
         timeSignatures: [{ date: 0, numerator: 2, denominator: 4 }],
     },
     remarks: [],
+    reaches: {},
     problems: [],
 };
 

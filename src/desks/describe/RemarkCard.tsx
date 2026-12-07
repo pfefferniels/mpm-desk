@@ -2,16 +2,17 @@ import { useState, type ReactNode } from 'react';
 import { Box, Button, InputBase, Link, Paper, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import type { RemarkReport } from '../../fitting/description/client';
+import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
 import type { Call } from '../../model/Work';
 import type { Asked } from './asking';
 import { displacedBy, type Remark } from './document';
 import { WORDS_FAMILY } from './roll/tones';
-import { dayOf, displacingOf, failureOf, gaveWayOf, whereOf, wroteOf } from './words';
+import { dayOf, displacingOf, failureOf, gaveWayOf, placeOf, whereOf, wroteOf } from './words';
 
 interface RemarkCardProps {
     remark: Remark;
-    /** Where it was made, in words. */
-    place: string;
+    /** Where it is: where it was drawn, or where the calls it points to act. */
+    place: DescribedPlace;
     /** What it came to in the run on screen; null while there is none of it. */
     report: RemarkReport | null;
     /** What is known of its way through the expert. */
@@ -210,7 +211,7 @@ export const RemarkCard = ({
                 <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
             )}
             <Typography variant="caption" color="text.secondary">
-                {[place, answered].filter(Boolean).join(' · ')}
+                {[placeOf(place, bars), answered].filter(Boolean).join(' · ')}
             </Typography>
 
             {remark.pointsTo.length > 0 && (
@@ -245,7 +246,7 @@ export const RemarkCard = ({
 
             {displaced !== null && (
                 <Note tone="question">
-                    <Box data-displacing>This would {displacingOf(displaced, remark.about, bars)}.</Box>
+                    <Box data-displacing>This would {displacingOf(displaced, place, bars)}.</Box>
                     {editable && (
                         <Box sx={{ display: 'flex', gap: 0.5, mt: 0.75, ml: -0.75 }}>
                             <Button

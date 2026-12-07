@@ -153,6 +153,13 @@ const scriptedClient = () => {
         });
         const explained = reports.some((report) => report.concrete.length > 0);
         const late = explained ? 0 : 100;
+        // Where a call made by hand that a remark points to acts: from its `from` to its `to`.
+        const pointed = new Set(calls.filter((call) => call.name === 'Describe').flatMap((call) => (call.options['pointsTo'] ?? []) as string[]));
+        const reaches = Object.fromEntries(
+            calls
+                .filter((call) => pointed.has(call.id))
+                .map(({ id, options: { from, to } }) => [id, typeof from === 'number' ? { from, to: typeof to === 'number' ? to : null } : null]),
+        );
         return {
             mpm: '<mpm/>',
             score: '<msm/>',
@@ -181,6 +188,7 @@ const scriptedClient = () => {
                 timeSignatures: [{ date: 0, numerator: 4, denominator: 4 }],
             },
             remarks: reports,
+            reaches,
             problems: [],
         };
     };
@@ -1136,7 +1144,8 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
 describe('the describe desk and a remark said of what was made by hand', () => {
     const DRAWN: Call = { id: 'drawn', name: 'InsertTempo', options: { scope: 'global', from: 720, to: 1440, bpm: 72, beatLength: 0.25 } };
     const PRESSED: Call = { id: 'pressed', name: 'InsertPedal', options: { pedal: 'sustain-0' } };
-    const about = describeCall('about', 'drawn steady', { pointsTo: ['drawn', 'pressed'] });
+    // Drawn nowhere: it is where the calls it points to are.
+    const about = describeCall('about', 'drawn steady', { about: undefined, pointsTo: ['drawn', 'pressed'] });
 
     it('shows it done, with links to the calls it points to, and writes nothing', async () => {
         const calls = [DRAWN, PRESSED, about];
@@ -1146,13 +1155,26 @@ describe('the describe desk and a remark said of what was made by hand', () => {
         expect(desk.held.history.present.provenance).toBe(calls);
         expect(desk.held.history.past).toHaveLength(0);
         expect(document.querySelector('[data-remark="about"]')?.getAttribute('data-state')).toBe('done');
+        // Over the tempo, which names a passage, and not the pedal line, which names none.
+        expect(document.querySelector('[data-remark="about"]')?.getAttribute('data-kind')).toBe('span');
 
         fireEvent.click(screen.getByText('drawn steady'));
         const card = desk.card();
+        expect(card.getByText(/^bar 1 · /)).toBeInTheDocument();
         expect(card.getByText(/Said of what was made by hand: 1 tempo and 1 pedal line\./)).toBeInTheDocument();
         expect(card.queryByText(/has not been turned into steps/)).toBeNull();
         fireEvent.click(card.getByRole('button', { name: 'bar 1, beat 2' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('drawn');
+    });
+
+    it('draws it as it was drawn where it was drawn as an arrow, and as its calls place it where drawn over the whole piece', async () => {
+        const arrow = describeCall('arrow', 'towards the one', { about: { kind: 'arrow', from: 0, to: 1440, notes: ['a', 'c'] }, pointsTo: ['drawn'] });
+        const whole = describeCall('whole', 'all of it steady', { pointsTo: ['drawn'] });
+        mount({ calls: [DRAWN, arrow, whole] });
+        await drawn();
+        // An arrow says more than the stretch its calls cover; a drawing of the whole piece says nothing of where.
+        await waitFor(() => expect(document.querySelector('[data-remark="arrow"]')?.getAttribute('data-kind')).toBe('arrow'));
+        expect(document.querySelector('[data-remark="whole"]')?.getAttribute('data-kind')).toBe('span');
     });
 
     it('leaves what it points to standing when it is deleted', async () => {

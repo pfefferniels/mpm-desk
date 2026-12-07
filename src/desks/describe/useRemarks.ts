@@ -26,6 +26,7 @@ import {
     type Remark,
 } from './document';
 import type { RemarkInWords } from './expert';
+import { drawnAt, groundOf, WHOLE_PIECE, type Reach } from './place';
 import type { DescribeServices } from './services';
 import { useDescription, type Tried } from './useDescription';
 
@@ -37,7 +38,13 @@ const errorsOf = (run: DescriptionRun, remark: Remark): string[] =>
         step.error === undefined ? [] : [`step ${String(index + 1)} (${remark.steps[index]?.name ?? '?'}): ${step.error}`],
     );
 
-const inWords = ({ id, text, about, steps }: Remark): RemarkInWords => ({ id, text, about, steps });
+/** A remark as the expert is told it, at the place it is drawn. */
+const inWords = ({ id, text, about, steps }: Remark, places: ReadonlyMap<string, DescribedPlace>): RemarkInWords => ({
+    id,
+    text,
+    about: places.get(id) ?? about ?? WHOLE_PIECE,
+    steps,
+});
 
 /** The remarks of the document, the run they come to, and everything that can be done with one. */
 export interface Remarks {
@@ -54,7 +61,10 @@ export interface Remarks {
     /** Why the document as it stands could not be run. */
     problem: string | null;
     remarks: readonly Remark[];
-    /** Where each was made, by its id. */
+    /**
+     * Where each is drawn, by its id: as it was drawn, or for a remark said of calls made by hand,
+     * where they act in `run` (`drawnAt`).
+     */
     places: ReadonlyMap<string, DescribedPlace>;
     /** What is known of each remark's way through the expert. */
     asked: ReadonlyMap<string, Asked>;
@@ -189,9 +199,14 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
     const { run } = description;
 
     const remarks = useMemo(() => (alignment ? remarksOf(description.made) : NO_REMARKS), [alignment, description.made]);
-    const places = useMemo(() => new Map(remarks.map((remark) => [remark.id, remark.about])), [remarks]);
+    const ground = useMemo(() => groundOf(alignment?.allNotes ?? []), [alignment]);
+    const reaches = useMemo(() => new Map<string, Reach>(Object.entries(run?.reaches ?? {})), [run]);
+    const places = useMemo(
+        () => new Map(remarks.map((remark) => [remark.id, drawnAt(remark, reaches, ground)])),
+        [remarks, reaches, ground],
+    );
 
-    const latest = useLatest({ made: description.made, run, alignment, expert, title: metadata.title });
+    const latest = useLatest({ made: description.made, run, alignment, expert, title: metadata.title, places });
 
     // How a remark is asked, for as long as the desk is open and has a run to ask about.
     const hasRun = run !== null;
@@ -205,10 +220,10 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
             const { alignment: recording, made: document } = now;
             return now.expert.ask(
                 {
-                    remark: inWords(remark),
+                    remark: inWords(remark, now.places),
                     thread: entry.thread,
                     ...(mend && { mend }),
-                    others: all.filter((each) => each.id !== id).map(inWords),
+                    others: all.filter((each) => each.id !== id).map((each) => inWords(each, now.places)),
                     byHand: byHand(document),
                     run: now.run,
                     piece: { title: now.title, ppq: PULSES_PER_QUARTER, bars: barsOf(now.run.roll) },

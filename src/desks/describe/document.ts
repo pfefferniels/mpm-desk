@@ -11,7 +11,8 @@ import { serializeWorkFile, type Call } from '../../model/Work';
  * written in their place.
  *
  * A remark can also point to calls made by hand (`pointsTo`), which it speaks of and does not
- * own. Those stay made by hand: nothing here moves them, makes them again or takes them out.
+ * own. Those stay made by hand: nothing here moves them, makes them again or takes them out. Such
+ * a remark holds no place: it is where those calls are (`place.ts`).
  *
  * Everything here is a function from the calls to an edit, `{ remove, add }`, which is what
  * `useWorkDocument().replaceCalls` takes: one step of undo, and none where nothing changed. An
@@ -29,7 +30,11 @@ export interface Remark {
     /** The id of its `Describe` call. */
     id: string;
     text: string;
-    about: DescribedPlace;
+    /**
+     * Where it was drawn on the describe desk, which is what the expert is asked about; null for
+     * a remark said of calls made by hand, which is where they are. See `placeOfRemark`.
+     */
+    about: DescribedPlace | null;
     /** The model that turned it into steps; null where nothing has yet, or a hand did. */
     model: string | null;
     /** When it was made, ISO 8601. */
@@ -51,8 +56,9 @@ const isDescribe = (call: Call): boolean => call.name === DESCRIBE;
 
 const KINDS: readonly DescribedPlace['kind'][] = ['piece', 'span', 'notes', 'box', 'arrow'];
 
-const placeOf = (value: unknown): DescribedPlace => {
-    const stated = (value ?? {}) as Partial<DescribedPlace>;
+const placeOf = (value: unknown): DescribedPlace | null => {
+    if (typeof value !== 'object' || value === null) return null;
+    const stated = value as Partial<DescribedPlace>;
     return {
         kind: KINDS.includes(stated.kind as DescribedPlace['kind']) ? (stated.kind as DescribedPlace['kind']) : 'piece',
         from: typeof stated.from === 'number' ? stated.from : 0,
@@ -146,14 +152,17 @@ export const runKey = (calls: readonly Call[]): string => {
     });
 };
 
-/** A new remark, as the document first holds it: the words and the place, and nothing they became. */
-export const remarkCall = (id: string, text: string, about: DescribedPlace, date: string): Call => ({
+/**
+ * A new remark, as the document first holds it: the words, where it was drawn, and nothing they
+ * became. A remark said of calls is drawn nowhere (`about` null): it is where they are.
+ */
+export const remarkCall = (id: string, text: string, about: DescribedPlace | null, date: string): Call => ({
     id,
     name: DESCRIBE,
     options: {
         text,
         // A passage and the piece are told by their stretch; only a set, a box and an arrow name notes.
-        about: { ...about, notes: about.kind === 'span' || about.kind === 'piece' ? [] : [...about.notes] },
+        ...(about && { about: { ...about, notes: about.kind === 'span' || about.kind === 'piece' ? [] : [...about.notes] } }),
         model: null,
         date,
         steps: [],
@@ -258,9 +267,12 @@ export const removed = (calls: readonly Call[], id: string): Edit =>
  * a call pointed to by a new remark, or added to another, is taken from whichever pointed to it
  * before. Two remarks said of the same tempo are one remark in two places, which is what
  * merging is for.
+ *
+ * None of this writes a place: a remark said of calls is where they are, and adding calls to it
+ * or taking them out moves it.
  */
 
-/** A remark's call with its pointers and its place as given; the rest as it stands. */
+/** A remark's call with its pointers and the place it was drawn over as given; the rest as it stands. */
 const withPointers = (remark: Call, pointsTo: readonly string[], about?: DescribedPlace): Call => {
     const options = { ...remark.options };
     delete options['pointsTo'];
@@ -288,33 +300,43 @@ export const saidOf = (calls: readonly Call[], remark: Call, ids: readonly strin
 };
 
 /**
- * Calls made by hand added to one remark, or taken out of it, and its place where that changes:
- * what it is given is taken from any other remark that pointed to it.
+ * Calls made by hand added to one remark, or taken out of it: what it is given is taken from any
+ * other remark that pointed to it.
  */
 export const pointed = (
     calls: readonly Call[],
     id: string,
-    change: { add?: readonly string[]; take?: readonly string[]; about?: DescribedPlace },
+    change: { add?: readonly string[]; take?: readonly string[] },
 ): Edit => {
     const added = new Set(change.add ?? []);
     const taken = new Set(change.take ?? []);
     return standing(calls, (remark, owned) => {
         if (remark.id !== id) return [without(remark, added), ...owned];
         const kept = idsIn(remark.options['pointsTo']).filter((each) => !taken.has(each) && !added.has(each));
-        return [withPointers(remark, [...kept, ...added], change.about), ...owned];
+        return [withPointers(remark, [...kept, ...added]), ...owned];
     });
 };
 
-/** One remark moved to another place, its words and what it points to as they are. */
-export const placed = (calls: readonly Call[], id: string, about: DescribedPlace): Edit =>
-    standing(calls, (remark, owned) =>
-        remark.id === id ? [withPointers(remark, idsIn(remark.options['pointsTo']), about), ...owned] : [remark, ...owned],
-    );
+/**
+ * Where some remarks were drawn, as one: the place itself where only one was, the passage that
+ * covers them where several were; null where none was drawn.
+ */
+const covering = (drawn: readonly (DescribedPlace | null)[]): DescribedPlace | null => {
+    const places = drawn.filter((place): place is DescribedPlace => place !== null);
+    if (places.length <= 1) return places[0] ?? null;
+    if (places.some((place) => place.kind === 'piece')) return { kind: 'piece', from: 0, to: 0, notes: [] };
+    return {
+        kind: 'span',
+        from: Math.min(...places.map((place) => place.from)),
+        to: Math.max(...places.map((place) => place.to)),
+        notes: [],
+    };
+};
 
 /**
- * Two remarks made one: the one earlier in the document stays, with the words of both, the place
- * that covers both, and what both point to; the other goes. Only remarks nothing was made of are
- * merged, since steps answer the words they were made for.
+ * Two remarks made one: the one earlier in the document stays, with the words of both, what both
+ * point to, and where they were drawn, if either was (`covering`); the other goes. Only remarks
+ * nothing was made of are merged, since steps answer the words they were made for.
  *
  * @returns the edit, and the id of the remark that stays; none where either has steps.
  */
@@ -324,16 +346,13 @@ export const merged = (calls: readonly Call[], a: string, b: string): { edit: Ed
     const keep = remarks[first];
     const gone = remarks.find((remark, index) => index > first && (remark.id === a || remark.id === b));
     if (!keep || !gone || a === b || keep.steps.length > 0 || gone.steps.length > 0) return null;
-    const piece = keep.about.kind === 'piece' || gone.about.kind === 'piece';
-    const about: DescribedPlace = piece
-        ? { kind: 'piece', from: 0, to: 0, notes: [] }
-        : { kind: 'span', from: Math.min(keep.about.from, gone.about.from), to: Math.max(keep.about.to, gone.about.to), notes: [] };
+    const about = covering([keep.about, gone.about]);
     const text = [keep.text, gone.text].filter((words) => words.trim() !== '').join('; ');
     const pointsTo = [...new Set([...keep.pointsTo, ...gone.pointsTo])];
     const edit = standing(calls, (remark, owned) => {
         if (remark.id === gone.id) return [];
         if (remark.id !== keep.id) return [remark, ...owned];
-        const kept = withPointers(remark, pointsTo, about);
+        const kept = withPointers(remark, pointsTo, about ?? undefined);
         return [{ ...kept, options: { ...kept.options, text } }, ...owned];
     });
     return { edit, into: keep.id };
