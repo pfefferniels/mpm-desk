@@ -626,6 +626,12 @@ export const correspondingDesks: DeskEntry[] = [
                     gesture: 'Rest on a remark',
                     does: 'hear its passage with what it wrote brought out and the rest held back',
                 },
+                {
+                    gesture: 'all / base text / interpretation',
+                    does:
+                        'show every remark, or only those on which reading is taken and what the roll ' +
+                        'read wrong, or only those on what the pianist made of it',
+                },
                 { gesture: 'Click nothing, or the ruler', does: 'set the line to play from' },
                 { gesture: 'Space', does: 'play the roll from the line, or stop' },
                 {

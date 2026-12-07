@@ -25,8 +25,20 @@ import {
     type Remark,
 } from '../document';
 import { DESCRIBED, WORDS_FAMILY } from '../roll/tones';
+import { passes, SIDE_NAMES, sidesOf, type Side } from '../sides';
 import { countedOf, placeOf } from '../words';
-import { effectsOf, gestureOf, near, placeOfCalls, rowsOf, WHOLE_PIECE, type Effects, type Ground, type Reach } from './remarking';
+import {
+    effectsOf,
+    gestureOf,
+    near,
+    placeOfCalls,
+    rowsOf,
+    sideOfDesk,
+    WHOLE_PIECE,
+    type Effects,
+    type Ground,
+    type Reach,
+} from './remarking';
 
 /**
  * The remarks of the document, written in a line above whichever desk is open, each over the
@@ -45,6 +57,10 @@ import { effectsOf, gestureOf, near, placeOfCalls, rowsOf, WHOLE_PIECE, type Eff
  * Remarks the expert made into calls are shown, and calls can be pointed to them, but their
  * words, their place and whether they stand are changed on the describe desk, where what was
  * made of them is.
+ *
+ * Over Base Text and the corrections desk it shows the remarks on the base text, over every other
+ * desk those on the interpretation (`sides.ts`); a switch at the end of its last line shows the
+ * others as well, until another desk is opened. The remark in hand is shown wherever it is on.
  */
 
 /** The height of a row of remarks, and of the line that says what the keys do. */
@@ -168,6 +184,8 @@ interface Toast {
     n: number;
 }
 
+const remarksCounted = (n: number) => `${String(n)} ${n === 1 ? 'remark' : 'remarks'}`;
+
 const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.length && b.every((id) => a.has(id));
 
 /** Has the expert made calls of it: then the describe desk is where it is changed. */
@@ -208,11 +226,15 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     /** A click that ends a drag is not a click. */
     const quietUntil = useRef(0);
 
-    // A pen left open on another desk is put away.
+    /** The remarks on the other side of the work are shown as well. */
+    const [everything, setEverything] = useState(false);
+
+    // A pen left open on another desk is put away, and the remarks are those of the desk opened.
     const [penDesk, setPenDesk] = useState(desk);
     if (penDesk !== desk) {
         setPenDesk(desk);
         setPen(null);
+        setEverything(false);
     }
 
     // The lane follows the desk's scroller, without a render: as the desks themselves scroll.
@@ -247,6 +269,21 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const remarks = useMemo(() => remarksOf(calls), [calls]);
     const madeByHand = useMemo(() => new Map(byHand(calls).map((call) => [call.id, call])), [calls]);
     const hand = remarks.find((remark) => remark.id === inHand) ?? null;
+
+    const side = sideOfDesk(desk);
+    const other: Side = side === 'text' ? 'interpretation' : 'text';
+    /** The remarks on the other side of the work alone, which the desk leaves out unless asked. */
+    const aside = useMemo(() => {
+        const sides = (remark: Remark) => sidesOf(remark, (id) => madeByHand.get(id)?.name);
+        return new Set(remarks.filter((remark) => !passes(side, sides(remark))).map((remark) => remark.id));
+    }, [remarks, madeByHand, side]);
+    /** The remarks drawn: the desk's, the others where asked for, and the one in hand. */
+    const shown = useMemo(
+        () => (everything ? remarks : remarks.filter((remark) => !aside.has(remark.id) || remark.id === inHand)),
+        [remarks, aside, everything, inHand],
+    );
+    /** How many of those the switch at the end of the last line shows or hides. */
+    const asideCount = [...aside].filter((id) => id !== inHand).length;
     /** What is selected that a remark can point to: calls made by hand, not remarks nor what they own. */
     const selection = useMemo(() => [...activeCallIds].filter((id) => madeByHand.has(id)), [activeCallIds, madeByHand]);
     const counted = (ids: readonly string[]) => countedOf(ids.flatMap((id) => madeByHand.get(id) ?? []));
@@ -281,14 +318,14 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     // Where each remark is drawn, the one whose end is being dragged where it is being dragged.
     const drawn = useMemo(() => {
         if (!scale) return [];
-        return remarks.flatMap((remark) => {
+        return shown.flatMap((remark) => {
             const about = drag?.id === remark.id ? drag.about : remark.about;
             if (about.kind === 'piece') return [];
             const x0 = scale.x(about.from);
             const x1 = Math.max(x0 + 6, scale.x(about.to));
             return [{ remark, about, x0, x1 }];
         });
-    }, [remarks, scale, drag]);
+    }, [shown, scale, drag]);
     const rows = useMemo(() => rowsOf(drawn.map(({ remark, x0, x1 }) => ({ id: remark.id, x0, x1 }))), [drawn]);
     const rowCount = Math.max(1, ...[...rows.values()].map((row) => row + 1));
     const height = rowCount * ROW + 6 + HINT;
@@ -399,7 +436,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         setPen({ mode, place, text: mode === 'edit' && target ? target.text : '', left, width });
     };
 
-    const nearby = pen?.mode === 'new' ? near(remarks, pen.place, new Set(selection)) : [];
+    const nearby = pen?.mode === 'new' ? near(shown, pen.place, new Set(selection)) : [];
     const suggestions = (hand && pen?.mode === 'new' ? [hand, ...nearby.filter((remark) => remark.id !== hand.id)] : nearby).slice(0, 3);
 
     const write = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -827,22 +864,51 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
             </Box>
 
             {axis && scale && (
-                <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    noWrap
+                <Box
                     sx={{
                         position: 'absolute',
                         left: axis.left + 6,
                         width: Math.max(0, axis.width - 12),
                         bottom: 0,
                         height: HINT,
+                        display: 'flex',
+                        typography: 'caption',
                         lineHeight: `${String(HINT)}px`,
-                        display: 'block',
+                        color: 'text.secondary',
                     }}
                 >
-                    {hint}
-                </Typography>
+                    {/* First, where the aspect menu that floats over the desk's right edge never is. */}
+                    {asideCount > 0 && (
+                        <>
+                            <ButtonBase
+                                data-sides
+                                aria-pressed={everything}
+                                title={
+                                    everything
+                                        ? `Show only the remarks on ${SIDE_NAMES[side]} over this desk`
+                                        : `Show the remarks on ${SIDE_NAMES[other]} over this desk as well`
+                                }
+                                onClick={() => setEverything(!everything)}
+                                sx={{
+                                    flex: 'none',
+                                    font: 'inherit',
+                                    color: 'inherit',
+                                    textDecoration: 'underline dotted',
+                                    textUnderlineOffset: 2,
+                                    '&:hover, &.Mui-focusVisible': { color: 'text.primary', textDecoration: 'underline' },
+                                }}
+                            >
+                                {`${everything ? 'hide' : 'show'} ${remarksCounted(asideCount)} on ${SIDE_NAMES[other]}`}
+                            </ButtonBase>
+                            <Box component="span" aria-hidden sx={{ flex: 'none', px: 0.75 }}>
+                                ·
+                            </Box>
+                        </>
+                    )}
+                    <Typography variant="caption" noWrap sx={{ flex: '1 1 auto', minWidth: 0, lineHeight: 'inherit', color: 'inherit' }}>
+                        {hint}
+                    </Typography>
+                </Box>
             )}
 
             {ghost && pressed && (

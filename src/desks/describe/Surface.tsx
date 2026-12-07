@@ -26,6 +26,7 @@ import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
 import type { About, RemarkState, RollRemark, RollView } from './roll/types';
 import type { DescribeServices } from './services';
+import { passes, sidesOf, type RemarkFilter } from './sides';
 import type { Remarks } from './useRemarks';
 import { askedFor, placeOf } from './words';
 
@@ -119,6 +120,12 @@ interface DescribeSurfaceProps {
  * What reaches outside the page is handed in as what it answered: the piano as `playback`, the
  * expert behind `told`. So this draws the same with all of it scripted.
  *
+ * ## Which remarks
+ *
+ * All of them, or those on one side of the work (`sides.ts`): the base text, which reading is
+ * taken and what the roll read wrong, or the interpretation. A remark nothing has come of yet is
+ * on neither, and stays in view whichever is shown.
+ *
  * ## In the viewer
  *
  * The roll, the remarks and the hearing: a remark can be called up to read what it became, and
@@ -139,6 +146,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
+    /** Which remarks are on the roll. */
+    const [filter, setFilter] = useState<RemarkFilter>('all');
 
     const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
     const ground = useMemo(() => (run && alignment ? groundOf(run.roll, alignment) : null), [run, alignment]);
@@ -147,7 +156,16 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const end = run?.roll.end ?? endOf(notes, ground?.bars ?? []);
     const bars = ground?.bars;
 
-    const present = (id: string | null) => (id !== null && places.has(id) ? id : null);
+    const onRoll = useMemo(
+        () =>
+            new Set(
+                remarks
+                    .filter((remark) => passes(filter, sidesOf(remark, (id) => madeByHand.get(id)?.name)))
+                    .map((remark) => remark.id),
+            ),
+        [remarks, filter, madeByHand],
+    );
+    const present = (id: string | null) => (id !== null && places.has(id) && onRoll.has(id) ? id : null);
     const called = present(open);
     const lit = called ?? present(hovered) ?? present(playback.brought);
     const evidence = useMemo(
@@ -155,8 +173,11 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         [run, lit],
     );
     const rollRemarks = useMemo(
-        () => remarks.map((remark): RollRemark => ({ id: remark.id, text: remark.text, about: remark.about, state: stateOf(remark, run, asked.get(remark.id)) })),
-        [remarks, run, asked],
+        () =>
+            remarks
+                .filter((remark) => onRoll.has(remark.id))
+                .map((remark): RollRemark => ({ id: remark.id, text: remark.text, about: remark.about, state: stateOf(remark, run, asked.get(remark.id)) })),
+        [remarks, onRoll, run, asked],
     );
 
     const latest = useLatest({ open, playback, draft });
@@ -404,6 +425,24 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     >
                         Shadows
                     </ToolbarToggle>
+                </ToolGroup>
+                <ToolGroup label="Remarks">
+                    <ToggleButtonGroup
+                        exclusive
+                        value={filter}
+                        aria-label="Which remarks are on the roll"
+                        onChange={(_, chosen: RemarkFilter | null) => {
+                            if (chosen !== null) setFilter(chosen);
+                        }}
+                    >
+                        <ToggleButton value="all">all</ToggleButton>
+                        <ToggleButton value="text" title="Which reading is taken, and what the roll read wrong">
+                            base text
+                        </ToggleButton>
+                        <ToggleButton value="interpretation" title="What the pianist made of the text">
+                            interpretation
+                        </ToggleButton>
+                    </ToggleButtonGroup>
                 </ToolGroup>
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
