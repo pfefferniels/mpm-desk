@@ -1074,6 +1074,8 @@ describe('the corrections already made', () => {
 
     const list = () => element('[data-corrections]');
     const rowOf = (id: string) => element(`[data-corrections] [data-call="${id}"]`);
+    /** The mark of a call on the velocity plot, or its row in the list under the roll. */
+    const markOf = (id: string, name: string | RegExp) => within(rowOf(id) as HTMLElement).getByRole('button', { name });
     const clickIn = (row: Element, name: string | RegExp) => {
         const button = within(row as HTMLElement).getByRole('button', { name });
         act(() => {
@@ -1081,38 +1083,89 @@ describe('the corrections already made', () => {
         });
     };
 
-    it('lists those the plot in front draws, the expansions first, and counts the others', () => {
+    it('draws those the plot in front draws, the expansions first, and counts the others', () => {
         mount([shift, later, expansion], reported);
 
         expect([...list().querySelectorAll('[data-call]')].map((row) => row.getAttribute('data-call'))).toEqual([
             'expansion',
             'shift',
         ]);
-        expect(rowOf('expansion')).toHaveTextContent('Expand velocity 35 → 20, 54 → 46 · every note');
-        expect(rowOf('shift')).toHaveTextContent('-6 velocity · 1 note');
-        expect(list()).toHaveTextContent('1 more on the Timing plot.');
+        // Named in full, and labelled with what it does where the plot says the rest.
+        expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 · every note')).toBeInTheDocument();
+        expect(rowOf('expansion')).toHaveTextContent('35 → 20, 54 → 46');
+        expect(markOf('shift', '-6 velocity · 1 note')).toBeInTheDocument();
+        expect(rowOf('shift')).toHaveTextContent('-6');
+        expect(element('[data-corrections-elsewhere]')).toHaveTextContent('1 more on the Timing plot.');
 
         showRoll();
         expect(rowOf('later')).toHaveTextContent('+30 ms onset · 1 note');
+        expect(list()).toHaveTextContent('2 more on the Velocity plot.');
+    });
+
+    it('draws each under what it reaches, below those that run before it on the same notes', () => {
+        const onA: Call = {
+            id: 'on-a',
+            name: 'Modify',
+            options: { scope: 'global', aspect: 'velocity', change: 3, noteIDs: ['a'] },
+        };
+        const overBoth: Call = {
+            id: 'over-both',
+            name: 'Modify',
+            options: { scope: 'global', aspect: 'velocity', change: -2, from: 0, to: 720 },
+        };
+        mount([overBoth, shift, onA, expansion], reported);
+
+        const rows = new Map(
+            [...list().querySelectorAll('[data-call]')].map((mark) => [
+                mark.getAttribute('data-call'),
+                Number(mark.getAttribute('data-row')),
+            ]),
+        );
+        // The expansion runs first and reaches every note; the range runs next and reaches both
+        // notes; the two shifts of one note each run last, and reach different notes, so they
+        // share a row.
+        expect(Object.fromEntries(rows)).toEqual({ expansion: 0, 'over-both': 1, shift: 2, 'on-a': 2 });
+
+        // Each stands where its dots do: the shift of `b` under 720, the shift of `a` under 0.
+        const left = (id: string) => parseFloat(getComputedStyle(rowOf(id)).left);
+        expect(left('shift')).toBeGreaterThan(left('on-a'));
+    });
+
+    it('shades the columns a mark reaches while the pointer is on it', () => {
+        mount([shift], reported);
+
+        expect(document.querySelector('[data-shade]')).toBeNull();
+        fireEvent.mouseEnter(markOf('shift', /^-6 velocity/));
+        expect(document.querySelectorAll('[data-shade]')).toHaveLength(1);
+        fireEvent.mouseLeave(markOf('shift', /^-6 velocity/));
+        expect(document.querySelector('[data-shade]')).toBeNull();
     });
 
     it('selects one on a click, which rings what it corrected, and lets go of it on another', () => {
         mount([shift, expansion], reported);
 
         clickIn(rowOf('shift'), /^-6 velocity/);
-        expect(within(rowOf('shift') as HTMLElement).getByRole('button', { name: /^-6 velocity/ })).toHaveAttribute(
-            'aria-pressed',
-            'true',
-        );
+        expect(markOf('shift', /^-6 velocity/)).toHaveAttribute('aria-pressed', 'true');
         expect([...document.querySelectorAll('circle[data-evidence]')].map((ring) => ring.getAttribute('data-evidence'))).toEqual(['720']);
 
         clickIn(rowOf('shift'), /^-6 velocity/);
         expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(0);
     });
 
+    it('offers Edit… and ✕ on the selected one alone', () => {
+        mount([shift, expansion], reported);
+
+        expect(list().querySelectorAll('button[aria-label^="Edit"], button[aria-label^="Remove"]')).toHaveLength(0);
+        clickIn(rowOf('shift'), /^-6 velocity/);
+        expect(within(rowOf('shift') as HTMLElement).getByRole('button', { name: /^Edit/ })).toBeInTheDocument();
+        expect(within(rowOf('shift') as HTMLElement).getByRole('button', { name: /^Remove/ })).toBeInTheDocument();
+        expect(within(rowOf('expansion') as HTMLElement).queryByRole('button', { name: /^Edit/ })).toBeNull();
+    });
+
     it('takes one back with ✕', () => {
         const { state } = mount([shift, expansion], reported);
 
+        clickIn(rowOf('shift'), /^-6 velocity/);
         clickIn(rowOf('shift'), /^Remove/);
 
         expect(state.calls.map(({ id }) => id)).toEqual(['expansion']);
@@ -1122,6 +1175,7 @@ describe('the corrections already made', () => {
     it('changes the amount of a shift where it stands, under its id', () => {
         const { state, addTransformer } = mount([shift, expansion], reported);
 
+        clickIn(rowOf('shift'), /^-6 velocity/);
         clickIn(rowOf('shift'), /^Edit/);
         const field = screen.getByLabelText('Change (velocity steps)');
         expect(field).toHaveValue(-6);
@@ -1135,13 +1189,21 @@ describe('the corrections already made', () => {
         expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
         expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
         expect(addTransformer).not.toHaveBeenCalled();
-        expect(rowOf('shift')).toHaveTextContent('-4 velocity · 1 note');
+        expect(markOf('shift', '-4 velocity · 1 note')).toBeInTheDocument();
+    });
+
+    it('opens the same dialog on a double click on the mark', () => {
+        mount([shift], reported);
+
+        fireEvent.doubleClick(markOf('shift', /^-6 velocity/));
+
+        expect(screen.getByLabelText('Change (velocity steps)')).toHaveValue(-6);
     });
 
     it('refuses a shift of nothing, or of what it shifts already', () => {
         mount([shift], reported);
 
-        clickIn(rowOf('shift'), /^Edit/);
+        fireEvent.doubleClick(markOf('shift', /^-6 velocity/));
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
         act(() => {
             fireEvent.change(screen.getByLabelText('Change (velocity steps)'), { target: { value: '0' } });
@@ -1152,6 +1214,7 @@ describe('the corrections already made', () => {
     it('retypes the points of an expansion where it stands', () => {
         const { state } = mount([expansion, shift], reported);
 
+        clickIn(rowOf('expansion'), /^Expand velocity/);
         clickIn(rowOf('expansion'), /^Edit/);
         const fresh = screen.getAllByLabelText('New (velocity)') as HTMLInputElement[];
         expect(fresh.map((field) => field.value)).toEqual(['20', '46']);
@@ -1181,10 +1244,13 @@ describe('the corrections already made', () => {
     it('in the viewer, can be selected and read, and neither edited nor taken back', () => {
         mount([shift], { ...reported, editable: false });
 
-        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Edit/ })).toBeNull();
-        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Remove/ })).toBeNull();
         clickIn(rowOf('shift'), /^-6 velocity/);
         expect(document.querySelectorAll('circle[data-evidence]')).toHaveLength(1);
+        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Edit/ })).toBeNull();
+        expect(within(rowOf('shift') as HTMLElement).queryByRole('button', { name: /^Remove/ })).toBeNull();
+
+        fireEvent.doubleClick(markOf('shift', /^-6 velocity/));
+        expect(screen.queryByLabelText('Change (velocity steps)')).toBeNull();
     });
 });
 

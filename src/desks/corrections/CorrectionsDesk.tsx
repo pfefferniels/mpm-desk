@@ -156,13 +156,17 @@ const unheard = (alignment: Alignment): string | undefined => {
  * selected it is about every event of the part: the case it is made for, a claim about the scale
  * the whole roll was recorded on.
  *
- * ## The corrections already made, and what the marks mean
+ * ## The corrections already made
  *
- * Under the plot, every correction the document holds that the plot in front draws, in the order
- * the chain runs them, and a key to the marks. A correction writes no instruction, so nothing on
- * the plot can be clicked to reach one: the list is where one is selected — which rings what it
- * changed — said again (Edit…) or taken back (✕). An edit keeps the call where it stands, under
- * its id; see `edit-call` in `workReducer.ts`.
+ * Every correction the document holds that the plot in front draws, in the order the chain runs
+ * them. A correction writes no instruction, so nothing else on the plot stands for one: this is
+ * where one is selected — which rings what it changed — said again (Edit…) or taken back (✕). An
+ * edit keeps the call where it stands, under its id; see `edit-call` in `workReducer.ts`.
+ *
+ * On the velocity plot they are drawn on the plot itself, each as a mark under the stretch of the
+ * score it reaches, in a lane that scrolls and zooms with the dots (`CorrectionLane`). On the roll
+ * they are still a list under it: a correction there is a shift in time or a press's line, and a
+ * mark under a stretch of the score would not say which.
  *
  * ## What it draws
  *
@@ -184,7 +188,8 @@ const unheard = (alignment: Alignment): string | undefined => {
  * The two plots and the switch between them, the transport, and nothing that makes a correction: no selection,
  * no drag, no line, no Apply or Expand, no Edit… or ✕. What the chain corrected is still drawn as
  * it always is, as the grey ghost each event or press carries back to where the roll had it, and
- * the events a selected call corrected are marked in the evidence colour. The list still selects.
+ * the events a selected call corrected are marked in the evidence colour. The marks under the
+ * dots, and the list under the roll, still select.
  */
 export const CorrectionsDesk = ({
     part,
@@ -564,6 +569,14 @@ export const CorrectionsDesk = ({
                 <VelocityPlot
                     msm={msm}
                     part={part}
+                    lane={{
+                        corrections: shown,
+                        active: activeCallIds,
+                        editable,
+                        onSelect: selectCorrection,
+                        onEdit: setEditing,
+                        onRemove: removeCall,
+                    }}
                     selected={selected}
                     onSelect={select}
                     onDrag={(change) => setDraft({ aspect: 'velocity', change })}
@@ -597,18 +610,28 @@ export const CorrectionsDesk = ({
             )}
             </Box>
 
-            <Box sx={{ pt: 1.5, px: 1 }}>
-                <CorrectionsList
-                    corrections={shown}
-                    plot={plot}
-                    elsewhere={corrections.length - shown.length}
-                    active={activeCallIds}
-                    editable={editable}
-                    onSelect={selectCorrection}
-                    onEdit={setEditing}
-                    onRemove={removeCall}
-                />
-            </Box>
+            {plot === 'timing' ? (
+                <Box sx={{ pt: 1.5, px: 1 }}>
+                    <CorrectionsList
+                        corrections={shown}
+                        elsewhere={corrections.length - shown.length}
+                        active={activeCallIds}
+                        editable={editable}
+                        onSelect={selectCorrection}
+                        onEdit={setEditing}
+                        onRemove={removeCall}
+                    />
+                </Box>
+            ) : (
+                corrections.length > shown.length && (
+                    <Box
+                        data-corrections-elsewhere
+                        sx={{ pt: 0.75, px: 1, color: 'text.secondary', fontSize: '0.75rem' }}
+                    >
+                        {`${String(corrections.length - shown.length)} more on the Timing plot.`}
+                    </Box>
+                )
+            )}
         </div>
     );
 };

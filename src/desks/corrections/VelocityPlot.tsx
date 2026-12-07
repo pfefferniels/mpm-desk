@@ -17,6 +17,7 @@ import type { Clicked } from './useEventSelection';
 import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { velocityAxis } from '../velocityAxis';
+import { CorrectionLane, type CorrectionLaneProps } from './CorrectionLane';
 
 interface VelocityPlotProps {
     msm: Alignment;
@@ -40,6 +41,8 @@ interface VelocityPlotProps {
     editable?: boolean;
     /** What the selected calls corrected, by note id — see `../evidence.ts`. */
     evidence?: ReadonlySet<string>;
+    /** The corrections already made, drawn in a lane under the dots they reach. */
+    lane?: CorrectionLaneProps;
 }
 
 const MARGIN = 20;
@@ -79,6 +82,11 @@ const divides = (set: ReadonlySet<string>, ids: readonly string[]) => {
  * which can then be pressed, selected and dragged on its own. It stays open for as long as the
  * pointer is over it, and for as long as the selection or the preview holds some of its notes and
  * not the others, since closed it could not show which.
+ *
+ * ## Under the dots, the corrections
+ *
+ * The corrections already made, each as a mark under the stretch it reaches, in the scroller with
+ * the dots so that the two scroll and zoom together — see `CorrectionLane`.
  */
 export const VelocityPlot = ({
     msm,
@@ -92,6 +100,7 @@ export const VelocityPlot = ({
     range,
     editable = true,
     evidence,
+    lane,
 }: VelocityPlotProps) => {
     const stretchX = useSymbolicZoom();
     const svgRef = useRef<SVGSVGElement>(null);
@@ -381,6 +390,9 @@ export const VelocityPlot = ({
             >
                 <svg
                     ref={svgRef}
+                    // A block, so the lane under it starts where the chart ends rather than a
+                    // line's descent further down.
+                    style={{ display: 'block' }}
                     width={msm.end * stretchX + MARGIN}
                     height={CHART_HEIGHT}
                     viewBox={[-MARGIN, 0, msm.end * stretchX + MARGIN, CHART_HEIGHT].join(' ')}
@@ -393,6 +405,15 @@ export const VelocityPlot = ({
                     {exploded}
                     <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
                 </svg>
+                {lane && (
+                    <CorrectionLane
+                        {...lane}
+                        msm={msm}
+                        origin={MARGIN}
+                        width={msm.end * stretchX + MARGIN}
+                        chartHeight={CHART_HEIGHT}
+                    />
+                )}
             </div>
         </div>
     );
