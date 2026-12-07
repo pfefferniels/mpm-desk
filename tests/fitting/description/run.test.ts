@@ -548,10 +548,8 @@ describe('what a description adds to the chain', () => {
                 options: { scope: 'global', aspect: 'velocity', change: -6, noteIDs: [id] },
             },
         ]);
+        // The correction is part of the base text the roll draws behind the notes.
         expect(corrected.velocity).toBe(velocity - 6);
-        // What the roll had stays behind it, and no other note has anything behind it.
-        expect(corrected.arrived?.velocity).toBe(velocity);
-        expect(result.roll.notes.filter((note) => note.arrived)).toHaveLength(1);
     });
 
     it('reads what a step fits off the recording as corrected, whichever of the two was said first', () => {

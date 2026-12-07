@@ -53,7 +53,7 @@ const notes: RollNote[] = [
     note('c', { pitch: 79, letter: 'g', date: 1440, played: sound(3000, 4000, 90), rendered: sound(3000, 4000, 64) }),
     note('d', { part: 2, pitch: 41, letter: 'f', date: 0, played: sound(1000, 3000) }),
     note('e', { part: 2, pitch: 54, letter: 'f', alter: 1, date: 1440, played: sound(3000, 4000, 100) }),
-    note('f', { part: 2, pitch: 60, letter: 'c', date: 2160, played: sound(4000, 5000), arrived: sound(4200, 5000) }),
+    note('f', { part: 2, pitch: 60, letter: 'c', date: 2160, played: sound(4000, 5000) }),
 ];
 
 const whole: About = { kind: 'piece', from: 0, to: 2880, notes: [] };
@@ -195,16 +195,9 @@ describe('DescribeRoll draws the notes', () => {
         expect(one('[data-shadow="b"]').getAttribute('stroke-dasharray')).toBe('3 2');
     });
 
-    it('outlines where the roll had a note before it was corrected', () => {
-        const { all, boxOf } = mount();
-        expect(ids(all('[data-arrived]'), 'data-arrived')).toEqual(['f']);
-        expect(boxOf('[data-arrived="f"]').x).toBeCloseTo(420.5, 6);
-    });
-
     it('draws no shadows at all when they are put away', () => {
         const { all } = mount({ view: { ...base.view, shadows: false } });
         expect(all('[data-shadow]')).toHaveLength(0);
-        expect(all('[data-arrived]')).toHaveLength(0);
         expect(all('[data-press]')).toHaveLength(0);
         expect(all('[data-note]')).toHaveLength(6);
     });

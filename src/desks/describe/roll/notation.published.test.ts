@@ -6,7 +6,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describe as runDescription, type DescriptionRun } from '../../../fitting/description/index';
 import { loadPublished, type Published } from '../../../../tests/fitting/description/published';
-import { groundOf, notesOf, scaleOf, spellingOf } from '../adapter';
+import { groundOf, notesOf, spellingOf } from '../adapter';
 import { notationOf } from './geometry';
 import { accidentalOf, writes } from './staff';
 import type { RollGrace, RollNote } from './types';
@@ -19,7 +19,7 @@ let graces: readonly RollGrace[];
 beforeAll(() => {
     published = loadPublished();
     run = runDescription(published.alignment, published.work.provenance);
-    notes = notesOf(run.roll, spellingOf(published.alignment), scaleOf(published.work.provenance), null);
+    notes = notesOf(run.roll, spellingOf(published.alignment), null);
     graces = groundOf(run.roll, published.alignment).graces;
 });
 

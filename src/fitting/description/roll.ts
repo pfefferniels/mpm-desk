@@ -1,5 +1,5 @@
 /**
- * The roll: every note as it was played and as an MPM renders it, on the recording's clock.
+ * The roll: every note as the base text has it and as an MPM renders it, on the recording's clock.
  *
  * The rendering is the renderer's own performance, laid against the recording the way the chain
  * places a tempo: anew on the chord each `<tempo>` begins on, so that what one stretch gets wrong
@@ -13,7 +13,7 @@ import { coversDate, placeTempos } from '../transformers/tempo/placedTempos';
 import { millisecondsAt } from '../transformers/tempo/tempoCalculations';
 import { perform, type PedalKind, type Sounded } from './perform';
 
-/** One note as recorded and as the MPM renders it (`mpm`), in ms from the first note. */
+/** One note as the base text has it and as the MPM renders it (`mpm`), in ms from the first note. */
 export interface RollNote extends Sounded {
     id: string;
     part: number;
@@ -21,10 +21,8 @@ export interface RollNote extends Sounded {
     /** In ticks. */
     date: number;
     duration: number;
-    /** The note before the corrections, where a `Modify` call changed it. */
-    arrived?: Sounded;
     mpm: Sounded;
-    /** Recorded less rendered: onset (ms), length (ms), velocity. */
+    /** Base text less rendered: onset (ms), length (ms), velocity. */
     late: number;
     longMs: number;
     loud: number;
@@ -72,10 +70,8 @@ export interface Roll {
 interface Run {
     /** The recording as the chain left it: on the chain's clock, less what the fitters explain. */
     fitted: Alignment;
-    /** The recording as played, with only the corrections applied, on its own clock. */
+    /** The base text: the readings chosen and corrected by hand, and nothing else, on its own clock. */
     played: Alignment;
-    /** Every note before the corrections, on the recording's own clock. */
-    arrived: ReadonlyMap<string, Sounded>;
     /** How far the chain moved the recording to put its first onset at 0, in ms. */
     shifted: number;
     mpm: Mpm;
@@ -87,17 +83,16 @@ interface Run {
 }
 
 /** A note of the recording as it sounds. */
-export const soundOf = (note: AlignedNote): Sounded => ({
+const soundOf = (note: AlignedNote): Sounded => ({
     ms: note['milliseconds.date'],
     msEnd: note['milliseconds.date.end'],
     velocity: note.velocity,
 });
 
-/** The roll of a run: its MPM rendered, and laid against the recording as played. */
+/** The roll of a run: its MPM rendered, and laid against the base text. */
 export const layRoll = ({
     fitted,
     played,
-    arrived,
     shifted,
     mpm,
     xml,
@@ -127,8 +122,6 @@ export const layRoll = ({
         const heard = asPlayed.get(id);
         // Not the chain's copy, for the playing: the fitters take what they explain out of it.
         const sounded = heard ? onClock(soundOf(heard)) : soundOf(note);
-        const before = arrived.get(id);
-        const original = before ? onClock(before) : sounded;
         const sounds = segments.length > 0 ? performed.get(id) : undefined;
         const rendering = sounds
             ? {
@@ -137,10 +130,6 @@ export const layRoll = ({
                   velocity: sounds.velocity,
               }
             : sounded;
-        const changed =
-            Math.abs(original.ms - sounded.ms) > 1e-6 ||
-            Math.abs(original.msEnd - sounded.msEnd) > 1e-6 ||
-            original.velocity !== sounded.velocity;
         return {
             id,
             part: note.part,
@@ -148,7 +137,6 @@ export const layRoll = ({
             date: note.date,
             duration: note.duration,
             ...sounded,
-            ...(changed && { arrived: original }),
             mpm: rendering,
             late: sounded.ms - rendering.ms,
             longMs: sounded.msEnd - sounded.ms - (rendering.msEnd - rendering.ms),

@@ -388,8 +388,7 @@ describe('placeNotes', () => {
     const sharp: RollNote = { ...note('sharp', 'right', 31), alter: 1, pitch: 66 };
     const moved = note('moved', 'right', 34, { rendered: { ms: 1200, msEnd: 1700, velocity: 64 } });
     const louder = note('louder', 'left', 22, { rendered: { ms: 1000, msEnd: 1500, velocity: 40 } });
-    const corrected = note('corrected', 'left', 20, { arrived: { ms: 800, msEnd: 1300, velocity: 64 } });
-    const notes = [...piece, sharp, moved, louder, corrected];
+    const notes = [...piece, sharp, moved, louder];
     const notation = notationOf(notes, []);
     const place = (spelled: boolean) => {
         const frame = frameOf({ height: 800, pedalRows: 0, spelled, reach: notation.reach });
@@ -411,12 +410,6 @@ describe('placeNotes', () => {
         const { now, was, y } = place(true).get('louder')!;
         expect(now.y + now.h / 2).toBeCloseTo(y, 10);
         expect(was.y + was.h / 2).toBeCloseTo(y, 10);
-    });
-
-    it('remembers where the roll had a corrected note', () => {
-        const placed = place(true);
-        expect(placed.get('corrected')!.arrived?.x).toBe(16);
-        expect(placed.get('moved')!.arrived).toBeNull();
     });
 
     it('gives an accidental to the note that departs from the key signature, and to no other', () => {
