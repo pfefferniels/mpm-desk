@@ -1,6 +1,6 @@
 import { Clear } from "@mui/icons-material"
 import { Box } from "@mui/material"
-import { useMemo, useRef, useState, type MouseEvent } from "react"
+import { useMemo, useState, type MouseEvent } from "react"
 import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { MakeChoice } from "../../fitting/transformers/choice/MakeChoice"
 import type { MakeChoiceOptions, NoteChoice, RangeChoice } from "../../fitting/transformers/choice/MakeChoice"
@@ -10,7 +10,6 @@ import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolStatus } from "../../components/toolbar/ToolStatus"
-import { PEDAL_LABEL_WIDTH } from "../pedalGeometry"
 import { rangeCovering } from "../dateRange"
 import { PlotSwitch, type Plot } from "../PlotSwitch"
 import { selectNotes, selectorWords } from "../selection"
@@ -22,6 +21,7 @@ import { useScoreDocument } from "../../hooks/ScoreDocument"
 import { useFollowBack } from "../../hooks/FollowBack"
 import type { Call } from "../../model/Work"
 import {
+    preferencesOf,
     pressDates,
     pressStates,
     readingName,
@@ -30,6 +30,7 @@ import {
     takenVelocities,
 } from "./readings"
 import { ReadingsLegend } from "./ReadingsLegend"
+import { useRestOfWindow } from "./measure"
 import { TimingReadings } from "./TimingReadings"
 import { VelocityReadings } from "./VelocityReadings"
 import { ChoiceDialog, type Chosen } from "./ChoiceDialog"
@@ -90,9 +91,16 @@ const BASE_TEXT = 'base text'
  *
  * Every reading the document holds is drawn, whatever has been chosen: they come from the
  * alignment as loaded (`readingsOnFittedAxis`), since `msm` is the chain's output and keeps only
- * the rows a choice of timing took. `msm` says what was taken of each, so the plots can mark it and
- * the legend can count it. The editor draws the same, so a choice made over the whole piece leaves
+ * the rows a choice of timing took. `msm` says what was taken of each, so the plots can mark it. The editor draws the same, so a choice made over the whole piece leaves
  * the other reading there to narrow it against.
+ *
+ * ## The whole window, and the choices over it
+ *
+ * The plot in front fills what the window leaves under the bars. Over it are the choices made, a
+ * mark each as wide as what it covers, in the colour of the reading it prefers (`ChoiceLane`): a
+ * `MakeChoice` writes nothing a plot can draw, so its mark is the handle that selects it, in the
+ * editor and the viewer alike. Under them, the legend, which says which colour is which reading
+ * and the marks of the plot in a word each; the desk's help says them in full.
  *
  * ## Heard against each other
  *
@@ -105,12 +113,12 @@ const BASE_TEXT = 'base text'
  * In the viewer the readings are only shown: nothing is chosen, so the bar is empty but for the
  * switch between the plots and the transport, and a click on a note scopes nothing. It opens the
  * symbol of the roll the reading performs instead, where the transcription names one. A choice is
- * selected from the legend, which brings its plot to the front, and the notes it chose for are
- * marked. A note clicked on another desk of the viewer opens this one scrolled to it and marked.
+ * selected from its mark, and selected elsewhere it brings its plot to the front; the notes it
+ * chose for are marked. A note clicked on another desk of the viewer opens this one scrolled to it and marked.
  */
 export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
     const editable = useEditable()
-    const { activeEvidence } = useCallSelection()
+    const { calls, activeEvidence } = useCallSelection()
     const { pristine } = useScoreDocument()
     const { followed } = useFollowBack()
     const followedNotes = useMemo(() => new Set(followed?.notes), [followed])
@@ -262,7 +270,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         recorded.timeSignatures,
     )
 
-    const plots = useRef<HTMLDivElement>(null)
+    // The plots fill what the window leaves under the bars, and are what is lit as it sounds.
+    const [plots, plotsHeight] = useRestOfWindow<HTMLDivElement>()
     const silence = useStopPlayback()
     const playback = useComparePlayback({
         versions,
@@ -276,22 +285,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     })
 
     const label = scopeLabel(scope)
-    const plotTaken = plot === 'velocity' ? takenVelocity : takenTiming
-
-    // How much of the piece each reading supplies of what the plot in front shows, as the chain left it.
-    const takenCounts = new Map<string, number>()
-    for (const source of plotTaken.values()) {
-        if (source) takenCounts.set(source, (takenCounts.get(source) ?? 0) + 1)
-    }
-    const pressCounts = new Map<string, { taken: number; of: number }>()
-    for (const pedal of readings.pedals) {
-        if (!pedal.source) continue
-        const counted = pressCounts.get(pedal.source) ?? { taken: 0, of: 0 }
-        pressCounts.set(pedal.source, {
-            taken: counted.taken + (presses.get(rowId(pedal)) === 'taken' ? 1 : 0),
-            of: counted.of + 1,
-        })
-    }
 
     const shared = {
         sources,
@@ -302,6 +295,10 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         followed: followedNotes,
         selected: selectedNotes,
         onNote: editable ? onNote : undefined,
+        choices: preferencesOf(calls),
+        legend: (
+            <ReadingsLegend plot={plot} readings={sources} colorFor={colorFor} />
+        ),
     }
 
     return (
@@ -353,7 +350,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                 )}
             </DeskToolbar>
 
-            <Box ref={plots} sx={PLAYING_STYLE}>
+            <Box ref={plots} sx={{ ...PLAYING_STYLE, height: plotsHeight }}>
                 {plot === 'velocity' ? (
                     <VelocityReadings {...shared} notes={readings.notes} taken={takenVelocity} />
                 ) : (
@@ -368,16 +365,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                     />
                 )}
             </Box>
-
-            <ReadingsLegend
-                plot={plot}
-                readings={sources}
-                colorFor={colorFor}
-                taken={takenCounts}
-                presses={plot === 'timing' ? pressCounts : undefined}
-                notes={dateOf.size}
-                indent={PEDAL_LABEL_WIDTH}
-            />
 
             {choosing && (
                 <ChoiceDialog

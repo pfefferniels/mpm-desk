@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useMemo, useState } from "react"
+import { Fragment, useMemo } from "react"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
@@ -6,7 +6,13 @@ import { velocityAxis } from "../velocityAxis"
 import { VerticalScale } from "../dynamics/VerticalScale"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { SELECTED } from "../corrections/PressLine"
-import { FOLLOWED_COLOUR, PLOT_HEIGHT, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { useEditable } from "../../hooks/Editing"
+import { ChoiceLane } from "./ChoiceLane"
+import { layChoices, type Reach } from "./choiceLane"
+import { PlotLegend } from "./ReadingsLegend"
+import { useHeightOf } from "./measure"
+import type { Preferred } from "./readings"
 import { Strike } from "./Strike"
 
 /** Room before the first note and after the last, so a dot at either end is drawn whole. */
@@ -151,7 +157,8 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
  * On the score's time every reading of a note stands at the same date, so the readings differ only
  * in height: one take louder than another over a passage is two rows of dots drawn apart, which on
  * the roll was a shade of each bar and a figure beside it. The plot a choice of the velocity is made
- * on; a click on a dot scopes a choice to its note.
+ * on; a click on a dot scopes a choice to its note. The choices of the velocity made already are
+ * marked over the dots, each a handle on its call (`ChoiceLane`), with the legend under them.
  */
 export const VelocityReadings = ({
     notes,
@@ -163,19 +170,35 @@ export const VelocityReadings = ({
     followed,
     selected,
     onNote,
+    choices,
+    legend,
 }: ReadingsPlotProps & { notes: readonly AlignedNote[] }) => {
     const stretchX = useSymbolicZoom()
-    const [containerHeight, setContainerHeight] = useState(400)
+    const editable = useEditable()
     const registerScroll = useScrollRegistration('choice-velocity', 'symbolic', MARGIN)
-    const scrollContainerRef = useCallback((element: HTMLDivElement | null) => {
-        // Less what a horizontal scrollbar takes, so the foot of the scale stays in view.
-        if (element) setContainerHeight(Math.max(100, element.clientHeight - 16))
-        return registerScroll(element)
-    }, [registerScroll])
+    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>('client', 400, registerScroll)
+    const [legendRef, legendHeight] = useHeightOf<HTMLDivElement>('offset', 0)
 
-    const axis = useMemo(() => velocityAxis(notes.map(note => note.velocity), containerHeight), [notes, containerHeight])
     const end = notes.reduce((acc, note) => Math.max(acc, note.date + note.duration), 0)
     const width = end * stretchX + 2 * MARGIN
+
+    // The choices of the velocity, over the dates of the notes they cover.
+    const dates = useMemo(() => new Map(notes.map(note => [note['xml:id'], note.date])), [notes])
+    const lane = layChoices(
+        choices.flatMap(preference => preference.aspects.includes('velocity')
+            ? [{ preference, takes: ['velocity'] as const, reach: reachOnScore(preference.where, dates, stretchX) }]
+            : []),
+        width,
+        nameFor,
+        editable,
+    )
+
+    // The dots stand under the choices and the legend.
+    const top = lane.height + legendHeight + LEGEND_GAP
+    const axis = useMemo(
+        () => velocityAxis(notes.map(note => note.velocity), Math.max(100, containerHeight - top)),
+        [notes, containerHeight, top],
+    )
 
     // A note by its readings, and then the notes of one date that every reading strikes alike,
     // and that the chain took alike, as one.
@@ -211,20 +234,47 @@ export const VelocityReadings = ({
     return (
         // The scale in a column of its own beside the scroller, as on the dynamics and corrections
         // desks, so a dot scrolls past the axis rather than under it.
-        <div style={{ display: 'flex', alignItems: 'flex-start', width: '80vw', height: PLOT_HEIGHT }}>
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', width: '100%', height: '100%' }}>
             <svg
                 style={{ flex: '0 0 auto' }}
                 width={SCALE_WIDTH}
                 height={containerHeight}
                 viewBox={`${-SCALE_WIDTH + AXIS_BLEED} 0 ${SCALE_WIDTH} ${containerHeight}`}
             >
-                <VerticalScale axis={axis} />
+                <g transform={`translate(0 ${String(top)})`}>
+                    <VerticalScale axis={axis} />
+                </g>
             </svg>
-            <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, height: '100%', overflowX: 'scroll', overflowY: 'hidden' }}>
-                <svg data-plot='velocity' width={width} height={containerHeight} style={{ userSelect: 'none' }}>
-                    {drawn}
+            <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, height: '100%', overflowX: 'scroll', overflowY: 'hidden', position: 'relative' }}>
+                <svg data-plot='velocity' width={width} height={containerHeight} style={{ userSelect: 'none', display: 'block' }}>
+                    <g transform={`translate(0 ${String(top)})`}>{drawn}</g>
                 </svg>
+                <ChoiceLane {...lane} width={width} depth={containerHeight} colorFor={colorFor} nameFor={nameFor} />
             </div>
+
+            <PlotLegend ref={legendRef} top={lane.height} left={SCALE_WIDTH}>{legend}</PlotLegend>
         </div>
     )
+}
+
+/** Between the legend over the dots and the loudest of them. */
+const LEGEND_GAP = 4
+
+/**
+ * Where on the velocity plot a choice reaches: over the dates of the notes it covers, its stretch
+ * of ticks, or the whole of it for a choice of the whole piece.
+ */
+const reachOnScore = (where: Preferred['where'], dates: ReadonlyMap<string, number>, stretchX: number): Reach => {
+    if (!where) return { kind: 'everything' }
+    const covered = 'noteIDs' in where
+        ? where.noteIDs.flatMap(id => dates.get(id) ?? [])
+        : [where.from, where.to]
+    if (covered.length === 0) return { kind: 'nothing' }
+    // Half a dot's room either side, so a choice of one note covers its dots.
+    const reach = RADIUS + SPACING
+    return {
+        kind: 'stretch',
+        left: MARGIN + Math.min(...covered) * stretchX - reach,
+        right: MARGIN + Math.max(...covered) * stretchX + reach,
+    }
 }

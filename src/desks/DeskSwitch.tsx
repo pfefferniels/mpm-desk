@@ -2,6 +2,7 @@ import { lazy, type ComponentType } from 'react';
 import type { ScopedTransformerViewProps } from './TransformerViewProps';
 import type { Transformer } from '../fitting/transformers/Transformer';
 import type { InstructionType } from '../fitting/instructions/index';
+import { AGREE_MS } from './choice/differences';
 
 /**
  * What a desk is, as far as the registry is concerned.
@@ -104,6 +105,19 @@ export interface DeskHelp {
     summary: string;
     /** Pointer first, then keys. Absent on a desk that is only read. */
     actions?: readonly DeskAction[];
+    /**
+     * What the marks on the desk mean, where its own legend has room only for a word each. Absent
+     * where the plot says it itself.
+     */
+    key?: readonly DeskMark[];
+}
+
+/** One mark of a desk's key, and what it means. */
+interface DeskMark {
+    /** The mark, as it looks: `One grey bar`, `Struck through`. */
+    mark: string;
+    /** What it says. A phrase. */
+    means: string;
 }
 
 interface DeskEntry {
@@ -414,9 +428,15 @@ export const correspondingDesks: DeskEntry[] = [
             summary:
                 'Every reading side by side: their velocities on one plot, their timing and ' +
                 'pedalling on a roll. A reading is taken for one of the three at a time, for the ' +
-                'piece or for a narrower scope, and the plot in front says which.',
+                'piece or for a narrower scope, and the plot in front says which. The choices ' +
+                'made are the marks over the plot, in the colour of the reading each prefers.',
             actions: [
                 { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
+                {
+                    gesture: 'Click a choice over the plot',
+                    does: 'select it, and mark the notes it was made for; ⌘-click adds it, a second click lets it go',
+                },
+                { gesture: '✕ on a selected choice', does: 'take it back', edits: true },
                 {
                     gesture: '‹ ›',
                     does: 'go to the places where the readings differ: on the roll they are in colour, and grey where they agree',
@@ -442,6 +462,7 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'reach from the scope to it',
                     edits: true,
                 },
+                { gesture: 'Make Choice', does: 'take a reading for what is scoped, or for the whole piece where nothing is', edits: true },
                 {
                     gesture: 'Space, or ▶',
                     does: 'play the bars of the scope, or the whole piece, in the reading chosen beside it',
@@ -451,6 +472,26 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'hear that reading, or the base text, from where the music is',
                 },
                 { gesture: 'Loop', does: 'play the passage over and over, to switch readings while it repeats' },
+            ],
+            key: [
+                {
+                    mark: 'A mark over the plot',
+                    means: 'a choice: the reading it prefers, by its colour, for what, and over the stretch it is as wide as',
+                },
+                {
+                    mark: 'One thin grey bar',
+                    means: `every reading times the note alike, within ${String(AGREE_MS)} ms at its onset and in its length`,
+                },
+                {
+                    mark: 'Braced bars, in colour',
+                    means: 'the readings time the note differently: a bar for each, whose tooltip says how far it strikes and holds the note from the reading taken, or else the first',
+                },
+                { mark: 'Grey band', means: 'a place where the readings differ, which ‹ › go to' },
+                { mark: 'Solid bar, heavy pedal line', means: 'the reading whose timing or pedalling was taken' },
+                { mark: 'Dashed edge', means: 'no reading of the note has been taken yet' },
+                { mark: 'Struck through', means: 'a reading a choice set aside' },
+                { mark: 'A dot edged in black', means: 'on the velocity plot, the reading whose velocity was taken' },
+                { mark: 'A line between dots', means: 'joins the readings of one note on the velocity plot' },
             ],
         },
         // A choice needs something to choose between. With one take every preference the dialog

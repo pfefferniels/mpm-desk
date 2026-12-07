@@ -164,14 +164,20 @@ export const readingName = (source: string, readings: readonly string[]): string
 
 /** One reading a `MakeChoice` call prefers, and over what. */
 export interface Preferred {
-    /** The call, so the reader can select it from where it is named. */
+    /** The call, so the reader can select it from where it is drawn. */
     call: string
     source: string
-    /** What it takes from the reading, or undefined where it takes all of it. */
-    aspects?: readonly ChoiceAspect[]
+    /** What it takes from the reading: all three where it names none. */
+    aspects: readonly ChoiceAspect[]
+    /** The notes it names, or the stretch of ticks it covers; undefined for the whole piece. */
+    where?: { noteIDs: readonly string[] } | DateRange
+    /** The pedals of a choice of the pedalling that names some. */
+    pedals?: readonly string[]
     /** What it covers, in words: the whole piece, a stretch of ticks, or a count of notes. */
     scope: string
 }
+
+const EVERY_ASPECT: readonly ChoiceAspect[] = ['velocity', 'timing', 'pedalling']
 
 /**
  * What every `MakeChoice` in the chain prefers, reading by reading, in the order of the calls.
@@ -187,18 +193,25 @@ export const preferencesOf = (calls: readonly Call[]): Preferred[] =>
         // `in` cannot tell its arms apart.
         const { id } = call
         const options: MakeChoiceOptions = call.options
-        const whole = !('from' in options) && !('noteIDs' in options)
-        const pedals = 'pedals' in options && options.pedals?.length === 1 ? ` (${options.pedals[0]})` : ''
+        const where = 'noteIDs' in options
+            ? { noteIDs: options.noteIDs }
+            : 'from' in options
+              ? { from: options.from, to: options.to }
+              : undefined
+        const named = 'pedals' in options && options.pedals?.length ? options.pedals : undefined
+        const pedals = named?.length === 1 ? ` (${named[0]})` : ''
         // Only a stretch or the whole piece can name its pedals, so a list of notes adds nothing.
-        const where = whole ? undefined : selectorWords(options)
-        const scope = `${where ?? 'the whole piece'}${pedals}`
+        const scope = `${(where && selectorWords(where)) ?? 'the whole piece'}${pedals}`
+        const placed = { where, ...(named && { pedals: named }), scope }
 
         if ('prefer' in options) {
             if (!options.prefer) return []
-            const aspects: ChoiceAspect[] | undefined = options.aspect === 'timing' && whole
-                ? ['timing', 'pedalling']
-                : options.aspect && [options.aspect]
-            return [{ call: id, source: options.prefer, aspects, scope }]
+            const aspects: readonly ChoiceAspect[] = !options.aspect
+                ? EVERY_ASPECT
+                : options.aspect === 'timing' && !where
+                  ? ['timing', 'pedalling']
+                  : [options.aspect]
+            return [{ call: id, source: options.prefer, aspects, ...placed }]
         }
 
         const taking: [ChoiceAspect, string][] = [
@@ -210,7 +223,7 @@ export const preferencesOf = (calls: readonly Call[]): Preferred[] =>
         return [...bySource].map(([source, aspects]) => ({
             call: id,
             source,
-            aspects: aspects.length === taking.length ? undefined : aspects.map(([aspect]) => aspect),
-            scope,
+            aspects: aspects.map(([aspect]) => aspect),
+            ...placed,
         }))
     })
