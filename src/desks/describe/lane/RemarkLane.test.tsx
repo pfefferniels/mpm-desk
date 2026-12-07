@@ -67,8 +67,8 @@ const Probe = () => {
     return null;
 };
 
-const Editor = ({ selected }: { selected: string[] }) => {
-    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance: calls }));
+const Editor = ({ selected, desk = 'tempo', provenance = calls }: { selected: string[]; desk?: string; provenance?: Call[] }) => {
+    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance }));
     const [active, setActive] = useState(new Set(selected));
     const [inHand, setInHand] = useState<string | null>(null);
     return (
@@ -88,7 +88,7 @@ const Editor = ({ selected }: { selected: string[] }) => {
                             <RemarkLane
                                 inHand={inHand}
                                 setInHand={setInHand}
-                                desk="tempo"
+                                desk={desk}
                                 outcomes={outcomes}
                                 alignment={alignment}
                                 tickToSeconds={null}
@@ -114,6 +114,16 @@ const mount = async (selected: string[] = []) => {
     render(<Editor selected={selected} />);
     return screen.findByText('slower');
 };
+
+/** Beside the tempo and the remark on it, a reading taken and a remark said of that. */
+const withChoice: Call[] = [
+    ...calls,
+    { id: 'choice-1', name: 'MakeChoice', options: { from: 1440, to: 2160 } },
+    (() => {
+        const call = remarkCall('r-2', 'the second take is cleaner', { kind: 'span', from: 1440, to: 2160, notes: [] }, '2026-12-07T00:00:00.000Z');
+        return { ...call, options: { ...call.options, pointsTo: ['choice-1'] } };
+    })(),
+];
 
 const press = (key: string) => {
     const code = `Key${key.toUpperCase()}`;
@@ -160,4 +170,33 @@ describe('the remark lane', () => {
         await act(async () => fireEvent.click(words));
         expect(screen.getByText(/^select calls on any desk, then A adds them/)).toBeTruthy();
     });
+
+    it('shows over a desk of the interpretation only the remarks on it, and the others when asked', async () => {
+        render(<Editor selected={[]} provenance={withChoice} />);
+        await screen.findByText('slower');
+        expect(screen.queryByText('the second take is cleaner')).toBeNull();
+
+        const others = screen.getByRole('button', { name: 'show 1 remark on the base text' });
+        expect(others).toHaveAttribute('aria-pressed', 'false');
+        await act(async () => fireEvent.click(others));
+        expect(screen.getByText('the second take is cleaner')).toBeTruthy();
+
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'hide 1 remark on the base text' })));
+        expect(screen.queryByText('the second take is cleaner')).toBeNull();
+    });
+
+    it('shows over Base Text only the remarks on the base text', async () => {
+        render(<Editor selected={[]} desk="Base Text" provenance={withChoice} />);
+        await screen.findByText('the second take is cleaner');
+        expect(screen.queryByText('slower')).toBeNull();
+        expect(screen.getByRole('button', { name: 'show 1 remark on the interpretation' })).toBeTruthy();
+    });
+
+    it('shows a remark nothing has come of yet over every desk, and offers no switch for it', async () => {
+        const words = remarkCall('r-3', 'too fast', { kind: 'span', from: 0, to: 720, notes: [] }, '2026-12-07T00:00:00.000Z');
+        render(<Editor selected={[]} desk="Base Text" provenance={[...calls.slice(0, 2), words]} />);
+        await screen.findByText('too fast');
+        expect(document.querySelector('[data-sides]')).toBeNull();
+    });
 });
+

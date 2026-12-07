@@ -2,6 +2,7 @@ import type { DescribedPlace } from '../../../fitting/transformers/description/D
 import type { Call } from '../../../model/Work';
 import { deskOfCall } from '../../transformerAliases';
 import { remarksOf, type Remark } from '../document';
+import { TEXT_CALLS, type Side } from '../sides';
 
 /**
  * What the remark lane works out before it changes anything: the place a selection of calls is
@@ -157,3 +158,10 @@ export const desksOf = (calls: readonly Call[], id: string | null): ReadonlySet<
     const byId = new Map(calls.map((call) => [call.id, call]));
     return new Set(remark.pointsTo.flatMap((each) => deskOfCall(byId.get(each)?.name ?? '', true) ?? []));
 };
+
+/**
+ * The side of the work a desk is on: the base text where the desk makes the calls that settle it
+ * (Base Text, the corrections desk), and the interpretation everywhere else.
+ */
+export const sideOfDesk = (desk: string): Side =>
+    [...TEXT_CALLS].some((name) => deskOfCall(name, true) === desk) ? 'text' : 'interpretation';

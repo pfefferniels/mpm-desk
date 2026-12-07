@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Call } from '../../../model/Work';
 import type { Remark } from '../document';
-import { desksOf, effectsOf, gestureOf, near, nextOnset, placeOfCalls, rowsOf, type Reach } from './remarking';
+import { desksOf, effectsOf, gestureOf, near, nextOnset, placeOfCalls, rowsOf, sideOfDesk, type Reach } from './remarking';
 
 const ground = { onsets: [0, 720, 1440, 2160, 3600], end: 4320 };
 
@@ -104,5 +104,14 @@ describe('the desks a remark points into', () => {
         ];
         expect(desksOf(calls, 'r').size).toBe(2);
         expect(desksOf(calls, null).size).toBe(0);
+    });
+});
+
+describe('the side of the work a desk is on', () => {
+    it('is the base text over Base Text and the corrections desk, and the interpretation over the rest', () => {
+        expect(sideOfDesk('Base Text')).toBe('text');
+        expect(sideOfDesk('corrections')).toBe('text');
+        expect(sideOfDesk('tempo')).toBe('interpretation');
+        expect(sideOfDesk('Temporal Spread')).toBe('interpretation');
     });
 });
