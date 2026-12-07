@@ -81,28 +81,34 @@ interface NoteReadingsProps {
 }
 
 /**
- * One score note as each reading times it: a bar per reading, braced together.
+ * One score note as each reading times it: one grey bar where they time it alike, and a bar per
+ * reading, braced together, where they do not.
  *
- * Every reading gets its bar, including one that agrees with another to the millisecond: a
- * reading drawn only where it differs looks like a take with holes in it, and leaves the one the
- * chain took undrawn wherever it was the one that agreed.
+ * Alike is within `AGREE_MS` at the onset and in the length, and from the same symbol of the roll:
+ * takes of one roll agree on all but a handful of notes, and two bars and a brace for each of the
+ * rest said four hundred times over that there was nothing to choose. The one bar stands for every
+ * reading, in no reading's colour, so it does not read as one take with the others missing. In
+ * the viewer it opens the symbol they share.
  *
- * But only a note whose readings differ is drawn in their colours. Where they strike and hold it
- * within `AGREE_MS` of each other its bars are grey, since there is nothing to choose between,
- * and a reading's colour on the roll means that it differs there. Takes of one roll agree on all
- * but a handful of notes, and drawn alike those few were lost among the rest. A note is in colour
- * too while it is hovered, to tell its readings apart, and where it was followed here.
+ * Where they differ, every reading gets its bar in its colour, including one that agrees with
+ * another to the millisecond: a reading drawn only where it differs looks like a take with holes in
+ * it, and leaves the one the chain took undrawn wherever it was the one that agreed. So a reading's
+ * colour on the roll means that it differs there. The readings of a note that agree in time but
+ * not in the symbol that sounds it are braced as well, in grey, and in colour while hovered or where
+ * the note was followed here.
  *
  * Where and how long, and nothing of how loud: the velocity plot beside it says that, on a scale
  * of its own, where a shade of the bar could only hint at it.
  *
  * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
  * are struck through, and pale — see `SET_ASIDE_OPACITY` — and the differences the tooltip states
- * are counted from the one taken. Before then every bar is dashed until the note is hovered.
+ * are counted from the one taken. One bar for all is solid once any of them is taken, and struck
+ * through where the chain took none of them. Before then every bar is dashed until the note is
+ * hovered.
  *
- * Where a selected call made its choice for this note, the brace is drawn in the evidence colour.
- * A note the choice being made covers stands on a band in the selection's colour, and one followed
- * here from another desk on an amber one.
+ * Where a selected call made its choice for this note, the brace is drawn in the evidence colour,
+ * or the edge of the one bar where there is no brace. A note the choice being made covers stands on
+ * a band in the selection's colour, and one followed here from another desk on an amber one.
  *
  * In the viewer a reading's bar is a link to the symbol of the roll that sounds it, opened beside
  * the reconstruction rather than in its place. In the editor a click scopes the choice instead.
@@ -114,11 +120,14 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
     const refOnset = onsetSeconds(reference)
     const refLength = soundedSeconds(reference)
     const refPitch = reference["midi.pitch"]
-    const vivid = difference.differs || hovered || followed
+    const merged = !difference.differs && new Set(notes.map(note => note.symbol)).size === 1
+    // The reference stands for them all where they are alike: it is the one taken, where one is.
+    const drawn = merged ? [reference] : notes
+    const vivid = !merged && (difference.differs || hovered || followed)
 
-    // Where each reading's bar is drawn, as the loop below draws it, for a band to cover them all.
-    const placed = notes.map((note, i) => {
-        const yOffset = i - (notes.length / 2) + 0.5
+    // Where each bar is drawn, as the loop below draws it, for a band to cover them all.
+    const placed = drawn.map((note, i) => {
+        const yOffset = i - (drawn.length / 2) + 0.5
         const top = (100 - note["midi.pitch"] + yOffset) * stretchY - (stretchY - 0.4) / 2
         const onset = onsetSeconds(note)
         return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + stretchY * 0.5 }
@@ -144,6 +153,7 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
             data-evidence={evidence || undefined}
             data-note={reference['xml:id']}
             data-differs={difference.differs || undefined}
+            data-merged={merged || undefined}
             data-followed={followed || undefined}
             data-selected={selected || undefined}
             onMouseEnter={() => setHovered(true)}
@@ -151,10 +161,10 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
         >
             {followed && band(FOLLOWED_COLOUR, 0.35)}
             {selected && band(SELECTED, 0.2)}
-            {notes.map((note, i) => {
+            {drawn.map((note, i) => {
                 const duration = soundedSeconds(note)
                 const onset = onsetSeconds(note)
-                const yOffset = i - (notes.length / 2) + 0.5
+                const yOffset = i - (drawn.length / 2) + 0.5
                 const source = note.source || 'unknown'
                 const state = taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
 
@@ -167,20 +177,26 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                 const apart = note === reference
                     ? ''
                     : `onset ${signedMs(onset - refOnset)}, length ${signedMs(duration - refLength)}`
+                // Who the bar is: one reading, or every reading of the note where it is one bar for all.
+                const who = merged
+                    ? `${notes.map(row => nameFor(row.source || 'unknown')).join(' and ')}${notes.length > 1 ? ', alike' : ''}`
+                    : nameFor(source)
                 // What the reading has of the note, struck through where the chain set it aside, as
                 // its bar is: its name with it where it is the reference, and so has nothing else to
                 // strike, as one is wherever the chain took none. The one taken is the one not struck.
                 const said = state === 'set aside'
-                    ? apart ? [nameFor(source), struck(apart)] : [struck(nameFor(source))]
-                    : [nameFor(source), apart]
+                    ? apart ? [who, struck(apart)] : [struck(who)]
+                    : [who, apart]
                 const top = y - (stretchY - 0.4) / 2
                 const height = stretchY * 0.5
 
                 const bar = (
                     <rect
-                        data-source={source}
+                        data-source={merged ? undefined : source}
+                        data-readings={merged ? notes.map(row => row.source || 'unknown').join(' ') : undefined}
                         data-id={note['xml:id']}
-                        data-taken={state === 'taken' || undefined}
+                        // The reading taken, by name, so that the one bar for all says which it was.
+                        data-taken={state === 'taken' ? source : undefined}
                         data-set-aside={state === 'set aside' || undefined}
                         x={onset * stretchX}
                         y={top}
@@ -189,8 +205,8 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                         fill={color}
                         fillOpacity={0.75}
                         opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
-                        stroke={vivid ? 'black' : AGREED_EDGE}
-                        strokeWidth={0.8}
+                        stroke={merged && evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
+                        strokeWidth={merged && (evidence || hovered) ? 1.5 : 0.8}
                         strokeDasharray={state === 'open' && !hovered ? '1 1' : 'none'}
                         onClick={onClick && ((e) => onClick(e, [note['xml:id']], note.date))}
                     >
@@ -220,20 +236,22 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                 )
             })}
 
-            <path
-                d={
-                    makeCurlyBrace(
-                        refOnset * stretchX,
-                        (100 - refPitch - 1.5) * stretchY,
-                        refOnset * stretchX,
-                        (100 - refPitch + 1.5) * stretchY,
-                        5,
-                        0.55
-                    )}
-                stroke={evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
-                strokeWidth={hovered || evidence || followed ? 2 : 1.2}
-                fill='none'
-            />
+            {!merged && (
+                <path
+                    d={
+                        makeCurlyBrace(
+                            refOnset * stretchX,
+                            (100 - refPitch - 1.5) * stretchY,
+                            refOnset * stretchX,
+                            (100 - refPitch + 1.5) * stretchY,
+                            5,
+                            0.55
+                        )}
+                    stroke={evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
+                    strokeWidth={hovered || evidence || followed ? 2 : 1.2}
+                    fill='none'
+                />
+            )}
         </g>
     )
 }
@@ -267,10 +285,11 @@ const PLACE_BLEED = 6
  * ## What differs
  *
  * The roll is drawn to show where the readings differ rather than what each of them plays, since
- * the takes of one roll agree to the millisecond almost everywhere. Notes and pedal lines are grey
- * where every reading has them alike, and in the readings' colours where they do not; lanes over
- * the roll say by how much a reading strikes or holds a note apart from the reference, which on
- * the roll itself is a fraction of a pixel. Each place where something differs has a faint band
+ * the takes of one roll agree to the millisecond almost everywhere. A note every reading times
+ * alike is one grey bar, and a pedal line is grey where every reading pedals alike; where they do
+ * not, each reading is drawn in its colour, a note's bars braced together. Lanes over the roll
+ * say by how much a reading strikes or holds a note apart from the reference, which on the roll
+ * itself is a fraction of a pixel. Each place where something differs has a faint band
  * behind it from top to bottom, and the toolbar goes from one to the next.
  */
 export const TimingReadings = ({
