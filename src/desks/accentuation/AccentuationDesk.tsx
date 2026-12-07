@@ -100,7 +100,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
     const { play, stop } = usePiano()
     const { slice } = useNotes()
 
-    const scrollContainerRef = useScrollRegistration('accentuation-desk', 'symbolic');
+    const scrollContainerRef = useScrollRegistration('accentuation-desk', 'symbolic', 20); // the plot's `margin`
 
     const [datePlayed, setDatePlayed] = useState<number>()
     const [selectedPatterns, setSelectedPatterns] = useState<Pattern[]>([])

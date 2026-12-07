@@ -85,7 +85,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
     const { slice } = useNotes()
     const stretchX = useSymbolicZoom()
 
-    const scrollContainerRef = useScrollRegistration('dynamics-desk', 'symbolic');
+    const scrollContainerRef = useScrollRegistration('dynamics-desk', 'symbolic', 20); // the plot's `margin`
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {

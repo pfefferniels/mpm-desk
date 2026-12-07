@@ -1,0 +1,163 @@
+/**
+ * The remark lane over a desk: the remarks at the desk's scale, D to say something of the
+ * selection, a remark taken in hand and A to add the selection to it.
+ *
+ * jsdom lays nothing out, so the desk below is a bare scroller that says how wide it is.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useEffect, useReducer, useState } from 'react';
+import { Alignment, type AlignedNote } from '../../../fitting/alignment';
+import type { CallOutcome } from '../../../fitting/fit';
+import { CallSelectionProvider } from '../../../hooks/CallSelection';
+import { EditingContext } from '../../../hooks/Editing';
+import { WorkDocumentProvider, useWorkDocument } from '../../../hooks/WorkDocument';
+import { ZoomContext } from '../../../hooks/ZoomProvider';
+import type { Call } from '../../../model/Work';
+import { EMPTY_WORK, initialHistory, workHistoryReducer } from '../../../model/workReducer';
+import { remarkCall, remarksOf } from '../document';
+import { RemarkLane } from './RemarkLane';
+
+afterEach(cleanup);
+
+const note = (id: string, date: number): AlignedNote => ({
+    'xml:id': id,
+    part: 1,
+    staff: '1',
+    layer: '1',
+    date,
+    duration: 720,
+    pitchname: 'c',
+    accidentals: 0,
+    octave: 4,
+    'milliseconds.date': date,
+    'milliseconds.date.end': date + 500,
+    'midi.pitch': 60,
+    velocity: 64,
+});
+
+const alignment = new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)]);
+
+/** A remark on the first half, said of the first tempo; a second tempo no remark speaks of. */
+const calls: Call[] = [
+    { id: 'tempo-1', name: 'InsertTempo', options: { from: 0, to: 1440 } },
+    { id: 'tempo-2', name: 'InsertTempo', options: { from: 1440 } },
+    (() => {
+        const call = remarkCall('r-1', 'slower', { kind: 'span', from: 0, to: 1440, notes: [] }, '2026-12-07T00:00:00.000Z');
+        return { ...call, options: { ...call.options, pointsTo: ['tempo-1'] } };
+    })(),
+];
+
+const outcomes: CallOutcome[] = [
+    { id: 'tempo-1', elements: [], range: { from: 0, to: 1440 }, evidence: [] },
+    { id: 'tempo-2', elements: [], range: { from: 1440, to: null }, evidence: [] },
+];
+
+/** Ticks to pixels on the desk below: 0.1 px a tick, from 20 px in. */
+const ZOOM = { symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: () => {} };
+const ORIGIN = 20;
+
+let document_: readonly Call[] = [];
+
+const Probe = () => {
+    const { calls: now } = useWorkDocument();
+    useEffect(() => {
+        document_ = now;
+    }, [now]);
+    return null;
+};
+
+const Editor = ({ selected }: { selected: string[] }) => {
+    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance: calls }));
+    const [active, setActive] = useState(new Set(selected));
+    const [inHand, setInHand] = useState<string | null>(null);
+    return (
+        <EditingContext value={true}>
+            <ZoomContext value={ZOOM}>
+                <WorkDocumentProvider history={history} dispatch={dispatch}>
+                    <CallSelectionProvider
+                        calls={history.present.provenance}
+                        outcomes={outcomes}
+                        activeCallIds={active}
+                        setActiveCallIds={setActive}
+                        onRemoveCalls={() => {}}
+                        focusCall={() => {}}
+                    >
+                        <Probe />
+                        <div>
+                            <RemarkLane
+                                inHand={inHand}
+                                setInHand={setInHand}
+                                desk="tempo"
+                                outcomes={outcomes}
+                                alignment={alignment}
+                                tickToSeconds={null}
+                                secondsToTick={null}
+                            />
+                            <div
+                                data-scroll-domain="symbolic"
+                                data-scroll-origin={String(ORIGIN)}
+                                ref={(element) => {
+                                    if (element) Object.defineProperty(element, 'clientWidth', { value: 800, configurable: true });
+                                }}
+                            />
+                        </div>
+                    </CallSelectionProvider>
+                </WorkDocumentProvider>
+            </ZoomContext>
+        </EditingContext>
+    );
+};
+
+/** The lane finds the desk on the next frame. */
+const mount = async (selected: string[] = []) => {
+    render(<Editor selected={selected} />);
+    return screen.findByText('slower');
+};
+
+const press = (key: string) => {
+    const code = `Key${key.toUpperCase()}`;
+    fireEvent.keyDown(document, { key, code });
+    fireEvent.keyUp(document, { key, code });
+};
+
+describe('the remark lane', () => {
+    it('writes each remark over its place, at the scale of the desk below', async () => {
+        const words = await mount();
+        const remark = words.closest<HTMLElement>('[data-remark]');
+        expect(remark?.dataset.remark).toBe('r-1');
+        // Placed by MUI's `sx`, a class: what jsdom computes from the sheet it writes.
+        const placed = getComputedStyle(remark!);
+        expect(placed.left).toBe(`${String(ORIGIN)}px`);
+        expect(placed.width).toBe(`${String(1440 * ZOOM.symbolic.stretchX)}px`);
+    });
+
+    it('says something of the selection with D, over the place it acts on, pointing to it', async () => {
+        await mount(['tempo-2']);
+        await act(async () => press('d'));
+        const pen = await screen.findByRole('textbox', { name: 'A new remark' });
+        fireEvent.change(pen, { target: { value: 'held back' } });
+        await act(async () => fireEvent.keyDown(pen, { key: 'Enter' }));
+
+        const said = remarksOf(document_).find((remark) => remark.text === 'held back');
+        // A tempo placed at a date reaches to the next onset.
+        expect(said).toMatchObject({ about: { kind: 'span', from: 1440, to: 2160 }, pointsTo: ['tempo-2'] });
+        expect(await screen.findByText(/^Said of/)).toBeTruthy();
+    });
+
+    it('adds the selection to the remark in hand with A, and widens it to hold it', async () => {
+        const words = await mount(['tempo-2']);
+        await act(async () => fireEvent.click(words));
+        await act(async () => press('a'));
+
+        const [remark] = remarksOf(document_);
+        expect(remark).toMatchObject({ id: 'r-1', pointsTo: ['tempo-1', 'tempo-2'], about: { from: 0, to: 2160 } });
+        expect(await screen.findByText(/^Added 1 tempo to “slower”/)).toBeTruthy();
+    });
+
+    it('takes a remark in hand with its calls selected, where nothing else was', async () => {
+        const words = await mount();
+        await act(async () => fireEvent.click(words));
+        expect(screen.getByText(/^select calls on any desk, then A adds them/)).toBeTruthy();
+    });
+});
