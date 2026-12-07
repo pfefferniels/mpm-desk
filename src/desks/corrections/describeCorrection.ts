@@ -18,6 +18,11 @@ export interface Correction {
     plot: Plot;
     /** What it does: `+5 velocity`, `−30 ms onset`, `Expand velocity 35 → 20, 54 → 46`. */
     what: string;
+    /**
+     * The same, where the plot already says which property: `+5`, `−30 ms`, `35 → 20, 54 → 46`.
+     * What the velocity plot writes on a correction's mark.
+     */
+    amount: string;
     /** What it reaches: `3 notes`, `ticks 1440–2880`, `every note`, `pedal soft-0`. */
     about: string;
     /**
@@ -54,16 +59,17 @@ const reaches = (scope: Scope, part: Scope) =>
 const describeCorrection = (call: Call, part: Scope): Correction | undefined => {
     if (isCallOf('CorrectPedal')(call)) {
         const options = call.options;
-        if ('remove' in options)
-            return { call, plot: 'timing', what: 'Remove a press', about: `pedal ${options.pedal}` };
+        const said = (what: string, about: string): Correction => ({
+            call,
+            plot: 'timing',
+            what,
+            amount: what,
+            about,
+        });
+        if ('remove' in options) return said('Remove a press', `pedal ${options.pedal}`);
         if ('onsetMs' in options && typeof options.onsetMs === 'number')
-            return {
-                call,
-                plot: 'timing',
-                what: `Add a ${String(options.type)} press`,
-                about: `at ${(options.onsetMs / 1000).toFixed(2)} s`,
-            };
-        return { call, plot: 'timing', what: 'Redraw a pedal line', about: `pedal ${options.pedal}` };
+            return said(`Add a ${String(options.type)} press`, `at ${(options.onsetMs / 1000).toFixed(2)} s`);
+        return said('Redraw a pedal line', `pedal ${options.pedal}`);
     }
 
     if (!isCallOf('Modify')(call)) return undefined;
@@ -71,11 +77,12 @@ const describeCorrection = (call: Call, part: Scope): Correction | undefined => 
     const scope: Scope = options.scope ?? 'global';
     const unit = UNIT[options.aspect];
 
+    const amount = isExpansion(options)
+        ? `${options.points.map(([from, to]) => `${shown(from)} → ${shown(to)}`).join(', ')}${unit}`
+        : `${signed(options.change)}${unit}`;
     const what = isExpansion(options)
-        ? `Expand ${options.aspect} ${options.points
-              .map(([from, to]) => `${shown(from)} → ${shown(to)}`)
-              .join(', ')}${unit}`
-        : `${signed(options.change)}${unit} ${options.aspect}`;
+        ? `Expand ${options.aspect} ${amount}`
+        : `${amount} ${options.aspect}`;
 
     const about =
         selectorWords(options) ??
@@ -85,6 +92,7 @@ const describeCorrection = (call: Call, part: Scope): Correction | undefined => 
         call,
         plot: options.aspect === 'velocity' ? 'velocity' : 'timing',
         what,
+        amount,
         about,
         ...(scope !== part && { scope: scopeName(scope) }),
         edit: isExpansion(options) ? 'points' : 'change',

@@ -1,14 +1,12 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { Close, EditOutlined } from '@mui/icons-material';
 import type { Correction } from './describeCorrection';
-import type { Plot } from '../PlotSwitch';
 import { count } from '../../utils/utils';
 
 interface CorrectionsListProps {
-    /** The corrections that reach the scope on the picker and are drawn on the plot in front. */
+    /** The corrections that reach the scope on the picker and are drawn on the roll. */
     corrections: readonly Correction[];
-    plot: Plot;
-    /** How many more reach the scope, drawn on the other plot. */
+    /** How many more reach the scope, drawn on the velocity plot. */
     elsewhere: number;
     active: ReadonlySet<string>;
     /** False in the viewer: a correction can be selected and read, and nothing else. */
@@ -19,10 +17,8 @@ interface CorrectionsListProps {
     onRemove: (id: string) => void;
 }
 
-const OTHER: Record<Plot, string> = { velocity: 'Timing', timing: 'Velocity' };
-
 /**
- * Every correction the document holds that the plot in front draws, and the handles on each.
+ * Every correction the document holds that the roll draws, and the handles on each.
  *
  * A correction writes nothing into the performance, so no desk draws it as an instruction to
  * click; what it changed is drawn only as the grey ghosts it left, which do not say which call
@@ -31,10 +27,13 @@ const OTHER: Record<Plot, string> = { velocity: 'Timing', timing: 'Velocity' };
  * (Edit…) or take it back (✕), each one step of undo.
  *
  * A pedal's line has no Edit…: it is a line, redrawn on the roll, which then states it again.
+ *
+ * The velocity plot has no list: it draws its corrections under the dots they reach, which a
+ * correction of the roll — a shift in time, a press's line — has no one place to be drawn under
+ * (see `CorrectionLane`).
  */
 export const CorrectionsList = ({
     corrections,
-    plot,
     elsewhere,
     active,
     editable,
@@ -43,22 +42,18 @@ export const CorrectionsList = ({
     onRemove,
 }: CorrectionsListProps) => (
     <Box
-        data-corrections={plot}
+        data-corrections="timing"
         sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.875rem' }}
     >
         <Box component="span" sx={{ fontWeight: 600 }}>
             {corrections.length === 0
-                ? `No ${plot} corrections yet`
-                : `${count(corrections.length, `${plot} correction`)}, in the order they run`}
+                ? 'No timing corrections yet'
+                : `${count(corrections.length, 'timing correction')}, in the order they run`}
         </Box>
 
         {corrections.length === 0 && editable && (
             <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                {plot === 'velocity'
-                    ? 'Press a dot, drag it up or down, and Apply. ' +
-                      'Or Expand… to map the recorded range onto another.'
-                    : 'Press a note or pedal, drag it sideways, and Apply. ' +
-                      'Or draw on a pedal line, or Expand….'}
+                Press a note or pedal, drag it sideways, and Apply. Or draw on a pedal line, or Expand….
             </Box>
         )}
 
@@ -142,7 +137,7 @@ export const CorrectionsList = ({
 
         {elsewhere > 0 && (
             <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                {`${String(elsewhere)} more on the ${OTHER[plot]} plot.`}
+                {`${String(elsewhere)} more on the Velocity plot.`}
             </Box>
         )}
     </Box>
