@@ -83,20 +83,23 @@ export const ReadingsLegend = ({ plot, readings, colorFor, taken, presses, notes
             <Box component='span' sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
                 {plot === 'velocity'
                     ? decided
-                        ? 'A filled dot is the reading whose velocity was taken, a hollow one a reading set aside. '
-                            + 'A line joins the readings of one note.'
+                        ? <>A dot edged in black is the reading whose velocity was taken, one {STRUCK} a reading set aside. A line joins the readings of one note.</>
                         : 'No velocity has been taken yet: every reading of every note still stands. '
                             + 'A line joins the readings of one note.'
-                    : `Grey where the readings agree to within ${String(AGREE_MS)} ms, in their colours where they differ; `
-                        + 'the lanes above the roll say how far a reading strikes and holds a note from the one taken, or else the first. '
-                        + (decided
-                            ? 'A solid bar is the reading whose timing was taken, a dashed one a reading set aside. '
-                                + 'A heavy pedal line is a press taken.'
-                            : 'No timing has been taken yet: every reading of every note still stands.')}
+                    : <>
+                        {`Grey where the readings agree to within ${String(AGREE_MS)} ms, in their colours where they differ; `
+                            + 'the lanes above the roll say how far a reading strikes and holds a note from the one taken, or else the first. '}
+                        {decided
+                            ? <>A solid bar is the reading whose timing was taken, one {STRUCK} a reading set aside. A heavy pedal line is a press taken, one {STRUCK} a press set aside.</>
+                            : 'No timing has been taken yet: every reading of every note still stands.'}
+                    </>}
             </Box>
         </Box>
     )
 }
+
+/** The words for a mark set aside, struck through as the mark is — see `SET_ASIDE_OPACITY`. */
+const STRUCK = <Box component='s'>struck through</Box>
 
 interface PreferenceButtonProps {
     preference: Preferred

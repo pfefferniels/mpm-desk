@@ -12,7 +12,7 @@ import { MakeChoice, type MakeChoiceOptions } from '../../fitting/transformers/c
 import type { Call } from '../../model/Work';
 import { ChoiceDesk } from './ChoiceDesk';
 import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
-import { AGREED } from './plot';
+import { AGREED, AGREED_EDGE, struck } from './plot';
 
 /** The fills of a note's bars on the timing roll, reading by reading. */
 const fills = (container: HTMLElement, id: string) =>
@@ -662,6 +662,78 @@ describe('the pedalling, press by press', () => {
 
         expect(container.querySelector('rect[data-press]')).toBeNull();
         expect(readout()).toBeNull();
+    });
+});
+
+/**
+ * Struck through is the one way the desk says a reading was set aside, on either plot and in the
+ * lanes, and in the words of a tooltip, which say so by the stroke rather than in so many words.
+ */
+describe('what a choice set aside, struck through', () => {
+    /** The tooltip of the mark drawn for one reading of a note. */
+    const tooltip = (container: HTMLElement, mark: string, id: string, source: string) =>
+        container.querySelector(`${mark}[data-id="${id}"][data-source="${source}"] title`)?.textContent;
+
+    it('strikes the bars of a reading whose timing was set aside, and says so by the stroke', () => {
+        const { container, bars } = mount({ choices: [{ prefer: 'rec1', aspect: 'timing' }], moved: { 'b/rec2': { onset: 30 } } });
+
+        expect(bars('rect[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
+        expect(container.querySelectorAll('svg[data-plot="timing"] line[data-struck]')).toHaveLength(4);
+        expect(container.querySelector('rect[data-set-aside]')?.getAttribute('stroke-dasharray')).toBe('none');
+        // In black where the readings differ, and as quiet as the grey bar where they agree.
+        const strokeOf = (id: string) =>
+            container.querySelector(`g[data-note="${id}"] line[data-struck]`)?.getAttribute('stroke');
+        expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
+        expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
+        expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1, taken');
+    });
+
+    it('strikes nothing while the readings still stand', () => {
+        const { container, bars, showPlot } = mount();
+
+        expect(bars('rect[data-set-aside]')).toEqual([]);
+        showPlot('Velocity');
+        expect(container.querySelector('line[data-struck]')).toBeNull();
+        expect(tooltip(container, 'circle', 'b', 'rec2')).toBe('rec2, velocity 80');
+    });
+
+    it('strikes the dots of a reading whose velocity was set aside', () => {
+        const { container, dots, showPlot } = mount({ choices: [{ prefer: 'rec1', aspect: 'velocity' }] });
+
+        showPlot('Velocity');
+        expect(dots('circle[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
+        expect(container.querySelectorAll('svg[data-plot="velocity"] line[data-struck]')).toHaveLength(4);
+        // Filled as any other, rather than hollow: the stroke is what says it.
+        expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
+        expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
+        expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64, taken');
+    });
+
+    it('strikes each press set aside, and no other', () => {
+        const { container } = mount({
+            pedals: lanes(),
+            choices: [
+                { scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'pedalling' },
+                { prefer: 'rec1', aspect: 'timing' },
+            ],
+        });
+
+        const struckIn = (lane: string, source: string) =>
+            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] line[data-struck]`).length;
+        expect([struckIn('sustain', 'rec1'), struckIn('sustain', 'rec2'), struckIn('soft', 'rec1')]).toEqual([1, 0, 0]);
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
+            `rec1, ${struck('sustain pedal')}`,
+        );
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec2"] title')?.textContent).toBe(
+            'rec2, sustain pedal, taken',
+        );
+    });
+
+    it('keys the stroke in the legend, struck through itself', () => {
+        const { container } = mount({ choices: [{ prefer: 'rec1' }] });
+
+        expect(container.querySelector('[data-legend] s')?.textContent).toBe('struck through');
+        expect(container.querySelector('[data-legend]')?.textContent).not.toContain('dashed');
     });
 });
 

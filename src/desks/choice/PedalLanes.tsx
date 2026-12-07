@@ -6,7 +6,8 @@ import { pedalHeldSeconds, pedalOnsetSeconds } from '../noteTiming'
 import { SELECTED } from '../corrections/PressLine'
 import type { PressState } from './readings'
 import type { Span } from './differences'
-import { AGREED_EDGE } from './plot'
+import { AGREED_EDGE, SET_ASIDE_OPACITY, struck } from './plot'
+import { Strike } from './Strike'
 
 /** Two readings that pedal alike would draw one line over the other, so each gets its own track. */
 const SEPARATION = 2
@@ -59,8 +60,9 @@ interface PedalLanesProps {
  *
  * What the chain did is said press by press, since a choice over a stretch takes one reading's
  * presses there and another's elsewhere. A press taken is drawn over its reading's line, heavier,
- * so the heavy line is the one the performance pedals by. A reading none of whose presses in the
- * lane were kept is dashed and faint, as its notes are.
+ * so the heavy line is the one the performance pedals by. A press set aside is struck through,
+ * halfway down, from where the foot goes down to where it comes up — see `SET_ASIDE_OPACITY` —
+ * and a reading none of whose presses in the lane were kept is pale besides, as its notes are.
  *
  * In the editor a click on a press scopes a choice of the pedalling to it.
  */
@@ -130,10 +132,9 @@ export const PedalLanes = ({
                                         fill='none'
                                         stroke={colour}
                                         strokeWidth={1.5}
-                                        strokeDasharray={setAside ? '3 2' : undefined}
-                                        opacity={setAside ? 0.45 : undefined}
+                                        opacity={setAside ? SET_ASIDE_OPACITY : undefined}
                                     >
-                                        {marked && <title>{`${nameFor(source)}, ${lane.type} pedal${setAside ? ', set aside' : ''}`}</title>}
+                                        {marked && <title>{`${nameFor(source)}, ${setAside ? struck(`${lane.type} pedal`) : `${lane.type} pedal`}`}</title>}
                                     </polyline>
 
                                     {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'taken').map(({ pedal, from, to }) => (
@@ -160,6 +161,16 @@ export const PedalLanes = ({
                                             {line(colorFor(source), false)}
                                         </g>
                                     )}
+                                    {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'set aside').map(({ pedal, from, to }) => (
+                                        <Strike
+                                            key={`struck_${rowId(pedal)}`}
+                                            from={from}
+                                            to={to}
+                                            y={(rest + pressed) / 2}
+                                            // Grey as the line is where the readings pedal alike.
+                                            colour={spans.some(span => span.from * stretchX < to && span.to * stretchX > from) ? 'black' : AGREED_EDGE}
+                                        />
+                                    ))}
 
                                     {placed.map(({ pedal, from, to }) => {
                                         const state = states.get(rowId(pedal))
@@ -180,7 +191,9 @@ export const PedalLanes = ({
                                                 style={onClick ? { cursor: 'pointer' } : undefined}
                                                 onClick={onClick && (e => onClick(e, pedal))}
                                             >
-                                                <title>{`${nameFor(source)}, ${lane.type} pedal${state ? `, ${state}` : ''}`}</title>
+                                                <title>
+                                                    {`${nameFor(source)}, ${state === 'set aside' ? struck(`${lane.type} pedal`) : `${lane.type} pedal`}${state === 'taken' ? ', taken' : ''}`}
+                                                </title>
                                             </rect>
                                         )
                                     })}

@@ -6,7 +6,8 @@ import { velocityAxis } from "../velocityAxis"
 import { VerticalScale } from "../dynamics/VerticalScale"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { SELECTED } from "../corrections/PressLine"
-import { FOLLOWED_COLOUR, PLOT_HEIGHT, type ReadingsPlotProps } from "./plot"
+import { FOLLOWED_COLOUR, PLOT_HEIGHT, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { Strike } from "./Strike"
 
 /** Room before the first note and after the last, so a dot at either end is drawn whole. */
 const MARGIN = 20
@@ -45,9 +46,10 @@ interface NoteVelocitiesProps {
  * so they are drawn once, as the corrections desk draws a chord at a velocity as one dot, and a
  * click scopes the choice to all of them.
  *
- * Once the chain has taken a reading's velocity, its dot is filled and the others are hollow and
- * faint. Before then every dot is filled. The bands behind the dots and the ring around them are
- * the timing roll's: the choice being made, a note followed here, a selected call's evidence.
+ * Once the chain has taken a reading's velocity, its dot is edged in black and the others are
+ * struck through, and pale — see `SET_ASIDE_OPACITY`. Before then no dot is either. The bands
+ * behind the dots and the ring around them are the timing roll's: the choice being made, a note
+ * followed here, a selected call's evidence.
  */
 const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence, followed, selected, taken }: NoteVelocitiesProps) => {
     const first = notes[0]
@@ -105,23 +107,27 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 const colour = colorFor(source)
                 const symbol = onClick ? undefined : note.symbol
                 const apart = reference && note !== reference ? ` (${note.velocity - reference.velocity > 0 ? '+' : ''}${note.velocity - reference.velocity})` : ''
+                const had = `velocity ${note.velocity}${apart}`
+                // Struck through where the chain set the reading aside, as its dot is.
+                const said = state === 'set aside' ? struck(had) : state === 'taken' ? `${had}, taken` : had
                 const dot = (
                     <circle
                         data-source={source}
                         data-id={note['xml:id']}
                         data-taken={state === 'taken' || undefined}
+                        data-set-aside={state === 'set aside' || undefined}
                         cx={cx}
                         cy={cy}
                         r={RADIUS}
-                        fill={state === 'set aside' ? 'white' : colour}
+                        fill={colour}
                         stroke={state === 'taken' ? 'black' : colour}
                         strokeWidth={state === 'taken' ? 1 : 1.2}
-                        opacity={state === 'set aside' ? 0.55 : undefined}
+                        opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
                         style={onClick ? { cursor: 'pointer' } : undefined}
                         onClick={onClick && (e => onClick(e, ids, note.date))}
                     >
                         <title>
-                            {`${ids.length > 1 ? `${ids.length} notes, ` : ''}${nameFor(source)}, velocity ${note.velocity}${apart}${state === 'open' ? '' : `, ${state}`}`}
+                            {`${ids.length > 1 ? `${ids.length} notes, ` : ''}${nameFor(source)}, ${said}`}
                             {symbol && `\n${symbol}`}
                         </title>
                     </circle>
@@ -129,6 +135,7 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol ? <a href={symbol} target='_blank' rel='noreferrer'>{dot}</a> : dot}
+                        {state === 'set aside' && <Strike from={cx - RADIUS} to={cx + RADIUS} y={cy} />}
                     </Fragment>
                 )
             })}
