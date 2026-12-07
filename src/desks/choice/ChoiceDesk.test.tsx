@@ -685,7 +685,8 @@ describe('what a choice set aside, struck through', () => {
             container.querySelector(`g[data-note="${id}"] line[data-struck]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
         expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
-        expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1, taken');
+        // The reading taken is the one not struck, and says nothing more.
+        expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1');
     });
 
     it('strikes nothing while the readings still stand', () => {
@@ -706,7 +707,7 @@ describe('what a choice set aside, struck through', () => {
         // Filled as any other, rather than hollow: the stroke is what says it.
         expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
-        expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64, taken');
+        expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64');
     });
 
     it('strikes each press set aside, and no other', () => {
@@ -725,7 +726,7 @@ describe('what a choice set aside, struck through', () => {
             `rec1, ${struck('sustain pedal')}`,
         );
         expect(container.querySelector('rect[data-press="p1"][data-source="rec2"] title')?.textContent).toBe(
-            'rec2, sustain pedal, taken',
+            'rec2, sustain pedal',
         );
     });
 

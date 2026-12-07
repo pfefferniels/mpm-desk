@@ -192,7 +192,7 @@ export const PedalLanes = ({
                                                 onClick={onClick && (e => onClick(e, pedal))}
                                             >
                                                 <title>
-                                                    {`${nameFor(source)}, ${state === 'set aside' ? struck(`${lane.type} pedal`) : `${lane.type} pedal`}${state === 'taken' ? ', taken' : ''}`}
+                                                    {`${nameFor(source)}, ${state === 'set aside' ? struck(`${lane.type} pedal`) : `${lane.type} pedal`}`}
                                                 </title>
                                             </rect>
                                         )

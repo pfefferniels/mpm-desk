@@ -169,10 +169,10 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                     : `onset ${signedMs(onset - refOnset)}, length ${signedMs(duration - refLength)}`
                 // What the reading has of the note, struck through where the chain set it aside, as
                 // its bar is: its name with it where it is the reference, and so has nothing else to
-                // strike, as one is wherever the chain took none.
+                // strike, as one is wherever the chain took none. The one taken is the one not struck.
                 const said = state === 'set aside'
                     ? apart ? [nameFor(source), struck(apart)] : [struck(nameFor(source))]
-                    : [nameFor(source), apart, state === 'taken' ? 'taken' : '']
+                    : [nameFor(source), apart]
                 const top = y - (stretchY - 0.4) / 2
                 const height = stretchY * 0.5
 

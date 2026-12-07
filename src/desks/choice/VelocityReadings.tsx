@@ -108,8 +108,9 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 const symbol = onClick ? undefined : note.symbol
                 const apart = reference && note !== reference ? ` (${note.velocity - reference.velocity > 0 ? '+' : ''}${note.velocity - reference.velocity})` : ''
                 const had = `velocity ${note.velocity}${apart}`
-                // Struck through where the chain set the reading aside, as its dot is.
-                const said = state === 'set aside' ? struck(had) : state === 'taken' ? `${had}, taken` : had
+                // Struck through where the chain set the reading aside, as its dot is; the one taken
+                // is then the one not struck, and needs no word of its own.
+                const said = state === 'set aside' ? struck(had) : had
                 const dot = (
                     <circle
                         data-source={source}
