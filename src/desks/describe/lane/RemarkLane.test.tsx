@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useEffect, useReducer, useState } from 'react';
 import { Alignment, type AlignedNote } from '../../../fitting/alignment';
 import type { CallOutcome } from '../../../fitting/fit';
-import { CallSelectionProvider } from '../../../hooks/CallSelection';
+import { CallSelectionProvider, useCallSelection } from '../../../hooks/CallSelection';
 import { EditingContext } from '../../../hooks/Editing';
 import { WorkDocumentProvider, useWorkDocument } from '../../../hooks/WorkDocument';
 import { ZoomContext } from '../../../hooks/ZoomProvider';
@@ -62,12 +62,17 @@ const ZOOM = { symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStret
 const ORIGIN = 20;
 
 let document_: readonly Call[] = [];
+let selection_: ReadonlySet<string> = new Set();
 
 const Probe = () => {
     const { calls: now } = useWorkDocument();
+    const { activeCallIds } = useCallSelection();
     useEffect(() => {
         document_ = now;
     }, [now]);
+    useEffect(() => {
+        selection_ = activeCallIds;
+    }, [activeCallIds]);
     return null;
 };
 
@@ -205,20 +210,12 @@ describe('the remark lane', () => {
     it('takes a remark in hand with its calls selected, where nothing else was', async () => {
         const words = await mount();
         await act(async () => fireEvent.click(words));
-        expect(screen.getByText(/^select calls on any desk, then A adds them/)).toBeTruthy();
+        expect([...selection_]).toEqual(['tempo-1']);
     });
 
-    it('shows over a desk of the interpretation only the remarks on it, and the others when asked', async () => {
+    it('shows over a desk of the interpretation only the remarks on it', async () => {
         render(<Editor selected={[]} provenance={withChoice} />);
         await screen.findByText('slower');
-        expect(screen.queryByText('the second take is cleaner')).toBeNull();
-
-        const others = screen.getByRole('button', { name: 'show 1 remark on the base text' });
-        expect(others).toHaveAttribute('aria-pressed', 'false');
-        await act(async () => fireEvent.click(others));
-        expect(screen.getByText('the second take is cleaner')).toBeTruthy();
-
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'hide 1 remark on the base text' })));
         expect(screen.queryByText('the second take is cleaner')).toBeNull();
     });
 
@@ -226,14 +223,12 @@ describe('the remark lane', () => {
         render(<Editor selected={[]} desk="Base Text" provenance={withChoice} />);
         await screen.findByText('the second take is cleaner');
         expect(screen.queryByText('slower')).toBeNull();
-        expect(screen.getByRole('button', { name: 'show 1 remark on the interpretation' })).toBeTruthy();
     });
 
-    it('shows a remark nothing has come of yet over every desk, and offers no switch for it', async () => {
+    it('shows a remark nothing has come of yet over every desk', async () => {
         const words = remarkCall('r-3', 'too fast', { kind: 'span', from: 0, to: 720, notes: [] }, '2026-12-07T00:00:00.000Z');
         render(<Editor selected={[]} desk="Base Text" provenance={[...calls.slice(0, 2), words]} />);
-        await screen.findByText('too fast');
-        expect(document.querySelector('[data-sides]')).toBeNull();
+        expect(await screen.findByText('too fast')).toBeTruthy();
     });
 });
 

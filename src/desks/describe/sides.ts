@@ -17,12 +17,6 @@ export type Side = 'text' | 'interpretation';
 /** Which remarks are shown: those on one side, or all of them. */
 export type RemarkFilter = Side | 'all';
 
-/** What the reader is told a side is. */
-export const SIDE_NAMES: Readonly<Record<Side, string>> = {
-    text: 'the base text',
-    interpretation: 'the interpretation',
-};
-
 /**
  * The calls that settle the base text: a reading taken, and a correction to the recording, of a
  * note or of a pedal. Every other call a remark comes to is interpretation.

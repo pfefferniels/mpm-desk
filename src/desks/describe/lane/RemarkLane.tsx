@@ -14,7 +14,7 @@ import { deskOfCall } from '../../transformerAliases';
 import { byHand, merged, migrated, pointed, remarkCall, remarksOf, removed, retold, saidOf, type Remark } from '../document';
 import { groundOf, placeOfCalls, placeOfRemark, placesOf, WHOLE_PIECE, type Reach } from '../place';
 import { DESCRIBED, WORDS_FAMILY } from '../roll/tones';
-import { passes, SIDE_NAMES, sidesOf, type Side } from '../sides';
+import { passes, sidesOf } from '../sides';
 import { countedOf, placeOf } from '../words';
 import { effectsOf, gestureOf, near, rowsOf, sideOfDesk, type Effects } from './remarking';
 
@@ -38,13 +38,11 @@ import { effectsOf, gestureOf, near, rowsOf, sideOfDesk, type Effects } from './
  * words and whether they stand are changed on the describe desk, where what was made of them is.
  *
  * Over Base Text and the corrections desk it shows the remarks on the base text, over every other
- * desk those on the interpretation (`sides.ts`); a switch at the end of its last line shows the
- * others as well, until another desk is opened. The remark in hand is shown wherever it is on.
+ * desk those on the interpretation (`sides.ts`). The remark in hand is shown wherever it is on.
  */
 
-/** The height of a row of remarks, and of the line that says what the keys do. */
+/** The height of a row of remarks. */
 const ROW = 22;
-const HINT = 18;
 /** How far a remark is pulled before it is being dragged rather than clicked. */
 const PULL = 6;
 
@@ -154,8 +152,6 @@ interface Toast {
     n: number;
 }
 
-const remarksCounted = (n: number) => `${String(n)} ${n === 1 ? 'remark' : 'remarks'}`;
-
 const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.length && b.every((id) => a.has(id));
 
 /** Has the expert made calls of it: then the describe desk is where it is changed. */
@@ -195,15 +191,11 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     /** A click that ends a drag is not a click. */
     const quietUntil = useRef(0);
 
-    /** The remarks on the other side of the work are shown as well. */
-    const [everything, setEverything] = useState(false);
-
-    // A pen left open on another desk is put away, and the remarks are those of the desk opened.
+    // A pen left open on another desk is put away.
     const [penDesk, setPenDesk] = useState(desk);
     if (penDesk !== desk) {
         setPenDesk(desk);
         setPen(null);
-        setEverything(false);
     }
 
     // The lane follows the desk's scroller, without a render: as the desks themselves scroll.
@@ -240,19 +232,11 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const hand = remarks.find((remark) => remark.id === inHand) ?? null;
 
     const side = sideOfDesk(desk);
-    const other: Side = side === 'text' ? 'interpretation' : 'text';
-    /** The remarks on the other side of the work alone, which the desk leaves out unless asked. */
-    const aside = useMemo(() => {
+    /** The remarks drawn: the desk's, and the one in hand. */
+    const shown = useMemo(() => {
         const sides = (remark: Remark) => sidesOf(remark, (id) => madeByHand.get(id)?.name);
-        return new Set(remarks.filter((remark) => !passes(side, sides(remark))).map((remark) => remark.id));
-    }, [remarks, madeByHand, side]);
-    /** The remarks drawn: the desk's, the others where asked for, and the one in hand. */
-    const shown = useMemo(
-        () => (everything ? remarks : remarks.filter((remark) => !aside.has(remark.id) || remark.id === inHand)),
-        [remarks, aside, everything, inHand],
-    );
-    /** How many of those the switch at the end of the last line shows or hides. */
-    const asideCount = [...aside].filter((id) => id !== inHand).length;
+        return remarks.filter((remark) => passes(side, sides(remark)) || remark.id === inHand);
+    }, [remarks, madeByHand, side, inHand]);
     /** What is selected that a remark can point to: calls made by hand, not remarks nor what they own. */
     const selection = useMemo(() => [...activeCallIds].filter((id) => madeByHand.has(id)), [activeCallIds, madeByHand]);
     const counted = (ids: readonly string[]) => countedOf(ids.flatMap((id) => madeByHand.get(id) ?? []));
@@ -297,7 +281,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     }, [shown, places, scale]);
     const rows = useMemo(() => rowsOf(drawn.map(({ remark, x0, x1 }) => ({ id: remark.id, x0, x1 }))), [drawn]);
     const rowCount = Math.max(1, ...[...rows.values()].map((row) => row + 1));
-    const height = rowCount * ROW + 6 + HINT;
+    const height = rowCount * ROW + 6;
 
     // ---- what is done, each one edit and one step of undo ----
 
@@ -484,29 +468,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
 
     const pressed = press?.moving ? remarks.find((remark) => remark.id === press.id) : undefined;
 
-    // ---- what the keys do now, in one line ----
-
-    const hint = (() => {
-        if (pen?.mode === 'new')
-            return suggestions.length > 0 && selection.length > 0
-                ? 'Enter say it · or pick a remark below to add to it · Esc cancel'
-                : 'Enter say it · Esc cancel';
-        if (pen) return 'Enter keep the new words · Esc cancel';
-        if (hand) {
-            const a =
-                gesture?.kind === 'add'
-                    ? `A add ${counted(gesture.effects.fresh)} to it`
-                    : gesture?.kind === 'take'
-                      ? `A take ${counted(gesture.ids)} out of it`
-                      : 'select calls on any desk, then A adds them';
-            const which = placeOfId(hand.id).kind === 'piece' ? `“${hand.text}”, on the whole piece: ` : '';
-            if (answered(hand)) return `${which}${a} · its words are the Describe desk’s · Esc let go`;
-            return `${which}${a} · Enter reword · drop it on another remark to merge · Esc let go`;
-        }
-        if (selection.length > 0) return `D describe ${counted(selection)} · or click a remark to work on it`;
-        return 'Select calls, then D to describe them · click a remark to work on it';
-    })();
-
     const handPlace = hand && placeOfId(hand.id);
 
     return (
@@ -534,7 +495,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                     top: 0,
                     left: axis?.left ?? 0,
                     width: axis?.width ?? 0,
-                    height: height - HINT,
+                    height,
                     overflow: 'hidden',
                     display: axis && scale ? undefined : 'none',
                 }}
@@ -630,7 +591,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                     top: 0,
                     left: axis?.left ?? 0,
                     width: axis?.width ?? 0,
-                    height: height - HINT,
+                    height,
                     overflowX: 'clip',
                     overflowY: 'visible',
                     pointerEvents: 'none',
@@ -767,54 +728,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                     )}
                 </Box>
             </Box>
-
-            {axis && scale && (
-                <Box
-                    sx={{
-                        position: 'absolute',
-                        left: axis.left + 6,
-                        width: Math.max(0, axis.width - 12),
-                        bottom: 0,
-                        height: HINT,
-                        display: 'flex',
-                        typography: 'caption',
-                        lineHeight: `${String(HINT)}px`,
-                        color: 'text.secondary',
-                    }}
-                >
-                    {/* First, where the aspect menu that floats over the desk's right edge never is. */}
-                    {asideCount > 0 && (
-                        <>
-                            <ButtonBase
-                                data-sides
-                                aria-pressed={everything}
-                                title={
-                                    everything
-                                        ? `Show only the remarks on ${SIDE_NAMES[side]} over this desk`
-                                        : `Show the remarks on ${SIDE_NAMES[other]} over this desk as well`
-                                }
-                                onClick={() => setEverything(!everything)}
-                                sx={{
-                                    flex: 'none',
-                                    font: 'inherit',
-                                    color: 'inherit',
-                                    textDecoration: 'underline dotted',
-                                    textUnderlineOffset: 2,
-                                    '&:hover, &.Mui-focusVisible': { color: 'text.primary', textDecoration: 'underline' },
-                                }}
-                            >
-                                {`${everything ? 'hide' : 'show'} ${remarksCounted(asideCount)} on ${SIDE_NAMES[other]}`}
-                            </ButtonBase>
-                            <Box component="span" aria-hidden sx={{ flex: 'none', px: 0.75 }}>
-                                ·
-                            </Box>
-                        </>
-                    )}
-                    <Typography variant="caption" noWrap sx={{ flex: '1 1 auto', minWidth: 0, lineHeight: 'inherit', color: 'inherit' }}>
-                        {hint}
-                    </Typography>
-                </Box>
-            )}
 
             {ghost && pressed && (
                 <Box
