@@ -16,6 +16,7 @@ import type { Mpm, Scope } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import { publishedPath } from '../../test/published';
 import { ArticulationDesk } from './ArticulationDesk';
+import { STEP } from './rows';
 
 /**
  * The shipped transcription as loaded: two staves, every note with its recorded onset, and each
@@ -214,9 +215,10 @@ describe('how thick a note is drawn', () => {
         const ascending = (values: number[]) => [...values].sort((a, b) => a - b);
         expect(heights).toHaveLength(450);
         expect(Math.min(...heights)).toBeGreaterThan(0);
-        // Ten steps too soft is as thick as ten too loud, and a note on the mark is not lost.
+        // Ten steps too soft is as thick as ten too loud, a note on the mark is not lost, and no
+        // bar is thicker than two staff positions.
         expect(ascending(heights)).toEqual(
-            ascending(off.map((velocity) => Math.max(Math.abs(velocity), 1) + 2)),
+            ascending(off.map((velocity) => Math.min(2 * STEP, Math.max(Math.abs(velocity), 1) + 2))),
         );
     });
 });
@@ -249,6 +251,56 @@ describe('what the unit dialog offers', () => {
             absoluteDuration: true,
             absoluteDurationChange: true,
         });
+        desk.dispose();
+    });
+});
+
+/**
+ * The notes stand on the Desk's rows, as on the describe desk's roll: by spelling, a row to each
+ * staff position the notes in scope reach, and the name of every C beside them.
+ */
+describe('where a note is drawn down the plot', () => {
+    /** The middle of a bar, down the plot. */
+    const middle = (rect: Element) => Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2;
+    const barOf = (note: { 'xml:id': string }) => document.querySelector(`svg rect[data-note="${note['xml:id']}"]`)!;
+    const octave = (name: string) => Number(document.querySelector(`[data-octave="${name}"]`)!.getAttribute('y'));
+
+    it('puts a C sharp on the row of its C, with its sharp, and a C under the name of its octave', () => {
+        const c = msm.in(0).notes().find((note) => note['midi.pitch'] === 60)!;
+        const cSharp = msm.in(0).notes().find((note) => note['midi.pitch'] === 61)!;
+        const desk = renderDesk(0);
+
+        const [cBar, sharpBar] = [barOf(c), barOf(cSharp)];
+        expect(Math.abs(middle(cBar) - octave('C4'))).toBeLessThan(1);
+        expect(middle(sharpBar)).toBeCloseTo(middle(cBar), 6);
+        // F major, as the notes have it: the C sharp departs from the key signature, and the C does not.
+        expect(document.querySelector(`[data-accidental="${cSharp['xml:id']}"]`)?.textContent).toBe('');
+        expect(document.querySelector(`[data-accidental="${c['xml:id']}"]`)).toBeNull();
+        expect(document.querySelector('[data-signature]')?.getAttribute('data-signature')).toBe('-1');
+
+        // Key by key, the C sharp is a row above its C, and no accidental is needed to tell them apart.
+        fireEvent.click(screen.getByRole('button', { name: 'Notes by their spelling' }));
+        expect(middle(barOf(c)) - middle(barOf(cSharp))).toBeCloseTo((STEP * 7) / 12, 6);
+        expect(document.querySelector('[data-accidental]')).toBeNull();
+        desk.dispose();
+    });
+
+    it('is as tall as the notes in scope reach, and keeps every one of them inside it however high it is written', () => {
+        // Träumerei reaches no higher than the B flat over the treble staff. A note at E7 is far
+        // over that, and the plot used to begin at F sharp 6, which drew such a note off its top.
+        const notes = msm.in(0).notes();
+        const high = { ...notes[0]!, 'midi.pitch': 100, pitchname: 'e', accidentals: 0, octave: 6 };
+        const desk = renderDesk(0, createMpm(), new Alignment([high, ...notes.slice(1)], msm.timeSignatures));
+
+        const plot = document.querySelector('svg rect[data-date]')!.closest('svg')!;
+        const height = Number(plot.getAttribute('height'));
+        for (const rect of desk.bars()) {
+            expect(Number(rect.getAttribute('y'))).toBeGreaterThanOrEqual(0);
+            expect(Number(rect.getAttribute('y')) + Number(rect.getAttribute('height'))).toBeLessThanOrEqual(height);
+        }
+        // The plot was 900 pixels tall whatever it held, and scrolled down as well as along.
+        expect(height).toBeLessThan(900);
+        expect(document.querySelector('[data-octave="C7"]')).not.toBeNull();
         desk.dispose();
     });
 });

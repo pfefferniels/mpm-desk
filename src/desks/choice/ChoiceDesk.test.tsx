@@ -87,11 +87,14 @@ interface MountOptions {
     pedals?: AlignedPedal[];
     /** Rows struck later or held longer than the rest, in milliseconds, by `note/reading`. */
     moved?: Record<string, { onset?: number; length?: number }>;
+    /** How a note is written and what it sounds, by note, where the middle C of every note will not do. */
+    pitches?: Record<string, Pick<AlignedNote, 'pitchname' | 'accidentals' | 'midi.pitch'>>;
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {} }: MountOptions = {}) => {
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {} }: MountOptions = {}) => {
     const pristine = alignment();
     pristine.pedals = pedals;
+    pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
     pristine.allNotes.forEach((row) => {
         const { onset = 0, length = 0 } = moved[`${row['xml:id']}/${row.source ?? ''}`] ?? {};
         row['milliseconds.date'] += onset;
@@ -267,6 +270,64 @@ describe('drawing the readings', () => {
             expect(error.mock.calls.flat().join(' ')).not.toMatch(/unique "key"/);
         } finally {
             error.mockRestore();
+        }
+    });
+});
+
+/**
+ * The roll gave each of a hundred keys a row, whatever the piece reached, and the readings of a
+ * note a row each, so that the second reading of a note stood on the row of the key above it. Now
+ * a note's readings share its row, and the rows are the staff positions the notes reach.
+ */
+describe('where a note is drawn down the roll', () => {
+    const pitches = {
+        a: { pitchname: 'c', accidentals: 0, 'midi.pitch': 60 },
+        b: { pitchname: 'c', accidentals: 1, 'midi.pitch': 61 },
+        c: { pitchname: 'e', accidentals: 0, 'midi.pitch': 64 },
+        d: { pitchname: 'c', accidentals: 0, 'midi.pitch': 72 },
+    };
+
+    /** Where the bars of a note begin and end down the roll: one for each reading, or one for all of them. */
+    const spans = (container: HTMLElement, id: string) =>
+        [...container.querySelectorAll(`rect[data-id="${id}"]`)].map((bar) => {
+            const top = Number(bar.getAttribute('y'));
+            return { top, bottom: top + Number(bar.getAttribute('height')) };
+        });
+    const middle = (bars: { top: number; bottom: number }[]) => (Math.min(...bars.map((bar) => bar.top)) + Math.max(...bars.map((bar) => bar.bottom))) / 2;
+
+    it('stands the readings of a note one under the other on the row of its spelling, and one bar for all across it', () => {
+        // The roll is as tall as the box it is drawn in, which a page lays out and jsdom does not.
+        const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+        try {
+            const { container, bar } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
+
+            // The readings of the C differ: a bar each, one under the other.
+            const [first, second] = spans(container, 'a');
+            expect(first!.bottom).toBeLessThanOrEqual(second!.top);
+            expect(first!.bottom - first!.top).toBeGreaterThan(4);
+
+            // Those of the C sharp agree: one bar, across the row the C's two share, with its sharp.
+            const [sharp, ...more] = spans(container, 'b');
+            expect(more).toEqual([]);
+            expect(middle([sharp!])).toBeCloseTo(middle([first!, second!]), 6);
+            expect(sharp!.bottom - sharp!.top).toBeGreaterThan(second!.bottom - first!.top - 1);
+            // E a third, two rows, over the C.
+            expect(container.querySelector('[data-accidental="b"]')?.textContent).toBe('\ue262');
+            expect(container.querySelector('[data-accidental="a"]')).toBeNull();
+            // Each C under the name of its octave, in the column beside the roll, seven rows apart.
+            const octave = (name: string) => Number(container.querySelector(`[data-octave="${name}"]`)!.getAttribute('y'));
+            const row = (octave('C4') - octave('C5')) / 7;
+            expect(middle(spans(container, 'a')) - middle(spans(container, 'c'))).toBeCloseTo(2 * row, 6);
+            expect(Math.max(...spans(container, 'c').map((span) => span.bottom))).toBeLessThan(first!.top);
+            expect(Math.abs(octave('C4') - middle(spans(container, 'a')))).toBeLessThan(1);
+            expect(Math.abs(octave('C5') - middle(spans(container, 'd')))).toBeLessThan(1);
+
+            // Key by key, the C sharp has a row of its own over the C, and no sharp.
+            fireEvent.click(within(bar).getByRole('button', { name: 'Notes by their spelling' }));
+            expect(middle(spans(container, 'b'))).toBeLessThan(Math.min(...spans(container, 'a').map((span) => span.top)));
+            expect(container.querySelector('[data-accidental]')).toBeNull();
+        } finally {
+            tall.mockRestore();
         }
     });
 });

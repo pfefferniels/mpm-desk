@@ -36,6 +36,11 @@ import type { LineGhost } from './useLineGhosts';
 import type { Clicked } from './useEventSelection';
 import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
+import { Accidental, Octaves } from '../pitch/marks';
+import { PitchLabels } from '../pitch/PitchGutter';
+import { gutterOf, notationOf, pitchedOf, reachOf, rowOf, rowsOf, writtenOf, yOf } from '../pitch/rows';
+import { accidentalSize } from '../pitch/smufl';
+import { accidentalOf } from '../pitch/staff';
 
 /** Which end of an event was grabbed, and so which of its two times the drag is about. */
 export type TimingAspect = 'onset' | 'duration';
@@ -66,11 +71,22 @@ interface TimingRollProps {
     editable?: boolean;
     /** What the selected calls corrected, by note or pedal id — see `../evidence.ts`. */
     evidence?: ReadonlySet<string>;
+    /** By their spelling, a row to each staff position, or key by key: see `../pitch/rows.ts`. */
+    spelled?: boolean;
 }
 
-const PITCH_LOW = 21;
-const PITCH_HIGH = 108;
+/** The notes' share of the height: the room for the key signature, and the rows under it. */
 const ROLL_HEIGHT = 300;
+/** Above the rows, the room the key signature stands in beside them: just over the top row, and never higher than this. */
+const HEAD = 30;
+const SIGNATURE_Y = 16;
+/**
+ * The tallest a row is drawn. A note is dragged by its body, and the taller it is the easier it is
+ * to take, but past this a narrow piece would be drawn as a few fat bars.
+ */
+const MOST = 14;
+/** What parts a note from one on the row next to it. */
+const NOTE_GAP = 1.5;
 const MARGIN = 20;
 /**
  * Taller than the band the choice desk compares readings in: a position is dragged here, and at
@@ -78,14 +94,8 @@ const MARGIN = 20;
  */
 const CORRECTIONS_PEDAL_AREA = 160;
 const CHART_HEIGHT = ROLL_HEIGHT + PEDAL_GUTTER + CORRECTIONS_PEDAL_AREA + MARGIN;
-const NOTE_HEIGHT = ROLL_HEIGHT / (PITCH_HIGH - PITCH_LOW + 1);
 /** How near the right edge counts as grabbing the release rather than the body, in pixels. */
 const EDGE_PIXELS = 6;
-
-const pitchY = (pitch: number) =>
-    ((PITCH_HIGH - Math.min(PITCH_HIGH, Math.max(PITCH_LOW, pitch))) /
-        (PITCH_HIGH - PITCH_LOW + 1)) *
-    ROLL_HEIGHT;
 
 /** The press a line gesture is on, and its line as the gesture found it. */
 interface EditedPress {
@@ -160,6 +170,12 @@ const withPreview = (
  * body drops the press. An alt-press on an empty stretch of a lane adds a press there.
  *
  * A note or a press a selected call corrected is outlined in the evidence colour.
+ *
+ * **The notes stand on the Desk's rows**, as on the describe desk's roll (`../pitch/rows.ts`): by
+ * their spelling, a row to each staff position from the lowest note in scope to the highest, the
+ * name of every C beside them and a line under it; or key by key. Every note is as tall as its row
+ * allows, whatever its velocity: it is what is taken hold of, and its velocity is corrected on the
+ * other plot.
  */
 export const TimingRoll = ({
     msm,
@@ -175,6 +191,7 @@ export const TimingRoll = ({
     lineGhosts,
     editable = true,
     evidence,
+    spelled = true,
 }: TimingRollProps) => {
     const stretchX = usePhysicalZoom();
     const svgRef = useRef<SVGSVGElement>(null);
@@ -189,6 +206,20 @@ export const TimingRoll = ({
             ),
         [msm, part],
     );
+
+    // The key signature is read off the whole piece; the rows reach only what is in scope.
+    const notation = useMemo(() => notationOf(msm.allNotes.map(pitchedOf)), [msm]);
+    const writtenNote = (note: (typeof notes)[number]) => writtenOf(notation, pitchedOf(note));
+    const rows = rowsOf({
+        top: HEAD,
+        room: ROLL_HEIGHT - HEAD,
+        spelled,
+        reach: reachOf(notes.map(writtenNote)),
+        most: MOST,
+    });
+    const noteHeight = Math.max(2, rows.rowHeight - NOTE_GAP);
+    const signSize = accidentalSize(rows.rowHeight);
+    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(spelled, notation.signature));
 
     const lineDraft = preview?.aspect === 'line' ? preview : undefined;
     const presses = useMemo(
@@ -362,6 +393,7 @@ export const TimingRoll = ({
     };
 
     const marks: JSX.Element[] = [];
+    const signs: JSX.Element[] = [];
     const bodies: JSX.Element[] = [];
 
     const ghostFor = (id: string, x: number, right: number, y: number) => {
@@ -398,11 +430,28 @@ export const TimingRoll = ({
         const { dx, dw } = displacementOf(id);
         const x = onsetSeconds(note) * stretchX + dx;
         const rectWidth = Math.max(1, soundedSeconds(note) * stretchX + dw);
-        const y = pitchY(note['midi.pitch']);
+        const written = writtenNote(note);
+        const middle = yOf(rows, rowOf(rows, written));
+        const y = middle - noteHeight / 2;
         const isSelected = selected.has(id);
         const isEvidence = evidence?.has(id) ?? false;
 
-        marks.push(...ghostFor(id, x, x + rectWidth, y + NOTE_HEIGHT / 2));
+        marks.push(...ghostFor(id, x, x + rectWidth, middle));
+
+        const alter = spelled ? accidentalOf(written, notation.signature) : null;
+        if (alter !== null)
+            signs.push(
+                <Accidental
+                    key={`sign_${id}_${String(i)}`}
+                    id={id}
+                    alter={alter}
+                    right={x - 2.5}
+                    y={middle}
+                    size={signSize}
+                    fill={isSelected ? SELECTED : 'black'}
+                    fillOpacity={0.55}
+                />,
+            );
 
         bodies.push(
             <rect
@@ -412,7 +461,7 @@ export const TimingRoll = ({
                 x={x}
                 y={y}
                 width={rectWidth}
-                height={Math.max(2, NOTE_HEIGHT - 0.5)}
+                height={noteHeight}
                 fill={isSelected ? SELECTED : 'black'}
                 fillOpacity={isSelected ? 0.75 : 0.45}
                 stroke={isSelected ? SELECTED_EDGE : isEvidence ? EVIDENCE_COLOUR : 'none'}
@@ -488,15 +537,17 @@ export const TimingRoll = ({
 
     return (
         // The lane names have a column of their own beside the scroller, as on `ChoiceDesk`, so
-        // `sustain` still says which rail it belongs to once the roll has been scrolled on. Both
-        // halves are `CHART_HEIGHT` tall over the same viewBox extent, so a name meets its line.
+        // `sustain` still says which rail it belongs to once the roll has been scrolled on, and the
+        // name of each C its row. Both halves are `CHART_HEIGHT` tall over the same viewBox
+        // extent, so a name meets its line.
         <div style={{ display: 'flex', alignItems: 'flex-start' }}>
             <svg
                 style={{ flex: '0 0 auto' }}
-                width={PEDAL_LABEL_WIDTH}
+                width={gutter}
                 height={CHART_HEIGHT}
-                viewBox={[-PEDAL_LABEL_WIDTH, 0, PEDAL_LABEL_WIDTH, CHART_HEIGHT].join(' ')}
+                viewBox={[-gutter, 0, gutter, CHART_HEIGHT].join(' ')}
             >
+                <PitchLabels rows={rows} signature={notation.signature} signatureY={Math.max(SIGNATURE_Y, rows.first - 14)} left={-gutter} />
                 <PedalLaneLabels lanes={lanes} />
             </svg>
 
@@ -519,6 +570,7 @@ export const TimingRoll = ({
                     onMouseUp={endDrag}
                     onMouseLeave={endDrag}
                 >
+                    <Octaves rows={rows} width={width} stroke="#e5e7eb" />
                     <PedalRails lanes={lanes} width={width} />
                     {/* Under everything: the one thing an empty stretch of a lane takes is a new
                         press — in the editor. */}
@@ -535,6 +587,7 @@ export const TimingRoll = ({
                         />
                     ))}
                     {marks}
+                    {signs}
                     {bodies}
                 </svg>
             </div>
