@@ -15,6 +15,7 @@ import { rangeCovering } from "../dateRange"
 import { PlotSwitch, type Plot } from "../PlotSwitch"
 import { selectNotes, selectorWords } from "../selection"
 import { usePlotInFront } from "../usePlotInFront"
+import { SpelledToggle } from "../pitch/SpelledToggle"
 import { useEditable } from "../../hooks/Editing"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useScoreDocument } from "../../hooks/ScoreDocument"
@@ -122,6 +123,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
     // Which plot is in front, and so which of the readings' aspects a choice made now takes.
     const [plot, setPlot] = usePlotInFront(plotOf, 'timing')
+    // How the timing roll draws its notes: kept here, so that it outlasts a turn on the velocity plot.
+    const [spelled, setSpelled] = useState(true)
 
     const [scope, setScope] = useState<Scope>()
     const [choosing, setChoosing] = useState(false)
@@ -309,6 +312,12 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
                 <HearTools playback={playback} versions={versions} passage={passage} />
 
+                {plot === 'timing' && (
+                    <ToolGroup label='Roll'>
+                        <SpelledToggle spelled={spelled} onChange={setSpelled} />
+                    </ToolGroup>
+                )}
+
                 {/*
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
                     selected: a choice with no scope is the documented way to take a reading for the
@@ -355,6 +364,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                         pressStates={presses}
                         selectedPresses={selectedPresses}
                         onPress={editable ? onPress : undefined}
+                        spelled={spelled}
                     />
                 )}
             </Box>

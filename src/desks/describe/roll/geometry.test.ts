@@ -12,25 +12,22 @@ import {
     msOf,
     notationOf,
     noteAt,
-    octavesOf,
     PEDAL,
     pedalRowsOf,
     pedalY,
     placeNotes,
-    reachOf,
     rectOf,
-    rowOf,
     scaleOf,
     solid,
     STAFF_STEP,
     tall,
     TOP,
     xOf,
-    yOf,
     type Drawing,
     type Frame,
 } from './geometry';
-import { accidentalBaseline, accidentalSize } from './smufl';
+import { octavesOf, reachOf, rowOf, yOf } from '../../pitch/rows';
+import { accidentalBaseline, accidentalSize } from '../../pitch/smufl';
 import type { RollNote, Sounded } from './types';
 
 const LETTERS = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];

@@ -400,6 +400,45 @@ describe('the timing roll', () => {
         expect(screen.getByText('sustain')).toBeInTheDocument();
     });
 
+    /**
+     * The roll gave each of the 88 keys a row of 300 pixels, so a note was three pixels tall
+     * whatever the piece reached. Now it gives a row to each staff position the notes reach.
+     */
+    it('stands each note on the row of its spelling, as tall as the rows allow, and a C under the name of its octave', () => {
+        mount([], {
+            notes: [
+                note('c', 0),
+                note('c-sharp', 720, { accidentals: 1, 'midi.pitch': 61 }),
+                note('e', 1440, { pitchname: 'e', 'midi.pitch': 64 }),
+            ],
+        });
+        showRoll();
+
+        const box = (id: string) => {
+            const rect = element(`rect[data-id="${id}"]`);
+            const y = Number(rect.getAttribute('y'));
+            const height = Number(rect.getAttribute('height'));
+            return { middle: y + height / 2, height };
+        };
+        const [c, sharp, e] = [box('c'), box('c-sharp'), box('e')];
+        expect(c.height).toBeGreaterThan(10);
+        expect(sharp.middle).toBeCloseTo(c.middle, 6);
+        // A third is two staff positions, each a little taller than the note on it.
+        expect(c.middle - e.middle).toBeCloseTo(2 * (c.height + 1.5), 6);
+        expect(element('[data-accidental="c-sharp"]').textContent).toBe('');
+        expect(document.querySelector('[data-accidental="c"]')).toBeNull();
+        expect(Math.abs(Number(element('[data-octave="C4"]').getAttribute('y')) - c.middle)).toBeLessThan(1);
+
+        // Key by key, the C sharp is a row over its C, and needs no sharp to be told from it.
+        act(() => {
+            screen.getByRole('button', { name: 'Notes by their spelling' }).click();
+        });
+        const [keyC, keySharp, keyE] = [box('c'), box('c-sharp'), box('e')];
+        expect(keyC.middle - keySharp.middle).toBeCloseTo(keyC.height + 1.5, 6);
+        expect(keyC.middle - keyE.middle).toBeCloseTo(4 * (keyC.height + 1.5), 6);
+        expect(document.querySelector('[data-accidental]')).toBeNull();
+    });
+
     /** The corners of one pedal line, as numbers. */
     const pedalCorners = (id: string) => {
         const points = document.querySelector(`polyline[data-line="${id}"]`)?.getAttribute('points');

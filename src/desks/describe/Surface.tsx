@@ -20,6 +20,7 @@ import { Pen } from './Pen';
 import type { DescribePlayback } from './playback';
 import { RemarkCard } from './RemarkCard';
 import { DescribeRoll, type DescribeRollProps } from './roll/DescribeRoll';
+import { SpelledToggle } from '../pitch/SpelledToggle';
 import { xOf } from './roll/geometry';
 import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
@@ -394,14 +395,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     />
                 </ToolGroup>
                 <ToolGroup label="Roll">
-                    <ToolbarToggle
-                        selected={view.spelled}
-                        tooltip="Draw the notes by their spelling, a row to each staff position and both hands on one system, or key by key"
-                        label="Notes by their spelling"
-                        onChange={(spelled) => setView((held) => ({ ...held, spelled }))}
-                    >
-                        Spelled
-                    </ToolbarToggle>
+                    <SpelledToggle spelled={view.spelled} onChange={(spelled) => setView((held) => ({ ...held, spelled }))} />
                     <ToolbarToggle
                         selected={view.shadows}
                         tooltip="Behind each note, in gray: the note as the base text has it, the readings chosen and corrected"

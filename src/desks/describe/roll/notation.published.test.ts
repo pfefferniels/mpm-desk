@@ -8,7 +8,7 @@ import { describe as runDescription, type DescriptionRun } from '../../../fittin
 import { loadPublished, type Published } from '../../../../tests/fitting/description/published';
 import { groundOf, notesOf, spellingOf } from '../adapter';
 import { notationOf } from './geometry';
-import { accidentalOf, writes } from './staff';
+import { accidentalOf, writes } from '../../pitch/staff';
 import type { RollGrace, RollNote } from './types';
 
 let published: Published;

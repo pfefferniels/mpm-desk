@@ -23,13 +23,22 @@ import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { Add, Clear } from "@mui/icons-material"
 import { ArticulationOverlay } from "./ArticulationOverlay"
 import { barThickness } from "./barThickness"
+import { articulationRowsOf, SIGNATURE_Y } from "./rows"
+import { Accidental, Octaves } from "../pitch/marks"
+import { PitchGutter } from "../pitch/PitchGutter"
+import { SpelledToggle } from "../pitch/SpelledToggle"
+import { accidentalSize } from "../pitch/smufl"
+import { useTheme } from "@mui/material/styles"
 
 interface ArticulatedNoteProps extends SVGProps<SVGRectElement> {
     note: AlignedNote
     /** What the MPM does not yet explain about this note — where its recorded span went. */
     residual: Residual
     stretchX: number
-    stretchY: number
+    /** The middle of the note's row. */
+    y: number
+    /** By spelling, the accidental the note is drawn with, and how large; null where it has none. */
+    accidental: { alter: number; size: number } | null
 
     selected: boolean
     /** One of the selected calls was fitted to this note — see `../evidence.ts`. */
@@ -37,7 +46,7 @@ interface ArticulatedNoteProps extends SVGProps<SVGRectElement> {
     onClick: MouseEventHandler
 }
 
-const ArticulatedNote = ({ note, residual, stretchX, stretchY, onClick, selected, evidence, ...svgProps }: ArticulatedNoteProps) => {
+const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, selected, evidence, ...svgProps }: ArticulatedNoteProps) => {
     const { play, stop } = usePiano()
     const { slice } = useNotes()
 
@@ -75,14 +84,24 @@ const ArticulatedNote = ({ note, residual, stretchX, stretchY, onClick, selected
         stop()
     }
 
-    const max = 90 // 127
-
     return (
         <g onClick={onClick}>
+            {accidental && (
+                <Accidental
+                    id={note['xml:id']}
+                    alter={accidental.alter}
+                    right={isOnset * stretchX - 2.5}
+                    y={y}
+                    size={accidental.size}
+                    fill='black'
+                    fillOpacity={0.55}
+                />
+            )}
             <rect
                 data-date={note.date}
+                data-note={note['xml:id']}
                 x={isOnset * stretchX}
-                y={(max - note["midi.pitch"]) * stretchY - thickness / 2}
+                y={y - thickness / 2}
                 width={Math.max(1, ((isOnset + isDuration) * stretchX) - (isOnset * stretchX))}
                 height={thickness}
                 rx={2}
@@ -100,8 +119,8 @@ const ArticulatedNote = ({ note, residual, stretchX, stretchY, onClick, selected
                 stroke='black'
                 x1={(isOnset + isDuration) * stretchX}
                 x2={(isOnset + isDuration) * stretchX}
-                y1={(max - note["midi.pitch"]) * stretchY - 2}
-                y2={(max - note["midi.pitch"]) * stretchY + 2}
+                y1={y - 2}
+                y2={y + 2}
                 onMouseOver={handleMouseOver}
                 onMouseOut={handleMouseOut}
             />
@@ -110,8 +129,8 @@ const ArticulatedNote = ({ note, residual, stretchX, stretchY, onClick, selected
                 stroke='black'
                 x1={(isOnset + shouldDuration) * stretchX}
                 x2={(isOnset + shouldDuration) * stretchX}
-                y1={(max - note["midi.pitch"]) * stretchY - 7}
-                y2={(max - note["midi.pitch"]) * stretchY + 7}
+                y1={y - 7}
+                y2={y + 7}
                 onMouseOver={handleMouseOver}
                 onMouseOut={handleMouseOut}
                 strokeDasharray='1 1'
@@ -120,7 +139,7 @@ const ArticulatedNote = ({ note, residual, stretchX, stretchY, onClick, selected
             {hovered && (
                 <text
                     x={isOnset * stretchX + 2}
-                    y={(max - note["midi.pitch"]) * stretchY - 13}
+                    y={y - 13}
                     fontSize={10}
                     fill="black"
                 >
@@ -142,18 +161,25 @@ export type UnitWithDef = {
 /**
  * Where articulations are fitted: each note's recorded span against its notated one, at its pitch.
  *
+ * The notes stand on the Desk's rows, as on the describe desk's roll (`./rows.ts`): by their
+ * spelling, a row to each staff position from the lowest note in scope to the highest, the name of
+ * every C beside them and a line under it; or key by key, as the toolbar says.
+ *
  * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a written
  * articulation marks the notes of its unit in the evidence colour (`../evidence.ts`).
  *
- * In the viewer the desk only reads. No toolbar, since the unit and the default exist to write
- * one; a click on a note with no articulation starts no unit. A note still sounds on hover, and an
- * articulated note or an overlay still selects the call that wrote it.
+ * In the viewer the desk only reads. The toolbar offers only how the notes are drawn, since the
+ * unit and the default exist to write one; a click on a note with no articulation starts no unit.
+ * A note still sounds on hover, and an articulated note or an overlay still selects the call that
+ * wrote it.
  */
 export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: ScopedTransformerViewProps<InsertArticulation | MakeDefaultArticulation>) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const editable = useEditable()
     const [currentUnit, setCurrentUnit] = useState<UnitWithDef>()
     const [unitDialogOpen, setUnitDialogOpen] = useState(false)
+    const [spelled, setSpelled] = useState(true)
+    const { palette } = useTheme()
 
     const scrollContainerRef = useScrollRegistration('articulation-desk', 'symbolic');
 
@@ -173,7 +199,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     }
 
     const stretchX = useSymbolicZoom()
-    const stretchY = 8
 
     // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
     // what leaves a residual to plot: the type system catching up with that, not a case being
@@ -181,6 +206,10 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     if (!residual) return null
 
     const artics = performedInstructions(mpm, 'articulation', part)
+
+    const allNotes = msm.in(part).notes()
+    const placed = articulationRowsOf(msm.allNotes, allNotes, spelled)
+    const signSize = accidentalSize(placed.rows.rowHeight)
 
     const articulatedNotes = []
     for (const [, notes] of msm.in(part).chords()) {
@@ -190,6 +219,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
             })
 
             const active = effectiveArtic?.id !== undefined && activeElements.includes(effectiveArtic.id)
+            const alter = placed.accidentalOf(note)
 
             articulatedNotes.push((
                 <ArticulatedNote
@@ -197,7 +227,8 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                     note={note}
                     residual={residual}
                     stretchX={stretchX}
-                    stretchY={stretchY}
+                    y={placed.yOf(note)}
+                    accidental={alter === null ? null : { alter, size: signSize }}
                     selected={currentUnit?.notes.includes(note) || false}
                     evidence={activeEvidence.has(note['xml:id'])}
                     fill={active ? 'red' : effectiveArtic ? 'orange' : 'gray'}
@@ -240,8 +271,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
         }
     }
 
-    const allNotes = msm.in(part).notes()
-
     const overlays = artics.map((artic, index) => {
         const def = getDefinition(mpm, 'articulationDef', artic.nameRef)
         return (
@@ -252,7 +281,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                 notes={allNotes}
                 residual={residual}
                 stretchX={stretchX}
-                stretchY={stretchY}
+                yOf={placed.yOf}
                 active={artic.id !== undefined && activeElements.includes(artic.id)}
                 onClick={() => artic.id && setActiveElement(artic.id)}
             />
@@ -260,68 +289,80 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     })
 
     return (
-        <div ref={scrollContainerRef} style={{ width: '100vw', overflow: 'scroll', position: 'relative' }}>
-            {editable && <DeskToolbar>
-                {/*
-                    Unlabelled: a group caption is never the desk's own name.
-
-                    The two unit controls stay mounted and disabled, with the readout between them
-                    carrying the signal. Behind a `{currentUnit && …}` guard they would materialise
-                    on the first click and shove the permanent `Insert Default` to the right,
-                    leaving the one always-available control the one that never holds still.
-                */}
-                <ToolGroup>
-                    <ToolbarButton
-                        primary
-                        icon={<Add fontSize='small' />}
-                        label='Insert'
-                        tooltip={currentUnit
-                            ? 'Name this unit and write an articulation for its notes'
-                            : 'Click a note on the plot to start a unit first'}
-                        disabled={!currentUnit}
-                        onClick={() => setUnitDialogOpen(true)}
-                    >
-                        Insert
-                    </ToolbarButton>
+        <div style={{ display: 'flex', alignItems: 'flex-start', width: '100vw' }}>
+            <DeskToolbar>
+                {editable && (<>
                     {/*
-                        The note count, not `currentUnit.name`. The name looks like the identifier
-                        to reach for and is not one: a unit is born with `name: v4()` and only ever
-                        gets a readable name inside `UnitDialog`, whose result goes straight to
-                        `insert` and then clears the unit — so the name this bar could ever show is
-                        a raw UUID, every time. What the user is actually building by clicking is
-                        the set of notes, so that is what the readout counts.
-                    */}
-                    <ToolStatus width={112}>
-                        {currentUnit ? `${currentUnit.notes.length} notes` : 'no unit'}
-                    </ToolStatus>
-                    <ToolbarButton
-                        icon={<Clear fontSize='small' />}
-                        label='Clear Unit'
-                        tooltip={currentUnit
-                            ? 'Drop the unit and start selecting again'
-                            : 'No unit to clear'}
-                        disabled={!currentUnit}
-                        onClick={() => setCurrentUnit(undefined)}
-                    >
-                        Clear Unit
-                    </ToolbarButton>
-                </ToolGroup>
-                <ToolGroup label='Default'>
-                    <ToolbarButton
-                        icon={<Add fontSize='small' />}
-                        label='Insert Default'
-                        tooltip='Write the part-wide default articulation, which needs no selection'
-                        onClick={makeDefault}
-                    >
-                        Insert Default
-                    </ToolbarButton>
-                </ToolGroup>
-            </DeskToolbar>}
+                        Unlabelled: a group caption is never the desk's own name.
 
-            <svg width={msm.end * stretchX} height={900}>
-                {overlays}
-                {articulatedNotes}
-            </svg>
+                        The two unit controls stay mounted and disabled, with the readout between them
+                        carrying the signal. Behind a `{currentUnit && …}` guard they would materialise
+                        on the first click and shove the permanent `Insert Default` to the right,
+                        leaving the one always-available control the one that never holds still.
+                    */}
+                    <ToolGroup>
+                        <ToolbarButton
+                            primary
+                            icon={<Add fontSize='small' />}
+                            label='Insert'
+                            tooltip={currentUnit
+                                ? 'Name this unit and write an articulation for its notes'
+                                : 'Click a note on the plot to start a unit first'}
+                            disabled={!currentUnit}
+                            onClick={() => setUnitDialogOpen(true)}
+                        >
+                            Insert
+                        </ToolbarButton>
+                        {/*
+                            The note count, not `currentUnit.name`. The name looks like the identifier
+                            to reach for and is not one: a unit is born with `name: v4()` and only ever
+                            gets a readable name inside `UnitDialog`, whose result goes straight to
+                            `insert` and then clears the unit — so the name this bar could ever show is
+                            a raw UUID, every time. What the user is actually building by clicking is
+                            the set of notes, so that is what the readout counts.
+                        */}
+                        <ToolStatus width={112}>
+                            {currentUnit ? `${currentUnit.notes.length} notes` : 'no unit'}
+                        </ToolStatus>
+                        <ToolbarButton
+                            icon={<Clear fontSize='small' />}
+                            label='Clear Unit'
+                            tooltip={currentUnit
+                                ? 'Drop the unit and start selecting again'
+                                : 'No unit to clear'}
+                            disabled={!currentUnit}
+                            onClick={() => setCurrentUnit(undefined)}
+                        >
+                            Clear Unit
+                        </ToolbarButton>
+                    </ToolGroup>
+                    <ToolGroup label='Default'>
+                        <ToolbarButton
+                            icon={<Add fontSize='small' />}
+                            label='Insert Default'
+                            tooltip='Write the part-wide default articulation, which needs no selection'
+                            onClick={makeDefault}
+                        >
+                            Insert Default
+                        </ToolbarButton>
+                    </ToolGroup>
+                </>)}
+                <ToolGroup label='Roll'>
+                    <SpelledToggle spelled={spelled} onChange={setSpelled} />
+                </ToolGroup>
+            </DeskToolbar>
+
+            {/* The names of the octaves have a column of their own beside the scroller, as on the
+                describe desk's roll, so that they stay in sight once the plot has been scrolled on. */}
+            <PitchGutter rows={placed.rows} signature={placed.notation.signature} signatureY={SIGNATURE_Y} height={placed.height} />
+
+            <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', position: 'relative' }}>
+                <svg width={msm.end * stretchX} height={placed.height} style={{ display: 'block' }}>
+                    <Octaves rows={placed.rows} width={msm.end * stretchX} stroke={palette.divider} />
+                    {overlays}
+                    {articulatedNotes}
+                </svg>
+            </div>
 
             {(unitDialogOpen && currentUnit) && (
                 <UnitDialog
