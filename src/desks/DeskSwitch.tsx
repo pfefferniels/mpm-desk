@@ -515,6 +515,10 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: '⌥-press an empty lane', does: 'add a press there', edits: true },
                 { gesture: 'Hover a dot', does: 'sound the chord there, on the Velocity plot' },
                 {
+                    gesture: 'Rest on a dot of several notes',
+                    does: 'open it into its notes by name, each to press and drag on its own; its “all” slot is the whole dot',
+                },
+                {
                     gesture: 'Expand…',
                     does: 'map a range of recorded values onto another, for the selection or, with none, for everything',
                     edits: true,

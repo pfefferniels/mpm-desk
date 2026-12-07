@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useReducer, useState } from 'react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
@@ -491,6 +491,151 @@ describe('the toolbar', () => {
         const filled = document.querySelectorAll('.MuiButton-contained');
         expect(filled).toHaveLength(1);
         expect(filled[0]).toHaveAccessibleName('Apply');
+    });
+});
+
+/**
+ * A chord struck at one velocity is one dot, and pressing it is about every note of it. Resting on
+ * it opens it into its notes, so that one of them can be corrected on its own.
+ */
+describe('a dot of several notes', () => {
+    /** C, E and G struck together at 50, and a note of its own after them. */
+    const chord = () => [
+        note('a', 0, { velocity: 50 }),
+        note('b', 0, { velocity: 50, pitchname: 'e', 'midi.pitch': 64 }),
+        note('c', 0, { velocity: 50, pitchname: 'g', 'midi.pitch': 67 }),
+        note('d', 720, { velocity: 70 }),
+    ];
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    /** Rest the pointer on the dot at `date` for as long as `ms`. */
+    const restOn = (date: number, ms = 250) => {
+        fireEvent.mouseOver(dotAt(date));
+        act(() => {
+            vi.advanceTimersByTime(ms);
+        });
+    };
+
+    const opened = () => document.querySelector('[data-chord]');
+    const slot = (key: string) => element(`[data-slot="${key}"]`);
+    /** Where a slot's dot is drawn: higher on the plot is a smaller number. */
+    const heightOf = (key: string) => Number(slot(key).querySelector('circle')?.getAttribute('cy'));
+    const escape = () => {
+        act(() => {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        });
+    };
+
+    it('opens into its notes, by name, once the pointer rests on it', () => {
+        mount([], { notes: chord() });
+
+        restOn(0);
+
+        expect(opened()).toHaveAttribute('data-chord', '0:50');
+        expect([...opened()!.querySelectorAll('text')].map((label) => label.textContent)).toEqual([
+            'all',
+            'C4',
+            'E4',
+            'G4',
+        ]);
+        // The notes sit where the dot does, at the velocity they were struck at.
+        expect(heightOf('a')).toBe(heightOf('all'));
+        expect(heightOf('c')).toBe(heightOf('all'));
+    });
+
+    it('stays shut under a pointer that passes over it', () => {
+        mount([], { notes: chord() });
+
+        restOn(0, 50);
+        fireEvent.mouseOut(dotAt(0));
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+
+        expect(opened()).toBeNull();
+    });
+
+    it('leaves a dot of one note as it is', () => {
+        mount([], { notes: chord() });
+
+        restOn(720);
+
+        expect(opened()).toBeNull();
+    });
+
+    it('drags one of its notes on its own', () => {
+        const { addTransformer } = mount([], { notes: chord() });
+
+        restOn(0);
+        drag(slot('b'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
+        clickToolbarButton('Apply +5 to 1 note');
+
+        expect(sentOptions(addTransformer)).toEqual({
+            noteIDs: ['b'],
+            scope: 'global',
+            aspect: 'velocity',
+            change: 5,
+        });
+    });
+
+    it('drags every note by the slot of the dot itself', () => {
+        const { addTransformer } = mount([], { notes: chord() });
+
+        restOn(0);
+        drag(slot('all'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
+        clickToolbarButton('Apply +5 to 3 notes');
+
+        expect(sentOptions(addTransformer)).toEqual({
+            noteIDs: ['a', 'b', 'c'],
+            scope: 'global',
+            aspect: 'velocity',
+            change: 5,
+        });
+    });
+
+    it('stays open while it holds a note dragged away from the others', () => {
+        mount([], { notes: chord() });
+
+        restOn(0);
+        drag(slot('b'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
+        fireEvent.mouseLeave(opened()!);
+
+        // Closed, it could not show that E moved and C and G did not.
+        expect(opened()).not.toBeNull();
+        expect(heightOf('b')).toBeLessThan(heightOf('a'));
+        expect(heightOf('c')).toBe(heightOf('a'));
+
+        escape();
+
+        expect(opened()).toBeNull();
+        expect(dotAt(0)).toBeInTheDocument();
+    });
+
+    it('shuts once the pointer leaves it, with nothing of it held', () => {
+        mount([], { notes: chord() });
+
+        restOn(0);
+        fireEvent.mouseLeave(opened()!);
+
+        expect(opened()).toBeNull();
+    });
+
+    it('opens in the viewer too, where its notes are named and nothing more', () => {
+        const { addTransformer } = mount([], { editable: false, notes: chord() });
+
+        restOn(0);
+        expect(opened()).not.toBeNull();
+
+        drag(slot('b'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 40 });
+
+        expect(slot('b').querySelector('circle')?.getAttribute('stroke-width')).toBe('1');
+        expect(addTransformer).not.toHaveBeenCalled();
     });
 });
 
