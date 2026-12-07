@@ -65,4 +65,21 @@ describe('a desk’s help', () => {
         expect(screen.getByText(help.summary)).toBeInTheDocument();
         expect(screen.queryByText('Drag in Draw mode')).not.toBeInTheDocument();
     });
+
+    it('keys the marks of a desk whose legend says them in a word, in the editor and the viewer alike', () => {
+        const keyed: DeskHelp = {
+            summary: help.summary,
+            key: [{ mark: 'Struck through', means: 'a reading a choice set aside' }],
+        };
+
+        open(false, keyed);
+        expect(screen.getByText('Key')).toBeInTheDocument();
+        expect(screen.getByText('Struck through')).toBeInTheDocument();
+        expect(screen.getByText('a reading a choice set aside')).toBeInTheDocument();
+    });
+
+    it('has no key where the desk gives none', () => {
+        open(true);
+        expect(screen.queryByText('Key')).not.toBeInTheDocument();
+    });
 });

@@ -36,7 +36,7 @@ export interface NoteDifference {
 }
 
 /** Further apart than {@link AGREE_MS}: a difference worth showing. */
-export const apart = (ms: number): boolean => Math.abs(ms) > AGREE_MS
+const apart = (ms: number): boolean => Math.abs(ms) > AGREE_MS
 
 /**
  * How the readings of one score note differ.

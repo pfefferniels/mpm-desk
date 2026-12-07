@@ -1,5 +1,6 @@
-import type { MouseEvent } from "react"
+import type { MouseEvent, ReactNode } from "react"
 import type { AlignedNote } from "../../fitting/alignment"
+import type { Preferred } from "./readings"
 
 /**
  * Behind the readings of a note followed here from another desk: a highlighter's amber, which no
@@ -35,9 +36,6 @@ export const SET_ASIDE_OPACITY = 0.45
  */
 export const struck = (text: string): string => [...text].map(character => `${character}\u0336`).join('')
 
-/** How tall either plot of the readings is: what is left of the window under the toolbar. */
-export const PLOT_HEIGHT = 'calc(100vh - 370px)'
-
 /** What the two plots of the readings share: who is drawn how, and what a click on a note does. */
 export interface ReadingsPlotProps {
     /** Every reading, in the order the desk colours them. */
@@ -62,4 +60,8 @@ export interface ReadingsPlotProps {
      * velocity plot every note a dot stands for. Absent in the viewer, where a choice is not made.
      */
     onNote?: (e: MouseEvent<Element>, ids: readonly string[], date: number) => void
+    /** Every reading every `MakeChoice` prefers, of which the plot marks those of what it shows. */
+    choices: readonly Preferred[]
+    /** Which colour is which reading, set over the plot under the choices. */
+    legend: ReactNode
 }

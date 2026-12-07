@@ -13,10 +13,14 @@ import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolStatus } from "../../components/toolbar/ToolStatus"
-import type { PressState, Readings } from "./readings"
+import { useEditable } from "../../hooks/Editing"
+import type { Preferred, PressState, Readings } from "./readings"
 import { AGREE_MS, timingDifferences, type NoteDifference } from "./differences"
-import { DIFFERENCE_AREA, DifferenceLaneLabels, DifferenceLanes } from "./DifferenceLanes"
-import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, PLOT_HEIGHT, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { ChoiceLane, ChoiceLaneLabel } from "./ChoiceLane"
+import { layChoices, type Reach } from "./choiceLane"
+import { PlotLegend } from "./ReadingsLegend"
+import { useHeightOf } from "./measure"
+import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
 import { Strike } from "./Strike"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchLabels } from "../pitch/PitchGutter"
@@ -56,17 +60,30 @@ const makeCurlyBrace = (x1: number, y1: number, x2: number, y2: number, w: numbe
         " T " + tx1 + " " + ty1);
 }
 
-/** What parts the readings of one note from those of a note on the next row. */
-const ROW_GAP = 1.5
+/**
+ * The tallest a row is drawn: past it, a narrow piece would be a few fat rows. The bars of a note
+ * the readings differ on reach past their row, so the row need only be as tall as the eye needs
+ * to tell one from the next.
+ */
+const ROW_MOST = 24
 
-/** How far the brace that holds the readings of a note together reaches before its onset. */
-const BRACE = 5
+/** How tall the one bar of a note every reading times alike is, of its row: thin, as it is the background. */
+const AGREED_SHARE = 0.4
+const AGREED_MOST = 6
+
+/** How tall the bar of each reading of a note they differ on is, of the row, and at least and at most. */
+const READING_SHARE = 0.85
+const READING_LEAST = 5
+const READING_MOST = 14
 
 /** What parts the bar of one reading of a note from the next. */
-const READING_GAP = 1
+const READING_GAP = 2
 
-/** The tallest a reading's share of a row is drawn: past it, a narrow piece would be a few fat bars. */
-const READING_MOST = 7
+/** How far the brace that holds the readings of a note together reaches before its onset. */
+const BRACE = 9
+
+/** Around the bars of a note the readings differ on, cleared of what they stand over. */
+const HALO = 2
 
 /** Above the rows, the room the key signature stands in beside them: just over the top row, wherever that is. */
 const HEAD = 30
@@ -113,10 +130,12 @@ interface NoteReadingsProps {
  * reading, in no reading's colour, so it does not read as one take with the others missing. In
  * the viewer it opens the symbol they share.
  *
- * The bars share the note's row, one under the other in the order the readings are coloured, so
- * that the readings of a note never stand on the row of another; one bar for all fills the row.
- * Where the note departs from the key signature, its accidental stands before the brace, or before
- * the one bar where there is none.
+ * The one bar for all is thin, a line through the middle of the note's row: it is the background
+ * the differences stand out from. Where they differ, the bars are tall, one under the other in the
+ * order the readings are coloured, about the middle of the row and past its edges, cleared of what
+ * they stand over and held by a brace as tall as they are: those few notes are what the roll is
+ * for. The one bar still takes a click anywhere on its row. Where the note departs from the key
+ * signature, its accidental stands before the brace, or before the one bar where there is none.
  *
  * Where they differ, every reading gets its bar in its colour, including one that agrees with
  * another to the millisecond: a reading drawn only where it differs looks like a take with holes in
@@ -152,10 +171,14 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
     const drawn = merged ? [reference] : notes
     const vivid = !merged && (difference.differs || hovered || followed)
 
-    // Each bar has its share of the row, and stands in the middle of it.
-    const slot = (row.height - ROW_GAP) / drawn.length
-    const height = Math.max(1, slot - READING_GAP)
-    const topOf = (i: number) => row.top + ROW_GAP / 2 + i * slot + (slot - height) / 2
+    // The one bar for all is thin, in the middle of its row; the bars of a note the readings
+    // differ on are tall, one under the other about the middle of the row, past its edges.
+    const middle = row.top + row.height / 2
+    const height = merged
+        ? Math.min(AGREED_MOST, Math.max(2, row.height * AGREED_SHARE))
+        : Math.min(READING_MOST, Math.max(READING_LEAST, row.height * READING_SHARE))
+    const whole = drawn.length * height + (drawn.length - 1) * READING_GAP
+    const topOf = (i: number) => middle - whole / 2 + i * (height + READING_GAP)
 
     // Where each bar is drawn, as the loop below draws it, for a band to cover them all.
     const placed = drawn.map((note, i) => {
@@ -164,12 +187,18 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
         return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + height }
     })
     const pad = 3
+    const span = {
+        left: Math.min(...placed.map(bar => bar.left)),
+        right: Math.max(...placed.map(bar => bar.right)),
+        top: Math.min(...placed.map(bar => bar.top)),
+        bottom: Math.max(...placed.map(bar => bar.bottom)),
+    }
     const band = (colour: string, opacity: number) => (
         <rect
-            x={Math.min(...placed.map(bar => bar.left)) - pad}
-            y={Math.min(...placed.map(bar => bar.top)) - pad}
-            width={Math.max(...placed.map(bar => bar.right)) - Math.min(...placed.map(bar => bar.left)) + 2 * pad}
-            height={Math.max(...placed.map(bar => bar.bottom)) - Math.min(...placed.map(bar => bar.top)) + 2 * pad}
+            x={span.left - pad}
+            y={span.top - pad}
+            width={span.right - span.left + 2 * pad}
+            height={span.bottom - span.top + 2 * pad}
             rx={2}
             fill={colour}
             fillOpacity={opacity}
@@ -190,6 +219,18 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
         >
+            {!merged && (
+                <rect
+                    data-halo
+                    x={span.left - BRACE - HALO}
+                    y={span.top - HALO}
+                    width={span.right - span.left + BRACE + 2 * HALO}
+                    height={span.bottom - span.top + 2 * HALO}
+                    fill='white'
+                    fillOpacity={0.85}
+                    pointerEvents='none'
+                />
+            )}
             {followed && band(FOLLOWED_COLOUR, 0.35)}
             {selected && band(SELECTED, 0.2)}
             {drawn.map((note, i) => {
@@ -244,13 +285,25 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                     </rect>
                 )
 
+                // The one bar is thin, so its row takes the click as well.
+                const hit = merged && (
+                    <rect
+                        x={onset * stretchX}
+                        y={row.top}
+                        width={duration * stretchX}
+                        height={row.height}
+                        fill='transparent'
+                        onClick={onClick && ((e) => onClick(e, [note['xml:id']], note.date))}
+                    />
+                )
+
                 // Keyed by the row, not the note: every reading of a note shares its `xml:id`, so
                 // the id alone is the same key once per reading.
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol
-                            ? <a href={symbol} target='_blank' rel='noreferrer'>{bar}</a>
-                            : bar}
+                            ? <a href={symbol} target='_blank' rel='noreferrer'>{hit}{bar}</a>
+                            : <>{hit}{bar}</>}
                         {state === 'set aside' && (
                             <Strike
                                 from={onset * stretchX}
@@ -268,7 +321,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                     id={reference['xml:id']}
                     alter={accidental.alter}
                     right={refOnset * stretchX - (merged ? 0 : BRACE) - 3}
-                    y={row.top + row.height / 2}
+                    y={middle}
                     size={accidental.size}
                     fill={vivid ? 'black' : AGREED_EDGE}
                     fillOpacity={0.7}
@@ -279,15 +332,17 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                 <path
                     d={
                         makeCurlyBrace(
-                            refOnset * stretchX,
-                            row.top,
-                            refOnset * stretchX,
-                            row.top + row.height,
+                            refOnset * stretchX - 1,
+                            span.top,
+                            refOnset * stretchX - 1,
+                            span.bottom,
                             BRACE,
                             0.55
                         )}
                     stroke={evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
-                    strokeWidth={hovered || evidence || followed ? 2 : 1.2}
+                    strokeWidth={hovered || evidence || followed ? 2.5 : 1.6}
+                    strokeLinecap='round'
+                    pointerEvents='none'
                     fill='none'
                 />
             )}
@@ -321,25 +376,26 @@ const PLACE_BLEED = 6
  * braced together, and each reading's pedalling in the lanes beneath.
  *
  * The plot a choice of the timing is made on, and one of the pedalling: a click on a note scopes a
- * choice to it, and a click on a press to the stretch of the score the press is held over.
+ * choice to it, and a click on a press to the stretch of the score the press is held over. The
+ * choices made of either are marked over the roll, each a handle on its call (`ChoiceLane`), and
+ * the legend stands over its top left, under them.
  *
  * ## What differs
  *
  * The roll is drawn to show where the readings differ rather than what each of them plays, since
  * the takes of one roll agree to the millisecond almost everywhere. A note every reading times
- * alike is one grey bar, and a pedal line is grey where every reading pedals alike; where they do
- * not, each reading is drawn in its colour, a note's bars braced together. Lanes over the roll
- * say by how much a reading strikes or holds a note apart from the reference, which on the roll
- * itself is a fraction of a pixel. Each place where something differs has a faint band
- * behind it from top to bottom, and the toolbar goes from one to the next.
+ * alike is one thin grey bar, and a pedal line is grey where every reading pedals alike; where
+ * they do not, each reading is drawn in its colour, a note's bars tall and braced together, and
+ * their tooltips say by how much a reading strikes or holds the note apart from the reference.
+ * Each place where something differs has a faint band behind it from top to bottom, and the
+ * toolbar goes from one to the next.
  *
  * ## Down the roll
  *
  * The notes stand on the Desk's rows, as on the describe desk's roll (`../pitch/rows.ts`): by
  * their spelling, a row to each staff position from the lowest note to the highest, the name of
- * every C beside them and a line under it; or key by key. A row is shared out among the readings of
- * its note where they differ, and filled by the one bar where they do not, so it is as tall as the
- * readings need and no taller.
+ * every C beside them and a line under it; or key by key. The rows share out what the window
+ * leaves under the choices, down to the pedals.
  */
 export const TimingReadings = ({
     readings,
@@ -352,41 +408,68 @@ export const TimingReadings = ({
     followed,
     selected,
     onNote,
+    choices,
+    legend,
     pressStates,
     selectedPresses,
     onPress,
     spelled = true,
 }: TimingReadingsProps) => {
     const stretchX = usePhysicalZoom()
-    const [containerHeight, setContainerHeight] = useState(600)
-    // The lanes of the differences and the band of the pedals come out of the height before the
-    // rows are laid out, so they sit above and under the roll instead of across its outer octaves.
-    const rollTop = DIFFERENCE_AREA
-    const rollHeight = Math.max(0, containerHeight - DIFFERENCE_AREA - PEDAL_GUTTER - PEDAL_AREA)
+    const editable = useEditable()
+
+    // This plot's vertical scale is whatever height the scroller ends up with, so it is measured,
+    // and kept, too, for the toolbar to scroll to a place where the readings differ.
+    const scroller = useRef<HTMLDivElement | null>(null)
+    const registerScroll = useScrollRegistration('choice-desk', 'physical')
+    const joinScroll = useCallback((element: HTMLDivElement) => {
+        scroller.current = element
+        return registerScroll(element)
+    }, [registerScroll])
+    const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>(600, joinScroll)
+
+    // Far enough for the last thing that sounds, which is not always a note: a pedal held over the
+    // final chord ends after every release.
+    const lastRelease = readings.notes.reduce(
+        (acc, note) => Math.max(acc, onsetSeconds(note) + soundedSeconds(note)),
+        0,
+    )
+    const lastLift = readings.pedals.reduce(
+        (acc, pedal) => Math.max(acc, pedalOnsetSeconds(pedal) + pedalHeldSeconds(pedal)),
+        0,
+    )
+    const width = Math.max(lastRelease, lastLift) * stretchX
+
+    // The choices of the timing and the pedalling, over the stretch of the roll their notes span.
+    const lane = layChoices(
+        choices.flatMap(preference => {
+            const takes = preference.aspects.filter(aspect => aspect !== 'velocity')
+            return takes.length === 0 ? [] : [{ preference, takes, reach: reachOnRoll(preference.where, readings.notes, stretchX) }]
+        }),
+        width,
+        nameFor,
+        editable,
+    )
+
+    // The lane of the choices and the band of the pedals come out of the height before the rows
+    // are laid out, so they sit above and under the roll instead of across its outer octaves. The
+    // legend stands over the roll.
+    const rollTop = lane.height
+    const head = HEAD
+    const rollHeight = Math.max(0, containerHeight - rollTop - PEDAL_GUTTER - PEDAL_AREA)
 
     // Every reading of a note is written alike, as the score writes it: the key signature is read
     // off all of them, and the rows reach the lowest and the highest.
     const notation = useMemo(() => notationOf(readings.notes.map(pitchedOf)), [readings.notes])
     const rows = rowsOf({
-        top: rollTop + HEAD,
-        room: rollHeight - HEAD,
+        top: rollTop + head,
+        room: rollHeight - head,
         spelled,
         reach: notation.reach,
-        most: ROW_GAP + READING_MOST * Math.max(1, sources.length),
+        most: ROW_MOST,
     })
     const signSize = accidentalSize(rows.rowHeight)
     const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(spelled, notation.signature))
-
-    // This plot's vertical scale is whatever height the container ends up with, so the node is
-    // measured on the way past — the scroll registration is the one moment it is in hand. It is
-    // kept, too, for the toolbar to scroll to a place where the readings differ.
-    const scroller = useRef<HTMLDivElement | null>(null)
-    const registerScroll = useScrollRegistration('choice-desk', 'physical')
-    const scrollContainerRef = useCallback((element: HTMLDivElement | null) => {
-        if (element) setContainerHeight(element.clientHeight)
-        scroller.current = element
-        return registerScroll(element)
-    }, [registerScroll])
 
     const differences = useMemo(
         () => timingDifferences(readings.notes, readings.pedals, sources, taken),
@@ -412,48 +495,39 @@ export const TimingReadings = ({
         setGoneTo(next)
     }
 
-    const groups = Object.entries(Object.groupBy(readings.notes, note => note['xml:id'])).map(([xmlId, notes]) => {
+    const groups = Object.entries(Object.groupBy(readings.notes, note => note['xml:id'])).flatMap(([xmlId, notes]) => {
         const difference = differences.notes.get(xmlId)
         // `Object.groupBy` makes no empty group, so this is for its type; and a note no reading
         // sounds has nowhere to be drawn.
-        if (!notes || notes.length === 0 || !difference) return null
+        if (!notes || notes.length === 0 || !difference) return []
         const written = writtenOf(notation, pitchedOf(difference.reference))
         const middle = yOf(rows, rowOf(rows, written))
         const alter = spelled ? accidentalOf(written, notation.signature) : null
-        return (
-            <NoteReadings
-                key={`group_${xmlId}`}
-                // A reading keeps its place within every note, so the eye can follow one take
-                // along a line of the roll.
-                notes={notes.toSorted((a, b) => order(a) - order(b))}
-                difference={difference}
-                stretchX={stretchX}
-                row={{ top: middle - rows.rowHeight / 2, height: rows.rowHeight }}
-                accidental={alter === null ? null : { alter, size: signSize }}
-                colorFor={colorFor}
-                nameFor={nameFor}
-                evidence={evidence.has(xmlId)}
-                followed={followed.has(xmlId)}
-                selected={selected.has(xmlId)}
-                taken={taken.get(xmlId)}
-                onClick={onNote}
-            />
-        )
+        return [{
+            differs: difference.differs,
+            drawn: (
+                <NoteReadings
+                    key={`group_${xmlId}`}
+                    // A reading keeps its place within every note, so the eye can follow one take
+                    // along a line of the roll.
+                    notes={notes.toSorted((a, b) => order(a) - order(b))}
+                    difference={difference}
+                    stretchX={stretchX}
+                    row={{ top: middle - rows.rowHeight / 2, height: rows.rowHeight }}
+                    accidental={alter === null ? null : { alter, size: signSize }}
+                    colorFor={colorFor}
+                    nameFor={nameFor}
+                    evidence={evidence.has(xmlId)}
+                    followed={followed.has(xmlId)}
+                    selected={selected.has(xmlId)}
+                    taken={taken.get(xmlId)}
+                    onClick={onNote}
+                />
+            ),
+        }]
     })
 
     const lanes = pedalLanes(readings.pedals, rollTop + rollHeight + PEDAL_GUTTER)
-
-    // Far enough for the last thing that sounds, which is not always a note: a pedal held over the
-    // final chord ends after every release.
-    const lastRelease = readings.notes.reduce(
-        (acc, note) => Math.max(acc, onsetSeconds(note) + soundedSeconds(note)),
-        0,
-    )
-    const lastLift = readings.pedals.reduce(
-        (acc, pedal) => Math.max(acc, pedalOnsetSeconds(pedal) + pedalHeldSeconds(pedal)),
-        0,
-    )
-    const width = Math.max(lastRelease, lastLift) * stretchX
 
     const differingNotes = [...differences.notes.values()].filter(difference => difference.differs).length
     const inWhat = [
@@ -498,14 +572,14 @@ export const TimingReadings = ({
                 says which rail it belongs to after the plot has been scrolled past the opening
                 bars, and the name of each C its row. Both halves are `containerHeight` tall with the same viewBox extent, so one
                 pixel is one unit in both and a name meets its own line. */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', width: '80vw', height: PLOT_HEIGHT }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', width: '100%', height: '100%' }}>
                 <svg
                     style={{ flex: '0 0 auto' }}
                     width={gutter}
                     height={containerHeight}
                     viewBox={`${-gutter} 0 ${gutter} ${containerHeight}`}
                 >
-                    <DifferenceLaneLabels />
+                    <ChoiceLaneLabel height={lane.height} />
                     <PitchLabels rows={rows} signature={notation.signature} signatureY={Math.max(rollTop + 16, rows.first - 14)} left={-gutter} />
                     <PedalLaneLabels lanes={lanes} />
                 </svg>
@@ -514,30 +588,25 @@ export const TimingReadings = ({
                     {/* Not selectable: a shift-click reaches the choice to a note, and the browser
                         took the same click to stretch a text selection over every figure between,
                         painting them in a blue that reads as the evidence colour. */}
-                    <svg data-plot='timing' width={width} height={containerHeight} style={{ userSelect: 'none' }}>
+                    <svg data-plot='timing' width={width} height={containerHeight} style={{ userSelect: 'none', display: 'block' }}>
                         {places.map((place, i) => (
                             <rect
                                 key={`place_${String(place.from)}`}
                                 data-place={i}
                                 data-at={i === at || undefined}
                                 x={place.from * stretchX - PLACE_BLEED}
-                                y={0}
+                                y={rollTop}
                                 width={(place.to - place.from) * stretchX + 2 * PLACE_BLEED}
-                                height={containerHeight}
+                                height={containerHeight - rollTop}
                                 fill={i === at ? PLACE_AT : PLACE}
                                 pointerEvents='none'
                             />
                         ))}
                         <Octaves rows={rows} width={width} stroke='#e5e7eb' />
-                        <DifferenceLanes
-                            differences={differences.notes}
-                            stretchX={stretchX}
-                            width={width}
-                            colorFor={colorFor}
-                            nameFor={nameFor}
-                            onClick={onNote}
-                        />
-                        <g>{groups}</g>
+                        {/* The notes the readings differ on last, so their bars stand over the grey
+                            of their neighbours'. */}
+                        <g>{groups.filter(group => !group.differs).map(group => group.drawn)}</g>
+                        <g>{groups.filter(group => group.differs).map(group => group.drawn)}</g>
                         <PedalLanes
                             pedals={readings.pedals}
                             lanes={lanes}
@@ -552,8 +621,32 @@ export const TimingReadings = ({
                             onClick={onPress}
                         />
                     </svg>
+                    <ChoiceLane {...lane} width={width} depth={containerHeight} colorFor={colorFor} nameFor={nameFor} />
                 </div>
+
+                <PlotLegend top={rollTop} left={gutter}>{legend}</PlotLegend>
             </div>
         </>
     )
+}
+
+/**
+ * Where on the roll a choice reaches: from the first onset of the notes it covers to the last
+ * release, or the whole of it for a choice of the whole piece.
+ */
+const reachOnRoll = (where: Preferred['where'], notes: readonly AlignedNote[], stretchX: number): Reach => {
+    if (!where) return { kind: 'everything' }
+    let covers: (note: AlignedNote) => boolean
+    if ('noteIDs' in where) {
+        const ids = new Set(where.noteIDs)
+        covers = note => ids.has(note['xml:id'])
+    }
+    else covers = note => note.date >= where.from && note.date <= where.to
+    const covered = notes.filter(covers)
+    if (covered.length === 0) return { kind: 'nothing' }
+    return {
+        kind: 'stretch',
+        left: Math.min(...covered.map(onsetSeconds)) * stretchX,
+        right: Math.max(...covered.map(note => onsetSeconds(note) + soundedSeconds(note))) * stretchX,
+    }
 }

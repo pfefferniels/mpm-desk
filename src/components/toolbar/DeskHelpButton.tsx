@@ -22,7 +22,8 @@ interface DeskHelpButtonProps {
  * without help would then be a desk that says nothing rather than one that fails to compile.
  *
  * In the viewer it leaves out the gestures that edit (`DeskAction.edits`), which the viewer does
- * not offer, and in the editor those the viewer alone offers (`DeskAction.viewOnly`).
+ * not offer, and in the editor those the viewer alone offers (`DeskAction.viewOnly`). Under the
+ * gestures, where the desk has one, the key to its marks (`DeskHelp.key`).
  */
 export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -93,6 +94,37 @@ export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
                             </Fragment>
                         ))}
                     </Box>
+                )}
+
+                {/* What the marks mean, for a desk whose legend has room for a word each. */}
+                {help.key !== undefined && help.key.length > 0 && (
+                    <>
+                        <Typography variant='caption' component='div' sx={{ mt: 1.5, fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            Key
+                        </Typography>
+                        <Box
+                            data-key
+                            sx={{
+                                mt: 0.5,
+                                display: 'grid',
+                                gridTemplateColumns: 'auto 1fr',
+                                columnGap: 1.5,
+                                rowGap: 0.75,
+                                alignItems: 'baseline',
+                            }}
+                        >
+                            {help.key.map(({ mark, means }) => (
+                                <Fragment key={mark}>
+                                    <Typography variant='caption' sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                                        {mark}
+                                    </Typography>
+                                    <Typography variant='caption' color='text.secondary'>
+                                        {means}
+                                    </Typography>
+                                </Fragment>
+                            ))}
+                        </Box>
+                    </>
                 )}
             </Popover>
         </>

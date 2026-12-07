@@ -120,6 +120,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
 
     const addTransformer = vi.fn();
     const setActiveCallIds = vi.fn();
+    const onRemoveCalls = vi.fn();
 
     const bar = document.createElement('div');
     document.body.appendChild(bar);
@@ -134,7 +135,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                         outcomes={selected?.outcomes ?? []}
                         activeCallIds={new Set(selected?.ids ?? [])}
                         setActiveCallIds={setActiveCallIds}
-                        onRemoveCalls={vi.fn()}
+                        onRemoveCalls={onRemoveCalls}
                         focusCall={vi.fn()}
                     >
                         <DeskToolbarProvider target={bar}>
@@ -177,7 +178,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 
     /**
-     * In the toolbar, as the legend under the roll counts notes too; and beside Make Choice, as the
+     * In the toolbar, as the marks over the plot name notes too; and beside Make Choice, as the
      * transport says what it plays in the same words.
      */
     const SCOPE = /notes?$|ticks \d|^whole piece$/;
@@ -229,9 +230,16 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     const legendOf = (source: string) =>
         container.querySelector(`[data-legend] [data-reading="${source}"]`)?.textContent ?? '';
 
-    const preference = (call: string) => {
-        const button = container.querySelector(`[data-legend] button[data-call="${call}"]`);
-        if (!button) throw new Error(`no preference of ${call} in the legend`);
+    /** The choices marked over the plot in front, as `call/reading`. */
+    const choiceMarks = () =>
+        [...container.querySelectorAll('[data-choices] [data-call]')].map(
+            (mark) => `${mark.getAttribute('data-call') ?? ''}/${mark.getAttribute('data-source') ?? ''}`,
+        );
+
+    /** The button that selects a choice, by its call and the reading it prefers. */
+    const choiceMark = (call: string, source: string) => {
+        const button = container.querySelector(`[data-choices] [data-call="${call}"][data-source="${source}"] button[aria-pressed]`);
+        if (!button) throw new Error(`no mark of ${call} for ${source} over the plot`);
         return button as HTMLButtonElement;
     };
 
@@ -250,11 +258,13 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         dots,
         addTransformer,
         setActiveCallIds,
+        onRemoveCalls,
         marked,
         bars,
         taken,
         legendOf,
-        preference,
+        choiceMarks,
+        choiceMark,
     };
 };
 
@@ -306,11 +316,12 @@ describe('where a note is drawn down the roll', () => {
             expect(first!.bottom).toBeLessThanOrEqual(second!.top);
             expect(first!.bottom - first!.top).toBeGreaterThan(4);
 
-            // Those of the C sharp agree: one bar, across the row the C's two share, with its sharp.
+            // Those of the C sharp agree: one bar, thinner than either of the C's, through the middle
+            // of the row the C's two stand about, with its sharp.
             const [sharp, ...more] = spans(container, 'b');
             expect(more).toEqual([]);
             expect(middle([sharp!])).toBeCloseTo(middle([first!, second!]), 6);
-            expect(sharp!.bottom - sharp!.top).toBeGreaterThan(second!.bottom - first!.top - 1);
+            expect(sharp!.bottom - sharp!.top).toBeLessThan(first!.bottom - first!.top);
             // E a third, two rows, over the C.
             expect(container.querySelector('[data-accidental="b"]')?.textContent).toBe('\ue262');
             expect(container.querySelector('[data-accidental="a"]')).toBeNull();
@@ -472,81 +483,117 @@ describe('every reading, and what the chain took of each', () => {
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
     });
 
-    it('marks nothing as taken while the readings still stand', () => {
-        const { bars, taken, legendOf } = mount();
+    it('marks nothing as taken while the readings still stand, and no choice over the roll', () => {
+        const { bars, taken, choiceMarks, container } = mount();
 
         expect(bars()).toHaveLength(8);
         expect(taken()).toEqual([]);
-        expect(legendOf('rec1')).toContain('not preferred');
-        expect(legendOf('rec2')).toContain('not preferred');
+        expect(choiceMarks()).toEqual([]);
+        // In the editor the empty lane says how a choice is made.
+        expect(container.querySelector('[data-choices]')?.textContent).toContain('Make Choice');
     });
 
-    it('names each reading and says which a choice for the piece prefers', () => {
-        const { legendOf } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
+    it('marks no lane of choices in the viewer where there is none', () => {
+        const { container } = mount({ editable: false });
 
-        expect(legendOf('rec1')).toContain('rec1');
-        expect(legendOf('rec1')).toContain('preferred');
-        expect(legendOf('rec1')).toContain('for the whole piece');
-        expect(legendOf('rec1')).toContain('timing taken for 4 of 4 notes');
-        expect(legendOf('rec2')).toContain('not preferred');
-        expect(legendOf('rec2')).toContain('timing taken for 0 of 4 notes');
+        expect(container.querySelector('[data-choices]')).toBeNull();
+    });
+
+    it('names each reading in the legend, and marks the choice for the piece over the roll', () => {
+        const { legendOf, choiceMarks, choiceMark } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
+
+        // The legend names the readings, and leaves what each choice prefers to its mark and
+        // what was taken to the notes.
+        expect(legendOf('rec1')).toBe('rec1');
+        expect(legendOf('rec2')).toBe('rec2');
+        expect(choiceMarks()).toEqual(['choice/rec1']);
+        expect(choiceMark('choice', 'rec1')).toHaveAttribute(
+            'aria-label',
+            'rec1, preferred for velocity, timing and pedalling over the whole piece',
+        );
+        // The roll's label names what of the reading it takes that the roll shows.
+        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1 · timing, pedalling');
     });
 
     it('says a narrower choice by its range, and takes the reading there alone', () => {
-        const { legendOf, taken } = mount({
+        const { taken, choiceMark } = mount({
             choices: [{ scope: 'global', from: 720, to: 1440, prefer: 'rec2' }],
         });
 
-        expect(legendOf('rec2')).toContain('for ticks 720–1440');
-        expect(legendOf('rec2')).toContain('taken for 2 of 4 notes');
+        expect(choiceMark('choice', 'rec2').getAttribute('aria-label')).toContain('over ticks 720–1440');
         expect(taken()).toEqual(['b/rec2', 'c/rec2']);
     });
 
     it('says a choice for named notes by how many it names', () => {
-        const { legendOf, taken } = mount({ choices: [{ scope: 'global', noteIDs: ['d'], prefer: 'rec2' }] });
+        const { taken, choiceMark } = mount({ choices: [{ scope: 'global', noteIDs: ['d'], prefer: 'rec2' }] });
 
-        expect(legendOf('rec2')).toContain('for 1 note');
+        expect(choiceMark('choice', 'rec2').getAttribute('aria-label')).toContain('over 1 note');
         expect(taken()).toEqual(['d/rec2']);
     });
 
-    it('says what a split choice takes from each reading', () => {
-        const { legendOf, taken } = mount({
+    it('marks what a split choice takes from each reading on the plot that shows it', () => {
+        const { taken, choiceMarks, choiceMark, showPlot } = mount({
             choices: [{ velocity: 'rec2', timing: 'rec1', pedalling: 'rec1' }],
         });
 
-        expect(legendOf('rec1')).toContain('for timing and pedalling, over the whole piece');
-        expect(legendOf('rec2')).toContain('for velocity, over the whole piece');
+        expect(choiceMarks()).toEqual(['choice/rec1']);
+        expect(choiceMark('choice', 'rec1').getAttribute('aria-label')).toBe(
+            'rec1, preferred for timing and pedalling over the whole piece',
+        );
         // The row kept is the timing reading's, carrying the other's velocity.
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
+
+        showPlot('Velocity');
+        expect(choiceMarks()).toEqual(['choice/rec2']);
+        expect(choiceMark('choice', 'rec2').getAttribute('aria-label')).toBe('rec2, preferred for velocity over the whole piece');
     });
 
     /**
-     * What was asked and what happened can differ, and the counts say what happened: the first
+     * What was asked and what happened can differ, and the notes say what happened: the first
      * choice to reach a note settles it, and a later one finds its reading already set aside there.
      */
-    it('counts what was taken, not what was preferred', () => {
-        const { legendOf } = mount({
+    it('marks what was taken, not what was preferred', () => {
+        const { taken, choiceMarks } = mount({
             choices: [{ prefer: 'rec1' }, { scope: 'global', noteIDs: ['a'], prefer: 'rec2' }],
         });
 
-        expect(legendOf('rec2')).toContain('for 1 note');
-        expect(legendOf('rec2')).toContain('taken for 0 of 4 notes');
-        expect(legendOf('rec1')).toContain('taken for 4 of 4 notes');
+        expect(choiceMarks()).toEqual(['choice/rec1', 'choice2/rec2']);
+        expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
     });
 
-    it('selects a choice from the legend, and shows it selected', () => {
-        const { preference, setActiveCallIds } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
+    it('selects a choice from its mark over the plot, and shows it selected', () => {
+        const { choiceMark, setActiveCallIds, container } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
 
-        expect(preference('choice').getAttribute('aria-pressed')).toBe('false');
-        fireEvent.click(preference('choice'));
+        expect(choiceMark('choice', 'rec1')).toHaveAttribute('aria-pressed', 'false');
+        fireEvent.click(choiceMark('choice', 'rec1'));
         expect(setActiveCallIds).toHaveBeenCalledWith(new Set(['choice']));
+        // The viewer selects and nothing else.
+        expect(container.querySelector('[aria-label^="Remove the choice"]')).toBeNull();
 
         const selected = mount({
             editable: false,
             choices: [{ prefer: 'rec1' }],
             selected: { ids: ['choice'], outcomes: [] },
         });
-        expect(selected.container.querySelectorAll('button[data-call="choice"][aria-pressed="true"]')).toHaveLength(1);
+        expect(selected.choiceMark('choice', 'rec1')).toHaveAttribute('aria-pressed', 'true');
+        // A second click lets it go.
+        fireEvent.click(selected.choiceMark('choice', 'rec1'));
+        expect(selected.setActiveCallIds).toHaveBeenCalledWith(new Set());
+    });
+
+    it('adds a choice to the selection on a ⌘-click, and takes a selected one back from its mark', () => {
+        const { choiceMark, setActiveCallIds, onRemoveCalls, container } = mount({
+            choices: [{ prefer: 'rec1' }, { scope: 'global', noteIDs: ['a'], prefer: 'rec2' }],
+            selected: { ids: ['choice'], outcomes: [] },
+        });
+
+        fireEvent.click(choiceMark('choice2', 'rec2'), { metaKey: true });
+        expect(setActiveCallIds).toHaveBeenCalledWith(new Set(['choice', 'choice2']));
+
+        const remove = container.querySelectorAll('[aria-label^="Remove the choice"]');
+        expect(remove).toHaveLength(1);
+        fireEvent.click(remove[0]!);
+        expect(onRemoveCalls).toHaveBeenCalledWith(['choice']);
     });
 
     /**
@@ -596,16 +643,15 @@ describe('a plot for the velocity and one for the timing', () => {
     });
 
     it('marks the velocity taken on the one plot and the timing taken on the other', () => {
-        const { showPlot, dots, taken, legendOf } = mount({
+        const { showPlot, dots, taken, choiceMarks } = mount({
             choices: [{ prefer: 'rec2', aspect: 'velocity' }, { prefer: 'rec1', aspect: 'timing' }],
         });
 
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
-        expect(legendOf('rec1')).toContain('timing taken for 4 of 4 notes');
+        expect(choiceMarks()).toEqual(['choice2/rec1']);
         showPlot('Velocity');
         expect(dots('circle[data-taken]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(legendOf('rec2')).toContain('velocity taken for 4 of 4 notes');
-        expect(legendOf('rec2')).toContain('for velocity, over the whole piece');
+        expect(choiceMarks()).toEqual(['choice/rec2']);
     });
 
     it('leaves every reading’s timing standing after a choice of the velocity alone', () => {
@@ -709,8 +755,8 @@ describe('the pedalling, press by press', () => {
         expect(makeChoice('rec2', 'Timing')).toEqual({ scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'timing' });
     });
 
-    it('draws the presses taken heavier, one by one, and counts them', () => {
-        const { container, legendOf } = mount({
+    it('draws the presses taken heavier, one by one', () => {
+        const { container } = mount({
             pedals: lanes(),
             choices: [
                 { scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'pedalling' },
@@ -722,8 +768,6 @@ describe('the pedalling, press by press', () => {
             (line) => `${line.getAttribute('data-press') ?? ''}/${line.getAttribute('data-source') ?? ''}`,
         );
         expect(heavy.sort()).toEqual(['p1/rec2', 'p2/rec1']);
-        expect(legendOf('rec2')).toContain('1 of 1 presses');
-        expect(legendOf('rec1')).toContain('1 of 2 presses');
     });
 
     it('lets the viewer read the presses but scope nothing with them', () => {
@@ -807,48 +851,61 @@ describe('what a choice set aside, struck through', () => {
         );
     });
 
-    it('keys the stroke in the legend, struck through itself', () => {
+    it('leaves the stroke to say itself, and names only the readings in the legend', () => {
         const { container } = mount({ choices: [{ prefer: 'rec1' }] });
 
-        expect(container.querySelector('[data-legend] s')?.textContent).toBe('struck through');
-        expect(container.querySelector('[data-legend]')?.textContent).not.toContain('dashed');
+        expect(container.querySelector('[data-legend]')?.textContent).toBe('rec1rec2');
     });
 });
 
 describe('hearing the readings against each other', () => {
-    const version = (name: RegExp) =>
-        within(screen.getByRole('group', { name: 'The version heard' })).getByRole('button', { name });
+    const reading = (name: RegExp) =>
+        within(screen.getByRole('group', { name: 'The readings' })).getByRole('button', { name });
+    const baseText = (bar: HTMLElement) => within(bar).getByRole('button', { name: /base text$|^Stop$/ });
 
-    it('offers every reading, and the base text once every note has its reading', () => {
-        mount();
+    it('plays each reading from its line in the legend, and leaves the bar the base text alone', () => {
+        const { bar } = mount();
 
-        expect(version(/^The reading rec1/)).toHaveAttribute('aria-pressed', 'true');
-        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'false');
-        expect(version(/^The base text/)).toHaveAttribute('aria-disabled', 'true');
+        expect(within(bar).queryByRole('group', { name: 'The version heard' })).toBeNull();
+        expect(reading(/^Hear rec1$/)).toBeEnabled();
+        expect(reading(/^Hear rec2$/)).toBeEnabled();
+        // Not until every note has its reading.
+        expect(baseText(bar)).toBeDisabled();
 
-        fireEvent.click(version(/^The reading rec2/));
-        expect(version(/^The reading rec2/)).toHaveAttribute('aria-pressed', 'true');
+        // Pressed, a reading plays, or waits for the samples to: its button stops it.
+        fireEvent.click(reading(/^Hear rec2$/));
+        expect(reading(/^Stop rec2$/)).toHaveAttribute('aria-pressed', 'true');
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        // Another reading is turned to where the music is.
+        fireEvent.click(reading(/^Hear rec1$/));
+        expect(reading(/^Stop rec1$/)).toBeInTheDocument();
+        expect(reading(/^Hear rec2$/)).toBeInTheDocument();
+        fireEvent.click(reading(/^Stop rec1$/));
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('offers the base text to hear once a reading is taken for the whole piece', () => {
-        mount({ choices: [{ prefer: 'rec2' }] });
+    it('plays the base text from the bar once a reading is taken for the whole piece', () => {
+        const { bar } = mount({ choices: [{ prefer: 'rec2' }] });
 
-        expect(version(/^The base text/)).not.toHaveAttribute('aria-disabled');
-        fireEvent.click(version(/^The base text/));
-        expect(version(/^The base text/)).toHaveAttribute('aria-pressed', 'true');
+        expect(baseText(bar)).toBeEnabled();
+        fireEvent.click(baseText(bar));
+        expect(within(bar).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+        // No reading sounds, so none of their buttons stops.
+        expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(reading(/^Hear rec2$/)).toHaveAttribute('aria-pressed', 'false');
     });
 
     it('can be listened to in the viewer', () => {
         mount({ editable: false });
 
-        expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
+        expect(reading(/^Hear rec1$/)).toBeEnabled();
     });
 });
 
 /**
  * Takes of one roll agree to the millisecond on nearly every note, so the roll is drawn to show
- * where they do not: grey where the readings agree, in colour where they differ, with how far
- * apart in the lanes above and a way through the places in the toolbar.
+ * where they do not: thin and grey where the readings agree, tall, braced and in colour where they
+ * differ, with how far apart in their tooltips and a way through the places in the toolbar.
  */
 describe('what differs between the readings', () => {
     /** Note `d` struck 100 ms later in rec2, and `a` held 60 ms longer: the rest agree. */
@@ -884,30 +941,46 @@ describe('what differs between the readings', () => {
         expect(container.querySelector('rect[data-id="c"]')?.closest('a')).toHaveAttribute('href', 'https://example.org/symbol_c');
     });
 
-    it('stands what differs in the lane of what it is, in the colour of the reading that differs', () => {
+    it('says in the tooltip of a bar how far its reading strikes and holds the note from the first', () => {
         const { container } = mount({ moved });
 
-        const stems = [...container.querySelectorAll('[data-lanes="differences"] [data-departure]')].map(
-            (stem) => `${stem.closest('[data-note]')?.getAttribute('data-note') ?? ''} ${stem.getAttribute('data-aspect') ?? ''} ${stem.getAttribute('data-departure') ?? ''}`,
+        expect(container.querySelector('rect[data-id="d"][data-source="rec2"] title')?.textContent).toBe(
+            'rec2, onset +100 ms, length ±0 ms',
         );
-        expect(stems.sort()).toEqual(['a length rec2', 'd onset rec2']);
-        expect(container.querySelector('[data-lanes="differences"] g[data-note="d"] title')?.textContent).toBe(
-            'rec2 strikes it 100 ms later than rec1',
+        expect(container.querySelector('rect[data-id="a"][data-source="rec2"] title')?.textContent).toBe(
+            'rec2, onset ±0 ms, length +60 ms',
         );
     });
 
     it('measures from the reading taken', () => {
         const { container } = mount({ moved, choices: [{ prefer: 'rec2', aspect: 'timing' }] });
 
-        expect(container.querySelector('[data-lanes="differences"] g[data-note="d"] title')?.textContent).toBe(
-            'rec1 strikes it 100 ms earlier than rec2',
+        expect(container.querySelector('rect[data-id="d"][data-source="rec1"] title')?.textContent).toBe(
+            `rec1, ${struck('onset −100 ms, length ±0 ms')}`,
         );
     });
 
-    it('scopes the choice to the note a difference stands for', () => {
+    it('draws the bars of a note the readings differ on tall and braced, and the one bar of a note they agree on thin', () => {
+        const { container } = mount({ moved });
+        const heights = (id: string) =>
+            [...container.querySelectorAll(`svg[data-plot="timing"] rect[data-id="${id}"]`)].map((bar) => Number(bar.getAttribute('height')));
+
+        const [agreed] = heights('b');
+        expect(heights('d')).toHaveLength(2);
+        for (const height of heights('d')) expect(height).toBeGreaterThan(2 * agreed!);
+        // The brace is as tall as the bars it holds.
+        const brace = container.querySelector('g[data-note="d"] path')?.getAttribute('d') ?? '';
+        const ys = [...brace.matchAll(/M [\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
+        const bars = [...container.querySelectorAll('rect[data-id="d"]')].map((bar) => Number(bar.getAttribute('y')));
+        expect(Math.min(...ys)).toBeCloseTo(Math.min(...bars), 6);
+    });
+
+    it('takes a click anywhere on the row of the one bar, thin as it is', () => {
         const { container, scope } = mount({ moved });
 
-        fireEvent.click(container.querySelector('[data-lanes="differences"] g[data-note="d"]')!);
+        const row = container.querySelector('g[data-note="b"] rect[fill="transparent"]');
+        expect(row).not.toBeNull();
+        fireEvent.click(row!);
         expect(scope()).toBe('1 note');
     });
 
@@ -952,6 +1025,5 @@ describe('what differs between the readings', () => {
 
         expect(within(bar).getByRole('button', { name: 'Next difference' })).toBeDisabled();
         expect(container.querySelectorAll('rect[data-place]')).toHaveLength(0);
-        expect(container.querySelectorAll('[data-lanes="differences"] [data-departure]')).toHaveLength(0);
     });
 });
