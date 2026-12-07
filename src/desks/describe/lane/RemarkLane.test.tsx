@@ -1,8 +1,8 @@
 /**
- * The remark lane over a desk: the remarks at the desk's scale, D to say something of the
+ * The remark lane under a desk: the remarks at the desk's scale, D to say something of the
  * selection, a remark taken in hand and A to add the selection to it.
  *
- * jsdom lays nothing out, so the desk below is a bare scroller that says how wide it is.
+ * jsdom lays nothing out, so the desk above is a bare scroller that says how wide it is.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -17,6 +17,7 @@ import type { Call } from '../../../model/Work';
 import { EMPTY_WORK, initialHistory, workHistoryReducer } from '../../../model/workReducer';
 import { remarkCall, remarksOf } from '../document';
 import { RemarkLane } from './RemarkLane';
+import { RemarkPlaceProvider, RemarksHere, RemarksPlaced } from './RemarksHere';
 
 afterEach(cleanup);
 
@@ -57,7 +58,7 @@ const outcomes: CallOutcome[] = [
     { id: 'choice-1', elements: [], range: { from: 1440, to: 2160 }, evidence: [] },
 ];
 
-/** Ticks to pixels on the desk below: 0.1 px a tick, from 20 px in. */
+/** Ticks to pixels on the desk above: 0.1 px a tick, from 20 px in. */
 const ZOOM = { symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: () => {} };
 const ORIGIN = 20;
 
@@ -82,12 +83,15 @@ interface EditorProps {
     provenance?: Call[];
     /** Where each call acts, as the last fit reported it. */
     reported?: CallOutcome[];
+    /** The desk puts the lane under its plot, with a list under that. */
+    placed?: boolean;
 }
 
-const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outcomes }: EditorProps) => {
+const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outcomes, placed = false }: EditorProps) => {
     const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance }));
     const [active, setActive] = useState(new Set(selected));
     const [inHand, setInHand] = useState<string | null>(null);
+    const [place, setPlace] = useState<HTMLElement | null>(null);
     return (
         <EditingContext value={true}>
             <ZoomContext value={ZOOM}>
@@ -102,22 +106,30 @@ const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outco
                     >
                         <Probe />
                         <div>
-                            <RemarkLane
-                                inHand={inHand}
-                                setInHand={setInHand}
-                                desk={desk}
-                                outcomes={reported}
-                                alignment={alignment}
-                                tickToSeconds={null}
-                                secondsToTick={null}
-                            />
-                            <div
-                                data-scroll-domain="symbolic"
-                                data-scroll-origin={String(ORIGIN)}
-                                ref={(element) => {
-                                    if (element) Object.defineProperty(element, 'clientWidth', { value: 800, configurable: true });
-                                }}
-                            />
+                            <RemarkPlaceProvider place={setPlace}>
+                                <div data-desk>
+                                    <div
+                                        data-scroll-domain="symbolic"
+                                        data-scroll-origin={String(ORIGIN)}
+                                        ref={(element) => {
+                                            if (element) Object.defineProperty(element, 'clientWidth', { value: 800, configurable: true });
+                                        }}
+                                    />
+                                    {placed && <RemarksHere />}
+                                    {placed && <ul data-list />}
+                                </div>
+                            </RemarkPlaceProvider>
+                            <RemarksPlaced place={place}>
+                                <RemarkLane
+                                    inHand={inHand}
+                                    setInHand={setInHand}
+                                    desk={desk}
+                                    outcomes={reported}
+                                    alignment={alignment}
+                                    tickToSeconds={null}
+                                    secondsToTick={null}
+                                />
+                            </RemarksPlaced>
                         </div>
                     </CallSelectionProvider>
                 </WorkDocumentProvider>
@@ -139,7 +151,7 @@ const withChoice: Call[] = [
     saidOf('r-2', 'the second take is cleaner', ['choice-1']),
 ];
 
-/** Where a remark is drawn in the lane, in ticks of the desk below. */
+/** Where a remark is drawn in the lane, in ticks of the desk above. */
 const stretchOf = (id: string) => {
     const style = getComputedStyle(document.querySelector<HTMLElement>(`[data-remark="${id}"]`)!);
     const from = (parseFloat(style.left) - ORIGIN) / ZOOM.symbolic.stretchX;
@@ -153,7 +165,7 @@ const press = (key: string) => {
 };
 
 describe('the remark lane', () => {
-    it('writes each remark over the place its calls act on, at the scale of the desk below', async () => {
+    it('writes each remark under the place its calls act on, at the scale of the desk above', async () => {
         const words = await mount();
         const remark = words.closest<HTMLElement>('[data-remark]');
         expect(remark?.dataset.remark).toBe('r-1');
@@ -161,6 +173,20 @@ describe('the remark lane', () => {
         const placed = getComputedStyle(remark!);
         expect(placed.left).toBe(`${String(ORIGIN)}px`);
         expect(placed.width).toBe(`${String(1440 * ZOOM.symbolic.stretchX)}px`);
+    });
+
+    it('is under the whole desk, or under the plot where the desk put it', async () => {
+        await mount();
+        expect(document.querySelector('[data-desk]')?.nextElementSibling).toHaveAttribute('data-remark-lane');
+        cleanup();
+
+        render(<Editor selected={[]} placed />);
+        await screen.findByText('slower');
+        const lane = document.querySelector('[data-remark-lane]');
+        expect(document.querySelector('[data-scroll-domain]')?.nextElementSibling?.firstElementChild).toBe(lane);
+        expect(document.querySelector('[data-list]')?.previousElementSibling?.firstElementChild).toBe(lane);
+        // And at the scale of the desk all the same.
+        expect(getComputedStyle(document.querySelector<HTMLElement>('[data-remark="r-1"]')!).left).toBe(`${String(ORIGIN)}px`);
     });
 
     it('moves a remark with the calls it points to when they are redrawn', async () => {
@@ -175,7 +201,7 @@ describe('the remark lane', () => {
         expect(remarksOf(document_)[0].about).toBeNull();
     });
 
-    it('says something of the selection with D, over the place it acts on, pointing to it', async () => {
+    it('says something of the selection with D, under the place it acts on, pointing to it', async () => {
         await mount(['tempo-2']);
         await act(async () => press('d'));
         const pen = await screen.findByRole('textbox', { name: 'A new remark' });
@@ -183,13 +209,13 @@ describe('the remark lane', () => {
         await act(async () => fireEvent.keyDown(pen, { key: 'Enter' }));
 
         const said = remarksOf(document_).find((remark) => remark.text === 'held back');
-        // Drawn nowhere: it is over the tempo, which, placed at a date, reaches to the next onset.
+        // Drawn nowhere: it is under the tempo, which, placed at a date, reaches to the next onset.
         expect(said).toMatchObject({ about: null, pointsTo: ['tempo-2'] });
         expect(stretchOf(said!.id)).toEqual({ from: 1440, to: 2160 });
         expect(await screen.findByText(/^Said of/)).toBeTruthy();
     });
 
-    it('adds the selection to the remark in hand with A, which moves it over both', async () => {
+    it('adds the selection to the remark in hand with A, which moves it under both', async () => {
         const words = await mount(['tempo-2']);
         await act(async () => fireEvent.click(words));
         await act(async () => press('a'));
@@ -213,19 +239,19 @@ describe('the remark lane', () => {
         expect([...selection_]).toEqual(['tempo-1']);
     });
 
-    it('shows over a desk of the interpretation only the remarks on it', async () => {
+    it('shows under a desk of the interpretation only the remarks on it', async () => {
         render(<Editor selected={[]} provenance={withChoice} />);
         await screen.findByText('slower');
         expect(screen.queryByText('the second take is cleaner')).toBeNull();
     });
 
-    it('shows over Base Text only the remarks on the base text', async () => {
+    it('shows under Base Text only the remarks on the base text', async () => {
         render(<Editor selected={[]} desk="Base Text" provenance={withChoice} />);
         await screen.findByText('the second take is cleaner');
         expect(screen.queryByText('slower')).toBeNull();
     });
 
-    it('shows a remark nothing has come of yet over every desk', async () => {
+    it('shows a remark nothing has come of yet under every desk', async () => {
         const words = remarkCall('r-3', 'too fast', { kind: 'span', from: 0, to: 720, notes: [] }, '2026-12-07T00:00:00.000Z');
         render(<Editor selected={[]} desk="Base Text" provenance={[...calls.slice(0, 2), words]} />);
         expect(await screen.findByText('too fast')).toBeTruthy();

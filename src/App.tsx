@@ -47,6 +47,7 @@ import { EditorAppBar } from './components/toolbar/EditorAppBar';
 import { FollowPlayback } from './components/FollowPlayback';
 import { AspectSelect } from './components/AspectSelect';
 import { RemarkLane } from './desks/describe/lane/RemarkLane';
+import { RemarkPlaceProvider, RemarksPlaced } from './desks/describe/lane/RemarksHere';
 import { desksOf } from './desks/describe/lane/remarking';
 import { StartScreen } from './components/StartScreen';
 import { LoadingScreen } from './components/LoadingScreen';
@@ -162,11 +163,13 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     const [scope, setScope] = useState<'global' | number>('global');
     const [activeCallIds, setActiveCallIds] = useState<Set<string>>(new Set());
     /**
-     * The remark taken in hand in the lane over the desks (`RemarkLane`): what A adds the
+     * The remark taken in hand in the lane under the desks (`RemarkLane`): what A adds the
      * selection to. Here rather than in the lane, so that the aspect menu can mark the desks
      * whose calls it points to.
      */
     const [remarkInHand, setRemarkInHand] = useState<string | null>(null);
+    /** Where the open desk put the remark lane, if it put it anywhere (`RemarksHere`). */
+    const [remarkPlace, setRemarkPlace] = useState<HTMLElement | null>(null);
     const [stretchX, setStretchX] = useState<number>(20);
 
     /**
@@ -1044,21 +1047,8 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                             page. No desk reserves a gutter for it; the menu collapses
                                             to an icon when it is in the way. */}
                                         <Box sx={{ position: 'relative' }}>
-                                            {/* The remarks, over whichever desk is open and at its
-                                                time scale; the describe desk writes them on its own
-                                                roll. The editor's alone, as remarks are. */}
-                                            {editable && deskEntry?.aspect !== 'describe' && (
-                                                <RemarkLane
-                                                    inHand={remarkInHand}
-                                                    setInHand={setRemarkInHand}
-                                                    desk={selectedDesk}
-                                                    outcomes={result.outcomes}
-                                                    alignment={alignment}
-                                                    tickToSeconds={tickToSeconds}
-                                                    secondsToTick={secondsToTick}
-                                                />
-                                            )}
                                             <DeskToolbarProvider target={deskRow}>
+                                                <RemarkPlaceProvider place={setRemarkPlace}>
                                                 <NotesProvider notes={alignment.allNotes}>
                                                     {/* A desk that throws must not take the editor with it:
                                                     the work is unsaved and Save lives in the bar above.
@@ -1093,7 +1083,25 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                                         </Suspense>
                                                     </DeskErrorBoundary>
                                                 </NotesProvider>
+                                                </RemarkPlaceProvider>
                                             </DeskToolbarProvider>
+                                            {/* The remarks, under whichever desk is open, or where it
+                                                put them, and at its time scale; the describe desk
+                                                writes them on its own roll. The editor's alone, as
+                                                remarks are. */}
+                                            {editable && deskEntry?.aspect !== 'describe' && (
+                                                <RemarksPlaced place={remarkPlace}>
+                                                    <RemarkLane
+                                                        inHand={remarkInHand}
+                                                        setInHand={setRemarkInHand}
+                                                        desk={selectedDesk}
+                                                        outcomes={result.outcomes}
+                                                        alignment={alignment}
+                                                        tickToSeconds={tickToSeconds}
+                                                        secondsToTick={secondsToTick}
+                                                    />
+                                                </RemarksPlaced>
+                                            )}
 
                                             <AspectSelect
                                                 selectedDesk={selectedDesk}

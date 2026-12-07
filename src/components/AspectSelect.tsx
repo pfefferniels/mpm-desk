@@ -15,7 +15,6 @@ import { useTheme } from '@mui/material/styles';
 import { ChevronRight, ExpandLess, ExpandMore, InfoOutlined } from '@mui/icons-material';
 import { correspondingDesks, type DocumentFacts } from '../desks/DeskSwitch';
 import { useEditable } from '../hooks/Editing';
-import { DESCRIBED } from '../desks/describe/roll/tones';
 
 /**
  * A row, and the wrapper a tooltip on a disabled row needs.
@@ -53,13 +52,13 @@ const Unmet = () => <InfoOutlined sx={{ fontSize: 16, flexShrink: 0 }} />;
 
 /**
  * The dot at the end of a row whose desk holds calls the remark in hand points to: where to go
- * to see what it is said of. The remark's own teal, as the lane draws it.
+ * to see what it is said of. In grey, as the lane draws the remark in hand.
  */
 const Marked = () => (
     <Tooltip title="The remark in hand points to calls here" placement="left">
         <span
             aria-label="The remark in hand points to calls here"
-            style={{ width: 6, height: 6, borderRadius: '50%', background: DESCRIBED, flexShrink: 0, marginLeft: 8 }}
+            style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', opacity: 0.6, flexShrink: 0, marginLeft: 8 }}
         />
     </Tooltip>
 );

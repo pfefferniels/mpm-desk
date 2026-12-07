@@ -13,13 +13,13 @@ import { usePhysicalZoom, useSymbolicZoom } from '../../../hooks/ZoomProvider';
 import { deskOfCall } from '../../transformerAliases';
 import { byHand, merged, migrated, pointed, remarkCall, remarksOf, removed, retold, saidOf, type Remark } from '../document';
 import { groundOf, placeOfCalls, placeOfRemark, placesOf, WHOLE_PIECE, type Reach } from '../place';
-import { DESCRIBED, WORDS_FAMILY } from '../roll/tones';
+import { WORDS_FAMILY } from '../roll/tones';
 import { passes, sidesOf } from '../sides';
 import { countedOf, placeOf } from '../words';
 import { effectsOf, gestureOf, near, rowsOf, sideOfDesk, type Effects } from './remarking';
 
 /**
- * The remarks of the document, written in a line above whichever desk is open, each over the
+ * The remarks of the document, written in a line under whichever desk is open, each under the
  * place it is about: the margin of the score, at the desk's own time scale.
  *
  * One gesture, made from any desk: select some calls and press D, and say in a line what they
@@ -27,7 +27,7 @@ import { effectsOf, gestureOf, near, rowsOf, sideOfDesk, type Effects } from './
  * which the pen offers. A remark clicked in the lane is taken in hand: A adds what is selected to
  * it, or takes it out, Enter rewords it, and dropped on another remark the two become one.
  *
- * A remark said of calls holds no place of its own: it is over the place they act on, as the last
+ * A remark said of calls holds no place of its own: it is under the place they act on, as the last
  * fit reported it (`place.ts`), and moves when they are redrawn, added or taken out.
  *
  * It finds the desk by what the desk's scroller says of itself (`useScrollRegistration`): the
@@ -55,14 +55,24 @@ interface DeskAxis {
     /** The scroller's left edge, and its width, against the lane's. */
     left: number;
     width: number;
-    /** From the lane's top to the scroller's bottom: how far a band below the lane reaches. */
-    depth: number;
+    /** From the scroller's top to the lane's bottom: how far a band over the desk rises. */
+    rise: number;
     /** How far the desk scrolls. */
     span: number;
 }
 
+/**
+ * What holds the lane and the desk's scroller both: the lane's parent where it is under the whole
+ * desk, the nearest that has the scroller where the desk put it under its plot (`RemarksHere`).
+ */
+const aroundOf = (lane: HTMLElement): HTMLElement | null => {
+    let around = lane.parentElement;
+    while (around && !around.querySelector('[data-scroll-domain]')) around = around.parentElement;
+    return around ?? lane.parentElement;
+};
+
 const axisOf = (lane: HTMLElement): DeskAxis | null => {
-    const element = lane.parentElement?.querySelector<HTMLElement>('[data-scroll-domain]');
+    const element = aroundOf(lane)?.querySelector<HTMLElement>('[data-scroll-domain]');
     if (!element || element.clientWidth === 0) return null;
     const own = lane.getBoundingClientRect();
     const box = element.getBoundingClientRect();
@@ -77,7 +87,7 @@ const axisOf = (lane: HTMLElement): DeskAxis | null => {
         origin,
         left: Math.round(box.left + element.clientLeft - own.left),
         width: element.clientWidth,
-        depth: Math.round(box.bottom - own.top),
+        rise: Math.round(own.bottom - box.top),
         span: element.scrollWidth,
     };
 };
@@ -91,17 +101,17 @@ const sameAxis = (a: DeskAxis | null, b: DeskAxis | null): boolean =>
         a.origin === b.origin &&
         a.left === b.left &&
         a.width === b.width &&
-        a.depth === b.depth &&
+        a.rise === b.rise &&
         a.span === b.span);
 
 /**
- * The scroller of the desk below the lane, measured again whenever what is below changes: a desk
+ * The scroller of the desk over the lane, measured again whenever what is over it changes: a desk
  * opened, a plot switched, the window resized, the zoom.
  */
 const useDeskAxis = (lane: HTMLElement | null, zoom: number): DeskAxis | null => {
     const [axis, setAxis] = useState<DeskAxis | null>(null);
     useEffect(() => {
-        const parent = lane?.parentElement;
+        const parent = lane && aroundOf(lane);
         if (!lane || !parent) return;
         let frame = 0;
         const measure = () => {
@@ -510,7 +520,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                         const top = 3 + (rows.get(remark.id) ?? 0) * ROW;
                         const on = remark.id === hand?.id;
                         const target = remark.id === drop;
-                        const ink = on || target ? DESCRIBED : here.has(remark.id) ? 'text.primary' : 'text.disabled';
+                        const ink = on || target || here.has(remark.id) ? 'text.primary' : 'text.disabled';
                         return (
                             <Box
                                 key={remark.id}
@@ -534,9 +544,9 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                     height: ROW - 1,
                                     cursor: 'pointer',
                                     borderRadius: '2px',
-                                    bgcolor: on ? 'rgba(11, 117, 102, 0.1)' : target ? 'action.hover' : 'transparent',
+                                    bgcolor: on ? 'action.selected' : target ? 'action.hover' : 'transparent',
                                     color: ink,
-                                    '&:hover': { color: on ? DESCRIBED : 'text.primary' },
+                                    '&:hover': { color: 'text.primary' },
                                 }}
                             >
                                 {/* Too narrow for a word, a brace alone: its words are in its title. */}
@@ -550,6 +560,8 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                         maxWidth: '100%',
                                         boxSizing: 'border-box',
                                         verticalAlign: 'top',
+                                        // Under the brace.
+                                        mt: '5px',
                                         px: '3px',
                                         fontFamily: WORDS_FAMILY,
                                         fontSize: 15,
@@ -562,17 +574,17 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                 >
                                     {remark.text}
                                 </Box>
-                                {/* The brace under the words: the stretch it is about. */}
+                                {/* The brace over the words, pointing up to the stretch it is about. */}
                                 <Box
                                     aria-hidden
                                     sx={{
                                         position: 'absolute',
                                         left: 0,
                                         right: 0,
-                                        bottom: 2,
+                                        top: 1,
                                         height: 4,
                                         border: on ? '1.5px solid' : '1px solid',
-                                        borderTop: 'none',
+                                        borderBottom: 'none',
                                         opacity: on || target || here.has(remark.id) ? 1 : 0.6,
                                     }}
                                 />
@@ -582,7 +594,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                 </Box>
             </Box>
 
-            {/* What hangs down over the desk, the bands and the pen: clipped at the desk's edges and
+            {/* What rises over the desk, the bands and the pen: clipped at the desk's edges and
                 nowhere else, and moved with it. `clip` and not `hidden`, which would make this a
                 scroller that cuts the pen off. */}
             <Box
@@ -606,10 +618,10 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                 position: 'absolute',
                                 left: scale.x(handPlace.from),
                                 width: Math.max(2, scale.x(handPlace.to) - scale.x(handPlace.from)),
-                                top: 0,
-                                height: axis.depth,
-                                bgcolor: DESCRIBED,
-                                opacity: 0.06,
+                                bottom: 0,
+                                height: axis.rise,
+                                bgcolor: 'text.primary',
+                                opacity: 0.05,
                                 pointerEvents: 'none',
                             }}
                         />
@@ -621,8 +633,8 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                 position: 'absolute',
                                 left: scale.x(pen.place.from),
                                 width: Math.max(2, scale.x(pen.place.to) - scale.x(pen.place.from)),
-                                top: 0,
-                                height: axis.depth,
+                                bottom: 0,
+                                height: axis.rise,
                                 bgcolor: 'text.primary',
                                 opacity: 0.04,
                                 borderLeft: '1px dashed',
@@ -635,7 +647,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                         <Paper
                             elevation={6}
                             onPointerDown={(event) => event.stopPropagation()}
-                            sx={{ position: 'absolute', left: pen.left, top: 2, width: pen.width, overflow: 'hidden', pointerEvents: 'auto' }}
+                            sx={{ position: 'absolute', left: pen.left, bottom: 2, width: pen.width, overflow: 'hidden', pointerEvents: 'auto' }}
                         >
                             <Box sx={{ display: 'flex', alignItems: 'center' }}>
                                 <InputBase
@@ -711,7 +723,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                                         whiteSpace: 'nowrap',
                                                         overflow: 'hidden',
                                                         textOverflow: 'ellipsis',
-                                                        color: remark.id === hand?.id ? DESCRIBED : 'text.primary',
+                                                        color: 'text.primary',
                                                     }}
                                                 >
                                                     {remark.text}
@@ -742,10 +754,11 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                         px: 1,
                         py: 0.25,
                         bgcolor: 'background.paper',
-                        border: `1px solid ${DESCRIBED}`,
+                        border: 1,
+                        borderColor: 'text.secondary',
                         borderRadius: 1,
                         boxShadow: 3,
-                        color: DESCRIBED,
+                        color: 'text.primary',
                         fontFamily: WORDS_FAMILY,
                         fontSize: 16,
                         whiteSpace: 'nowrap',

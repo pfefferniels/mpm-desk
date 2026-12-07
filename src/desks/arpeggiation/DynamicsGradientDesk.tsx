@@ -451,7 +451,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                 </DeskToolbar>
             )}
 
-            <div style={{ overflow: 'scroll', position: 'relative', paddingBottom: 320 }}>
+            <div style={{ overflow: 'scroll', position: 'relative' }}>
                 <svg height={height} width={100} style={{ position: 'absolute', top: 0, left: 0 }}>
                     <VelocityScale axis={axis} height={height} />
                 </svg>

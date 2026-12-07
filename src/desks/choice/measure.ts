@@ -7,11 +7,11 @@ const LEAST = 320
 const UNMEASURED = 600
 
 /**
- * How much of the window is left from where an element begins to its foot: what a plot fills
- * under the bars and the remarks over the desk.
+ * How much of the window is left from where an element begins to its foot, less the remarks
+ * under the desk (`RemarkLane`): what a plot fills under the bars and over the remarks.
  *
  * Measured rather than written as a `calc` of the bars' heights: the bar wraps to more rows in a
- * narrow window and the remarks over the desk come and go, so a constant is right only sometimes,
+ * narrow window and the remarks under the desk come and go, so a constant is right only sometimes,
  * and wrong by a pixel it is a scrollbar down the whole page. Measured again when the window is
  * resized, and when anything on the page changes size, as the remarks do when they are shown.
  */
@@ -24,8 +24,9 @@ export const useRestOfWindow = <T extends HTMLElement>() => {
         const measure = () => {
             const top = element.getBoundingClientRect().top + window.scrollY
             const foot = document.documentElement.clientHeight
+            const remarks = document.querySelector<HTMLElement>('[data-remark-lane]')?.offsetHeight ?? 0
             // No layout, no foot: the tests keep the default.
-            if (foot > 0) setHeight(Math.max(LEAST, Math.floor(foot - top)))
+            if (foot > 0) setHeight(Math.max(LEAST, Math.floor(foot - top - remarks)))
         }
         measure()
         window.addEventListener('resize', measure)
