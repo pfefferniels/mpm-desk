@@ -670,6 +670,9 @@ describe('a remark in the document', () => {
         expect(said.mpm).toBe(byHand.mpm);
         expect(said.mpm).toContain('bpm="200"');
         expect(said.remarks).toEqual([{ id: 'r1', concrete: [], steps: [] }]);
+        // Where they acted, which is where the remark is: it holds no place of its own.
+        expect(said.reaches).toEqual({ drawn: { from: bar(10), to: bar(11) } });
+        expect(byHand.reaches).toEqual({});
     });
 
     it('names the calls after the remark, the step and their place in it, the same from run to run', () => {

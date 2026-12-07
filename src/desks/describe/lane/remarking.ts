@@ -2,59 +2,13 @@ import type { DescribedPlace } from '../../../fitting/transformers/description/D
 import type { Call } from '../../../model/Work';
 import { deskOfCall } from '../../transformerAliases';
 import { remarksOf, type Remark } from '../document';
+import { placeOfRemark, type Ground, type Reach } from '../place';
 import { TEXT_CALLS, type Side } from '../sides';
 
 /**
- * What the remark lane works out before it changes anything: the place a selection of calls is
- * about, the remarks already said near it, and what adding calls to a remark does besides.
+ * What the remark lane works out before it changes anything: the remarks already said near the
+ * place a selection of calls is about, and what adding calls to a remark does besides.
  */
-
-/** Where a call acts, as the last fit reported it, in ticks: `to` is null where it names a date. */
-export type Reach = { from: number; to: number | null } | null;
-
-/** The onsets of the score, ascending and each once, and where the piece ends. */
-export interface Ground {
-    onsets: readonly number[];
-    end: number;
-}
-
-/** The first onset after a date, or the end of the piece. */
-export const nextOnset = ({ onsets, end }: Ground, tick: number): number => {
-    let lo = 0;
-    let hi = onsets.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (onsets[mid] > tick + 1e-6) hi = mid;
-        else lo = mid + 1;
-    }
-    return onsets[lo] ?? end;
-};
-
-export const WHOLE_PIECE: DescribedPlace = { kind: 'piece', from: 0, to: 0, notes: [] };
-
-/**
- * The place some calls are about: from the first to the last of them, a call placed at a date
- * reaching to the next onset; the whole piece where none of them names a place.
- */
-export const placeOfCalls = (
-    ids: Iterable<string>,
-    reaches: ReadonlyMap<string, Reach>,
-    ground: Ground,
-): DescribedPlace => {
-    const spans = [...ids].flatMap((id) => {
-        const reach = reaches.get(id);
-        if (!reach) return [];
-        const to = reach.to === null || reach.to <= reach.from ? nextOnset(ground, reach.from) : reach.to;
-        return [{ from: reach.from, to }];
-    });
-    if (spans.length === 0) return WHOLE_PIECE;
-    return {
-        kind: 'span',
-        from: Math.floor(Math.min(...spans.map((span) => span.from))),
-        to: Math.ceil(Math.max(...spans.map((span) => span.to))),
-        notes: [],
-    };
-};
 
 const overlap = (a: { from: number; to: number }, b: { from: number; to: number }) =>
     Math.max(0, Math.min(a.to, b.to) - Math.max(a.from, b.from));
@@ -63,33 +17,43 @@ const overlap = (a: { from: number; to: number }, b: { from: number; to: number 
  * The remarks already said near a place, nearest first: those that point to one of the calls,
  * then those within or around the place, then those that only overlap it, by how much. Remarks
  * on the whole piece are near only a place that is the whole piece.
+ *
+ * @param places where each remark is, by its id (`placesOf`).
  */
-export const near = (remarks: readonly Remark[], place: DescribedPlace, ids: ReadonlySet<string>): Remark[] =>
+export const near = (
+    remarks: readonly Remark[],
+    places: ReadonlyMap<string, DescribedPlace>,
+    place: DescribedPlace,
+    ids: ReadonlySet<string>,
+): Remark[] =>
     remarks
         .flatMap((remark) => {
             const shared = remark.pointsTo.some((id) => ids.has(id));
-            if (remark.about.kind === 'piece')
+            const at = places.get(remark.id);
+            if (!at || at.kind === 'piece')
                 return place.kind === 'piece' || shared ? [{ remark, score: shared ? 4 : 0.5 }] : [];
-            const met = place.kind === 'piece' ? 0 : overlap(place, remark.about);
+            const met = place.kind === 'piece' ? 0 : overlap(place, at);
             if (!shared && met <= 0) return [];
-            const union = Math.max(place.to, remark.about.to) - Math.min(place.from, remark.about.from) || 1;
+            const union = Math.max(place.to, at.to) - Math.min(place.from, at.from) || 1;
             const nested =
                 place.kind !== 'piece' &&
-                ((place.from >= remark.about.from && place.to <= remark.about.to) ||
-                    (remark.about.from >= place.from && remark.about.to <= place.to));
+                ((place.from >= at.from && place.to <= at.to) || (at.from >= place.from && at.to <= place.to));
             return [{ remark, score: (shared ? 4 : 0) + (nested ? 2 : 1) + met / union }];
         })
         .sort((a, b) => b.score - a.score)
         .map(({ remark }) => remark);
 
-/** What adding calls to a remark does besides: calls taken from other remarks, its passage widened. */
+/** What adding calls to a remark does besides: calls taken from other remarks, the remark moved. */
 export interface Effects {
     /** The calls it does not point to yet. */
     fresh: string[];
     /** Of those, what each other remark that pointed to them gives up. */
     moved: ReadonlyMap<string, string[]>;
-    /** Its passage, where it must widen to take them in. */
-    grown: DescribedPlace | null;
+    /**
+     * Where it is once it points to them too, where that is somewhere else: a remark is where its
+     * calls are. None for a remark on no place yet, which is only now put somewhere.
+     */
+    now: DescribedPlace | null;
 }
 
 export const effectsOf = (
@@ -106,13 +70,13 @@ export const effectsOf = (
         const given = fresh.filter((id) => remark.pointsTo.includes(id));
         if (given.length > 0) moved.set(remark.id, given);
     }
-    const place = placeOfCalls(fresh, reaches, ground);
-    const { about } = target;
-    const grown =
-        about.kind === 'span' && place.kind !== 'piece' && (place.from < about.from || place.to > about.to)
-            ? { ...about, from: Math.min(place.from, about.from), to: Math.max(place.to, about.to) }
+    const before = placeOfRemark(target, reaches, ground);
+    const after = placeOfRemark({ about: target.about, pointsTo: [...target.pointsTo, ...fresh] }, reaches, ground);
+    const now =
+        before.kind !== 'piece' && (after.kind !== before.kind || after.from !== before.from || after.to !== before.to)
+            ? after
             : null;
-    return { fresh, moved, grown };
+    return { fresh, moved, now };
 };
 
 /**

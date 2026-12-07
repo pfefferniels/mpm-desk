@@ -4,59 +4,38 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerE
 import { useHotkeys } from 'react-hotkeys-hook';
 import type { Alignment } from '../../../fitting/alignment';
 import type { CallOutcome } from '../../../fitting/fit';
-import { PULSES_PER_QUARTER, PULSES_PER_WHOLE } from '../../../fitting/ppq';
+import { PULSES_PER_WHOLE } from '../../../fitting/ppq';
 import { bars as barsOfScore } from '../../../fitting/timeSignature';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { useCallSelection } from '../../../hooks/CallSelection';
 import { useWorkDocument } from '../../../hooks/WorkDocument';
 import { usePhysicalZoom, useSymbolicZoom } from '../../../hooks/ZoomProvider';
 import { deskOfCall } from '../../transformerAliases';
-import {
-    byHand,
-    merged,
-    migrated,
-    placed,
-    pointed,
-    remarkCall,
-    remarksOf,
-    removed,
-    retold,
-    saidOf,
-    type Remark,
-} from '../document';
+import { byHand, merged, migrated, pointed, remarkCall, remarksOf, removed, retold, saidOf, type Remark } from '../document';
+import { groundOf, placeOfCalls, placeOfRemark, placesOf, WHOLE_PIECE, type Reach } from '../place';
 import { DESCRIBED, WORDS_FAMILY } from '../roll/tones';
 import { passes, SIDE_NAMES, sidesOf, type Side } from '../sides';
 import { countedOf, placeOf } from '../words';
-import {
-    effectsOf,
-    gestureOf,
-    near,
-    placeOfCalls,
-    rowsOf,
-    sideOfDesk,
-    WHOLE_PIECE,
-    type Effects,
-    type Ground,
-    type Reach,
-} from './remarking';
+import { effectsOf, gestureOf, near, rowsOf, sideOfDesk, type Effects } from './remarking';
 
 /**
  * The remarks of the document, written in a line above whichever desk is open, each over the
  * place it is about: the margin of the score, at the desk's own time scale.
  *
  * One gesture, made from any desk: select some calls and press D, and say in a line what they
- * are. The words become a remark over the place those calls act on, pointing to them; or they
- * go to a remark already said there, which the pen offers. A remark clicked in the lane is
- * taken in hand: A adds what is selected to it, or takes it out, Enter rewords it, its ends are
- * dragged, and dropped on another remark the two become one.
+ * are. The words become a remark pointing to them; or they go to a remark already said there,
+ * which the pen offers. A remark clicked in the lane is taken in hand: A adds what is selected to
+ * it, or takes it out, Enter rewords it, and dropped on another remark the two become one.
+ *
+ * A remark said of calls holds no place of its own: it is over the place they act on, as the last
+ * fit reported it (`place.ts`), and moves when they are redrawn, added or taken out.
  *
  * It finds the desk by what the desk's scroller says of itself (`useScrollRegistration`): the
  * domain of its axis, and where on it tick zero is. A desk with no such scroller has no lane.
  * The lane is not a scroller of its own: it follows the desk's.
  *
  * Remarks the expert made into calls are shown, and calls can be pointed to them, but their
- * words, their place and whether they stand are changed on the describe desk, where what was
- * made of them is.
+ * words and whether they stand are changed on the describe desk, where what was made of them is.
  *
  * Over Base Text and the corrections desk it shows the remarks on the base text, over every other
  * desk those on the interpretation (`sides.ts`); a switch at the end of its last line shows the
@@ -66,8 +45,6 @@ import {
 /** The height of a row of remarks, and of the line that says what the keys do. */
 const ROW = 22;
 const HINT = 18;
-/** A remark's ends move by half a beat. */
-const SNAP = PULSES_PER_QUARTER / 2;
 /** How far a remark is pulled before it is being dragged rather than clicked. */
 const PULL = 6;
 
@@ -163,13 +140,6 @@ interface Pen {
     width: number;
 }
 
-interface Drag {
-    id: string;
-    which: 'from' | 'to';
-    about: DescribedPlace;
-    moved: boolean;
-}
-
 interface Press {
     id: string;
     x: number;
@@ -218,7 +188,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const rowsLayer = useRef<HTMLDivElement>(null);
 
     const [pen, setPen] = useState<Pen | null>(null);
-    const [drag, setDrag] = useState<Drag | null>(null);
     const [press, setPress] = useState<Press | null>(null);
     const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
     const [drop, setDrop] = useState<string | null>(null);
@@ -251,10 +220,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         return () => axis.element.removeEventListener('scroll', follow);
     }, [axis]);
 
-    const ground = useMemo<Ground>(
-        () => ({ onsets: [...new Set(alignment.allNotes.map((note) => note.date))].sort((a, b) => a - b), end: alignment.end }),
-        [alignment],
-    );
+    const ground = useMemo(() => groundOf(alignment.allNotes), [alignment]);
     const bars = useMemo(
         () =>
             barsOfScore(alignment.timeSignatures, ground.end, PULSES_PER_WHOLE).map(({ date, ticks, number }) => ({
@@ -267,6 +233,9 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const reaches = useMemo(() => new Map<string, Reach>(outcomes.map((outcome) => [outcome.id, outcome.range])), [outcomes]);
 
     const remarks = useMemo(() => remarksOf(calls), [calls]);
+    /** Where each remark is: where the calls it points to act. */
+    const places = useMemo(() => placesOf(remarks, reaches, ground), [remarks, reaches, ground]);
+    const placeOfId = (id: string) => places.get(id) ?? WHOLE_PIECE;
     const madeByHand = useMemo(() => new Map(byHand(calls).map((call) => [call.id, call])), [calls]);
     const hand = remarks.find((remark) => remark.id === inHand) ?? null;
 
@@ -315,17 +284,17 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         );
     }, [calls, remarks, desk]);
 
-    // Where each remark is drawn, the one whose end is being dragged where it is being dragged.
+    // Where each remark is drawn: over its place, at the desk's scale.
     const drawn = useMemo(() => {
         if (!scale) return [];
         return shown.flatMap((remark) => {
-            const about = drag?.id === remark.id ? drag.about : remark.about;
-            if (about.kind === 'piece') return [];
-            const x0 = scale.x(about.from);
-            const x1 = Math.max(x0 + 6, scale.x(about.to));
-            return [{ remark, about, x0, x1 }];
+            const place = places.get(remark.id);
+            if (!place || place.kind === 'piece') return [];
+            const x0 = scale.x(place.from);
+            const x1 = Math.max(x0 + 6, scale.x(place.to));
+            return [{ remark, x0, x1 }];
         });
-    }, [shown, scale, drag]);
+    }, [shown, places, scale]);
     const rows = useMemo(() => rowsOf(drawn.map(({ remark, x0, x1 }) => ({ id: remark.id, x0, x1 }))), [drawn]);
     const rowCount = Math.max(1, ...[...rows.values()].map((row) => row + 1));
     const height = rowCount * ROW + 6 + HINT;
@@ -336,7 +305,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
 
     const besides = (effects: Effects) => [
         ...[...effects.moved.keys()].map((id) => `taken from “${remarks.find((remark) => remark.id === id)?.text ?? '?'}”`),
-        ...(effects.grown ? [`now ${placeOf(effects.grown, bars)}`] : []),
+        ...(effects.now ? [`now ${placeOf(effects.now, bars)}`] : []),
     ];
 
     /** Take a remark in hand: its calls are selected, unless something else is. */
@@ -349,8 +318,9 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const say = (text: string) => {
         const place = placeOfCalls(selection, reaches, ground);
         const id = `r-${crypto.randomUUID().slice(0, 8)}`;
-        const effects = effectsOf(remarks, { id, about: WHOLE_PIECE, pointsTo: [] }, selection, reaches, ground);
-        const edit = saidOf(migrated(calls), remarkCall(id, text, place, new Date().toISOString()), selection);
+        const effects = effectsOf(remarks, { id, about: null, pointsTo: [] }, selection, reaches, ground);
+        // Drawn nowhere: it is where the calls it is said of are.
+        const edit = saidOf(migrated(calls), remarkCall(id, text, null, new Date().toISOString()), selection);
         replaceCalls(edit.remove, edit.add);
         show([`Said of ${placeOf(place, bars)}`, ...besides(effects)].join(' · '), true);
         setInHand(id);
@@ -361,7 +331,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         if (!target || selection.length === 0) return;
         const effects = effectsOf(remarks, target, selection, reaches, ground);
         if (effects.fresh.length === 0) return;
-        const edit = pointed(migrated(calls), id, { add: effects.fresh, ...(effects.grown && { about: effects.grown }) });
+        const edit = pointed(migrated(calls), id, { add: effects.fresh });
         replaceCalls(edit.remove, edit.add);
         show([`Added ${counted(effects.fresh)} to “${target.text}”`, ...besides(effects)].join(' · '), true);
         setInHand(id);
@@ -390,20 +360,14 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         show(`Deleted “${target.text}” · its calls stay`, true);
     };
 
-    const move = (target: Remark, about: DescribedPlace) => {
-        if (answered(target)) return show(ANSWERED, false);
-        const edit = placed(migrated(calls), target.id, about);
-        replaceCalls(edit.remove, edit.add);
-        show(`Moved to ${placeOf(about, bars)}`, true);
-    };
-
     const merge = (a: string, b: string) => {
         const done = merged(migrated(calls), a, b);
         if (!done) return show(ANSWERED, false);
         replaceCalls(done.edit.remove, done.edit.add);
         setInHand(done.into);
         const [into] = remarksOf(done.edit.add.filter((call) => call.id === done.into));
-        show(`Merged into one remark over ${placeOf(into?.about ?? WHOLE_PIECE, bars)} · Enter to reword it`, true);
+        const place = into ? placeOfRemark(into, reaches, ground) : WHOLE_PIECE;
+        show(`Merged into one remark over ${placeOf(place, bars)} · Enter to reword it`, true);
     };
 
     // ---- the pen ----
@@ -427,7 +391,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         if (!axis || !scale) return;
         if (mode === 'edit' && !target) return;
         if (mode === 'edit' && target && answered(target)) return show(ANSWERED, false);
-        const place = mode === 'edit' && target ? target.about : placeOfCalls(selection, reaches, ground);
+        const place = mode === 'edit' && target ? placeOfId(target.id) : placeOfCalls(selection, reaches, ground);
         const start = reveal(place);
         const x0 = place.kind === 'piece' ? start + 8 : scale.x(place.from);
         const words = mode === 'edit' && target ? target.text.length * 9 + 60 : 0;
@@ -436,7 +400,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         setPen({ mode, place, text: mode === 'edit' && target ? target.text : '', left, width });
     };
 
-    const nearby = pen?.mode === 'new' ? near(shown, pen.place, new Set(selection)) : [];
+    const nearby = pen?.mode === 'new' ? near(shown, places, pen.place, new Set(selection)) : [];
     const suggestions = (hand && pen?.mode === 'new' ? [hand, ...nearby.filter((remark) => remark.id !== hand.id)] : nearby).slice(0, 3);
 
     const write = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -484,20 +448,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
 
     // ---- pointing and dragging in the lane ----
 
-    const tickAt = (clientX: number) => {
-        const layer = content.current;
-        if (!layer || !scale) return 0;
-        return scale.tick(clientX - layer.getBoundingClientRect().left);
-    };
-
-    const grab = (event: PointerEvent, which: Drag['which']) => {
-        if (!hand || hand.about.kind === 'piece' || event.button !== 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        lane?.setPointerCapture(event.pointerId);
-        setDrag({ id: hand.id, which, about: hand.about, moved: false });
-    };
-
     const pressOn = (event: PointerEvent, remark: Remark) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -505,15 +455,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     };
 
     const pointerMove = (event: PointerEvent) => {
-        if (drag) {
-            const tick = Math.round(tickAt(event.clientX) / SNAP) * SNAP;
-            const about =
-                drag.which === 'from'
-                    ? { ...drag.about, from: Math.max(0, Math.min(tick, drag.about.to - SNAP)) }
-                    : { ...drag.about, to: Math.min(ground.end, Math.max(tick, drag.about.from + SNAP)) };
-            if (about.from !== drag.about.from || about.to !== drag.about.to) setDrag({ ...drag, about, moved: true });
-            return;
-        }
         if (!press) return;
         if (!press.moving) {
             if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= PULL) return;
@@ -530,14 +471,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     };
 
     const release = () => {
-        if (drag) {
-            setDrag(null);
-            const target = remarks.find((remark) => remark.id === drag.id);
-            if (drag.moved && target) {
-                quietUntil.current = performance.now() + 300;
-                move(target, { ...drag.about, kind: 'span', notes: [] });
-            }
-        }
         if (press) {
             setPress(null);
             setGhost(null);
@@ -566,15 +499,15 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                     : gesture?.kind === 'take'
                       ? `A take ${counted(gesture.ids)} out of it`
                       : 'select calls on any desk, then A adds them';
-            const which = hand.about.kind === 'piece' ? `“${hand.text}”, on the whole piece: ` : '';
+            const which = placeOfId(hand.id).kind === 'piece' ? `“${hand.text}”, on the whole piece: ` : '';
             if (answered(hand)) return `${which}${a} · its words are the Describe desk’s · Esc let go`;
-            return `${which}${a} · Enter reword · drag its ends · drop it on another remark to merge · Esc let go`;
+            return `${which}${a} · Enter reword · drop it on another remark to merge · Esc let go`;
         }
         if (selection.length > 0) return `D describe ${counted(selection)} · or click a remark to work on it`;
         return 'Select calls, then D to describe them · click a remark to work on it';
     })();
 
-    const handAbout = hand && (drag?.id === hand.id ? drag.about : hand.about);
+    const handPlace = hand && placeOfId(hand.id);
 
     return (
         <Box
@@ -621,7 +554,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                             <Box
                                 key={remark.id}
                                 data-remark={remark.id}
-                                title={`${remark.text}\n${placeOf(remark.about, bars)}`}
+                                title={`${remark.text}\n${placeOf(placeOfId(remark.id), bars)}`}
                                 onPointerDown={(event) => pressOn(event, remark)}
                                 onClick={() => {
                                     if (performance.now() < quietUntil.current) return;
@@ -682,34 +615,6 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                         opacity: on || target || here.has(remark.id) ? 1 : 0.6,
                                     }}
                                 />
-                                {on && remark.about.kind === 'span' && !answered(remark) &&
-                                    (['from', 'to'] as const).map((which) => (
-                                        <Box
-                                            key={which}
-                                            data-end={which}
-                                            aria-label={which === 'from' ? 'Drag where it begins' : 'Drag where it ends'}
-                                            onPointerDown={(event) => grab(event, which)}
-                                            onClick={(event) => event.stopPropagation()}
-                                            sx={{
-                                                position: 'absolute',
-                                                top: -2,
-                                                bottom: -2,
-                                                width: 14,
-                                                [which === 'from' ? 'left' : 'right']: -7,
-                                                cursor: 'ew-resize',
-                                                '&::after': {
-                                                    content: '""',
-                                                    position: 'absolute',
-                                                    left: 5.5,
-                                                    top: 4,
-                                                    bottom: 4,
-                                                    width: 3,
-                                                    borderRadius: 1.5,
-                                                    bgcolor: DESCRIBED,
-                                                },
-                                            }}
-                                        />
-                                    ))}
                             </Box>
                         );
                     })}
@@ -733,13 +638,13 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                 }}
             >
                 <Box ref={content} sx={{ position: 'absolute', inset: 0, willChange: 'transform' }}>
-                    {handAbout && handAbout.kind !== 'piece' && scale && axis && (
+                    {handPlace && handPlace.kind !== 'piece' && scale && axis && (
                         <Box
                             aria-hidden
                             sx={{
                                 position: 'absolute',
-                                left: scale.x(handAbout.from),
-                                width: Math.max(2, scale.x(handAbout.to) - scale.x(handAbout.from)),
+                                left: scale.x(handPlace.from),
+                                width: Math.max(2, scale.x(handPlace.to) - scale.x(handPlace.from)),
                                 top: 0,
                                 height: axis.depth,
                                 bgcolor: DESCRIBED,
@@ -851,7 +756,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                                     {remark.text}
                                                 </Box>
                                                 <Typography variant="caption" color="text.disabled" noWrap sx={{ flex: 'none' }}>
-                                                    {has ? 'has it' : placeOf(remark.about, bars)}
+                                                    {has ? 'has it' : placeOf(placeOfId(remark.id), bars)}
                                                 </Typography>
                                             </ButtonBase>
                                         );

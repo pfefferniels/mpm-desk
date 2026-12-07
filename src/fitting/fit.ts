@@ -19,6 +19,8 @@ import { validate } from './transformers/Order';
 import { getTransformerOrder } from './transformers/TransformerRegistry';
 import { createMpm, exportMPM } from './instructions/index';
 import { clearResidualCache, deriveResidual, residualStats } from './residual';
+import { Describe } from './transformers/description/Describe';
+import type { Transformer } from './transformers/Transformer';
 import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal, type ScoreNote } from './alignment';
 import type { DatedTimeSignature } from './timeSignature';
 import type { Call, WorkFile } from '../model/Work';
@@ -75,6 +77,44 @@ const onTheSameClock = (ground: Ground, shifted: number): Ground => {
     moved.graces = ground.graces;
     moved.shiftBy(shifted);
     return { ...ground, pedals: moved.pedals, graces: moved.graces };
+};
+
+type Placed = NonNullable<CallOutcome['range']>;
+
+/** From the first of some ranges to the last; a date alone stays one. */
+const spanOf = ([first, ...rest]: readonly [Placed, ...Placed[]]): Placed =>
+    rest.reduce(
+        (span, range) => ({
+            from: Math.min(span.from, range.from),
+            to: Math.max(span.to ?? span.from, range.to ?? range.from),
+        }),
+        first,
+    );
+
+/**
+ * The outcomes with each remark said of calls made by hand where those calls are.
+ *
+ * Such a remark holds no place of its own (`DescribeOptions.pointsTo`): its range runs from the
+ * first of them to the last, and its evidence is what they were fitted to. Where none of them
+ * names a place, the remark keeps the place it was drawn over, if it was drawn.
+ */
+const placedByPointers = (
+    outcomes: readonly CallOutcome[],
+    transformers: readonly Transformer[],
+): CallOutcome[] => {
+    const byId = new Map(outcomes.map((outcome) => [outcome.id, outcome]));
+    return outcomes.map((outcome, index) => {
+        const transformer = transformers[index];
+        if (!(transformer instanceof Describe)) return outcome;
+        const pointed = (transformer.options.pointsTo ?? []).flatMap((id) => byId.get(id) ?? []);
+        if (pointed.length === 0) return outcome;
+        const [first, ...rest] = pointed.flatMap((each) => each.range ?? []);
+        return {
+            ...outcome,
+            range: first ? spanOf([first, ...rest]) : outcome.range,
+            evidence: [...new Set(pointed.flatMap((each) => each.evidence))],
+        };
+    });
 };
 
 const groundOf = (alignment: Alignment): Ground =>
@@ -260,15 +300,18 @@ export function runFit(
     // Every instruction has an `xml:id` by now — `AbstractTransformer.run` refuses to let a call
     // finish having left one without, because an unnamed instruction cannot be attributed to the
     // call that wrote it.
-    const outcomes: CallOutcome[] = transformers.map((transformer) => {
-        const range = transformer.range(alignment, residual);
-        return {
-            id: transformer.id,
-            elements: [...transformer.created],
-            range: range ? { from: range.from, to: range.to ?? null } : null,
-            evidence: transformer.evidence(alignment, residual),
-        };
-    });
+    const outcomes: CallOutcome[] = placedByPointers(
+        transformers.map((transformer) => {
+            const range = transformer.range(alignment, residual);
+            return {
+                id: transformer.id,
+                elements: [...transformer.created],
+                range: range ? { from: range.from, to: range.to ?? null } : null,
+                evidence: transformer.evidence(alignment, residual),
+            };
+        }),
+        transformers,
+    );
 
     return {
         mpm: exportMPM(mpm),

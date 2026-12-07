@@ -149,6 +149,12 @@ export interface DescriptionRun {
     roll: Roll;
     /** Per `Describe` call of the document, in document order; a new remark on trial comes last. */
     remarks: RemarkReport[];
+    /**
+     * Where each call made by hand that a remark points to acted, by its id, in ticks: a remark
+     * said of them is where they are. `to` is null where the call names a date, the whole null
+     * where it names no place; a call that did not run is not here.
+     */
+    reaches: Record<string, { from: number; to: number | null } | null>;
     /** Problems that belong to no step. */
     problems: string[];
 }
@@ -218,6 +224,13 @@ const read = (calls: readonly Call[], trial: DescribeRunOptions['trial']) => {
             ),
     );
     const byHand = calls.filter((call) => call.name !== DESCRIBE && !owned.has(call.id));
+    const pointed = new Set(
+        calls
+            .filter((call) => call.name === DESCRIBE)
+            .flatMap((call): unknown[] =>
+                Array.isArray(call.options['pointsTo']) ? call.options['pointsTo'] : [],
+            ),
+    );
 
     if (trial) {
         const tried = remarks.find((remark) => remark.id === trial.remark);
@@ -227,6 +240,7 @@ const read = (calls: readonly Call[], trial: DescribeRunOptions['trial']) => {
     return {
         remarks: remarks.map((remark) => ({ ...remark, steps: revived(remark.steps) })),
         byHand,
+        pointed,
     };
 };
 
@@ -310,6 +324,20 @@ const madeBy = (
     return { calls: [call] };
 };
 
+/** Where a call that ran acted; null where it names no place, or cannot say. */
+const reachOf = (
+    transformer: Transformer,
+    piece: Alignment,
+    residual: Residual | undefined,
+): DescriptionRun['reaches'][string] => {
+    try {
+        const range = transformer.range(piece, residual);
+        return range ? { from: range.from, to: range.to ?? null } : null;
+    } catch {
+        return null;
+    }
+};
+
 /** Where a call that ran acted and what it was fitted to, added to its step's report. */
 const locate = (
     report: StepReport,
@@ -354,7 +382,7 @@ const resolve = (
     idle: ReadonlyMap<string, Idle>,
 ): { run: DescriptionRun; undone: Map<string, Idle> } => {
     clearResidualCache();
-    const { remarks, byHand } = read(calls, trial);
+    const { remarks, byHand, pointed } = read(calls, trial);
     const reports = new Map(
         remarks.map((remark) => [
             remark.id,
@@ -674,6 +702,14 @@ const resolve = (
         report.evidence = [...new Set(report.evidence)];
     }
 
+    // Where the calls made by hand that remarks point to acted: those remarks are there.
+    const reaches: DescriptionRun['reaches'] = {};
+    for (const transformer of ran) {
+        if (pointed.has(transformer.id)) {
+            reaches[transformer.id] = silently(() => reachOf(transformer, piece, residual));
+        }
+    }
+
     const undone = new Map<string, Idle>();
     for (const entry of new Set(settled.displaced.flatMap(({ by }) => by))) {
         const why = stopped.get(entry) ?? mute.get(entry);
@@ -699,6 +735,7 @@ const resolve = (
                     displaced: settled.displaced.map(({ call, left }) => ({ call, left })),
                 }),
         })),
+        reaches,
         problems,
     };
     return { run, undone };

@@ -176,8 +176,13 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         () =>
             remarks
                 .filter((remark) => onRoll.has(remark.id))
-                .map((remark): RollRemark => ({ id: remark.id, text: remark.text, about: remark.about, state: stateOf(remark, run, asked.get(remark.id)) })),
-        [remarks, onRoll, run, asked],
+                .map((remark): RollRemark => ({
+                    id: remark.id,
+                    text: remark.text,
+                    about: places.get(remark.id) ?? wholePiece(end),
+                    state: stateOf(remark, run, asked.get(remark.id)),
+                })),
+        [remarks, onRoll, places, end, run, asked],
     );
 
     const latest = useLatest({ open, playback, draft });
@@ -494,7 +499,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                 <RemarkCard
                                     key={openRemark.id}
                                     remark={openRemark}
-                                    place={placeOf(openRemark.about, bars ?? [])}
+                                    place={places.get(openRemark.id) ?? wholePiece(end)}
                                     report={run.remarks.find((report) => report.id === openRemark.id) ?? null}
                                     asked={asked.get(openRemark.id) ?? null}
                                     bars={bars ?? []}
