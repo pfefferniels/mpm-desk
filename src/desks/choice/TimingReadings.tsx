@@ -16,7 +16,8 @@ import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import type { PressState, Readings } from "./readings"
 import { AGREE_MS, timingDifferences, type NoteDifference } from "./differences"
 import { DIFFERENCE_AREA, DifferenceLaneLabels, DifferenceLanes } from "./DifferenceLanes"
-import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, PLOT_HEIGHT, type ReadingsPlotProps } from "./plot"
+import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, PLOT_HEIGHT, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { Strike } from "./Strike"
 
 // Cf. https://gist.github.com/alexhornbake/6005176
 // returns <path> attribute @d.
@@ -96,8 +97,8 @@ interface NoteReadingsProps {
  * of its own, where a shade of the bar could only hint at it.
  *
  * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
- * are set back, dashed and faint, and the differences the tooltip states are counted from the one
- * taken. Before then every bar is dashed until the note is hovered.
+ * are struck through, and pale — see `SET_ASIDE_OPACITY` — and the differences the tooltip states
+ * are counted from the one taken. Before then every bar is dashed until the note is hovered.
  *
  * Where a selected call made its choice for this note, the brace is drawn in the evidence colour.
  * A note the choice being made covers stands on a band in the selection's colour, and one followed
@@ -165,27 +166,36 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                 const symbol = onClick ? undefined : note.symbol
                 const apart = note === reference
                     ? ''
-                    : `, onset ${signedMs(onset - refOnset)}, length ${signedMs(duration - refLength)}`
+                    : `onset ${signedMs(onset - refOnset)}, length ${signedMs(duration - refLength)}`
+                // What the reading has of the note, struck through where the chain set it aside, as
+                // its bar is: its name with it where it is the reference, and so has nothing else to
+                // strike, as one is wherever the chain took none. The one taken is the one not struck.
+                const said = state === 'set aside'
+                    ? apart ? [nameFor(source), struck(apart)] : [struck(nameFor(source))]
+                    : [nameFor(source), apart]
+                const top = y - (stretchY - 0.4) / 2
+                const height = stretchY * 0.5
 
                 const bar = (
                     <rect
                         data-source={source}
                         data-id={note['xml:id']}
                         data-taken={state === 'taken' || undefined}
+                        data-set-aside={state === 'set aside' || undefined}
                         x={onset * stretchX}
-                        y={y - (stretchY - 0.4) / 2}
+                        y={top}
                         width={duration * stretchX}
-                        height={stretchY * 0.5}
+                        height={height}
                         fill={color}
                         fillOpacity={0.75}
-                        opacity={state === 'set aside' ? 0.35 : undefined}
+                        opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
                         stroke={vivid ? 'black' : AGREED_EDGE}
                         strokeWidth={0.8}
-                        strokeDasharray={state === 'taken' || (state === 'open' && hovered) ? 'none' : '1 1'}
+                        strokeDasharray={state === 'open' && !hovered ? '1 1' : 'none'}
                         onClick={onClick && ((e) => onClick(e, [note['xml:id']], note.date))}
                     >
                         <title>
-                            {`${nameFor(source)}${apart}${state === 'open' ? '' : `, ${state}`}`}
+                            {said.filter(Boolean).join(', ')}
                             {symbol && `\n${symbol}`}
                         </title>
                     </rect>
@@ -198,6 +208,14 @@ const NoteReadings = ({ notes, difference, stretchX, stretchY, onClick, colorFor
                         {symbol
                             ? <a href={symbol} target='_blank' rel='noreferrer'>{bar}</a>
                             : bar}
+                        {state === 'set aside' && (
+                            <Strike
+                                from={onset * stretchX}
+                                to={(onset + duration) * stretchX}
+                                y={top + height / 2}
+                                colour={vivid ? 'black' : AGREED_EDGE}
+                            />
+                        )}
                     </Fragment>
                 )
             })}

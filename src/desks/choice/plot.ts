@@ -17,6 +17,24 @@ export const AGREED = '#d1d5db'
 /** The edge of a bar drawn in {@link AGREED}, and a pedal line where the readings agree. */
 export const AGREED_EDGE = '#9ca3af'
 
+/**
+ * How pale a mark is drawn where the chain set its reading aside, under the stroke through it.
+ *
+ * Struck through is how the desk says a reading was set aside, wherever it says it — a dot on the
+ * velocity plot, a bar on the timing roll, a press under it (`Strike`), the words of a tooltip
+ * ({@link struck}) — as the describe roll strikes a remark that is set aside. Pale too, so
+ * that what was taken stands out, but the stroke is what says it: a mark set aside is neither
+ * hollow nor dashed, a bar's dashes saying only that the readings of its note still stand.
+ */
+export const SET_ASIDE_OPACITY = 0.45
+
+/**
+ * `text` struck through, as a tooltip can show it. A tooltip is plain text, so the stroke is a
+ * character rather than a style: U+0336, the long stroke overlay, after each character, which
+ * fonts draw as one line through the whole of it.
+ */
+export const struck = (text: string): string => [...text].map(character => `${character}\u0336`).join('')
+
 /** How tall either plot of the readings is: what is left of the window under the toolbar. */
 export const PLOT_HEIGHT = 'calc(100vh - 370px)'
 
