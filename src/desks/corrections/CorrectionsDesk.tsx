@@ -28,7 +28,6 @@ import { TimingRoll, type TimingAspect, type TimingPreview } from './TimingRoll'
 import { ExpandDialog } from './ExpandDialog';
 import { ChangeDialog } from './ChangeDialog';
 import { CorrectionsList } from './CorrectionsList';
-import { RemarksHere } from '../describe/lane/RemarksHere';
 import { correctionsOf, type Correction } from './describeCorrection';
 import { useEditable } from '../../hooks/Editing';
 import { useCallSelection } from '../../hooks/CallSelection';
@@ -620,9 +619,6 @@ export const CorrectionsDesk = ({
                 />
             )}
             </Box>
-
-            {/* The remarks, against the plot rather than under the list. */}
-            <RemarksHere />
 
             {plot === 'timing' && (
                 <Box sx={{ pt: 1.5, px: 1 }}>

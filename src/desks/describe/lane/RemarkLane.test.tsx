@@ -1,6 +1,7 @@
 /**
- * The remark lane under a desk: the remarks at the desk's scale, D to say something of the
- * selection, a remark taken in hand and A to add the selection to it.
+ * The remark lane along the foot of the window: the remarks at the desk's scale, each pointing up
+ * to its calls, D to say something of the selection, a remark taken in hand and A to add the
+ * selection to it.
  *
  * jsdom lays nothing out, so the desk above is a bare scroller that says how wide it is.
  */
@@ -17,7 +18,6 @@ import type { Call } from '../../../model/Work';
 import { EMPTY_WORK, initialHistory, workHistoryReducer } from '../../../model/workReducer';
 import { remarkCall, remarksOf } from '../document';
 import { RemarkLane } from './RemarkLane';
-import { RemarkPlaceProvider, RemarksHere, RemarksPlaced } from './RemarksHere';
 
 afterEach(cleanup);
 
@@ -83,15 +83,12 @@ interface EditorProps {
     provenance?: Call[];
     /** Where each call acts, as the last fit reported it. */
     reported?: CallOutcome[];
-    /** The desk puts the lane under its plot, with a list under that. */
-    placed?: boolean;
 }
 
-const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outcomes, placed = false }: EditorProps) => {
+const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outcomes }: EditorProps) => {
     const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance }));
     const [active, setActive] = useState(new Set(selected));
     const [inHand, setInHand] = useState<string | null>(null);
-    const [place, setPlace] = useState<HTMLElement | null>(null);
     return (
         <EditingContext value={true}>
             <ZoomContext value={ZOOM}>
@@ -106,30 +103,24 @@ const Editor = ({ selected, desk = 'tempo', provenance = calls, reported = outco
                     >
                         <Probe />
                         <div>
-                            <RemarkPlaceProvider place={setPlace}>
-                                <div data-desk>
-                                    <div
-                                        data-scroll-domain="symbolic"
-                                        data-scroll-origin={String(ORIGIN)}
-                                        ref={(element) => {
-                                            if (element) Object.defineProperty(element, 'clientWidth', { value: 800, configurable: true });
-                                        }}
-                                    />
-                                    {placed && <RemarksHere />}
-                                    {placed && <ul data-list />}
-                                </div>
-                            </RemarkPlaceProvider>
-                            <RemarksPlaced place={place}>
-                                <RemarkLane
-                                    inHand={inHand}
-                                    setInHand={setInHand}
-                                    desk={desk}
-                                    outcomes={reported}
-                                    alignment={alignment}
-                                    tickToSeconds={null}
-                                    secondsToTick={null}
+                            <div data-desk>
+                                <div
+                                    data-scroll-domain="symbolic"
+                                    data-scroll-origin={String(ORIGIN)}
+                                    ref={(element) => {
+                                        if (element) Object.defineProperty(element, 'clientWidth', { value: 800, configurable: true });
+                                    }}
                                 />
-                            </RemarksPlaced>
+                            </div>
+                            <RemarkLane
+                                inHand={inHand}
+                                setInHand={setInHand}
+                                desk={desk}
+                                outcomes={reported}
+                                alignment={alignment}
+                                tickToSeconds={null}
+                                secondsToTick={null}
+                            />
                         </div>
                     </CallSelectionProvider>
                 </WorkDocumentProvider>
@@ -151,12 +142,26 @@ const withChoice: Call[] = [
     saidOf('r-2', 'the second take is cleaner', ['choice-1']),
 ];
 
-/** Where a remark is drawn in the lane, in ticks of the desk above. */
-const stretchOf = (id: string) => {
-    const style = getComputedStyle(document.querySelector<HTMLElement>(`[data-remark="${id}"]`)!);
-    const from = (parseFloat(style.left) - ORIGIN) / ZOOM.symbolic.stretchX;
+/**
+ * A remark said of a tempo and of a dynamics curve a bar after it, with the second tempo between
+ * them, which it does not speak of.
+ */
+const apart: Call[] = [
+    ...calls.slice(0, 2),
+    { id: 'dynamics-1', name: 'InsertDynamics', options: { from: 2160, to: 2880 } },
+    saidOf('r-1', 'slower', ['tempo-1', 'dynamics-1']),
+];
+const apartReported: CallOutcome[] = [...outcomes, { id: 'dynamics-1', elements: [], range: { from: 2160, to: 2880 }, evidence: [] }];
+
+/** A stretch drawn in the lane, in ticks of the desk above, from where its own box puts it. */
+const ticksOf = (element: Element, origin = ORIGIN) => {
+    const style = getComputedStyle(element);
+    const from = (parseFloat(style.left) - origin) / ZOOM.symbolic.stretchX;
     return { from, to: from + parseFloat(style.width) / ZOOM.symbolic.stretchX };
 };
+
+/** Where a remark is drawn in the lane, in ticks of the desk above. */
+const stretchOf = (id: string) => ticksOf(document.querySelector(`[data-remark="${id}"]`)!);
 
 const press = (key: string) => {
     const code = `Key${key.toUpperCase()}`;
@@ -175,18 +180,57 @@ describe('the remark lane', () => {
         expect(placed.width).toBe(`${String(1440 * ZOOM.symbolic.stretchX)}px`);
     });
 
-    it('is under the whole desk, or under the plot where the desk put it', async () => {
+    it('stays at the foot of the window, with room kept for it under the desk', async () => {
         await mount();
-        expect(document.querySelector('[data-desk]')?.nextElementSibling).toHaveAttribute('data-remark-lane');
+        const lane = getComputedStyle(document.querySelector('[data-remark-lane]')!);
+        expect(lane.position).toBe('fixed');
+        expect(lane.bottom).toBe('0px');
+        const room = document.querySelector('[data-desk]')?.nextElementSibling;
+        expect(room).toHaveAttribute('data-remark-room');
+        expect(getComputedStyle(room!).height).toBe(lane.height);
+    });
+
+    it('points up to each call a remark speaks of, faintly to one made on another desk', async () => {
+        render(<Editor selected={[]} provenance={apart} reported={apartReported} />);
+        await screen.findByText('slower');
+        // The remark runs from the tempo to the end of the dynamics curve.
+        expect(stretchOf('r-1')).toEqual({ from: 0, to: 2880 });
+        // Its brackets are drawn inside it, from its left edge.
+        const tempo = document.querySelector('[data-call-mark="tempo-1"]')!;
+        const dynamics = document.querySelector('[data-call-mark="dynamics-1"]')!;
+        expect(ticksOf(tempo, 0)).toEqual({ from: 0, to: 1440 });
+        expect(ticksOf(dynamics, 0)).toEqual({ from: 2160, to: 2880 });
+        expect(tempo).toHaveAttribute('data-here');
+        expect(dynamics).not.toHaveAttribute('data-here');
+        // Over the tempo it does not speak of, none.
+        expect(document.querySelector('[data-call-mark="tempo-2"]')).toBeNull();
+    });
+
+    it('rises over the desk at each of its calls here while it is pointed at', async () => {
+        render(<Editor selected={[]} provenance={apart} reported={apartReported} />);
+        const remark = (await screen.findByText('slower')).closest('[data-remark]')!;
+        expect(document.querySelector('[data-band]')).toBeNull();
+
+        fireEvent.pointerEnter(remark);
+        const bands = document.querySelectorAll('[data-band="r-1"]');
+        // Over the tempo, and not over the dynamics curve, which this desk does not draw.
+        expect(bands).toHaveLength(1);
+        expect(ticksOf(bands[0])).toEqual({ from: 0, to: 1440 });
+
+        fireEvent.pointerLeave(remark);
+        expect(document.querySelector('[data-band]')).toBeNull();
+    });
+
+    it('darkens the remark said of a call selected on the desk, and its bracket over that call', async () => {
+        // On the dynamics desk, a remark on a tempo alone is drawn faint.
+        render(<Editor selected={[]} desk="dynamics" />);
+        const faint = getComputedStyle((await screen.findByText('slower')).closest('[data-remark]')!).color;
         cleanup();
 
-        render(<Editor selected={[]} placed />);
-        await screen.findByText('slower');
-        const lane = document.querySelector('[data-remark-lane]');
-        expect(document.querySelector('[data-scroll-domain]')?.nextElementSibling?.firstElementChild).toBe(lane);
-        expect(document.querySelector('[data-list]')?.previousElementSibling?.firstElementChild).toBe(lane);
-        // And at the scale of the desk all the same.
-        expect(getComputedStyle(document.querySelector<HTMLElement>('[data-remark="r-1"]')!).left).toBe(`${String(ORIGIN)}px`);
+        render(<Editor selected={['tempo-1']} desk="dynamics" />);
+        const remark = (await screen.findByText('slower')).closest('[data-remark]')!;
+        expect(getComputedStyle(remark).color).not.toBe(faint);
+        expect(document.querySelector('[data-call-mark="tempo-1"]')).toHaveAttribute('data-selected');
     });
 
     it('moves a remark with the calls it points to when they are redrawn', async () => {

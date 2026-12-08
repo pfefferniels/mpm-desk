@@ -8,10 +8,10 @@ const UNMEASURED = 600
 
 /**
  * How much of the window is left from where an element begins to its foot, less the remarks
- * under the desk (`RemarkLane`): what a plot fills under the bars and over the remarks.
+ * along the foot (`RemarkLane`): what a plot fills under the bars and over the remarks.
  *
  * Measured rather than written as a `calc` of the bars' heights: the bar wraps to more rows in a
- * narrow window and the remarks under the desk come and go, so a constant is right only sometimes,
+ * narrow window and the remarks along the foot come and go, so a constant is right only sometimes,
  * and wrong by a pixel it is a scrollbar down the whole page. Measured again when the window is
  * resized, and when anything on the page changes size, as the remarks do when they are shown.
  */

@@ -41,6 +41,25 @@ export const nextOnset = ({ onsets, end }: Ground, tick: number): number => {
 
 export const WHOLE_PIECE: DescribedPlace = { kind: 'piece', from: 0, to: 0, notes: [] };
 
+/** Where one call acts, in ticks. */
+interface CallSpan {
+    id: string;
+    from: number;
+    to: number;
+}
+
+/**
+ * Where each of some calls acts, in the order given: a call placed at a date reaches to the next
+ * onset, and one that names no place is left out.
+ */
+export const spansOfCalls = (ids: Iterable<string>, reaches: ReadonlyMap<string, Reach>, ground: Ground): CallSpan[] =>
+    [...ids].flatMap((id) => {
+        const reach = reaches.get(id);
+        if (!reach) return [];
+        const to = reach.to === null || reach.to <= reach.from ? nextOnset(ground, reach.from) : reach.to;
+        return [{ id, from: reach.from, to }];
+    });
+
 /**
  * The place some calls are about: from the first to the last of them, a call placed at a date
  * reaching to the next onset; the whole piece where none of them names a place.
@@ -50,12 +69,7 @@ export const placeOfCalls = (
     reaches: ReadonlyMap<string, Reach>,
     ground: Ground,
 ): DescribedPlace => {
-    const spans = [...ids].flatMap((id) => {
-        const reach = reaches.get(id);
-        if (!reach) return [];
-        const to = reach.to === null || reach.to <= reach.from ? nextOnset(ground, reach.from) : reach.to;
-        return [{ from: reach.from, to }];
-    });
+    const spans = spansOfCalls(ids, reaches, ground);
     if (spans.length === 0) return WHOLE_PIECE;
     return {
         kind: 'span',
