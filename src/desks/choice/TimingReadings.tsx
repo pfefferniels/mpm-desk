@@ -21,7 +21,8 @@ import { layChoices, type Reach } from "./choiceLane"
 import { PlotLegend } from "./ReadingsLegend"
 import { useHeightOf } from "./measure"
 import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
-import { Strike } from "./Strike"
+import { Brackets } from "./Brackets"
+import { bracketsReach } from "./brackets"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchLabels } from "../pitch/PitchGutter"
 import { gutterOf, notationOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
@@ -162,8 +163,9 @@ interface NoteReadingsProps {
  * of its own, where a shade of the bar could only hint at it.
  *
  * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
- * are crossed out, and pale — see `SET_ASIDE_OPACITY` — and the differences the tooltip states
- * are counted from the one taken. One bar for all is crossed out where the chain took none of them.
+ * stand in round brackets, and pale — see `SET_ASIDE_OPACITY` — the brace clearing the bracket
+ * before the earliest of them, and the differences the tooltip states are counted from the one
+ * taken. One bar for all stands in brackets where the chain took none of them.
  * Before then every bar in colour is edged in dashes until the note is hovered.
  *
  * Where a selected call made its choice for this note, the brace is drawn in the evidence colour,
@@ -193,11 +195,21 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
     const whole = drawn.length * height + (drawn.length - 1) * READING_GAP
     const topOf = (i: number) => middle - whole / 2 + i * (height + READING_GAP)
 
-    // Where each bar is drawn, as the loop below draws it, for a band to cover them all.
+    const stateOf = (note: AlignedNote) =>
+        taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
+
+    // Where each bar is drawn, as the loop below draws it, with the brackets of one set aside, for
+    // a band to cover them all and the brace to clear them.
     const placed = drawn.map((note, i) => {
         const top = topOf(i)
         const onset = onsetSeconds(note)
-        return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + height }
+        const reach = stateOf(note) === 'set aside' ? bracketsReach(top, top + height) : 0
+        return {
+            left: onset * stretchX - reach,
+            right: (onset + soundedSeconds(note)) * stretchX + reach,
+            top,
+            bottom: top + height,
+        }
     })
     const span = {
         left: Math.min(...placed.map(bar => bar.left)),
@@ -207,7 +219,8 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
     }
     // Past the lines at the ends of the bars, where there are any.
     const pad = merged ? 3 : ENDS + 2
-    // The brace stands clear of the earliest onset of its bars, which is not always the reference's.
+    // The brace stands clear of the earliest onset of its bars, which is not always the reference's,
+    // and of the bracket before it.
     const braceAt = span.left - BRACE_GAP
     const band = (colour: string, opacity: number) => (
         <rect
@@ -253,7 +266,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                 const duration = soundedSeconds(note)
                 const onset = onsetSeconds(note)
                 const source = note.source || 'unknown'
-                const state = taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
+                const state = stateOf(note)
 
                 // Grey is a fill alone, a shade darker while hovered: an edge made every note the
                 // readings agree on look like a box, and the roll a grid of them.
@@ -335,7 +348,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                             />
                         )}
                         {state === 'set aside' && (
-                            <Strike
+                            <Brackets
                                 from={onset * stretchX}
                                 to={(onset + duration) * stretchX}
                                 top={top}
@@ -351,7 +364,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                 <Accidental
                     id={reference['xml:id']}
                     alter={accidental.alter}
-                    right={(merged ? refOnset * stretchX : braceAt - BRACE) - 3}
+                    right={(merged ? span.left : braceAt - BRACE) - 3}
                     y={middle}
                     size={accidental.size}
                     fill={vivid ? 'black' : AGREED_EDGE}
@@ -394,6 +407,12 @@ const PLACE_AT = '#e5e7eb'
 
 /** How far a place's band reaches either side of what differs there, so a lone note is in it. */
 const PLACE_BLEED = 6
+
+/**
+ * Past the last thing that sounds, the room for what is drawn beyond its end — the bracket after a
+ * bar set aside, a band about it — which the end of the roll cut through.
+ */
+const TAIL = 10
 
 /**
  * Every reading's timing on one roll, in the recording's own time: a bar per reading of each note,
@@ -462,7 +481,7 @@ export const TimingReadings = ({
         (acc, pedal) => Math.max(acc, pedalOnsetSeconds(pedal) + pedalHeldSeconds(pedal)),
         0,
     )
-    const width = Math.max(lastRelease, lastLift) * stretchX
+    const width = Math.max(lastRelease, lastLift) * stretchX + TAIL
 
     // The choices of the timing and the pedalling, over the stretch of the roll their notes span.
     const lane = layChoices(

@@ -7,7 +7,7 @@ import { SELECTED } from '../corrections/PressLine'
 import type { PressState } from './readings'
 import type { Span } from './differences'
 import { AGREED_EDGE, SET_ASIDE_OPACITY, struck } from './plot'
-import { Strike } from './Strike'
+import { Brackets } from './Brackets'
 
 /** Two readings that pedal alike would draw one line over the other, so each gets its own track. */
 const SEPARATION = 2
@@ -60,9 +60,10 @@ interface PedalLanesProps {
  *
  * What the chain did is said press by press, since a choice over a stretch takes one reading's
  * presses there and another's elsewhere. A press taken is drawn over its reading's line, heavier,
- * so the heavy line is the one the performance pedals by. A press set aside is struck through,
- * halfway down, from where the foot goes down to where it comes up — see `SET_ASIDE_OPACITY` —
- * and a reading none of whose presses in the lane were kept is pale besides, as its notes are.
+ * so the heavy line is the one the performance pedals by. A press set aside stands in round
+ * brackets, before where the foot goes down and after where it comes up, as tall as the press —
+ * see `SET_ASIDE_OPACITY` — and a reading none of whose presses in the lane were kept is pale
+ * besides, as its notes are.
  *
  * In the editor a click on a press scopes a choice of the pedalling to it.
  */
@@ -162,8 +163,8 @@ export const PedalLanes = ({
                                         </g>
                                     )}
                                     {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'set aside').map(({ pedal, from, to }) => (
-                                        <Strike
-                                            key={`struck_${rowId(pedal)}`}
+                                        <Brackets
+                                            key={`bracketed_${rowId(pedal)}`}
                                             from={from}
                                             to={to}
                                             top={Math.min(rest, pressed)}

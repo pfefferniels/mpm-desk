@@ -779,15 +779,15 @@ describe('the pedalling, press by press', () => {
 });
 
 /**
- * Struck through is the one way the desk says a reading was set aside, on either plot and in the
- * lanes, and in the words of a tooltip, which say so by the stroke rather than in so many words.
+ * Round brackets are how the plots say a reading was set aside, on either plot and in the lanes,
+ * and a stroke how the words of a tooltip say it, rather than in so many words.
  */
-describe('what a choice set aside, struck through', () => {
+describe('what a choice set aside, in brackets', () => {
     /** The tooltip of the mark drawn for one reading of a note. */
     const tooltip = (container: HTMLElement, mark: string, id: string, source: string) =>
         container.querySelector(`${mark}[data-id="${id}"][data-source="${source}"] title`)?.textContent;
 
-    it('strikes the bars of a reading whose timing was set aside, and says so by the stroke', () => {
+    it('brackets the bars of a reading whose timing was set aside, and strikes its tooltip', () => {
         // Note b struck later in rec2, and a struck alike from a different symbol of the roll in
         // each, so that both are drawn a bar per reading; c and d are one bar for both.
         const { container, bars } = mount({
@@ -797,41 +797,57 @@ describe('what a choice set aside, struck through', () => {
         });
 
         expect(bars('rect[data-set-aside]')).toEqual(['a/rec2', 'b/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="timing"] [data-struck]')).toHaveLength(2);
+        expect(container.querySelectorAll('svg[data-plot="timing"] [data-bracketed]')).toHaveLength(2);
         // One bar for both readings sets neither aside.
-        expect(container.querySelector('g[data-note="c"] [data-struck]')).toBeNull();
+        expect(container.querySelector('g[data-note="c"] [data-bracketed]')).toBeNull();
         expect(container.querySelector('rect[data-set-aside]')?.getAttribute('stroke-dasharray')).toBe('none');
         // In black where the readings differ, and as quiet as the grey bar where they agree.
         const strokeOf = (id: string) =>
-            container.querySelector(`g[data-note="${id}"] [data-struck]`)?.getAttribute('stroke');
+            container.querySelector(`g[data-note="${id}"] [data-bracketed]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
         expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
         // The reading taken is the one not struck, and says nothing more.
         expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1');
     });
 
-    it('strikes nothing while the readings still stand', () => {
+    it('sets the brace clear of the bracket before the earliest bar', () => {
+        // Both readings strike note a together, from different symbols, and rec2's is set aside:
+        // its bracket stands before the onset the brace would otherwise stand at.
+        const { container } = mount({
+            choices: [{ prefer: 'rec1', aspect: 'timing' }],
+            symbols: { 'a/rec1': 'https://example.org/symbol_a1', 'a/rec2': 'https://example.org/symbol_a2' },
+        });
+
+        const numbers = (selector: string) =>
+            [...(container.querySelector(selector)?.getAttribute('d') ?? '').matchAll(/-?[\d.]+/g)].map((n) => Number(n[0]));
+        const [spine] = numbers('g[data-note="a"] path[data-brace]');
+        // `M left top Q control middle left bottom`: a quadratic bows out halfway to its control.
+        const [left, , control] = numbers('g[data-note="a"] [data-bracketed]');
+        expect(spine).toBeLessThan((left! + control!) / 2);
+    });
+
+    it('brackets nothing while the readings still stand', () => {
         const { container, bars, showPlot } = mount();
 
         expect(bars('rect[data-set-aside]')).toEqual([]);
         showPlot('Velocity');
-        expect(container.querySelector('[data-struck]')).toBeNull();
+        expect(container.querySelector('[data-bracketed]')).toBeNull();
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe('rec2, velocity 80');
     });
 
-    it('strikes the dots of a reading whose velocity was set aside', () => {
+    it('brackets the dots of a reading whose velocity was set aside', () => {
         const { container, dots, showPlot } = mount({ choices: [{ prefer: 'rec1', aspect: 'velocity' }] });
 
         showPlot('Velocity');
         expect(dots('circle[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="velocity"] [data-struck]')).toHaveLength(4);
-        // Filled as any other, rather than hollow: the stroke is what says it.
+        expect(container.querySelectorAll('svg[data-plot="velocity"] [data-bracketed]')).toHaveLength(4);
+        // Filled as any other, rather than hollow: the brackets are what say it.
         expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
         expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64');
     });
 
-    it('strikes each press set aside, and no other', () => {
+    it('brackets each press set aside, and no other', () => {
         const { container } = mount({
             pedals: lanes(),
             choices: [
@@ -840,9 +856,9 @@ describe('what a choice set aside, struck through', () => {
             ],
         });
 
-        const struckIn = (lane: string, source: string) =>
-            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] [data-struck]`).length;
-        expect([struckIn('sustain', 'rec1'), struckIn('sustain', 'rec2'), struckIn('soft', 'rec1')]).toEqual([1, 0, 0]);
+        const bracketedIn = (lane: string, source: string) =>
+            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] [data-bracketed]`).length;
+        expect([bracketedIn('sustain', 'rec1'), bracketedIn('sustain', 'rec2'), bracketedIn('soft', 'rec1')]).toEqual([1, 0, 0]);
         expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
             `rec1, ${struck('sustain pedal')}`,
         );
@@ -851,7 +867,7 @@ describe('what a choice set aside, struck through', () => {
         );
     });
 
-    it('leaves the stroke to say itself, and names only the readings in the legend', () => {
+    it('leaves the brackets to say themselves, and names only the readings in the legend', () => {
         const { container } = mount({ choices: [{ prefer: 'rec1' }] });
 
         expect(container.querySelector('[data-legend]')?.textContent).toBe('rec1rec2');

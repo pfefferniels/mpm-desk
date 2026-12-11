@@ -19,14 +19,15 @@ export const AGREED = '#d1d5db'
 export const AGREED_EDGE = '#9ca3af'
 
 /**
- * How pale a mark is drawn where the chain set its reading aside, under the cross through it.
+ * How pale a mark is drawn where the chain set its reading aside, between its brackets.
  *
- * Struck through is how the desk says a reading was set aside, wherever it says it — a dot on the
- * velocity plot, a bar on the timing roll and a press under it each crossed out (`Strike`), the
- * words of a tooltip struck through ({@link struck}) — as the describe roll strikes a remark that is
- * set aside. Pale too, so that what was taken stands out, but the cross is what says it: a mark set
- * aside is neither hollow nor dashed, a bar's dashes saying only that the readings of its note
- * still stand.
+ * Round brackets are how the plots say a reading was set aside — about a dot on the velocity plot,
+ * a bar on the timing roll and a press under it (`Brackets`) — as an edition brackets what it
+ * gives without endorsing; the words of a tooltip, which are plain text, are struck through
+ * instead ({@link struck}), as the describe roll strikes a remark that is set aside, since a
+ * tooltip already puts a difference in brackets. Pale too, so that what was taken stands out, but
+ * the brackets are what say it: a mark set aside is neither hollow nor dashed, a bar's dashes
+ * saying only that the readings of its note still stand.
  */
 export const SET_ASIDE_OPACITY = 0.45
 
