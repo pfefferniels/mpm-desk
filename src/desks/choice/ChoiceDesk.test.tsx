@@ -797,13 +797,13 @@ describe('what a choice set aside, struck through', () => {
         });
 
         expect(bars('rect[data-set-aside]')).toEqual(['a/rec2', 'b/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="timing"] line[data-struck]')).toHaveLength(2);
+        expect(container.querySelectorAll('svg[data-plot="timing"] [data-struck]')).toHaveLength(2);
         // One bar for both readings sets neither aside.
-        expect(container.querySelector('g[data-note="c"] line[data-struck]')).toBeNull();
+        expect(container.querySelector('g[data-note="c"] [data-struck]')).toBeNull();
         expect(container.querySelector('rect[data-set-aside]')?.getAttribute('stroke-dasharray')).toBe('none');
         // In black where the readings differ, and as quiet as the grey bar where they agree.
         const strokeOf = (id: string) =>
-            container.querySelector(`g[data-note="${id}"] line[data-struck]`)?.getAttribute('stroke');
+            container.querySelector(`g[data-note="${id}"] [data-struck]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
         expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
         // The reading taken is the one not struck, and says nothing more.
@@ -815,7 +815,7 @@ describe('what a choice set aside, struck through', () => {
 
         expect(bars('rect[data-set-aside]')).toEqual([]);
         showPlot('Velocity');
-        expect(container.querySelector('line[data-struck]')).toBeNull();
+        expect(container.querySelector('[data-struck]')).toBeNull();
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe('rec2, velocity 80');
     });
 
@@ -824,7 +824,7 @@ describe('what a choice set aside, struck through', () => {
 
         showPlot('Velocity');
         expect(dots('circle[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="velocity"] line[data-struck]')).toHaveLength(4);
+        expect(container.querySelectorAll('svg[data-plot="velocity"] [data-struck]')).toHaveLength(4);
         // Filled as any other, rather than hollow: the stroke is what says it.
         expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
@@ -841,7 +841,7 @@ describe('what a choice set aside, struck through', () => {
         });
 
         const struckIn = (lane: string, source: string) =>
-            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] line[data-struck]`).length;
+            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] [data-struck]`).length;
         expect([struckIn('sustain', 'rec1'), struckIn('sustain', 'rec2'), struckIn('soft', 'rec1')]).toEqual([1, 0, 0]);
         expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
             `rec1, ${struck('sustain pedal')}`,
@@ -916,9 +916,9 @@ describe('what differs between the readings', () => {
 
         expect(fills(container, 'b')).toEqual([AGREED]);
         expect(container.querySelector('rect[data-id="b"]')).toHaveAttribute('data-readings', 'rec1 rec2');
-        expect(container.querySelector('g[data-note="b"] path')).toBeNull();
+        expect(container.querySelector('g[data-note="b"] path[data-brace]')).toBeNull();
         expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
-        expect(container.querySelector('g[data-note="c"] path')).not.toBeNull();
+        expect(container.querySelector('g[data-note="c"] path[data-brace]')).not.toBeNull();
         expect([...container.querySelectorAll('g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['c']);
     });
 
@@ -969,7 +969,7 @@ describe('what differs between the readings', () => {
         expect(heights('d')).toHaveLength(2);
         for (const height of heights('d')) expect(height).toBeGreaterThan(2 * agreed!);
         // The brace is as tall as the bars it holds.
-        const brace = container.querySelector('g[data-note="d"] path')?.getAttribute('d') ?? '';
+        const brace = container.querySelector('g[data-note="d"] path[data-brace]')?.getAttribute('d') ?? '';
         const ys = [...brace.matchAll(/M [\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
         const bars = [...container.querySelectorAll('rect[data-id="d"]')].map((bar) => Number(bar.getAttribute('y')));
         expect(Math.min(...ys)).toBeCloseTo(Math.min(...bars), 6);

@@ -79,8 +79,18 @@ const READING_MOST = 14
 /** What parts the bar of one reading of a note from the next. */
 const READING_GAP = 2
 
-/** How far the brace that holds the readings of a note together reaches before its onset. */
+/** How far the brace that holds the readings of a note together reaches out to its left. */
 const BRACE = 9
+
+/** Between the brace and the earliest onset of the bars it holds. */
+const BRACE_GAP = 4
+
+/**
+ * How far the line at either end of a reading's bar reaches above and below it, where the readings
+ * differ: past the gap to the next bar, so that the eye can run down from one reading's onset or
+ * release to the next and see which comes first, and two that strike together meet in one line.
+ */
+const ENDS = 3
 
 /** Around the bars of a note the readings differ on, cleared of what they stand over. */
 const HALO = 2
@@ -130,28 +140,31 @@ interface NoteReadingsProps {
  * reading, in no reading's colour, so it does not read as one take with the others missing. In
  * the viewer it opens the symbol they share.
  *
- * The one bar for all is thin, a line through the middle of the note's row: it is the background
- * the differences stand out from. Where they differ, the bars are tall, one under the other in the
- * order the readings are coloured, about the middle of the row and past its edges, cleared of what
- * they stand over and held by a brace as tall as they are: those few notes are what the roll is
- * for. The one bar still takes a click anywhere on its row. Where the note departs from the key
- * signature, its accidental stands before the brace, or before the one bar where there is none.
+ * The one bar for all is thin, a line through the middle of the note's row, and grey without an
+ * edge: it is the background the differences stand out from. Where they differ, the bars are tall,
+ * one under the other in the order the readings are coloured, about the middle of the row and past
+ * its edges, cleared of what they stand over and held by a black brace as tall as they are, a
+ * little clear of the earliest of them: those few notes are what the roll is for. Each of those
+ * bars has a line at its onset and its release that reaches past it into the gap to the next, so
+ * that the eye runs down the readings' onsets and releases and sees which is first, and two that
+ * strike together meet in one line. The one bar still takes a click anywhere on its row. Where the
+ * note departs from the key signature, its accidental stands before the brace, or before the one
+ * bar where there is none.
  *
  * Where they differ, every reading gets its bar in its colour, including one that agrees with
  * another to the millisecond: a reading drawn only where it differs looks like a take with holes in
  * it, and leaves the one the chain took undrawn wherever it was the one that agreed. So a reading's
  * colour on the roll means that it differs there. The readings of a note that agree in time but
- * not in the symbol that sounds it are braced as well, in grey, and in colour while hovered or where
- * the note was followed here.
+ * not in the symbol that sounds it are braced as well, their bars grey, and in colour while hovered
+ * or where the note was followed here.
  *
  * Where and how long, and nothing of how loud: the velocity plot beside it says that, on a scale
  * of its own, where a shade of the bar could only hint at it.
  *
  * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
- * are struck through, and pale — see `SET_ASIDE_OPACITY` — and the differences the tooltip states
- * are counted from the one taken. One bar for all is solid once any of them is taken, and struck
- * through where the chain took none of them. Before then every bar is dashed until the note is
- * hovered.
+ * are crossed out, and pale — see `SET_ASIDE_OPACITY` — and the differences the tooltip states
+ * are counted from the one taken. One bar for all is crossed out where the chain took none of them.
+ * Before then every bar in colour is edged in dashes until the note is hovered.
  *
  * Where a selected call made its choice for this note, the brace is drawn in the evidence colour,
  * or the edge of the one bar where there is no brace. A note the choice being made covers stands on
@@ -186,13 +199,16 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
         const onset = onsetSeconds(note)
         return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + height }
     })
-    const pad = 3
     const span = {
         left: Math.min(...placed.map(bar => bar.left)),
         right: Math.max(...placed.map(bar => bar.right)),
         top: Math.min(...placed.map(bar => bar.top)),
         bottom: Math.max(...placed.map(bar => bar.bottom)),
     }
+    // Past the lines at the ends of the bars, where there are any.
+    const pad = merged ? 3 : ENDS + 2
+    // The brace stands clear of the earliest onset of its bars, which is not always the reference's.
+    const braceAt = span.left - BRACE_GAP
     const band = (colour: string, opacity: number) => (
         <rect
             x={span.left - pad}
@@ -222,10 +238,10 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
             {!merged && (
                 <rect
                     data-halo
-                    x={span.left - BRACE - HALO}
-                    y={span.top - HALO}
-                    width={span.right - span.left + BRACE + 2 * HALO}
-                    height={span.bottom - span.top + 2 * HALO}
+                    x={braceAt - BRACE - HALO}
+                    y={span.top - ENDS - HALO}
+                    width={span.right - braceAt + BRACE + 2 * HALO}
+                    height={span.bottom - span.top + 2 * (ENDS + HALO)}
                     fill='white'
                     fillOpacity={0.85}
                     pointerEvents='none'
@@ -239,7 +255,9 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                 const source = note.source || 'unknown'
                 const state = taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
 
-                const color = vivid ? colorFor(source) : AGREED
+                // Grey is a fill alone, a shade darker while hovered: an edge made every note the
+                // readings agree on look like a box, and the roll a grid of them.
+                const color = vivid ? colorFor(source) : merged && hovered ? AGREED_EDGE : AGREED
                 // The symbol of the roll the reading performs, where its take names one, followed
                 // by a click where a click scopes no choice: in the viewer.
                 const symbol = onClick ? undefined : note.symbol
@@ -273,9 +291,9 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                         fill={color}
                         fillOpacity={0.75}
                         opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
-                        stroke={merged && evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
-                        strokeWidth={merged && (evidence || hovered) ? 1.5 : 0.8}
-                        strokeDasharray={state === 'open' && !hovered ? '1 1' : 'none'}
+                        stroke={merged && evidence ? EVIDENCE_COLOUR : vivid ? 'black' : 'none'}
+                        strokeWidth={merged && evidence ? 1.5 : 0.8}
+                        strokeDasharray={vivid && state === 'open' && !hovered ? '1 1' : 'none'}
                         onClick={onClick && ((e) => onClick(e, [note['xml:id']], note.date))}
                     >
                         <title>
@@ -304,11 +322,24 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                         {symbol
                             ? <a href={symbol} target='_blank' rel='noreferrer'>{hit}{bar}</a>
                             : <>{hit}{bar}</>}
+                        {vivid && (
+                            <path
+                                data-ends
+                                d={[onset, onset + duration]
+                                    .map(at => `M ${at * stretchX} ${top - ENDS} V ${top + height + ENDS}`)
+                                    .join(' ')}
+                                stroke='black'
+                                strokeWidth={1.25}
+                                opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
+                                pointerEvents='none'
+                            />
+                        )}
                         {state === 'set aside' && (
                             <Strike
                                 from={onset * stretchX}
                                 to={(onset + duration) * stretchX}
-                                y={top + height / 2}
+                                top={top}
+                                bottom={top + height}
                                 colour={vivid ? 'black' : AGREED_EDGE}
                             />
                         )}
@@ -320,7 +351,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                 <Accidental
                     id={reference['xml:id']}
                     alter={accidental.alter}
-                    right={refOnset * stretchX - (merged ? 0 : BRACE) - 3}
+                    right={(merged ? refOnset * stretchX : braceAt - BRACE) - 3}
                     y={middle}
                     size={accidental.size}
                     fill={vivid ? 'black' : AGREED_EDGE}
@@ -330,17 +361,10 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
 
             {!merged && (
                 <path
-                    d={
-                        makeCurlyBrace(
-                            refOnset * stretchX - 1,
-                            span.top,
-                            refOnset * stretchX - 1,
-                            span.bottom,
-                            BRACE,
-                            0.55
-                        )}
-                    stroke={evidence ? EVIDENCE_COLOUR : vivid ? 'black' : AGREED_EDGE}
-                    strokeWidth={hovered || evidence || followed ? 2.5 : 1.6}
+                    data-brace
+                    d={makeCurlyBrace(braceAt, span.top, braceAt, span.bottom, BRACE, 0.55)}
+                    stroke={evidence ? EVIDENCE_COLOUR : 'black'}
+                    strokeWidth={hovered || evidence || followed ? 1.6 : 1}
                     strokeLinecap='round'
                     pointerEvents='none'
                     fill='none'

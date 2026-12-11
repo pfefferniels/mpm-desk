@@ -19,13 +19,14 @@ export const AGREED = '#d1d5db'
 export const AGREED_EDGE = '#9ca3af'
 
 /**
- * How pale a mark is drawn where the chain set its reading aside, under the stroke through it.
+ * How pale a mark is drawn where the chain set its reading aside, under the cross through it.
  *
  * Struck through is how the desk says a reading was set aside, wherever it says it — a dot on the
- * velocity plot, a bar on the timing roll, a press under it (`Strike`), the words of a tooltip
- * ({@link struck}) — as the describe roll strikes a remark that is set aside. Pale too, so
- * that what was taken stands out, but the stroke is what says it: a mark set aside is neither
- * hollow nor dashed, a bar's dashes saying only that the readings of its note still stand.
+ * velocity plot, a bar on the timing roll and a press under it each crossed out (`Strike`), the
+ * words of a tooltip struck through ({@link struck}) — as the describe roll strikes a remark that is
+ * set aside. Pale too, so that what was taken stands out, but the cross is what says it: a mark set
+ * aside is neither hollow nor dashed, a bar's dashes saying only that the readings of its note
+ * still stand.
  */
 export const SET_ASIDE_OPACITY = 0.45
 

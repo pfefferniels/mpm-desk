@@ -166,7 +166,8 @@ export const PedalLanes = ({
                                             key={`struck_${rowId(pedal)}`}
                                             from={from}
                                             to={to}
-                                            y={(rest + pressed) / 2}
+                                            top={Math.min(rest, pressed)}
+                                            bottom={Math.max(rest, pressed)}
                                             // Grey as the line is where the readings pedal alike.
                                             colour={spans.some(span => span.from * stretchX < to && span.to * stretchX > from) ? 'black' : AGREED_EDGE}
                                         />
