@@ -1,0 +1,322 @@
+/**
+ * Records a demo of the Describe desk: the opening of Träumerei described in seven remarks, one
+ * after the other, each turned into steps by the expert while the recording waits.
+ *
+ * Frames come from the CDP screencast and are kept as JPEGs with their timestamps; `events.json`
+ * marks where the expert was being waited for, so that `assemble.py` can speed those stretches up.
+ *
+ *   node tools/demo/record.cjs <demo dir> [--expert]
+ *
+ * `<demo dir>` is what `prepare.py` wrote: the transcription and the work cut back to its base
+ * text. The run goes to `<demo dir>/run`. With `--expert` the key in `EXPERT_KEY` is put where the
+ * desk keeps the reader's key; without it nothing is asked, and the remarks stay words: a dry run
+ * of the gestures. The editor is expected at `DESK_URL` (default http://localhost:5173/editor).
+ */
+/* global require, process, console, document, window, localStorage, Buffer, setTimeout */
+/* eslint-disable @typescript-eslint/no-require-imports -- a plain Node script, run as it is */
+const { chromium } = require('playwright');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DIR = path.resolve(process.argv[2] ?? 'demo');
+const OUT = `${DIR}/run`;
+const URL = process.env.DESK_URL ?? 'http://localhost:5173/editor';
+const EXPERT = process.argv.includes('--expert');
+const ONLY = Number(process.env.ONLY ?? Infinity); // how many remarks to make
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(`${OUT}/frames`, { recursive: true });
+
+const W = 1280, H = 720, SCALE = 1.5;
+const t0 = Date.now();
+const events = [];
+const mark = (kind, more = {}) => {
+    const e = { kind, t: (Date.now() - t0) / 1000, ...more };
+    events.push(e);
+    console.log(`[${e.t.toFixed(1)}s] ${kind}`, Object.keys(more).length ? JSON.stringify(more) : '');
+};
+
+/** The remarks, as in the reader's screenshot: Träumerei, upbeat and bars 1–2. */
+const REMARKS = [
+    { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo' },
+    { kind: 'span', from: 1440, to: 2520, text: 'Verfrühter Nachschlag mit Arpeggio' },
+    { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'f und c′ früh wegnehmen' },
+    { kind: 'span', from: 2520, to: 3960, text: 'cresc.' },
+    { kind: 'span', from: 2520, to: 4320, text: 'leichtes überlegato' },
+    { kind: 'span', from: 3960, to: 5760, text: 'decresc.' },
+    { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
+];
+
+/** Onsets of the notes of the opening, from the roll (see _demo_notes.ts). */
+const ONSETS = {
+    npk4lw6: 0, n4vqmkc: 720, nxbdd6x: 720, n1ubfgy0: 1440, n1obi0t8: 1440, n1yas34a: 1440, nd80ywu: 1440,
+    nrbga5m: 2520, n1ogvejs: 2880, n1qzl4hr: 3240, n10g2bbj: 3600, nv84jxp: 3960, nh71je6: 4320,
+    ntu78d0: 4320, n162mama: 4320, n3tz9qd: 5760, n1nv0ztz: 5760, n1yb3fgn: 6120, n105patq: 6120,
+};
+
+/** A pointer drawn into the page, since a headless browser draws none. */
+const CURSOR = () => {
+    const install = () => {
+        if (document.getElementById('__demo_cursor')) return;
+        const c = document.createElement('div');
+        c.id = '__demo_cursor';
+        c.innerHTML =
+            '<svg width="22" height="26" viewBox="0 0 22 26"><path d="M2 2 L2 20 L7 15.5 L10.5 23 L13.5 21.6 L10 14.3 L16.5 14.3 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+        Object.assign(c.style, {
+            position: 'fixed', left: '0', top: '0', width: '22px', height: '26px', zIndex: '2147483647',
+            pointerEvents: 'none', transform: 'translate(-100px,-100px)', transition: 'none',
+        });
+        const ring = document.createElement('div');
+        ring.id = '__demo_ring';
+        Object.assign(ring.style, {
+            position: 'fixed', left: '0', top: '0', width: '26px', height: '26px', marginLeft: '-13px', marginTop: '-13px',
+            borderRadius: '50%', background: 'rgba(66, 99, 235, 0.28)', zIndex: '2147483646', pointerEvents: 'none',
+            opacity: '0', transform: 'translate(-100px,-100px) scale(0.6)', transition: 'opacity 160ms, scale 160ms',
+        });
+        document.documentElement.append(ring, c);
+        let x = -100, y = -100, down = false;
+        const place = () => {
+            c.style.transform = `translate(${x - 2}px, ${y - 2}px)`;
+            ring.style.transform = `translate(${x}px, ${y}px) scale(${down ? 1 : 0.6})`;
+            ring.style.opacity = down ? '1' : '0';
+        };
+        window.addEventListener('pointermove', (e) => { x = e.clientX; y = e.clientY; place(); }, true);
+        window.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; down = true; place(); }, true);
+        window.addEventListener('pointerup', () => { down = false; place(); }, true);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+    else install();
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+    const browser = await chromium.launch({
+        // The expert is reached through the session's proxy; the dev server is local.
+        proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+    });
+    const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: SCALE });
+    await context.addInitScript(CURSOR);
+    if (EXPERT) {
+        const key = process.env.EXPERT_KEY;
+        if (!key) throw new Error('EXPERT_KEY is not set');
+        await context.addInitScript((k) => localStorage.setItem('mpm-desk.expert-key', k), key);
+    }
+    const page = await context.newPage();
+    globalThis.__page = page;
+    page.on('pageerror', (e) => console.log('pageerror:', e.message.slice(0, 300)));
+    page.on('console', (m) => {
+        if (m.type() === 'error' && !/No MPM part found/.test(m.text())) console.log('console.error:', m.text().slice(0, 300));
+    });
+    page.on('response', (r) => {
+        if (r.url().includes('anthropic.com')) console.log('anthropic', r.status(), r.url().slice(0, 80));
+    });
+
+    // ---------------------------------------------------------------- screencast
+    const cdp = await context.newCDPSession(page);
+    let mode = 'live';
+    let n = 0;
+    const frames = [];
+    cdp.on('Page.screencastFrame', async (f) => {
+        const file = `f${String(n++).padStart(6, '0')}.jpg`;
+        fs.writeFileSync(`${OUT}/frames/${file}`, Buffer.from(f.data, 'base64'));
+        frames.push({ file, t: Date.now() / 1000 - t0 / 1000 });
+        // While the expert is being waited for, a few frames a second are plenty: they are sped up.
+        if (mode === 'wait') await sleep(400);
+        cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+    });
+    const startCast = () => cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: W * SCALE, maxHeight: H * SCALE, everyNthFrame: 1 });
+
+    // ---------------------------------------------------------------- pointer
+    let at = { x: W / 2, y: H / 2 };
+    const moveTo = async (x, y, ms = 450) => {
+        const steps = Math.max(8, Math.round(ms / 16));
+        const from = at;
+        for (let i = 1; i <= steps; i++) {
+            const k = i / steps;
+            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+            await page.mouse.move(from.x + (x - from.x) * e, from.y + (y - from.y) * e);
+            await sleep(ms / steps);
+        }
+        at = { x, y };
+    };
+    const click = async (x, y, opts = {}) => {
+        await moveTo(x, y, opts.ms ?? 500);
+        await sleep(120);
+        if (opts.shift) await page.keyboard.down('Shift');
+        await page.mouse.down();
+        await sleep(90);
+        await page.mouse.up();
+        if (opts.shift) await page.keyboard.up('Shift');
+        await sleep(200);
+    };
+    const drag = async (x0, y0, x1, y1, ms = 900) => {
+        await moveTo(x0, y0, 500);
+        await sleep(150);
+        await page.mouse.down();
+        const steps = Math.round(ms / 16);
+        for (let i = 1; i <= steps; i++) {
+            await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+            await sleep(16);
+        }
+        at = { x: x1, y: y1 };
+        await sleep(150);
+        await page.mouse.up();
+        await sleep(250);
+    };
+    const type = async (text) => {
+        for (const ch of text) {
+            await page.keyboard.type(ch);
+            await sleep(55 + Math.random() * 60);
+        }
+    };
+
+    // ---------------------------------------------------------------- the roll
+    /** Where the notes are drawn now: left edge and vertical middle of each, by id. */
+    const notesNow = () =>
+        page.$$eval('[data-layer="notes"] [data-note]', (els) =>
+            els.map((e) => {
+                const r = e.getBoundingClientRect();
+                return { id: e.getAttribute('data-note'), x: r.left, w: r.width, y: r.top + r.height / 2 };
+            }),
+        );
+    const rollBox = () => page.locator('[data-layer="roll"]').boundingBox();
+
+    const status = () => page.locator('[data-status]').textContent();
+    const states = () => page.$$eval('[data-layer="remarks"] [data-remark], [data-layer="lanes"] [data-remark]', (els) => els.map((e) => [e.getAttribute('data-remark'), e.getAttribute('data-state')]));
+
+    /** Waits until no remark is being read by the expert. */
+    const settle = async (label) => {
+        mark('wait-start', { label });
+        mode = 'wait';
+        const begun = Date.now();
+        let last = '';
+        for (;;) {
+            await sleep(1000);
+            const s = await status();
+            const st = await states();
+            const pending = st.filter(([, state]) => state === 'pending').length;
+            if (s !== last) { console.log('   status:', s); last = s; }
+            if (pending === 0 && !/^Reading|Laying out/.test(s ?? '')) break;
+            if (Date.now() - begun > 15 * 60 * 1000) { console.log('   gave up waiting'); break; }
+        }
+        mode = 'live';
+        mark('wait-end', { label, states: await states() });
+    };
+
+    // ---------------------------------------------------------------- the session
+    await startCast();
+    mark('open');
+    await page.goto(URL);
+    await page.getByText('Open existing project').waitFor({ timeout: 60000 });
+    await sleep(800);
+    const open = page.getByText('Open existing project');
+    const ob = await open.boundingBox();
+    const chooser = page.waitForEvent('filechooser');
+    await click(ob.x + ob.width / 2, ob.y + ob.height / 2);
+    await (await chooser).setFiles([`${DIR}/transcription.mei`, `${DIR}/work.json`]);
+    await page.getByText('Aspects').waitFor({ timeout: 60000 });
+    await page.getByText(/\d+ calls/).waitFor({ timeout: 60000 });
+    await sleep(1200);
+
+    const describeItem = page.getByText('Describe').first();
+    const db = await describeItem.boundingBox();
+    await click(db.x + db.width / 2, db.y + db.height / 2);
+    await page.waitForSelector('[data-describe-roll]', { timeout: 60000 });
+    await page.waitForFunction(() => !/Laying out/.test(document.querySelector('[data-status]')?.textContent ?? ''), null, { timeout: 120000 });
+    await sleep(800);
+
+    // Fold the aspect list away, and zoom in on the opening.
+    const aspects = page.getByText('Aspects').first();
+    const ab = await aspects.boundingBox();
+    await click(ab.x + ab.width / 2, ab.y + ab.height / 2);
+    await sleep(400);
+    const zoomThumb = page.locator('[aria-label="Zoom"]').locator('..');
+    const zb = await zoomThumb.boundingBox();
+    // Drag the thumb to near the right end of the slider.
+    await drag(zb.x + zb.width / 2, zb.y + zb.height / 2, zb.x + zb.width / 2 + 60, zb.y + zb.height / 2, 700);
+    await page.evaluate(() => document.activeElement?.blur());
+    await sleep(1500);
+    mark('ready', { zoom: await page.locator('[aria-label="Zoom"]').getAttribute('aria-valuenow') });
+
+    const roll = await rollBox();
+    console.log('roll box', roll);
+
+    let made = 0;
+    for (const remark of REMARKS) {
+        if (made >= ONLY) break;
+        made++;
+        mark('remark', { text: remark.text });
+        const notes = await notesNow();
+        const byId = new Map(notes.map((n) => [n.id, n]));
+        const onsetX = (tick) => {
+            const ids = Object.entries(ONSETS).filter(([, t]) => t === tick).map(([id]) => id);
+            const xs = ids.map((id) => byId.get(id)?.x).filter((x) => x !== undefined);
+            return { min: Math.min(...xs), max: Math.max(...xs) };
+        };
+        if (remark.kind === 'piece') {
+            // With nothing in hand, what is typed is about the whole piece.
+            await moveTo(roll.x + 520, roll.y + 160, 600);
+            await sleep(300);
+            await type(remark.text);
+        } else if (remark.kind === 'span') {
+            const onsets = [...new Set(Object.values(ONSETS))].filter((t) => t >= remark.from && t < remark.to);
+            const first = onsetX(onsets[0]);
+            const last = onsetX(onsets[onsets.length - 1]);
+            const next = onsetX(remark.to);
+            const x0 = first.min + 2;
+            const x1 = Math.max(last.max + 12, next.min - 5);
+            // Along an empty stretch high above the notes.
+            const y = roll.y + 70 + (made % 3) * 10;
+            await drag(x0, y, x1, y + 2, 900);
+            await sleep(300);
+            await type(remark.text);
+        } else if (remark.kind === 'notes') {
+            const [a, b] = remark.notes.map((id) => byId.get(id));
+            await click(a.x + 10, a.y, { ms: 600 });
+            await click(b.x + 10, b.y, { shift: true, ms: 500 });
+            await sleep(300);
+            await type(remark.text);
+        }
+        console.log('   writing:', await status());
+        await sleep(500);
+        await page.keyboard.press('Enter');
+        await sleep(150);
+        await moveTo(roll.x + 1010, roll.y + 490, 350);
+        await sleep(800);
+        if (EXPERT) await settle(remark.text);
+        else await sleep(1500);
+        // Move the pointer out of the way, then let the roll be looked at.
+        await sleep(2500);
+    }
+
+    // What two of the remarks became: their cards, called up one after the other.
+    for (const text of ['auf Halbtakte', 'Arpeggio mit spätem']) {
+        const words = page.locator('[data-words], [data-layer="lanes"] [data-remark]').filter({ hasText: text }).first();
+        const box = await words.boundingBox().catch(() => null);
+        if (!box) continue;
+        mark('card', { text });
+        await click(box.x + Math.min(box.width / 2, 60), box.y + box.height / 2, { ms: 700 });
+        await page.locator('[data-remark-card]').waitFor({ timeout: 5000 }).catch(() => {});
+        await moveTo(roll.x + 1010, roll.y + 490, 500);
+        await sleep(5500);
+        await page.keyboard.press('Escape');
+        await sleep(1200);
+    }
+
+    mark('end');
+    await sleep(3000);
+    await cdp.send('Page.stopScreencast');
+    await page.screenshot({ path: `${OUT}/final.png` });
+    fs.writeFileSync(`${OUT}/events.json`, JSON.stringify({ events, frames }, null, 1));
+    console.log('frames', frames.length);
+    await browser.close();
+})().catch(async (e) => {
+    console.error(e);
+    try {
+        await globalThis.__page?.screenshot({ path: `${OUT}/error.png` });
+    } catch {
+        // Nothing more to show.
+    }
+    fs.writeFileSync(`${OUT}/events.json`, JSON.stringify({ events, error: String(e) }, null, 1));
+    process.exit(1);
+});
