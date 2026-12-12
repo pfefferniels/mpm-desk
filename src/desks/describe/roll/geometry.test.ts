@@ -21,6 +21,7 @@ import {
     solid,
     STAFF_STEP,
     tall,
+    TALLEST,
     TOP,
     xOf,
     type Drawing,
@@ -205,9 +206,25 @@ describe('the loudness scale', () => {
         expect(tall(frame, scale, 1, 40)).toBeCloseTo(frame.unit, 10);
     });
 
-    it('draws the 98th percentile three units tall', () => {
+    it('puts the 98th percentile two units of loudness over the median', () => {
         expect(loudness(scale, 80)).toBeCloseTo(2, 10);
-        expect(tall(frame, scale, 1, 80)).toBeCloseTo(3 * frame.unit, 10);
+    });
+
+    it('draws a note at velocity 127 the tallest, its height logarithmic in the velocity', () => {
+        expect(tall(frame, scale, 1, 127)).toBeCloseTo(TALLEST * frame.unit, 10);
+        const doubling = tall(frame, scale, 1, 80) - tall(frame, scale, 1, 40);
+        expect(tall(frame, scale, 1, 120) - tall(frame, scale, 1, 60)).toBeCloseTo(doubling, 10);
+    });
+
+    it('draws a roll played within a narrow range, exaggerated, with no note too tall and the louder ever taller', () => {
+        // Half the notes within a few of 37, the loudest at 50: the loudness scale rises steeply.
+        const narrow = scaleOf(Array.from({ length: 100 }, (_, i) => (i < 98 ? 30 + i * 0.2 : 50)));
+        expect(loudness(narrow, 127)).toBeGreaterThan(8);
+        const heights = [37, 50, 63, 80, 100, 127].map((velocity) => tall(frame, narrow, 1, velocity));
+        heights.forEach((height, k) => {
+            expect(height).toBeLessThanOrEqual(TALLEST * frame.unit + 1e-9);
+            if (k > 0) expect(height).toBeGreaterThan(heights[k - 1]);
+        });
     });
 
     it('is logarithmic: every doubling of the velocity adds the same', () => {
@@ -225,17 +242,19 @@ describe('the loudness scale', () => {
         expect(solid(scale, 60)).toBeGreaterThan(solid(scale, 45));
     });
 
-    it('keeps a note between a sliver and six units, and between pale and solid', () => {
-        expect(tall(frame, scale, 4, 1)).toBeCloseTo(0.3 * frame.unit, 10);
-        expect(tall(frame, scale, 4, 127)).toBeCloseTo(6 * frame.unit, 10);
+    it('keeps a note between a sliver and the tallest, and between pale and solid', () => {
+        expect(tall(frame, scale, 1, 0.001)).toBeCloseTo(0.3 * frame.unit, 10);
+        expect(tall(frame, scale, 1, 1e6)).toBeCloseTo(TALLEST * frame.unit, 10);
         expect(solid(scale, 1)).toBe(0.3);
         expect(solid(scale, 127)).toBe(1);
         expect(solid(scale, 40)).toBeCloseTo(0.7, 10);
     });
 
     it('lets the gain say how much taller a louder note is, and leaves the level alone', () => {
-        expect(tall(frame, scale, 0.5, 80)).toBeCloseTo(2 * frame.unit, 10);
-        expect(tall(frame, scale, 2, 80)).toBeCloseTo(5 * frame.unit, 10);
+        const over = (gain: number, velocity: number) => tall(frame, scale, gain, velocity) / frame.unit - 1;
+        expect(over(0.5, 80)).toBeCloseTo(over(1, 80) / 2, 10);
+        expect(over(2, 80)).toBeCloseTo(2 * over(1, 80), 10);
+        expect(over(2, 127)).toBeCloseTo(2 * (TALLEST - 1), 10);
         expect(tall(frame, scale, 2, 40)).toBeCloseTo(frame.unit, 10);
         // The opacity does not follow the gain.
         expect(solid(scale, 80)).toBeCloseTo(1, 10);
