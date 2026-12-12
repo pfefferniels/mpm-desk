@@ -33,14 +33,23 @@ export const PedalRails = ({
  * Drawn to the left of x = 0 in the plot's own vertical coordinates, so a desk can put it beside
  * the scroller and a name still meets its own rail — and stays put when the plot is scrolled,
  * which a name drawn at the head of the music does not.
+ *
+ * @param at the height a lane's name stands at: its rail, unless the desk draws the lane about
+ *   another
  */
-export const PedalLaneLabels = ({ lanes }: { lanes: readonly PedalLane[] }) => (
+export const PedalLaneLabels = ({
+    lanes,
+    at = lane => lane.rest,
+}: {
+    lanes: readonly PedalLane[]
+    at?: (lane: PedalLane) => number
+}) => (
     <>
         {lanes.map(lane => (
             <text
                 key={`label_${lane.type}`}
                 x={-6}
-                y={lane.rest}
+                y={at(lane)}
                 dy='.32em'
                 textAnchor='end'
                 fontSize='9'
