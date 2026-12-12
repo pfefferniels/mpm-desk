@@ -42,15 +42,14 @@ describe('the side of the work a remark is on', () => {
     });
 });
 
-describe('a remark under a filter', () => {
-    it('is shown where it is on the side asked for, or under all', () => {
+describe('a remark where one side is shown', () => {
+    it('is shown where it is on that side', () => {
         expect(passes('text', new Set(['text']))).toBe(true);
         expect(passes('interpretation', new Set(['text']))).toBe(false);
         expect(passes('interpretation', new Set(['text', 'interpretation']))).toBe(true);
-        expect(passes('all', new Set(['text']))).toBe(true);
     });
 
-    it('is shown under any while it is on neither side', () => {
+    it('is shown on both while it is on neither side', () => {
         expect(passes('text', new Set())).toBe(true);
         expect(passes('interpretation', new Set())).toBe(true);
     });

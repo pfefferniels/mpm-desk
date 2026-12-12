@@ -496,7 +496,7 @@ describe('the describe desk shows the document', () => {
         expect(document.querySelector('[data-remark="kept"]')?.getAttribute('data-state')).toBe('trouble');
     });
 
-    it('shows all the remarks, or those on the base text or on the interpretation alone', async () => {
+    it('shows the remarks on the interpretation, and not those on the base text', async () => {
         const QUIETER: Step = { name: 'Modify', options: { scope: 'global', aspect: 'velocity', change: -4, noteIDs: ['b'] } };
         mount({
             calls: [
@@ -507,17 +507,9 @@ describe('the describe desk shows the document', () => {
         });
         await drawn();
         const drawnRemarks = () => [...document.querySelectorAll<SVGElement>('[data-remark]')].map((remark) => remark.dataset.remark).sort();
-        expect(drawnRemarks()).toEqual(['roll', 'tempo', 'words']);
-
-        fireEvent.click(screen.getByRole('button', { name: 'base text' }));
         // Words nothing has come of are on neither side, and stay.
-        expect(drawnRemarks()).toEqual(['roll', 'words']);
-
-        fireEvent.click(screen.getByRole('button', { name: 'interpretation' }));
         expect(drawnRemarks()).toEqual(['tempo', 'words']);
-
-        fireEvent.click(screen.getByRole('button', { name: 'all' }));
-        expect(drawnRemarks()).toEqual(['roll', 'tempo', 'words']);
+        expect(screen.queryByRole('button', { name: 'base text' })).toBeNull();
     });
 
     it('says why there is no roll where the readings still stand side by side, and writes nothing', async () => {
