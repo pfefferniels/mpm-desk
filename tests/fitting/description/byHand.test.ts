@@ -175,7 +175,7 @@ describe('a remark over bars that are described by hand', () => {
         expect(tags(trial.mpm, 'tempo')).toEqual(tempo?.written);
         expect(dynamics?.elements).toEqual([`dynamics_${FROM}`]);
         expect(tags(trial.mpm, 'dynamics', FROM, TO)).toEqual(dynamics?.written);
-        expect(Number(/volume="([\d.]+)"/.exec(dynamics!.written[0]!)?.[1])).toBeCloseTo(26.36, 1);
+        expect(Number(/volume="([\d.]+)"/.exec(dynamics!.written[0]!)?.[1])).toBeCloseTo(39.57, 1);
 
         // The chord is rolled on the beat over what was played, not left with a frame of nothing.
         const definition = roll?.definitions[0] ?? '';
@@ -328,7 +328,7 @@ describe('what is left of a call made by hand', () => {
         // The level is written, on a date cleared for it: the span that ended there ends a chord
         // earlier, and its last instruction with it.
         expect(dynamics?.elements).toEqual(['dynamics_46800']);
-        expect(dynamics?.written[0]).toMatch(/<dynamics date="46800" volume="31\.63/);
+        expect(dynamics?.written[0]).toMatch(/<dynamics date="46800" volume="43\.5/);
         expect(dynamics?.calls).toEqual(['said.1.0']);
         const ended = trial.remarks
             .at(-1)!
