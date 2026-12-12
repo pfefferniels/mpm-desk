@@ -95,8 +95,17 @@ describe('the calls made by hand', () => {
         const after = left(result);
         // The choice of take, the corrections and the rest: none is refused as not for a reader.
         expect(result.problems).toEqual([]);
-        // Its remarks are said of what was made by hand, and come to no call of their own.
-        expect(result.remarks.flatMap(({ concrete, steps }) => [...concrete, ...steps])).toEqual([]);
+        // Its remarks are said of what was made by hand and come to no call of their own, but
+        // for one that says what to do as well: it comes to the calls the document holds for it,
+        // and to nothing more.
+        const document = new Map(published.work.provenance.map((call) => [call.id, call]));
+        for (const { id, concrete, steps } of result.remarks) {
+            const said = document.get(id)!;
+            expect(steps).toHaveLength(((said.options['steps'] as unknown[]) ?? []).length);
+            expect(concrete.map((call) => call.id)).toEqual(said.options['calls'] ?? []);
+            for (const call of concrete)
+                expect(document.get(call.id)).toMatchObject({ name: call.name, options: call.options });
+        }
         expect(after.pulse).toBeLessThan(before.pulse / 50);
         expect(after.spread).toBeLessThan(before.spread / 3);
         expect(after.loud).toBeLessThan(before.loud);

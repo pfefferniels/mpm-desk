@@ -210,14 +210,17 @@ describe('roll', () => {
 
     it("has the reconstruction's velocity corrections applied, as the chain applies them", () => {
         const at = (r: Roll, date: number): number => r.chords.find((c) => c.date === date)?.velocity ?? NaN;
-        // the published MPM's dynamics begin at these values (mpm/performance.mpm)
+        // the published MPM's dynamics begin at these values (mpm/performance.mpm); the
+        // velocities are not mapped, so where nothing corrects a chord it is as recorded
         expect(at(recorded, 0)).toBe(41);
-        expect(at(corrected, 0)).toBeCloseTo(28.2105, 3);
-        expect(at(corrected, 2520)).toBeCloseTo(21.3684, 3);
-        // a spread chord counts as its loudest note: 35, 35 and 42 as recorded
-        expect(at(corrected, 4320)).toBeCloseTo(29.5789, 3);
-        // the four notes at 1440, mapped and then taken down by six steps
-        expect(at(corrected, 1440)).toBeCloseTo(14, 9);
+        expect(at(corrected, 0)).toBe(41);
+        expect(at(corrected, 2520)).toBe(36);
+        // a spread chord counts as its loudest note: 41, 35 and 75, the loudness R1.1 gives it
+        expect(at(recorded, 4320)).toBe(75);
+        expect(at(corrected, 4320)).toBe(75);
+        // the four notes at 1440, 35 as recorded, taken down by five steps
+        expect(at(recorded, 1440)).toBe(35);
+        expect(at(corrected, 1440)).toBe(30);
     });
 
     it('converts between score dates and times', () => {
