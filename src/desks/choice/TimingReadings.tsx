@@ -6,7 +6,7 @@ import { usePhysicalZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { PedalLanes } from "./PedalLanes"
 import { PedalLaneLabels } from "../PedalBand"
-import { PEDAL_AREA, PEDAL_GUTTER, PEDAL_LABEL_WIDTH, pedalLanes } from "../pedalGeometry"
+import { PEDAL_AREA, PEDAL_GUTTER, PEDAL_LABEL_WIDTH, laneMiddle, pedalLanes } from "../pedalGeometry"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { SELECTED } from "../corrections/PressLine"
 import { DeskToolbar } from "../../components/DeskToolbar"
@@ -22,44 +22,14 @@ import { PlotLegend } from "./ReadingsLegend"
 import { useHeightOf } from "./measure"
 import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
 import { Brackets } from "./Brackets"
+import { Layered, type StackLayer } from "./Layered"
 import { bracketsReach, runsOf } from "./brackets"
+import { BRACE, BRACE_GAP, ENDS, HALO, READING_GAP, bracePath, endsPath, signedMs } from "./stack"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchLabels } from "../pitch/PitchGutter"
 import { gutterOf, notationOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
 import { accidentalSize } from "../pitch/smufl"
 import { accidentalOf } from "../pitch/staff"
-
-// Cf. https://gist.github.com/alexhornbake/6005176
-// returns <path> attribute @d.
-// a curly brace between x1,y1 and x2,y2, w pixels wide
-// and q factor, .5 is normal, higher q = more expressive bracket
-const makeCurlyBrace = (x1: number, y1: number, x2: number, y2: number, w: number, q: number = 0.5) => {
-    //Calculate unit vector
-    let dx = x1 - x2;
-    let dy = y1 - y2;
-    const len = Math.sqrt(dx * dx + dy * dy);
-    dx = dx / len;
-    dy = dy / len;
-
-    //Calculate Control Points of path,
-    const qx1 = x1 + q * w * dy;
-    const qy1 = y1 - q * w * dx;
-    const qx2 = (x1 - .25 * len * dx) + (1 - q) * w * dy;
-    const qy2 = (y1 - .25 * len * dy) - (1 - q) * w * dx;
-    const tx1 = (x1 - .5 * len * dx) + w * dy;
-    const ty1 = (y1 - .5 * len * dy) - w * dx;
-    const qx3 = x2 + q * w * dy;
-    const qy3 = y2 - q * w * dx;
-    const qx4 = (x1 - .75 * len * dx) + (1 - q) * w * dy;
-    const qy4 = (y1 - .75 * len * dy) - (1 - q) * w * dx;
-
-    return ("M " + x1 + " " + y1 +
-        " Q " + qx1 + " " + qy1 + " " + qx2 + " " + qy2 +
-        " T " + tx1 + " " + ty1 +
-        " M " + x2 + " " + y2 +
-        " Q " + qx3 + " " + qy3 + " " + qx4 + " " + qy4 +
-        " T " + tx1 + " " + ty1);
-}
 
 /**
  * The tallest a row is drawn: past it, a narrow piece would be a few fat rows. The bars of a note
@@ -77,38 +47,32 @@ const READING_SHARE = 0.85
 const READING_LEAST = 5
 const READING_MOST = 14
 
-/** What parts the bar of one reading of a note from the next. */
-const READING_GAP = 2
-
-/** How far the brace that holds the readings of a note together reaches out to its left. */
-const BRACE = 9
-
-/** Between the brace and the earliest onset of the bars it holds. */
-const BRACE_GAP = 4
-
-/**
- * How far the line at either end of a reading's bar reaches above and below it, where the readings
- * differ: past the gap to the next bar, so that the eye can run down from one reading's onset or
- * release to the next and see which comes first, and two that strike together meet in one line.
- */
-const ENDS = 3
-
-/** Around the bars of a note the readings differ on, cleared of what they stand over. */
-const HALO = 2
-
 /** Above the rows, the room the key signature stands in beside them: just over the top row, wherever that is. */
 const HEAD = 30
 
-const signedMs = (seconds: number): string => {
-    const ms = Math.round(seconds * 1000)
-    return `${ms > 0 ? '+' : ms < 0 ? '−' : '±'}${Math.abs(ms)} ms`
-}
+/**
+ * Whether the readings of a note are drawn as one bar for all: within `AGREE_MS` of each other at
+ * the onset and in the length, and from the same symbol of the roll — see `NoteReadings`.
+ */
+const isMerged = (notes: readonly AlignedNote[], difference: NoteDifference): boolean =>
+    !difference.differs && new Set(notes.map(note => note.symbol)).size === 1
 
 interface NoteReadingsProps {
     /** The note's rows, one per reading, in the order the readings are coloured. */
     notes: AlignedNote[]
     /** How its readings differ, and from which of them that is measured. */
     difference: NoteDifference
+    /**
+     * Whether its readings are drawn as one bar for all: alike in time and from one symbol of the
+     * roll — see {@link isMerged}.
+     */
+    merged: boolean
+    /**
+     * What of the note to draw: the white its bars stand on, or the bars and all that goes with
+     * them. Drawn apart so that every stack's white goes under every stack's marks, and the white
+     * of one does not hide the end of the bar or the bracket of the one before it — see `Layered`.
+     */
+    layer: StackLayer
     stretchX: number
     /** The row the note stands on: where its upper edge is, and how tall it is. */
     row: { top: number; height: number }
@@ -176,13 +140,12 @@ interface NoteReadingsProps {
  * In the viewer a reading's bar is a link to the symbol of the roll that sounds it, opened beside
  * the reconstruction rather than in its place. In the editor a click scopes the choice instead.
  */
-const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, colorFor, nameFor, evidence, followed, selected, taken }: NoteReadingsProps) => {
+const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, accidental, onClick, colorFor, nameFor, evidence, followed, selected, taken }: NoteReadingsProps) => {
     const [hovered, setHovered] = useState(false)
 
     const { reference } = difference
     const refOnset = onsetSeconds(reference)
     const refLength = soundedSeconds(reference)
-    const merged = !difference.differs && new Set(notes.map(note => note.symbol)).size === 1
     // The reference stands for them all where they are alike: it is the one taken, where one is.
     const drawn = merged ? [reference] : notes
     const vivid = !merged && (difference.differs || hovered || followed)
@@ -255,6 +218,19 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
         />
     )
 
+    if (layer === 'halo') return merged ? null : (
+        <rect
+            data-halo={reference['xml:id']}
+            x={braceAt - BRACE - HALO}
+            y={span.top - ENDS - HALO}
+            width={span.right - braceAt + BRACE + 2 * HALO}
+            height={span.bottom - span.top + 2 * (ENDS + HALO)}
+            fill='white'
+            fillOpacity={0.85}
+            pointerEvents='none'
+        />
+    )
+
     return (
         <g
             data-evidence={evidence || undefined}
@@ -266,18 +242,6 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
         >
-            {!merged && (
-                <rect
-                    data-halo
-                    x={braceAt - BRACE - HALO}
-                    y={span.top - ENDS - HALO}
-                    width={span.right - braceAt + BRACE + 2 * HALO}
-                    height={span.bottom - span.top + 2 * (ENDS + HALO)}
-                    fill='white'
-                    fillOpacity={0.85}
-                    pointerEvents='none'
-                />
-            )}
             {followed && band(FOLLOWED_COLOUR, 0.35)}
             {selected && band(SELECTED, 0.2)}
             {drawn.map((note, i) => {
@@ -356,9 +320,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                         {vivid && (
                             <path
                                 data-ends
-                                d={[onset, onset + duration]
-                                    .map(at => `M ${at * stretchX} ${top - ENDS} V ${top + height + ENDS}`)
-                                    .join(' ')}
+                                d={endsPath(onset * stretchX, (onset + duration) * stretchX, top, top + height)}
                                 stroke='black'
                                 strokeWidth={1.25}
                                 opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
@@ -396,7 +358,7 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
             {!merged && (
                 <path
                     data-brace
-                    d={makeCurlyBrace(braceAt, span.top, braceAt, span.bottom, BRACE, 0.55)}
+                    d={bracePath(braceAt, span.top, span.bottom)}
                     stroke={evidence ? EVIDENCE_COLOUR : 'black'}
                     strokeWidth={hovered || evidence || followed ? 1.6 : 1}
                     strokeLinecap='round'
@@ -448,9 +410,10 @@ const TAIL = 10
  *
  * The roll is drawn to show where the readings differ rather than what each of them plays, since
  * the takes of one roll agree to the millisecond almost everywhere. A note every reading times
- * alike is one thin grey bar, and a pedal line is grey where every reading pedals alike; where
- * they do not, each reading is drawn in its colour, a note's bars tall and braced together, and
- * their tooltips say by how much a reading strikes or holds the note apart from the reference.
+ * alike is one thin grey bar, and so is a press in the lanes beneath that every reading makes
+ * alike; where they do not, each reading is drawn in its colour, the bars tall and braced
+ * together, and their tooltips say by how much a reading strikes or holds the note, or puts down
+ * and holds the pedal, apart from the reference (`PedalLanes`).
  * Each place where something differs has a faint band behind it from top to bottom, and the
  * toolbar goes from one to the next.
  *
@@ -567,14 +530,18 @@ export const TimingReadings = ({
         const written = writtenOf(notation, pitchedOf(difference.reference))
         const middle = yOf(rows, rowOf(rows, written))
         const alter = spelled ? accidentalOf(written, notation.signature) : null
+        const sorted = notes.toSorted((a, b) => order(a) - order(b))
+        const merged = isMerged(notes, difference)
         return [{
-            differs: difference.differs,
-            drawn: (
+            merged,
+            drawn: (layer: StackLayer) => (
                 <NoteReadings
-                    key={`group_${xmlId}`}
+                    key={`${layer}_${xmlId}`}
+                    layer={layer}
+                    merged={merged}
                     // A reading keeps its place within every note, so the eye can follow one take
                     // along a line of the roll.
-                    notes={notes.toSorted((a, b) => order(a) - order(b))}
+                    notes={sorted}
                     difference={difference}
                     stretchX={stretchX}
                     row={{ top: middle - rows.rowHeight / 2, height: rows.rowHeight }}
@@ -645,7 +612,7 @@ export const TimingReadings = ({
                 >
                     <ChoiceLaneLabel height={lane.height} />
                     <PitchLabels rows={rows} signature={notation.signature} signatureY={Math.max(rollTop + 16, rows.first - 14)} left={-gutter} />
-                    <PedalLaneLabels lanes={lanes} />
+                    <PedalLaneLabels lanes={lanes} at={laneMiddle} />
                 </svg>
 
                 <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, height: '100%', overflowX: 'scroll', overflowY: 'hidden', position: 'relative' }}>
@@ -669,11 +636,11 @@ export const TimingReadings = ({
                         <Octaves rows={rows} width={width} stroke='#e5e7eb' />
                         {/* The notes the readings differ on last, so their bars stand over the grey
                             of their neighbours'. */}
-                        <g>{groups.filter(group => !group.differs).map(group => group.drawn)}</g>
-                        <g>{groups.filter(group => group.differs).map(group => group.drawn)}</g>
+                        <Layered stacks={groups} />
                         <PedalLanes
                             pedals={readings.pedals}
                             lanes={lanes}
+                            laneHeight={PEDAL_AREA / Math.max(1, lanes.length)}
                             sources={sources}
                             states={pressStates}
                             diverging={differences.pedals}

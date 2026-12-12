@@ -760,7 +760,7 @@ describe('the pedalling, press by press', () => {
         expect(makeChoice('rec2', 'Timing')).toEqual({ scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'timing' });
     });
 
-    it('draws the presses taken heavier, one by one', () => {
+    it('marks the presses taken, one by one', () => {
         const { container } = mount({
             pedals: lanes(),
             choices: [
@@ -769,16 +769,26 @@ describe('the pedalling, press by press', () => {
             ],
         });
 
-        const heavy = [...container.querySelectorAll('polyline[data-taken]')].map(
-            (line) => `${line.getAttribute('data-press') ?? ''}/${line.getAttribute('data-source') ?? ''}`,
+        const taken = [...container.querySelectorAll('[data-lane] rect[data-taken]')].map(
+            (bar) => `${bar.getAttribute('data-press') ?? ''}/${bar.getAttribute('data-source') ?? ''}`,
         );
-        expect(heavy.sort()).toEqual(['p1/rec2', 'p2/rec1']);
+        expect(taken.sort()).toEqual(['p1/rec2', 'p2/rec1']);
+        // Solid, where a press no choice has decided yet is edged in dashes.
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec2"]')).toHaveAttribute('stroke-dasharray', 'none');
+    });
+
+    it('edges a press no choice has decided yet in dashes', () => {
+        const { container } = mount({ pedals: lanes() });
+
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec1"]')).toHaveAttribute('stroke-dasharray', '1 1');
     });
 
     it('lets the viewer read the presses but scope nothing with them', () => {
         const { container, readout } = mount({ editable: false, pedals: lanes() });
 
-        expect(container.querySelector('rect[data-press]')).toBeNull();
+        const bar = container.querySelector('rect[data-press="p1"][data-source="rec1"]');
+        expect(bar?.querySelector('title')?.textContent).toBe('rec1, sustain pedal');
+        fireEvent.click(bar!);
         expect(readout()).toBeNull();
     });
 });
@@ -899,8 +909,9 @@ describe('what a choice set aside, in brackets', () => {
         const bracketedIn = (lane: string) =>
             [...container.querySelectorAll(`[data-lane="${lane}"] [data-bracketed]`)].map((pair) => pair.getAttribute('data-readings'));
         expect([bracketedIn('sustain'), bracketedIn('soft')]).toEqual([['rec1'], []]);
+        // What it has of the press struck through, measured from the one taken.
         expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
-            `rec1, ${struck('sustain pedal')}`,
+            `rec1, sustain pedal, ${struck('down −10 ms, held −90 ms')}`,
         );
         expect(container.querySelector('rect[data-press="p1"][data-source="rec2"] title')?.textContent).toBe(
             'rec2, sustain pedal',
@@ -1040,17 +1051,69 @@ describe('what differs between the readings', () => {
         expect(scope()).toBe('1 note');
     });
 
-    it('colours a pedal line only where the readings pedal differently', () => {
-        const { container } = mount({ pedals: lanes() });
+    it('draws a press the readings make alike as one grey bar, unbraced, and one they make differently a bar each, braced', () => {
+        // Well before them, a press both readings make alike.
+        const alike: AlignedPedal[] = ['rec1', 'rec2'].map((source) => (
+            { 'xml:id': 'p0', type: 'sustain', 'milliseconds.date': 50, 'milliseconds.date.end': 150, source }
+        ));
+        const { container } = mount({ pedals: [...alike, ...lanes()] });
+        const bars = (group: string) =>
+            [...container.querySelectorAll(`g[data-press-group="${group}"] rect[data-press]`)].map((bar) => bar.getAttribute('fill'));
+        const braced = (group: string) => container.querySelector(`g[data-press-group="${group}"] path[data-brace]`) !== null;
 
-        const diverging = (type: string) =>
-            container.querySelectorAll(`g[data-lane="${type}"] defs rect`).length;
+        expect(bars('p0')).toEqual([AGREED]);
+        expect(container.querySelector('rect[data-press="p0"]')).toHaveAttribute('data-readings', 'rec1 rec2');
+        expect(braced('p0')).toBe(false);
         // The sustain is pressed 10 ms and lifted 100 ms later in rec2, the soft pedal pressed in
-        // rec1 alone.
-        expect(diverging('sustain')).toBe(2);
-        expect(diverging('soft')).toBe(1);
-        // Read once: the coloured copy carries no press for a click or a count to find twice.
-        expect(container.querySelectorAll('g[data-diverging] [data-press]')).toHaveLength(0);
+        // rec1 alone, which has a bar to itself and rec2 none.
+        expect(bars('p1')).toEqual(['#e6194B', '#3cb44b']);
+        expect(braced('p1')).toBe(true);
+        expect([...container.querySelectorAll('g[data-press-group="p2"] rect[data-source]')].map((bar) => bar.getAttribute('data-source'))).toEqual(['rec1']);
+    });
+
+    it('leaves out the brace of a press put down again as the one before comes up, and its white short of that release', () => {
+        // The press both readings make alike comes up 10 ms before rec1 presses again.
+        const alike: AlignedPedal[] = ['rec1', 'rec2'].map((source) => (
+            { 'xml:id': 'p0', type: 'sustain', 'milliseconds.date': 100, 'milliseconds.date.end': 690, source }
+        ));
+        const { container } = mount({ pedals: [...alike, ...lanes()] });
+        const number = (selector: string, name: string) => Number(container.querySelector(selector)!.getAttribute(name));
+
+        expect(container.querySelector('g[data-press-group="p1"] path[data-brace]')).toBeNull();
+        const released = number('rect[data-press="p0"]', 'x') + number('rect[data-press="p0"]', 'width');
+        expect(number('rect[data-halo="p1"]', 'x')).toBeGreaterThanOrEqual(released);
+    });
+
+    it('lays the white of every stack under the marks of all, so that one does not hide the end of the one before', () => {
+        // Notes a and b and the two presses each differ, the second press put down as the first
+        // comes up in rec2, a brace's width after it.
+        const { container } = mount({
+            moved: { 'a/rec2': { length: 60 }, 'b/rec2': { onset: 30 } },
+            pedals: [
+                ...lanes().filter((pedal) => pedal.type === 'sustain'),
+                { 'xml:id': 'p3', type: 'sustain', 'milliseconds.date': 1610, 'milliseconds.date.end': 2000, source: 'rec1' },
+            ],
+        });
+        const before = (first: string, then: string) =>
+            Boolean(container.querySelector(first)!.compareDocumentPosition(container.querySelector(then)!) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+        expect(before('[data-halo="b"]', 'rect[data-id="a"][data-source="rec2"]')).toBe(true);
+        expect(before('[data-halo="p3"]', 'rect[data-press="p1"][data-source="rec2"]')).toBe(true);
+    });
+
+    it('stands each reading of a press in its own place, so that one which does not press leaves it empty', () => {
+        const { container } = mount({
+            readings: ['rec1', 'rec2', 'rec3'],
+            pedals: [
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec1' },
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec3' },
+            ],
+        });
+        const top = (source: string) => Number(container.querySelector(`rect[data-press="p1"][data-source="${source}"]`)?.getAttribute('y'));
+        const height = Number(container.querySelector('rect[data-press="p1"][data-source="rec1"]')?.getAttribute('height'));
+
+        // rec2's place between them is empty: two bars and a gap apart, not one.
+        expect(top('rec3') - top('rec1')).toBeCloseTo(2 * (height + 2), 6);
     });
 
     it('goes from one place to the next, and round again', () => {

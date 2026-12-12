@@ -9,13 +9,13 @@ import type { Preferred } from "./readings"
 export const FOLLOWED_COLOUR = '#f59e0b'
 
 /**
- * What a note or a pedal line is drawn in on the timing roll where every reading has it alike: no
+ * What a note or a press is drawn in on the timing roll where every reading has it alike: no
  * reading's colour, since there is no telling them apart there, so that the colour of a reading is
  * only seen where it differs from the others.
  */
 export const AGREED = '#d1d5db'
 
-/** The edge of a bar drawn in {@link AGREED}, and a pedal line where the readings agree. */
+/** A shade darker than {@link AGREED}: what is drawn about a grey bar — its brackets, its accidental — and its fill while hovered. */
 export const AGREED_EDGE = '#9ca3af'
 
 /**
