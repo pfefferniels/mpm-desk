@@ -100,6 +100,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const key = process.env.EXPERT_KEY;
         if (!key) throw new Error('EXPERT_KEY is not set');
         await context.addInitScript((k) => localStorage.setItem('mpm-desk.expert-key', k), key);
+        // The SDK sends the key as `Authorization: Bearer`, which the API refuses from a browser
+        // ("x-api-key header is required"); the recording hands it over as `x-api-key` instead.
+        await context.route('https://api.anthropic.com/**', (route) => {
+            const headers = { ...route.request().headers() };
+            const bearer = /^Bearer (.+)$/.exec(headers.authorization ?? '');
+            if (bearer && !headers['x-api-key']) {
+                delete headers.authorization;
+                headers['x-api-key'] = bearer[1];
+            }
+            return route.continue({ headers });
+        });
     }
     const page = await context.newPage();
     globalThis.__page = page;
