@@ -49,6 +49,8 @@ export default tseslint.config(
             'useWorkDocument',
             'useSymbolicZoom',
             'useTakeSounds',
+            'useTransport',
+            'useTransportOptions',
             'usePhysicalZoom',
             'useZoom',
           ],

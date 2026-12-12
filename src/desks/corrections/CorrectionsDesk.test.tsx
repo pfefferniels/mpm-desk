@@ -9,6 +9,8 @@ import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import type { CallOutcome } from '../../fitting/fit';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
+import { TransportProvider } from '../../hooks/Transport';
+import { TestTransport } from '../../test/transport';
 import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
@@ -121,6 +123,9 @@ interface MountOptions {
     notes?: readonly AlignedNote[];
 }
 
+/** Where the app bar's transport is, for the mount last made. */
+let transport: HTMLElement;
+
 const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, notes }: MountOptions = {}) => {
     const msm = alignment(notes);
     const mpm = createMpm();
@@ -130,6 +135,9 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     // renders no toolbar at all, so without this the controls under test are simply absent.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
+    // And its Play, which the desk offers what it has to hear.
+    transport = document.createElement('div');
+    document.body.appendChild(transport);
 
     // What the document holds and what is selected, as the harness last rendered them.
     const state: { calls: readonly Call[]; active: ReadonlySet<string> } = { calls: initialCalls, active: new Set() };
@@ -165,6 +173,8 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
                                 onRemoveCalls={(ids) => dispatch({ type: 'remove-calls', ids })}
                                 focusCall={vi.fn()}
                             >
+                                <TransportProvider>
+                                <TestTransport target={transport} deskName="corrections" />
                                 <DeskToolbarProvider target={bar}>
                                     <CorrectionsDesk
                                         part="global"
@@ -187,6 +197,7 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
                                         }}
                                     />
                                 </DeskToolbarProvider>
+                                </TransportProvider>
                             </CallSelectionProvider>
                         </ScrollSyncProvider>
                     </ScoreDocumentProvider>
@@ -201,8 +212,12 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     return { msm, addTransformer, state };
 };
 
-/** The hollow rings of the ghosts on the plot. */
-const plotGhosts = () => [...document.querySelectorAll('circle[fill="none"]')];
+/**
+ * The hollow rings of the ghosts on the plot. Not the transport's, whose ring while the piano's
+ * samples load is hollow too, and loads from the first test that asked for sound on.
+ */
+const plotGhosts = () =>
+    [...document.querySelectorAll('circle[fill="none"]')].filter((circle) => !transport.contains(circle));
 
 /** The dot the velocity plot draws for a note, found by the date it is stamped with. */
 const dotAt = (date: number) => {
@@ -1293,42 +1308,57 @@ describe('the corrections already made', () => {
 });
 
 describe('hearing the correction', () => {
-    /** The version buttons beside Play, by what each says it is. */
-    const version = (name: RegExp) =>
-        within(screen.getByRole('group', { name: 'The version heard' })).getByRole('button', { name });
+    /** What the app bar's Play plays, as its menu button names it. */
+    const plays = () => within(transport).getByRole('button', { name: /^What plays: / });
+    /** The versions, as the transport's menu offers them. */
+    const version = (name: RegExp) => {
+        if (!screen.queryByRole('menu')) fireEvent.click(plays());
+        return screen.getByRole('menuitem', { name });
+    };
     const pressKey = (key: string) =>
         act(() => {
             document.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Digit${key}`, bubbles: true }));
         });
+    const closeMenu = () => fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
     it('is heard as corrected until another version is chosen, and the draft only once one is drawn', () => {
         mount();
 
-        expect(version(/^The recording as the corrections/)).toHaveAttribute('aria-pressed', 'true');
-        expect(version(/^The recording with the correction drafted/)).toHaveAttribute('aria-disabled', 'true');
+        expect(plays()).toHaveAccessibleName('What plays: Corrected, the whole piece');
+        expect(version(/^Draft, the whole piece/)).toHaveAttribute('aria-disabled', 'true');
         // No fit has run here to keep the roll as read.
-        expect(version(/^The recording as the roll scan read it/)).toHaveAttribute('aria-disabled', 'true');
+        expect(version(/^As read, the whole piece/)).toHaveAttribute('aria-disabled', 'true');
+        closeMenu();
 
+        // Drawn, the draft is of the note dragged, and so is the passage.
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
-        expect(version(/^The recording with the correction drafted/)).not.toHaveAttribute('aria-disabled');
+        expect(version(/^Draft, tick 0/)).not.toHaveAttribute('aria-disabled');
+        closeMenu();
 
         pressKey('3');
-        expect(version(/^The recording with the correction drafted/)).toHaveAttribute('aria-pressed', 'true');
+        expect(plays()).toHaveAccessibleName('What plays: Draft, tick 0');
     });
 
     it('plays what is selected, or the whole piece', () => {
         mount();
-        const hear = () => within(screen.getByRole('group', { name: 'Hear' }));
 
-        expect(hear().getByText('the whole piece')).toBeInTheDocument();
+        expect(plays()).toHaveAccessibleName('What plays: Corrected, the whole piece');
         pressDot(0);
         // This recording states no metre to rule bars by, so it is the date of the note.
-        expect(hear().getByText('tick 0')).toBeInTheDocument();
+        expect(plays()).toHaveAccessibleName('What plays: Corrected, tick 0');
+    });
+
+    it('has no Play of its own, only the loop', () => {
+        mount();
+
+        const hear = within(screen.getByRole('group', { name: 'Hear' }));
+        expect(hear.queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
+        expect(hear.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
     });
 
     it('can be listened to in the viewer', () => {
         mount([], { editable: false });
 
-        expect(screen.getByRole('button', { name: 'Play the passage' })).toBeEnabled();
+        expect(within(transport).getByRole('button', { name: 'Play' })).toBeEnabled();
     });
 });

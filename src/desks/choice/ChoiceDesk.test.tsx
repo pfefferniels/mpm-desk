@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
+import { TransportProvider } from '../../hooks/Transport';
+import { TestTransport } from '../../test/transport';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
@@ -124,6 +126,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
 
     const bar = document.createElement('div');
     document.body.appendChild(bar);
+    // And the app bar's Play, which the desk offers the base text and each reading.
+    const transport = document.createElement('div');
+    document.body.appendChild(transport);
 
     const { container } = render(
         <EditingContext value={editable}>
@@ -138,6 +143,8 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                         onRemoveCalls={onRemoveCalls}
                         focusCall={vi.fn()}
                     >
+                        <TransportProvider>
+                        <TestTransport target={transport} deskName="base text" />
                         <DeskToolbarProvider target={bar}>
                             <ChoiceDesk
                                 part="global"
@@ -153,6 +160,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                                 addTransformer={addTransformer as (transformer: MakeChoice) => void}
                             />
                         </DeskToolbarProvider>
+                        </TransportProvider>
                     </CallSelectionProvider>
                 </ScrollSyncProvider>
             </ScoreDocumentProvider>
@@ -249,6 +257,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     return {
         container,
         bar,
+        transport,
         click,
         press,
         scope,
@@ -861,35 +870,47 @@ describe('what a choice set aside, struck through', () => {
 describe('hearing the readings against each other', () => {
     const reading = (name: RegExp) =>
         within(screen.getByRole('group', { name: 'The readings' })).getByRole('button', { name });
-    const baseText = (bar: HTMLElement) => within(bar).getByRole('button', { name: /base text$|^Stop$/ });
+    /** What the app bar's Play plays, as its menu button names it. */
+    const plays = (transport: HTMLElement) => within(transport).getByRole('button', { name: /^What plays: / });
+    const play = (transport: HTMLElement) => within(transport).getByRole('button', { name: /^(Play|Stop)$/ });
 
-    it('plays each reading from its line in the legend, and leaves the bar the base text alone', () => {
-        const { bar } = mount();
+    it('plays each reading from its line in the legend, and the transport turns with it', () => {
+        const { bar, transport } = mount();
 
-        expect(within(bar).queryByRole('group', { name: 'The version heard' })).toBeNull();
+        // The desk has no Play of its own: the base text and the readings are the app bar's.
+        expect(within(bar).queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
         expect(reading(/^Hear rec1$/)).toBeEnabled();
         expect(reading(/^Hear rec2$/)).toBeEnabled();
         // Not until every note has its reading.
-        expect(baseText(bar)).toBeDisabled();
+        fireEvent.click(plays(transport));
+        expect(screen.getByRole('menuitem', { name: /^Base text, the whole piece/ })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('menuitem', { name: /^Rec2, the whole piece/ })).not.toHaveAttribute('aria-disabled');
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
-        // Pressed, a reading plays, or waits for the samples to: its button stops it.
+        // Pressed, a reading plays, or waits for the samples to: its button stops it, and so does
+        // the transport's, which now names it.
         fireEvent.click(reading(/^Hear rec2$/));
         expect(reading(/^Stop rec2$/)).toHaveAttribute('aria-pressed', 'true');
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(plays(transport)).toHaveAccessibleName('What plays: Rec2, the whole piece');
+        expect(play(transport)).toHaveAccessibleName('Stop');
         // Another reading is turned to where the music is.
         fireEvent.click(reading(/^Hear rec1$/));
         expect(reading(/^Stop rec1$/)).toBeInTheDocument();
         expect(reading(/^Hear rec2$/)).toBeInTheDocument();
-        fireEvent.click(reading(/^Stop rec1$/));
+        expect(plays(transport)).toHaveAccessibleName('What plays: Rec1, the whole piece');
+        fireEvent.click(play(transport));
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(play(transport)).toHaveAccessibleName('Play');
     });
 
-    it('plays the base text from the bar once a reading is taken for the whole piece', () => {
-        const { bar } = mount({ choices: [{ prefer: 'rec2' }] });
+    it('plays the base text once a reading is taken for the whole piece', () => {
+        const { transport } = mount({ choices: [{ prefer: 'rec2' }] });
 
-        expect(baseText(bar)).toBeEnabled();
-        fireEvent.click(baseText(bar));
-        expect(within(bar).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+        expect(plays(transport)).toHaveAccessibleName('What plays: Base text, the whole piece');
+        expect(play(transport)).toBeEnabled();
+        fireEvent.click(play(transport));
+        expect(play(transport)).toHaveAccessibleName('Stop');
         // No reading sounds, so none of their buttons stops.
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
         expect(reading(/^Hear rec2$/)).toHaveAttribute('aria-pressed', 'false');

@@ -6,6 +6,7 @@ import { UNIDENTIFIED_NOTE, pickAnchor } from '../utils/anchor';
 import { useZoom } from './ZoomProvider';
 import { useEditable } from './Editing';
 import { useLatest } from './useLatest';
+import { TransportProvider, useTransportOptions } from './Transport';
 
 const SKETCH_THRESHOLD = 10;
 const SKETCH_MAX = 1.5;
@@ -95,10 +96,52 @@ interface PlaybackProviderProps {
     performanceMpm: string;
     /** Note `xml:id` ⇒ symbolic date, for reporting where the playhead is. */
     dateByNoteId: Map<string, number>;
+    /**
+     * Whether the MPM has anything to hear yet. Where it has not, the transport still offers it,
+     * greyed out, with why.
+     */
+    canPlay?: boolean;
     children: ReactNode;
 }
 
-export const PlaybackProvider = ({ scoreMsm, performanceMpm, dateByNoteId, children }: PlaybackProviderProps) => {
+/** Why the MPM cannot be played where it has nothing in it. */
+const NOTHING_TO_PLAY = 'Nothing to play yet — the chain has written no instructions';
+
+/**
+ * The document's own option on the app bar's transport: the MPM, which is there whatever desk is
+ * open. A component rather than a call in the provider, which renders the transport it offers to.
+ */
+const OfferThePerformance = ({ canPlay }: { canPlay: boolean }) => {
+    const { isPlaying, isPending, play, stop } = usePlayback();
+    useTransportOptions(
+        [
+            {
+                key: 'mpm',
+                label: 'The MPM',
+                detail: 'The whole piece, as the performance renders it',
+                ...(!canPlay && { unavailable: NOTHING_TO_PLAY }),
+                sounding: isPlaying || isPending,
+                pending: isPending && !isPlaying,
+                play: () => play(),
+                stop,
+            },
+        ],
+        { document: true },
+    );
+    return null;
+};
+
+/**
+ * The MPM's playback, and the app bar's transport over it and every desk's player (see
+ * `Transport.tsx`), which offers the MPM as the document's own option.
+ */
+export const PlaybackProvider = ({
+    scoreMsm,
+    performanceMpm,
+    dateByNoteId,
+    canPlay = true,
+    children,
+}: PlaybackProviderProps) => {
     const piano = usePiano();
     const { stretchX } = useZoom();
     const editable = useEditable();
@@ -400,14 +443,18 @@ export const PlaybackProvider = ({ scoreMsm, performanceMpm, dateByNoteId, child
 
     return (
         <PlaybackContext value={value}>
-            {children}
+            <TransportProvider>
+                <OfferThePerformance canPlay={canPlay} />
+                {children}
+            </TransportProvider>
         </PlaybackContext>
     );
 };
 
 /**
- * What stops the document's playback, for a desk that plays on the piano itself and has to take it
- * from the app bar's transport first. Undefined where there is no transport, as for a desk mounted
+ * What stops the MPM's playback, for a desk that plays on the piano itself and has to take it
+ * from the MPM first: where it plays from somewhere the transport does not start it, as a
+ * reading's button in a legend. Undefined where there is no transport, as for a desk mounted
  * on its own.
  */
 export const useStopPlayback = (): (() => void) | undefined => useContext(PlaybackContext)?.stop;

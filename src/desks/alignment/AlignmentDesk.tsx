@@ -39,7 +39,8 @@ import { PlaybackBar } from './PlaybackBar';
 import { REPLACED_COLOUR, alignmentStyles, paintAlignment, paintingOf } from './paintAlignment';
 import { marksOf } from './marks';
 import { readScore, runAlignment, type AlignmentRun, type Status } from './runAlignment';
-import { useRecordingPlayback } from './useRecordingPlayback';
+import { recordingOption, useRecordingPlayback } from './useRecordingPlayback';
+import { useTransportOptions } from '../../hooks/Transport';
 import { momentOf } from './momentOf';
 import { sameDocument } from '../../mei/sameDocument';
 
@@ -622,6 +623,9 @@ export const AlignmentDesk = () => {
         pedals,
         elementsFor,
     });
+    // The recording on the app bar's transport, where Play plays the range the bar below sets,
+    // and a note heard from the editor sounds too.
+    useTransportOptions([recordingOption(playback)]);
 
     const align = useCallback(
         async (allowMismatch = false, of?: Performance) => {

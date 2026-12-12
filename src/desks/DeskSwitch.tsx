@@ -414,7 +414,8 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'move the note along the bar; make it longer or shorter',
                 },
                 { gesture: 'Click elsewhere in the score', does: 'close it' },
-                { gesture: 'Drag the range slider', does: 'narrow what the transport plays' },
+                { gesture: 'Space, or ▶', does: 'play the recording, as far as the range slider reaches' },
+                { gesture: 'Drag the range slider', does: 'narrow what Play plays of the recording' },
             ],
         },
     },
@@ -464,8 +465,12 @@ export const correspondingDesks: DeskEntry[] = [
                 },
                 { gesture: 'Make Choice', does: 'take a reading for what is scoped, or for the whole piece where nothing is', edits: true },
                 {
-                    gesture: '▶ base text, or Space',
-                    does: 'play the bars of the scope, or the whole piece, as the choices take it; Space stops whatever plays',
+                    gesture: 'Space, or ▶',
+                    does: 'play the bars of the scope, or the whole piece, as the choices take it or as the reading chosen beside ▶ has it; Space stops whatever plays',
+                },
+                {
+                    gesture: 'The menu beside ▶',
+                    does: 'play the passage as the base text or a reading has it, or turn to it from where the music is',
                 },
                 {
                     gesture: '▶ beside a reading',
@@ -589,7 +594,7 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'play the bars of the selection, or of the line being drawn, or the whole piece',
                 },
                 {
-                    gesture: 'as read / corrected / draft, or 1–3',
+                    gesture: 'The menu beside ▶, or 1–3',
                     does: 'hear the roll as scanned, as corrected, or with the drag not yet applied, from where the music is',
                 },
                 { gesture: 'Loop', does: 'play the passage over and over, to switch while it repeats' },
@@ -675,7 +680,8 @@ export const correspondingDesks: DeskEntry[] = [
                         'read wrong, or only those on what the pianist made of it',
                 },
                 { gesture: 'Click nothing, or the ruler', does: 'set the line to play from' },
-                { gesture: 'Space', does: 'play the roll from the line, or stop' },
+                { gesture: 'Space, or ▶', does: 'play the roll from the line, or stop' },
+                { gesture: 'The menu beside ▶', does: 'hear the roll as played, or as the MPM renders it, from where the music is' },
                 {
                     gesture: 'Hover the match',
                     does: 'open the one figure into the four it is made of',
@@ -710,13 +716,15 @@ export const correspondingDesks: DeskEntry[] = [
                 'one tempo and one dynamics call ends and the next begins, the taps place the beat, ' +
                 'and what the roll does within the beats is read as rubato and accents.',
             actions: [
-                { gesture: 'Listen', does: 'hear the bars chosen, with the bar before them' },
+                {
+                    gesture: 'Space, or ▶',
+                    does: "hear the bars chosen with the bar before them, or the take, or the model's copy of it, as chosen beside ▶",
+                },
                 {
                     gesture: 'Record',
                     does: 'play the bars and record the microphone: hum the leading voice, tap the beat on any key. Use headphones',
                 },
                 { gesture: 'Esc', does: 'stop playing, or recording' },
-                { gesture: 'Hear the take, the copy', does: "hear the voice, or the model's copy of it, over the bars" },
                 {
                     gesture: 'Change a setting',
                     does: 'read the take again, without inverting the voice again',

@@ -16,6 +16,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePiano, whenSamplesArrive, type Piano } from "../../performance/piano";
+import type { TransportOption } from "../../hooks/Transport";
 import type { AnyEvent } from "midifile-ts";
 import {
     midiFileOf,
@@ -203,3 +204,20 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
         status: piano.status,
     };
 }
+
+/**
+ * The recording, as the desk offers it to the app bar's transport: the stretch the range says,
+ * or why there is none.
+ */
+export const recordingOption = (playback: Playback): TransportOption => ({
+    key: "recording",
+    label: "The recording",
+    detail: playback.whole
+        ? `The whole performance · ${clock(playback.durationMs)}`
+        : `${clock(playback.range[0])} – ${clock(playback.range[1])}`,
+    ...(playback.durationMs === 0 && { unavailable: "There is no recording aligned with the score yet" }),
+    sounding: playback.playing || playback.pending,
+    pending: playback.pending && !playback.playing,
+    play: playback.play,
+    stop: playback.stop,
+});

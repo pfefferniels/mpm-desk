@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, Slider, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { PlayArrow, Stop } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
 import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
-import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
 import { usePhysicalZoom } from '../../hooks/ZoomProvider';
 import { useLatest } from '../../hooks/useLatest';
+import { useTransportOptions } from '../../hooks/Transport';
 import { groundOf, notesOf, spellingOf } from './adapter';
 import type { Asked } from './asking';
 import { byHand, type Remark } from './document';
@@ -33,10 +32,16 @@ import { askedFor, placeOf } from './words';
 const DWELL_MS = 450;
 const LINGER_MS = 200;
 
-/** What Space is left to, wherever the focus is: as the editor's own binding has it. */
+/** What takes Space for its own, wherever the focus is: as the editor's own binding has it. */
 const TAKES_SPACE = 'button, summary, [role="button"], [role="combobox"], [role="listbox"], [role="slider"], [contenteditable="true"]';
 /** What takes what is typed, so that typing there does not start a remark. */
 const TAKES_TYPING = `input, textarea, select, ${TAKES_SPACE}`;
+
+/** The two hearings of the roll, as the app bar's transport offers them. */
+const HEARINGS = [
+    { hearing: 'played', label: 'The roll, as played' },
+    { hearing: 'rendered', label: 'The roll, as the MPM' },
+] as const;
 
 /** The roll is drawn by spelling, with the shadows of the notes behind them, at its own loudness. */
 const VIEW: RollView = { loudnessGain: 1 };
@@ -291,21 +296,31 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         }
     };
 
-    // Space is the editor's key for playing the document's MPM. While this desk is open it plays
-    // the roll instead, so it is taken before the editor's own binding hears it: both are bound
-    // on the document, and that one is not to start as well.
-    useHotkeys(
-        'space',
-        (event) => {
-            event.stopPropagation();
-            playback.toggle();
-        },
-        {
-            preventDefault: true,
-            eventListenerOptions: { capture: true },
-            ignoreEventWhen: (event) => event.target instanceof Element && event.target.closest(TAKES_SPACE) !== null,
-        },
-        [playback.toggle],
+    // The roll, as played and as the MPM renders it, on the app bar's transport: Play and Space
+    // play it from the line while this desk is open, and the menu turns from one hearing to the
+    // other where it plays. While a remark is brought out, it is that passage that sounds, and
+    // playing the roll lets the remark go first.
+    const sounding = playback.playing || playback.pending;
+    useTransportOptions(
+        HEARINGS.map(({ hearing, label }) => ({
+            key: hearing,
+            label,
+            detail: 'From the line',
+            ...(!run && { unavailable: 'Laying out the roll…' }),
+            sounding: sounding && playback.hearing === hearing,
+            pending: playback.pending && playback.hearing === hearing,
+            preferred: playback.hearing === hearing,
+            play: () => {
+                playback.setHearing(hearing);
+                if (sounding && playback.brought === null) return;
+                playback.stop();
+                playback.toggle();
+            },
+            stop: () => {
+                playback.bring(null);
+                playback.stop();
+            },
+        })),
     );
     useHotkeys(
         'escape',
@@ -381,26 +396,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
+                {/* What is heard, and Play, are the app bar's: see the options offered above. */}
                 <ToolGroup label="Hear">
-                    <ToolbarButton
-                        icon={playback.playing || playback.pending ? <Stop fontSize="small" /> : <PlayArrow fontSize="small" />}
-                        label={playback.playing || playback.pending ? 'Stop the roll' : 'Play the roll'}
-                        tooltip={playback.playing || playback.pending ? 'Stop (Space)' : 'Play from the line (Space)'}
-                        disabled={!run}
-                        onClick={playback.toggle}
-                    />
-                    <ToggleButtonGroup
-                        exclusive
-                        value={playback.hearing}
-                        aria-label="What is heard"
-                        // A click on the pressed one answers `null`, and there is no hearing nothing.
-                        onChange={(_, hearing: DescribePlayback['hearing'] | null) => {
-                            if (hearing !== null) playback.setHearing(hearing);
-                        }}
-                    >
-                        <ToggleButton value="played">as played</ToggleButton>
-                        <ToggleButton value="rendered">as the MPM</ToggleButton>
-                    </ToggleButtonGroup>
                     <ToolLabel>bring out</ToolLabel>
                     <Slider
                         size="small"

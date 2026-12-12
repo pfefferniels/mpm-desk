@@ -35,6 +35,7 @@ import { TimingReadings } from "./TimingReadings"
 import { VelocityReadings } from "./VelocityReadings"
 import { ChoiceDialog, type Chosen } from "./ChoiceDialog"
 import { HearTools } from "../compare/HearTools"
+import { useHearOptions } from "../compare/useHearOptions"
 import { light, PLAYING_STYLE, quoted } from "../compare/light"
 import { useComparePlayback } from "../compare/useComparePlayback"
 import { heardOf, passageAround, passageWords, type Version } from "../compare/versions"
@@ -287,6 +288,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         ),
     })
 
+    useHearOptions(playback, versions, passage)
+
     const label = scopeLabel(scope)
 
     // A reading's button in the legend: plays the passage in it, turns to it from what sounds, or
@@ -329,8 +332,9 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                 {/* The scope carries over, since the same notes are on both plots. */}
                 <PlotSwitch plot={plot} onChange={setPlot} />
 
-                {/* The base text alone: each reading is heard from its line in the legend. */}
-                <HearTools playback={playback} versions={versions} passage={passage} only={BASE_TEXT} />
+                {/* What plays is the app bar's, the base text and each reading; each reading is
+                    heard from its line in the legend as well. */}
+                <HearTools playback={playback} />
 
                 {plot === 'timing' && (
                     <ToolGroup label='Roll'>
