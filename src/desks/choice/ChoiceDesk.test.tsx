@@ -50,10 +50,13 @@ const onsets = [
     ['d', 2160],
 ] as const;
 
-/** Four notes, each read twice: the two takes Base Text exists to choose between. */
-const alignment = () =>
+/** How loud each reading strikes every note. */
+const VELOCITIES: Record<string, number> = { rec1: 64, rec2: 80, rec3: 72 };
+
+/** Four notes, each read by every reading: by default twice, the two takes Base Text exists to choose between. */
+const alignment = (readings: readonly string[]) =>
     new Alignment(
-        onsets.flatMap(([id, date]) => [note(id, date, 'rec1', 64), note(id, date, 'rec2', 80)]),
+        onsets.flatMap(([id, date]) => readings.map((source) => note(id, date, source, VELOCITIES[source] ?? 64))),
     );
 
 /**
@@ -89,10 +92,12 @@ interface MountOptions {
     moved?: Record<string, { onset?: number; length?: number }>;
     /** How a note is written and what it sounds, by note, where the middle C of every note will not do. */
     pitches?: Record<string, Pick<AlignedNote, 'pitchname' | 'accidentals' | 'midi.pitch'>>;
+    /** The readings of every note, where two will not do. */
+    readings?: readonly string[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {} }: MountOptions = {}) => {
-    const pristine = alignment();
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
+    const pristine = alignment(readings);
     pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
     pristine.allNotes.forEach((row) => {
@@ -826,6 +831,41 @@ describe('what a choice set aside, in brackets', () => {
         expect(spine).toBeLessThan((left! + control!) / 2);
     });
 
+    it('holds the bars set aside one under the other in one pair of brackets, and no bar taken', () => {
+        // Note b struck later in rec2, so that its three readings are drawn a bar each.
+        const pairs = (prefer: string) => {
+            const { container } = mount({
+                readings: ['rec1', 'rec2', 'rec3'],
+                choices: [{ prefer, aspect: 'timing' }],
+                moved: { 'b/rec2': { onset: 30 } },
+            });
+            return [...container.querySelectorAll('g[data-note="b"] [data-bracketed]')].map((pair) => pair.getAttribute('data-readings'));
+        };
+
+        expect(pairs('rec1')).toEqual(['rec2 rec3']);
+        // The one taken parts the two it stands between.
+        expect(pairs('rec2')).toEqual(['rec1', 'rec3']);
+    });
+
+    it('holds the presses of neighbouring readings set aside at once in one pair of brackets', () => {
+        const { container } = mount({
+            readings: ['rec1', 'rec2', 'rec3'],
+            pedals: [
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec1' },
+                // Its own id, as a reading's record may give it: matched by when it is down.
+                { 'xml:id': 'p1b', type: 'sustain', 'milliseconds.date': 760, 'milliseconds.date.end': 1600, source: 'rec2' },
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec3' },
+                // Down only after the others are up again, so in brackets of its own.
+                { 'xml:id': 'p2', type: 'sustain', 'milliseconds.date': 2000, 'milliseconds.date.end': 2400, source: 'rec3' },
+            ],
+            choices: [{ prefer: 'rec1', aspect: 'pedalling' }],
+        });
+
+        expect([...container.querySelectorAll('[data-lane="sustain"] [data-bracketed]')].map((pair) => pair.getAttribute('data-readings'))).toEqual(
+            ['rec2 rec3', 'rec3'],
+        );
+    });
+
     it('brackets nothing while the readings still stand', () => {
         const { container, bars, showPlot } = mount();
 
@@ -856,9 +896,9 @@ describe('what a choice set aside, in brackets', () => {
             ],
         });
 
-        const bracketedIn = (lane: string, source: string) =>
-            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] [data-bracketed]`).length;
-        expect([bracketedIn('sustain', 'rec1'), bracketedIn('sustain', 'rec2'), bracketedIn('soft', 'rec1')]).toEqual([1, 0, 0]);
+        const bracketedIn = (lane: string) =>
+            [...container.querySelectorAll(`[data-lane="${lane}"] [data-bracketed]`)].map((pair) => pair.getAttribute('data-readings'));
+        expect([bracketedIn('sustain'), bracketedIn('soft')]).toEqual([['rec1'], []]);
         expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
             `rec1, ${struck('sustain pedal')}`,
         );

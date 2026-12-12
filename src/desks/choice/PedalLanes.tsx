@@ -18,6 +18,66 @@ const REACH = 3
 /** How far either side of a stretch where the readings diverge its colour reaches, in pixels. */
 const BLEED = 3
 
+/** How far the track of the reading at `index` of `count` stands from the lane's own levels. */
+const offsetOf = (index: number, count: number) => (index - (count - 1) / 2) * SEPARATION
+
+/** One pair of brackets in a lane: the readings whose presses it holds, and about what. */
+interface Bracketed {
+    readings: string[]
+    from: number
+    to: number
+    top: number
+    bottom: number
+}
+
+/**
+ * The presses of a lane set aside, gathered into the pairs of brackets they stand in: those of
+ * readings next to each other in the stack that are down at once share one pair about them all,
+ * as the bars of a note set aside one under the other do on the roll, since their lines run a
+ * couple of pixels apart and a pair each drew the brackets doubled. Presses are matched by when
+ * they are down rather than by their ids, which need not be shared from one reading to the next,
+ * and only between neighbours, so that a pair never holds the press of a reading between them.
+ */
+const bracketedPresses = (
+    ofLane: readonly AlignedPedal[],
+    sources: readonly string[],
+    states: ReadonlyMap<string, PressState>,
+    lane: PedalLane,
+    stretchX: number,
+): Bracketed[] => {
+    const presses = ofLane.flatMap(pedal => {
+        const index = sources.indexOf(pedal.source ?? '')
+        if (index < 0 || states.get(rowId(pedal)) !== 'set aside') return []
+        const from = pedalOnsetSeconds(pedal) * stretchX
+        const to = from + pedalHeldSeconds(pedal) * stretchX
+        if (!Number.isFinite(from) || !Number.isFinite(to)) return []
+        return [{ index, from, to }]
+    }).toSorted((a, b) => a.from - b.from)
+
+    // Each press joined to those of the neighbouring readings that it is down at once with, and
+    // through them to theirs: a pair of brackets to each group so joined.
+    const leader = presses.map((_, i) => i)
+    const find = (i: number): number => (leader[i] === i ? i : (leader[i] = find(leader[i]!)))
+    presses.forEach((press, i) => {
+        for (let j = i + 1; j < presses.length && presses[j]!.from < press.to; j++) {
+            if (Math.abs(presses[j]!.index - press.index) === 1) leader[find(j)] = find(i)
+        }
+    })
+
+    const groups = Map.groupBy(presses, (_, i) => find(i))
+    return [...groups.values()].map(group => {
+        const indices = [...new Set(group.map(press => press.index))].toSorted((a, b) => a - b)
+        const offsets = indices.map(index => offsetOf(index, sources.length))
+        return {
+            readings: indices.map(index => sources[index]!),
+            from: Math.min(...group.map(press => press.from)),
+            to: Math.max(...group.map(press => press.to)),
+            top: Math.min(lane.rest, lane.pressed) + Math.min(...offsets),
+            bottom: Math.max(lane.rest, lane.pressed) + Math.max(...offsets),
+        }
+    })
+}
+
 interface PedalLanesProps {
     pedals: readonly AlignedPedal[]
     lanes: readonly PedalLane[]
@@ -62,8 +122,9 @@ interface PedalLanesProps {
  * presses there and another's elsewhere. A press taken is drawn over its reading's line, heavier,
  * so the heavy line is the one the performance pedals by. A press set aside stands in round
  * brackets, before where the foot goes down and after where it comes up, as tall as the press —
- * see `SET_ASIDE_OPACITY` — and a reading none of whose presses in the lane were kept is pale
- * besides, as its notes are.
+ * see `SET_ASIDE_OPACITY` — the presses of neighbouring readings that are down at once in one
+ * pair about them all (`bracketedPresses`); and a reading none of whose presses in the lane were
+ * kept is pale besides, as its notes are.
  *
  * In the editor a click on a press scopes a choice of the pedalling to it.
  */
@@ -111,7 +172,7 @@ export const PedalLanes = ({
                         )}
 
                         {sources.map((source, index) => {
-                            const offset = (index - (sources.length - 1) / 2) * SEPARATION
+                            const offset = offsetOf(index, sources.length)
                             const own = ofLane.filter(pedal => pedal.source === source)
                             const rest = lane.rest + offset
                             const pressed = lane.pressed + offset
@@ -162,17 +223,6 @@ export const PedalLanes = ({
                                             {line(colorFor(source), false)}
                                         </g>
                                     )}
-                                    {placed.filter(({ pedal }) => states.get(rowId(pedal)) === 'set aside').map(({ pedal, from, to }) => (
-                                        <Brackets
-                                            key={`bracketed_${rowId(pedal)}`}
-                                            from={from}
-                                            to={to}
-                                            top={Math.min(rest, pressed)}
-                                            bottom={Math.max(rest, pressed)}
-                                            // Grey as the line is where the readings pedal alike.
-                                            colour={spans.some(span => span.from * stretchX < to && span.to * stretchX > from) ? 'black' : AGREED_EDGE}
-                                        />
-                                    ))}
 
                                     {placed.map(({ pedal, from, to }) => {
                                         const state = states.get(rowId(pedal))
@@ -202,6 +252,19 @@ export const PedalLanes = ({
                                 </g>
                             )
                         })}
+
+                        {bracketedPresses(ofLane, sources, states, lane, stretchX).map(({ readings, from, to, top, bottom }) => (
+                            <Brackets
+                                key={`bracketed_${readings.join('_')}_${String(from)}`}
+                                readings={readings}
+                                from={from}
+                                to={to}
+                                top={top}
+                                bottom={bottom}
+                                // Grey as the line is where the readings pedal alike.
+                                colour={spans.some(span => span.from * stretchX < to && span.to * stretchX > from) ? 'black' : AGREED_EDGE}
+                            />
+                        ))}
                     </g>
                 )
             })}

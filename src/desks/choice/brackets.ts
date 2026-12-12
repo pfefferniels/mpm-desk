@@ -34,3 +34,23 @@ export const bracketsPath = (from: number, to: number, top: number, bottom: numb
     const right = to + GAP
     return `M ${left} ${upper} Q ${left - control} ${middle} ${left} ${lower} M ${right} ${upper} Q ${right + control} ${middle} ${right} ${lower}`
 }
+
+/**
+ * The runs of `items` that `within` holds of, one after the other with none between that it does
+ * not: readings in the order they are stacked, set aside one under the other, to stand in one
+ * pair of brackets rather than a pair each. One it does not hold of breaks a run, so that a pair
+ * never holds a reading that was taken.
+ */
+export const runsOf = <T>(items: readonly T[], within: (item: T) => boolean): T[][] => {
+    const runs: T[][] = []
+    let run: T[] = []
+    for (const item of items) {
+        if (within(item)) run.push(item)
+        else if (run.length > 0) {
+            runs.push(run)
+            run = []
+        }
+    }
+    if (run.length > 0) runs.push(run)
+    return runs
+}

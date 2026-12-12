@@ -142,7 +142,7 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol ? <a href={symbol} target='_blank' rel='noreferrer'>{dot}</a> : dot}
-                        {state === 'set aside' && <Brackets from={cx - RADIUS} to={cx + RADIUS} top={cy - RADIUS} bottom={cy + RADIUS} />}
+                        {state === 'set aside' && <Brackets from={cx - RADIUS} to={cx + RADIUS} top={cy - RADIUS} bottom={cy + RADIUS} readings={[source]} />}
                     </Fragment>
                 )
             })}

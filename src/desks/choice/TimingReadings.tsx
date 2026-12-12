@@ -22,7 +22,7 @@ import { PlotLegend } from "./ReadingsLegend"
 import { useHeightOf } from "./measure"
 import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
 import { Brackets } from "./Brackets"
-import { bracketsReach } from "./brackets"
+import { bracketsReach, runsOf } from "./brackets"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchLabels } from "../pitch/PitchGutter"
 import { gutterOf, notationOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
@@ -163,9 +163,10 @@ interface NoteReadingsProps {
  * of its own, where a shade of the bar could only hint at it.
  *
  * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
- * stand in round brackets, and pale — see `SET_ASIDE_OPACITY` — the brace clearing the bracket
- * before the earliest of them, and the differences the tooltip states are counted from the one
- * taken. One bar for all stands in brackets where the chain took none of them.
+ * stand in round brackets, and pale — see `SET_ASIDE_OPACITY` — those one under the other in one
+ * pair about them all, and the brace clearing the bracket before the earliest of them; the
+ * differences the tooltip states are counted from the one taken. One bar for all stands in
+ * brackets where the chain took none of them.
  * Before then every bar in colour is edged in dashes until the note is hovered.
  *
  * Where a selected call made its choice for this note, the brace is drawn in the evidence colour,
@@ -198,19 +199,36 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
     const stateOf = (note: AlignedNote) =>
         taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
 
-    // Where each bar is drawn, as the loop below draws it, with the brackets of one set aside, for
-    // a band to cover them all and the brace to clear them.
-    const placed = drawn.map((note, i) => {
-        const top = topOf(i)
-        const onset = onsetSeconds(note)
-        const reach = stateOf(note) === 'set aside' ? bracketsReach(top, top + height) : 0
-        return {
-            left: onset * stretchX - reach,
-            right: (onset + soundedSeconds(note)) * stretchX + reach,
-            top,
-            bottom: top + height,
-        }
-    })
+    // The bars set aside one under the other, each run in one pair of brackets: from the top of
+    // its first bar to the foot of its last, before the earliest onset among them and after the
+    // latest release.
+    const runs = runsOf(drawn.map((note, i) => ({ note, i })), ({ note }) => stateOf(note) === 'set aside')
+        .map(run => {
+            const top = topOf(run[0]!.i)
+            const bottom = topOf(run[run.length - 1]!.i) + height
+            return {
+                // The one bar for all brackets every reading it stands for.
+                readings: merged
+                    ? notes.map(row => row.source || 'unknown')
+                    : run.map(({ note }) => note.source || 'unknown'),
+                from: Math.min(...run.map(({ note }) => onsetSeconds(note))) * stretchX,
+                to: Math.max(...run.map(({ note }) => onsetSeconds(note) + soundedSeconds(note))) * stretchX,
+                top,
+                bottom,
+                reach: bracketsReach(top, bottom),
+            }
+        })
+
+    // Where each bar and each pair of brackets is drawn, as the loop below draws them, for a band
+    // to cover them all and the brace to clear them.
+    const placed = [
+        ...drawn.map((note, i) => {
+            const top = topOf(i)
+            const onset = onsetSeconds(note)
+            return { left: onset * stretchX, right: (onset + soundedSeconds(note)) * stretchX, top, bottom: top + height }
+        }),
+        ...runs.map(run => ({ left: run.from - run.reach, right: run.to + run.reach, top: run.top, bottom: run.bottom })),
+    ]
     const span = {
         left: Math.min(...placed.map(bar => bar.left)),
         right: Math.max(...placed.map(bar => bar.right)),
@@ -347,18 +365,21 @@ const NoteReadings = ({ notes, difference, stretchX, row, accidental, onClick, c
                                 pointerEvents='none'
                             />
                         )}
-                        {state === 'set aside' && (
-                            <Brackets
-                                from={onset * stretchX}
-                                to={(onset + duration) * stretchX}
-                                top={top}
-                                bottom={top + height}
-                                colour={vivid ? 'black' : AGREED_EDGE}
-                            />
-                        )}
                     </Fragment>
                 )
             })}
+
+            {runs.map(run => (
+                <Brackets
+                    key={`bracketed_${run.readings.join('_')}`}
+                    readings={run.readings}
+                    from={run.from}
+                    to={run.to}
+                    top={run.top}
+                    bottom={run.bottom}
+                    colour={vivid ? 'black' : AGREED_EDGE}
+                />
+            ))}
 
             {accidental && (
                 <Accidental
