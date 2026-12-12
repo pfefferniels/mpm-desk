@@ -227,13 +227,15 @@ describe('what was made by hand on the other desks', () => {
                 new RegExp(`^- InsertTempo ×${tempos.length}: ticks ${first} to ${last} \\(`),
             ),
         );
-        // The choice over a range speaks of it, the choice of the whole piece of no place.
+        // The choice over a range speaks of it, and the choice of some notes of theirs; the
+        // choice of the whole piece of no place.
         const choices = byHand.filter(({ name }) => name === 'MakeChoice');
         const ranged = choices.filter(({ options }) => 'from' in options);
+        const ofNotes = choices.filter(({ options }) => !('from' in options) && 'noteIDs' in options);
         expect(rows).toContainEqual(
             expect.stringMatching(
                 new RegExp(
-                    `^- MakeChoice ×${choices.length}: ticks ${Math.min(...ranged.map(({ options }) => options['from'] as number))} to ${Math.max(...ranged.map(({ options }) => options['to'] as number))} \\(.*; ${choices.length - ranged.length} without a place$`,
+                    `^- MakeChoice ×${choices.length}: ticks ${Math.min(...ranged.map(({ options }) => options['from'] as number))} to ${Math.max(...ranged.map(({ options }) => options['to'] as number))} \\(.*; ${choices.length - ranged.length - ofNotes.length} without a place$`,
                 ),
             ),
         );
