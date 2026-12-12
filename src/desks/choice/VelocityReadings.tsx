@@ -1,12 +1,14 @@
-import { Fragment, useMemo } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
+import { wasSounded } from "../noteTiming"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { velocityAxis } from "../velocityAxis"
 import { VerticalScale } from "../dynamics/VerticalScale"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { SELECTED } from "../corrections/PressLine"
-import { FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { AGREED, AGREED_EDGE, FOLLOWED_COLOUR, SET_ASIDE_OPACITY, struck, type ReadingsPlotProps } from "./plot"
+import { velocitiesAgree } from "./differences"
 import { useEditable } from "../../hooks/Editing"
 import { ChoiceLane } from "./ChoiceLane"
 import { layChoices, type Reach } from "./choiceLane"
@@ -32,6 +34,8 @@ interface NoteVelocitiesProps {
     ids: readonly string[]
     /** The rows of one of them, one per reading, in the order the readings are coloured. */
     notes: AlignedNote[]
+    /** Every reading strikes it at one velocity — see `velocitiesAgree`. */
+    agree: boolean
     x: number
     y: (velocity: number) => number
     colorFor: ReadingsPlotProps['colorFor']
@@ -52,15 +56,33 @@ interface NoteVelocitiesProps {
  * so they are drawn once, as the corrections desk draws a chord at a velocity as one dot, and a
  * click scopes the choice to all of them.
  *
+ * Where every reading strikes the note at one velocity, as the takes of one roll mostly do, there
+ * is nothing to choose, and the note is drawn as the timing roll draws one its readings time alike:
+ * grey, in no reading's colour, so that a reading's colour on the plot means that it differs there.
+ * One grey dot stands for them all where one symbol of the roll sounds the note in every reading,
+ * and a shade darker while hovered. Where the symbols differ, each reading keeps its dot, since in
+ * the viewer each opens its own; grey as well, and in colour while hovered or where the note was
+ * followed here.
+ *
  * Once the chain has taken a reading's velocity, its dot is edged in black and the others stand in
- * round brackets, and pale — see `SET_ASIDE_OPACITY`. Before then no dot is either. The bands
- * behind the dots and the ring around them are the timing roll's: the choice being made, a note
- * followed here, a selected call's evidence.
+ * round brackets, and pale — see `SET_ASIDE_OPACITY`. Before then no dot is either. A grey dot has
+ * no edge, as a grey bar on the roll has none: one taken from readings that agree is no different
+ * from the others. The bands behind the dots and the ring around them are the timing roll's: the
+ * choice being made, a note followed here, a selected call's evidence.
  */
-const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence, followed, selected, taken }: NoteVelocitiesProps) => {
+const NoteVelocities = ({ ids, notes, agree, x, y, colorFor, nameFor, onClick, evidence, followed, selected, taken }: NoteVelocitiesProps) => {
+    const [hovered, setHovered] = useState(false)
     const first = notes[0]
     if (!first) return null
-    const placed = notes.map((note, i) => ({ note, cx: x + (i - (notes.length - 1) / 2) * SPACING, cy: y(note.velocity) }))
+
+    const reference = notes.find(note => taken && note.source === taken)
+    // One dot for all where the readings are alike and sounded from one symbol: the one taken,
+    // where one is, for it to say so.
+    const merged = agree && new Set(notes.map(note => note.symbol)).size === 1
+    const drawn = merged ? [reference ?? first] : notes
+    const vivid = !agree || (!merged && (hovered || followed))
+
+    const placed = drawn.map((note, i) => ({ note, cx: x + (i - (drawn.length - 1) / 2) * SPACING, cy: y(note.velocity) }))
     const left = Math.min(...placed.map(dot => dot.cx)) - RADIUS - PAD
     const right = Math.max(...placed.map(dot => dot.cx)) + RADIUS + PAD
     const top = Math.min(...placed.map(dot => dot.cy)) - RADIUS - PAD
@@ -79,19 +101,26 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
             pointerEvents='none'
         />
     )
-    const reference = notes.find(note => taken && note.source === taken)
+    // Who the one dot for all stands for, or a dot of its own.
+    const readings = notes.map(note => note.source || 'unknown')
+    const whoOf = (source: string) =>
+        merged ? `${readings.map(nameFor).join(' and ')}${readings.length > 1 ? ', alike' : ''}` : nameFor(source)
 
     return (
         <g
             data-note={first['xml:id']}
             data-notes={ids.join(' ')}
+            data-differs={!agree || undefined}
+            data-merged={merged || undefined}
             data-evidence={evidence || undefined}
             data-followed={followed || undefined}
             data-selected={selected || undefined}
+            onMouseEnter={() => setHovered(true)}
+            onMouseLeave={() => setHovered(false)}
         >
             {followed && band(FOLLOWED_COLOUR, 0.35)}
             {selected && band(SELECTED, 0.2)}
-            {notes.length > 1 && (
+            {drawn.length > 1 && (
                 // Through the dots themselves, from the loudest down to the softest, so that it
                 // meets each where it is drawn. The dots stand side by side in the readings' order,
                 // which is not their order in height, so taking an end's x from one dot and its y
@@ -102,7 +131,7 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                         .map(dot => `${String(dot.cx)},${String(dot.cy)}`)
                         .join(' ')}
                     fill='none'
-                    stroke='#9ca3af'
+                    stroke={AGREED_EDGE}
                     strokeWidth={1}
                     pointerEvents='none'
                 />
@@ -110,31 +139,34 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
             {placed.map(({ note, cx, cy }) => {
                 const source = note.source || 'unknown'
                 const state = taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
-                const colour = colorFor(source)
+                const colour = vivid ? colorFor(source) : merged && hovered ? AGREED_EDGE : AGREED
                 const symbol = onClick ? undefined : note.symbol
                 const apart = reference && note !== reference ? ` (${note.velocity - reference.velocity > 0 ? '+' : ''}${note.velocity - reference.velocity})` : ''
                 const had = `velocity ${note.velocity}${apart}`
                 // Struck through where the chain set the reading aside, as its dot is; the one taken
                 // is then the one not struck, and needs no word of its own.
                 const said = state === 'set aside' ? struck(had) : had
+                const edged = vivid && state === 'taken'
                 const dot = (
                     <circle
-                        data-source={source}
+                        data-source={merged ? undefined : source}
+                        data-readings={merged ? readings.join(' ') : undefined}
                         data-id={note['xml:id']}
-                        data-taken={state === 'taken' || undefined}
+                        // The reading taken, by name, so that the one dot for all says which it was.
+                        data-taken={state === 'taken' ? source : undefined}
                         data-set-aside={state === 'set aside' || undefined}
                         cx={cx}
                         cy={cy}
                         r={RADIUS}
                         fill={colour}
-                        stroke={state === 'taken' ? 'black' : colour}
-                        strokeWidth={state === 'taken' ? 1 : 1.2}
+                        stroke={edged ? 'black' : colour}
+                        strokeWidth={edged ? 1 : 1.2}
                         opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
                         style={onClick ? { cursor: 'pointer' } : undefined}
                         onClick={onClick && (e => onClick(e, ids, note.date))}
                     >
                         <title>
-                            {`${ids.length > 1 ? `${ids.length} notes, ` : ''}${nameFor(source)}, ${said}`}
+                            {`${ids.length > 1 ? `${ids.length} notes, ` : ''}${whoOf(source)}, ${said}`}
                             {symbol && `\n${symbol}`}
                         </title>
                     </circle>
@@ -142,7 +174,16 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol ? <a href={symbol} target='_blank' rel='noreferrer'>{dot}</a> : dot}
-                        {state === 'set aside' && <Brackets from={cx - RADIUS} to={cx + RADIUS} top={cy - RADIUS} bottom={cy + RADIUS} readings={[source]} />}
+                        {state === 'set aside' && (
+                            <Brackets
+                                from={cx - RADIUS}
+                                to={cx + RADIUS}
+                                top={cy - RADIUS}
+                                bottom={cy + RADIUS}
+                                readings={merged ? readings : [source]}
+                                colour={vivid ? 'black' : AGREED_EDGE}
+                            />
+                        )}
                     </Fragment>
                 )
             })}
@@ -156,13 +197,15 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
  *
  * On the score's time every reading of a note stands at the same date, so the readings differ only
  * in height: one take louder than another over a passage is two rows of dots drawn apart, which on
- * the roll was a shade of each bar and a figure beside it. The plot a choice of the velocity is made
+ * the roll was a shade of each bar and a figure beside it. Where they strike a note alike it is
+ * grey, as on the roll, so that the colours are where there is something to choose. The plot a choice of the velocity is made
  * on; a click on a dot scopes a choice to its note. The choices of the velocity made already are
  * marked over the dots, each a handle on its call (`ChoiceLane`), and the legend stands over
  * their top left, under them.
  */
 export const VelocityReadings = ({
     notes,
+    sources,
     colorFor,
     nameFor,
     order,
@@ -214,11 +257,18 @@ export const VelocityReadings = ({
         return [...alike.values()].map(same => ({ ids: same.map(rows => rows[0]?.['xml:id'] ?? ''), rows: same[0] ?? [] }))
     }, [notes, order, taken])
 
+    // Every reading that sounds notes, so that one leaving a note out is a difference there.
+    const playing = useMemo(
+        () => sources.filter(source => notes.some(note => note.source === source && wasSounded(note))),
+        [sources, notes],
+    )
+
     const drawn = groups.map(({ ids, rows }) => (
         <NoteVelocities
             key={`velocity_${ids.join('_')}`}
             ids={ids}
             notes={rows}
+            agree={velocitiesAgree(rows, playing)}
             x={MARGIN + (rows[0]?.date ?? 0) * stretchX}
             y={axis.y}
             colorFor={colorFor}

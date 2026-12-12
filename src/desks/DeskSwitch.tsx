@@ -430,7 +430,9 @@ export const correspondingDesks: DeskEntry[] = [
                 'Every reading side by side: their velocities on one plot, their timing and ' +
                 'pedalling on a roll. A reading is taken for one of the three at a time, for the ' +
                 'piece or for a narrower scope, and the plot in front says which. The choices ' +
-                'made are the marks over the plot, in the colour of the reading each prefers.',
+                'made are the marks over the plot, in the colour of the reading each prefers. On ' +
+                'either plot a note is in the colours of its readings only where they differ, and ' +
+                'grey where they agree.',
             actions: [
                 { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
                 {
@@ -440,7 +442,7 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: '✕ on a selected choice', does: 'take it back', edits: true },
                 {
                     gesture: '‹ ›',
-                    does: 'go to the places where the readings differ: on the roll they are in colour, and grey where they agree',
+                    does: 'go to the places on the roll where the readings differ',
                 },
                 { gesture: 'Click a note', does: 'scope the choice to it', edits: true },
                 {
