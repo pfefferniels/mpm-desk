@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material';
-import { Close, FiberManualRecord, FolderOpen, PlayArrow, Stop } from '@mui/icons-material';
+import { Close, FiberManualRecord, FolderOpen, Stop } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolField } from '../../components/toolbar/ToolField';
 import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
@@ -14,6 +14,7 @@ import { decodeWav, encodeWav, resample } from '../../fitting/take/wav';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { usePlayback } from '../../hooks/PlaybackProvider';
 import { useScoreDocument } from '../../hooks/ScoreDocument';
+import { useTransportOptions } from '../../hooks/Transport';
 import { useTakeSounds } from '../../hooks/TakeSounds';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { useLatest } from '../../hooks/useLatest';
@@ -135,6 +136,9 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 const barsOf = ({ firstBar, lastBar }: Pick<Section, 'firstBar' | 'lastBar'>): string =>
     firstBar === lastBar ? `bar ${String(firstBar)}` : `bars ${String(firstBar)}–${String(lastBar)}`;
 
+/** `bars 3–5` as it begins the name of what plays: `Bars 3–5`. */
+const capitalised = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
 const dateOf = (iso: string | null): string => {
     if (!iso) return '';
     const date = new Date(iso);
@@ -185,7 +189,8 @@ export const TakeDesk = () => {
     const [pulse, setPulse] = useState(720);
     const [take, setTake] = useState<OnDesk | null>(null);
     const [status, setStatus] = useState('');
-    const [sounding, setSounding] = useState<'listening' | 'recording' | 'hearing' | null>(null);
+    /** What the desk sounds: the bars, the bars recorded over, or the take or its copy over them. */
+    const [sounding, setSounding] = useState<'listening' | 'recording' | 'take' | 'copy' | null>(null);
     const [withRoll, setWithRoll] = useState(true);
     /** What stands where a take is about to be written, while the reader is asked about it. */
     const [asking, setAsking] = useState<Standing | null>(null);
@@ -339,7 +344,7 @@ export const TakeDesk = () => {
         return () => window.removeEventListener('keydown', onKey, { capture: true });
     }, [sounding]);
 
-    const play = (kind: 'listening' | 'hearing', playing: Omit<Playing, 'ended'>) => {
+    const play = (kind: 'listening' | 'take' | 'copy', playing: Omit<Playing, 'ended'>) => {
         silenceDesk();
         setSounding(kind);
         audio
@@ -403,7 +408,7 @@ export const TakeDesk = () => {
     const hear = (copy: boolean) => {
         if (!roll || !take?.result) return;
         const { from, to } = spanOf(roll, take.timing.section);
-        play('hearing', {
+        play(copy ? 'copy' : 'take', {
             from,
             to,
             piano: withRoll ? notesIn(from, to) : [],
@@ -492,6 +497,44 @@ export const TakeDesk = () => {
         }
     };
 
+    // What the desk has to hear, on the app bar's transport: the bars, to learn them before
+    // recording over them, and a take's voice over them, or the model's copy of it. Recording is
+    // not among them: it is what the desk is for, and has its own button and its own Stop.
+    const recording = sounding === 'recording';
+    const reading = !take ? 'Record a take, or open one, first' : !take.result ? 'The take is being read' : undefined;
+    const underVoice = withRoll ? ', with the roll under it' : '';
+    useTransportOptions([
+        {
+            key: 'bars',
+            label: chosen ? capitalised(barsOf(chosen)) : 'The bars',
+            detail: 'With the bar before them',
+            ...((recording || !chosen) && {
+                unavailable: recording ? 'Stop the recording first' : 'Choose bars the roll has first',
+            }),
+            sounding: sounding === 'listening',
+            play: listen,
+            stop,
+        },
+        {
+            key: 'take',
+            label: 'The take',
+            detail: `The voice over the bars${underVoice}`,
+            ...((recording || reading) && { unavailable: recording ? 'Stop the recording first' : reading }),
+            sounding: sounding === 'take',
+            play: () => hear(false),
+            stop,
+        },
+        {
+            key: 'copy',
+            label: "The model's copy",
+            detail: `The model's copy of the voice over the bars${underVoice}`,
+            ...((recording || reading) && { unavailable: recording ? 'Stop the recording first' : reading }),
+            sounding: sounding === 'copy',
+            play: () => hear(true),
+            stop,
+        },
+    ]);
+
     const covered = useSyncExternalStore(subscribeToCard, cardReach, () => 0);
     const idle = sounding === null;
     const busy = take !== null && take.result === null;
@@ -518,16 +561,9 @@ export const TakeDesk = () => {
                         </ToolbarToggle>
                     ))}
                 </ToolGroup>
+                {/* Listening to the bars, and hearing a take, are the app bar's Play: see the
+                    options offered above. */}
                 <ToolGroup label='Take'>
-                    <ToolbarButton
-                        icon={<PlayArrow />}
-                        tooltip={chosen ? 'Hear the bars, with the bar before them' : 'Choose bars the roll has first'}
-                        label='Listen'
-                        disabled={!chosen || !idle}
-                        onClick={listen}
-                    >
-                        Listen
-                    </ToolbarButton>
                     <ToolbarButton
                         primary
                         icon={<FiberManualRecord />}
@@ -542,7 +578,13 @@ export const TakeDesk = () => {
                     >
                         Record
                     </ToolbarButton>
-                    <ToolbarButton icon={<Stop />} tooltip='Stop (Esc)' label='Stop' disabled={idle} onClick={stop} />
+                    <ToolbarButton
+                        icon={<Stop />}
+                        tooltip='Stop recording (Esc)'
+                        label='Stop recording'
+                        disabled={!recording}
+                        onClick={stop}
+                    />
                     <ToolbarButton
                         icon={<FolderOpen />}
                         tooltip='Open a take saved by the prototype: its .wav and its .json'
@@ -627,22 +669,6 @@ export const TakeDesk = () => {
                 <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ mb: 1 }}>
                     <Stack direction='row' alignItems='center' spacing={1}>
                         <ToolLabel>Hear</ToolLabel>
-                        <ToolbarButton
-                            tooltip={take.result ? 'Hear the voice over the bars' : 'The take is being read'}
-                            label='Hear the take'
-                            disabled={!take.result || !idle}
-                            onClick={() => hear(false)}
-                        >
-                            The take
-                        </ToolbarButton>
-                        <ToolbarButton
-                            tooltip={take.result ? "Hear the model's copy of the voice over the bars" : 'The take is being read'}
-                            label="Hear the model's copy"
-                            disabled={!take.result || !idle}
-                            onClick={() => hear(true)}
-                        >
-                            The copy
-                        </ToolbarButton>
                         <ToolbarToggle tooltip='Play the roll under the voice' selected={withRoll} onChange={setWithRoll}>
                             with the roll
                         </ToolbarToggle>

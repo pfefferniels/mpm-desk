@@ -13,7 +13,7 @@ import { layChoices, type Reach } from "./choiceLane"
 import { PlotLegend } from "./ReadingsLegend"
 import { useHeightOf } from "./measure"
 import type { Preferred } from "./readings"
-import { Strike } from "./Strike"
+import { Brackets } from "./Brackets"
 
 /** Room before the first note and after the last, so a dot at either end is drawn whole. */
 const MARGIN = 20
@@ -52,8 +52,8 @@ interface NoteVelocitiesProps {
  * so they are drawn once, as the corrections desk draws a chord at a velocity as one dot, and a
  * click scopes the choice to all of them.
  *
- * Once the chain has taken a reading's velocity, its dot is edged in black and the others are
- * struck through, and pale — see `SET_ASIDE_OPACITY`. Before then no dot is either. The bands
+ * Once the chain has taken a reading's velocity, its dot is edged in black and the others stand in
+ * round brackets, and pale — see `SET_ASIDE_OPACITY`. Before then no dot is either. The bands
  * behind the dots and the ring around them are the timing roll's: the choice being made, a note
  * followed here, a selected call's evidence.
  */
@@ -142,7 +142,7 @@ const NoteVelocities = ({ ids, notes, x, y, colorFor, nameFor, onClick, evidence
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol ? <a href={symbol} target='_blank' rel='noreferrer'>{dot}</a> : dot}
-                        {state === 'set aside' && <Strike from={cx - RADIUS} to={cx + RADIUS} y={cy} />}
+                        {state === 'set aside' && <Brackets from={cx - RADIUS} to={cx + RADIUS} top={cy - RADIUS} bottom={cy + RADIUS} readings={[source]} />}
                     </Fragment>
                 )
             })}

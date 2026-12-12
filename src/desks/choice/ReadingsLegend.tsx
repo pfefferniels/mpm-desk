@@ -26,7 +26,7 @@ interface ReadingsLegendProps {
  * reading.
  *
  * Nothing more: what each choice prefers where is its mark over the plot (`ChoiceLane`), what the
- * chain took of each note is drawn on the note, solid or struck through, and the rest the plot
+ * chain took of each note is drawn on the note, solid or in brackets, and the rest the plot
  * says by itself; the help of the desk has the marks in full.
  */
 export const ReadingsLegend = ({ readings, colorFor, sounding, playing, onPlay, where }: ReadingsLegendProps) => (

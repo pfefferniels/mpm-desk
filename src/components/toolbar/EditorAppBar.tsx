@@ -11,19 +11,17 @@ import {
     Typography,
 } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
-import { PlayArrow, Redo, Save, Stop, Undo, UploadFile, ZoomIn } from '@mui/icons-material';
+import { Redo, Save, Undo, UploadFile, ZoomIn } from '@mui/icons-material';
 import type { Scope } from '../../fitting/instructions/index';
 import type { DeskHelp } from '../../desks/DeskSwitch';
 import type { PartOption, ScopeLock } from '../../desks/scopeLock';
-import { usePlayback } from '../../hooks/PlaybackProvider';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { useEditable } from '../../hooks/Editing';
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, useZoom } from '../../hooks/ZoomProvider';
-import { sampleLoadingHint, useSampleLoading } from '../../performance/piano';
 import { shortcut } from '../../utils/shortcut';
-import { SampleProgress } from '../SampleLoading';
 import { DeskHelpButton } from './DeskHelpButton';
 import { ToolbarButton } from './ToolbarButton';
+import { TransportButton } from './TransportButton';
 
 interface EditorAppBarProps {
     /**
@@ -57,8 +55,6 @@ interface EditorAppBarProps {
     pending: boolean;
     /** True when the document has changed since the last save. */
     dirty: boolean;
-    /** Whether the reconstruction has anything to hear yet. */
-    canPlay: boolean;
     /** False where there is nothing to write — no MEI, or an empty chain. */
     canSave: boolean;
     onSave: () => void;
@@ -135,9 +131,10 @@ const ScopeOption = ({ label, note }: { label: string; note?: string }) => (
  *
  * ## Nothing here changes shape
  *
- * Every slot in row one is fixed-width except the title, which truncates. The dirty dot fades
- * rather than mounting, the fit indicator holds its width whether or not it has anything to say,
- * and Play is disabled rather than hidden when there is nothing to hear. A control that mounts
+ * Every slot in row one is fixed-width except the title, which truncates, and the name of what
+ * Play plays, which truncates too. The dirty dot fades rather than mounting, the fit indicator
+ * holds its width whether or not it has anything to say, and Play is disabled rather than hidden
+ * when there is nothing to hear. A control that mounts
  * and unmounts moves every control to the right of it, and changes the bar's height, which
  * pushes the plot below up and down while you work.
  *
@@ -168,14 +165,11 @@ export const EditorAppBar = ({
     scopeLock,
     pending,
     dirty,
-    canPlay,
     canSave,
     onSave,
     onOpen,
 }: EditorAppBarProps) => {
     const { metadata, undo, redo, canUndo, canRedo } = useWorkDocument();
-    const { isPlaying, isPending, play, stop } = usePlayback();
-    const samples = useSampleLoading();
     const { stretchX, setStretchX } = useZoom();
     const editable = useEditable();
 
@@ -293,33 +287,11 @@ export const EditorAppBar = ({
 
                 <Divider orientation="vertical" flexItem sx={{ my: 1 }} />
 
-                {/* Stop, not Pause: `PlaybackProvider` has no pause, and the button used to
-                    show one for a handler that called `stop()`. And rendered always rather
-                    than only when the MPM has something in it — a control that disappears
-                    teaches nothing about why it is unavailable. A press waiting for the
-                    samples is stopped like a sounding one, so the button offers Stop for it. */}
-                <ToolbarButton
-                    icon={
-                        samples.loading
-                            ? <SampleProgress size={18} />
-                            : isPlaying ? <Stop fontSize="small" /> : <PlayArrow fontSize="small" />
-                    }
-                    label={isPlaying || isPending ? 'Stop' : 'Play'}
-                    tooltip={
-                        samples.loading || samples.failed
-                            ? sampleLoadingHint(samples, isPending)
-                            : canPlay
-                                ? isPlaying
-                                    ? 'Stop (Space)'
-                                    : 'Play (Space)'
-                                : 'Nothing to play yet — the chain has written no instructions'
-                    }
-                    disabled={!canPlay || samples.failed}
-                    onClick={() => {
-                        if (isPlaying || isPending) stop();
-                        else play();
-                    }}
-                />
+                {/* The one transport, over the MPM and whatever the open desk has to hear:
+                    see `TransportButton`. Rendered always, and disabled rather than hidden where
+                    there is nothing to hear — a control that disappears teaches nothing about
+                    why it is unavailable. */}
+                <TransportButton deskName={deskName} />
 
                 <Divider orientation="vertical" flexItem sx={{ my: 1 }} />
 

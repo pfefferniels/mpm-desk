@@ -1,5 +1,6 @@
 /**
- * The controls for listening to a performance: play, stop, and which part of it.
+ * Which part of the performance the app bar's Play plays, where the desk has offered it the
+ * recording (see `recordingOption` in `useRecordingPlayback.ts`).
  *
  * The range is two thumbs on one slider rather than a pair of fields, because
  * what is being chosen is a stretch of music and the useful gesture is to grab
@@ -10,9 +11,8 @@
  */
 
 import { IconButton, Slider, Stack, Typography } from "@mui/material";
-import { PlayArrow, Stop, SettingsBackupRestore } from "@mui/icons-material";
-import { SampleProgress } from "../../components/SampleLoading";
-import { sampleLoadingHint, useSampleLoading } from "../../performance/piano";
+import { SettingsBackupRestore } from "@mui/icons-material";
+import { useSampleLoading } from "../../performance/piano";
 import { clock, type Playback } from "./useRecordingPlayback";
 
 interface PlaybackBarProps {
@@ -22,32 +22,16 @@ interface PlaybackBarProps {
 }
 
 export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => {
-    const { durationMs, range, setRange, whole, playing, pending, play, stop, status } = playback;
+    const { durationMs, range, setRange, whole, status } = playback;
     const samples = useSampleLoading();
     // Only once the samples have failed. Until something has asked for sound the piano has not
-    // begun to fetch at all, and pressing this is one of the ways to ask; while they load, a
-    // press waits for them, and pressing again cancels it.
+    // begun to fetch at all, and pressing Play is one of the ways to ask.
     const failed = status === "error";
 
     if (durationMs === 0) return null;
 
     return (
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <IconButton
-                color="primary"
-                onClick={playing || pending ? stop : play}
-                disabled={failed}
-                title={
-                    samples.loading || samples.failed
-                        ? sampleLoadingHint(samples, pending)
-                        : playing
-                          ? "Stop"
-                          : `Play ${clock(range[0])} to ${clock(range[1])}`
-                }
-            >
-                {samples.loading ? <SampleProgress size={24} /> : playing ? <Stop /> : <PlayArrow />}
-            </IconButton>
-
             <Stack sx={{ width }}>
                 <Slider
                     size="small"

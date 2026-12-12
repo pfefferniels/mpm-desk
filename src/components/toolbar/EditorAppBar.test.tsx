@@ -37,7 +37,15 @@ const edited = (): WorkHistory =>
         call: { id: 'call-1', name: 'InsertTempo', options: {} },
     });
 
-const Providers = ({ history, children }: { history: WorkHistory; children: ReactNode }) => (
+const Providers = ({
+    history,
+    canPlay = true,
+    children,
+}: {
+    history: WorkHistory;
+    canPlay?: boolean;
+    children: ReactNode;
+}) => (
     <ZoomContext
         value={{
             symbolic: { stretchX: 20 },
@@ -50,6 +58,7 @@ const Providers = ({ history, children }: { history: WorkHistory; children: Reac
                 scoreMsm={scoreMsm}
                 performanceMpm={performanceMpm}
                 dateByNoteId={dateByNoteId}
+                canPlay={canPlay}
             >
                 {children}
             </PlaybackProvider>
@@ -60,12 +69,13 @@ const Providers = ({ history, children }: { history: WorkHistory; children: Reac
 type Overrides = Partial<Parameters<typeof EditorAppBar>[0]> & {
     history?: WorkHistory;
     editable?: boolean;
+    canPlay?: boolean;
 };
 
-const mount = ({ history = initialHistory(), editable = true, ...props }: Overrides = {}) =>
+const mount = ({ history = initialHistory(), editable = true, canPlay = true, ...props }: Overrides = {}) =>
     render(
         <EditingContext value={editable}>
-            <Providers history={history}>
+            <Providers history={history} canPlay={canPlay}>
                 <EditorAppBar
                     deskRowRef={() => {}}
                     deskName='tempo'
@@ -75,7 +85,6 @@ const mount = ({ history = initialHistory(), editable = true, ...props }: Overri
                     scopeLock={NO_SCOPE_LOCK}
                     pending={false}
                     dirty={false}
-                    canPlay
                     canSave
                     onSave={() => {}}
                     onOpen={() => {}}
@@ -95,9 +104,11 @@ describe('EditorAppBar', () => {
         // nowhere to read why.
         mount({ canPlay: false });
 
-        const play = screen.getByRole('button', { name: /play/i });
+        const play = screen.getByRole('button', { name: 'Play' });
         expect(play).toBeInTheDocument();
         expect(play).toBeDisabled();
+        // And what it would play still says why it does not.
+        expect(play.parentElement).toHaveAttribute('title', expect.stringMatching(/nothing to play/i));
     });
 
     it('offers undo only when there is something to undo', () => {
@@ -116,7 +127,8 @@ describe('EditorAppBar', () => {
 
         for (const name of [/undo/i, /redo/i, /^open/i, /save/i])
             expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /play/i })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'What plays: The MPM' })).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: 'Scope' })).toBeInTheDocument();
         expect(screen.getByRole('slider', { name: 'Zoom' })).toBeInTheDocument();
     });
@@ -218,7 +230,6 @@ describe('EditorAppBar', () => {
                     scopeLock={NO_SCOPE_LOCK}
                     pending
                     dirty={false}
-                    canPlay
                     canSave
                     onSave={() => {}}
                     onOpen={() => {}}

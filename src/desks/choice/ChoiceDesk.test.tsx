@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
+import { TransportProvider } from '../../hooks/Transport';
+import { TestTransport } from '../../test/transport';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
@@ -50,10 +52,13 @@ const onsets = [
     ['d', 2160],
 ] as const;
 
-/** Four notes, each read twice: the two takes Base Text exists to choose between. */
-const alignment = () =>
+/** How loud each reading strikes every note. */
+const VELOCITIES: Record<string, number> = { rec1: 64, rec2: 80, rec3: 72 };
+
+/** Four notes, each read by every reading: by default twice, the two takes Base Text exists to choose between. */
+const alignment = (readings: readonly string[]) =>
     new Alignment(
-        onsets.flatMap(([id, date]) => [note(id, date, 'rec1', 64), note(id, date, 'rec2', 80)]),
+        onsets.flatMap(([id, date]) => readings.map((source) => note(id, date, source, VELOCITIES[source] ?? 64))),
     );
 
 /**
@@ -89,10 +94,12 @@ interface MountOptions {
     moved?: Record<string, { onset?: number; length?: number }>;
     /** How a note is written and what it sounds, by note, where the middle C of every note will not do. */
     pitches?: Record<string, Pick<AlignedNote, 'pitchname' | 'accidentals' | 'midi.pitch'>>;
+    /** The readings of every note, where two will not do. */
+    readings?: readonly string[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {} }: MountOptions = {}) => {
-    const pristine = alignment();
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
+    const pristine = alignment(readings);
     pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
     pristine.allNotes.forEach((row) => {
@@ -124,6 +131,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
 
     const bar = document.createElement('div');
     document.body.appendChild(bar);
+    // And the app bar's Play, which the desk offers the base text and each reading.
+    const transport = document.createElement('div');
+    document.body.appendChild(transport);
 
     const { container } = render(
         <EditingContext value={editable}>
@@ -138,6 +148,8 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                         onRemoveCalls={onRemoveCalls}
                         focusCall={vi.fn()}
                     >
+                        <TransportProvider>
+                        <TestTransport target={transport} deskName="base text" />
                         <DeskToolbarProvider target={bar}>
                             <ChoiceDesk
                                 part="global"
@@ -153,6 +165,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                                 addTransformer={addTransformer as (transformer: MakeChoice) => void}
                             />
                         </DeskToolbarProvider>
+                        </TransportProvider>
                     </CallSelectionProvider>
                 </ScrollSyncProvider>
             </ScoreDocumentProvider>
@@ -249,6 +262,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     return {
         container,
         bar,
+        transport,
         click,
         press,
         scope,
@@ -755,7 +769,7 @@ describe('the pedalling, press by press', () => {
         expect(makeChoice('rec2', 'Timing')).toEqual({ scope: 'global', from: 720, to: 1440, prefer: 'rec2', aspect: 'timing' });
     });
 
-    it('draws the presses taken heavier, one by one', () => {
+    it('marks the presses taken, one by one', () => {
         const { container } = mount({
             pedals: lanes(),
             choices: [
@@ -764,30 +778,40 @@ describe('the pedalling, press by press', () => {
             ],
         });
 
-        const heavy = [...container.querySelectorAll('polyline[data-taken]')].map(
-            (line) => `${line.getAttribute('data-press') ?? ''}/${line.getAttribute('data-source') ?? ''}`,
+        const taken = [...container.querySelectorAll('[data-lane] rect[data-taken]')].map(
+            (bar) => `${bar.getAttribute('data-press') ?? ''}/${bar.getAttribute('data-source') ?? ''}`,
         );
-        expect(heavy.sort()).toEqual(['p1/rec2', 'p2/rec1']);
+        expect(taken.sort()).toEqual(['p1/rec2', 'p2/rec1']);
+        // Solid, where a press no choice has decided yet is edged in dashes.
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec2"]')).toHaveAttribute('stroke-dasharray', 'none');
+    });
+
+    it('edges a press no choice has decided yet in dashes', () => {
+        const { container } = mount({ pedals: lanes() });
+
+        expect(container.querySelector('rect[data-press="p1"][data-source="rec1"]')).toHaveAttribute('stroke-dasharray', '1 1');
     });
 
     it('lets the viewer read the presses but scope nothing with them', () => {
         const { container, readout } = mount({ editable: false, pedals: lanes() });
 
-        expect(container.querySelector('rect[data-press]')).toBeNull();
+        const bar = container.querySelector('rect[data-press="p1"][data-source="rec1"]');
+        expect(bar?.querySelector('title')?.textContent).toBe('rec1, sustain pedal');
+        fireEvent.click(bar!);
         expect(readout()).toBeNull();
     });
 });
 
 /**
- * Struck through is the one way the desk says a reading was set aside, on either plot and in the
- * lanes, and in the words of a tooltip, which say so by the stroke rather than in so many words.
+ * Round brackets are how the plots say a reading was set aside, on either plot and in the lanes,
+ * and a stroke how the words of a tooltip say it, rather than in so many words.
  */
-describe('what a choice set aside, struck through', () => {
+describe('what a choice set aside, in brackets', () => {
     /** The tooltip of the mark drawn for one reading of a note. */
     const tooltip = (container: HTMLElement, mark: string, id: string, source: string) =>
         container.querySelector(`${mark}[data-id="${id}"][data-source="${source}"] title`)?.textContent;
 
-    it('strikes the bars of a reading whose timing was set aside, and says so by the stroke', () => {
+    it('brackets the bars of a reading whose timing was set aside, and strikes its tooltip', () => {
         // Note b struck later in rec2, and a struck alike from a different symbol of the roll in
         // each, so that both are drawn a bar per reading; c and d are one bar for both.
         const { container, bars } = mount({
@@ -797,41 +821,92 @@ describe('what a choice set aside, struck through', () => {
         });
 
         expect(bars('rect[data-set-aside]')).toEqual(['a/rec2', 'b/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="timing"] line[data-struck]')).toHaveLength(2);
+        expect(container.querySelectorAll('svg[data-plot="timing"] [data-bracketed]')).toHaveLength(2);
         // One bar for both readings sets neither aside.
-        expect(container.querySelector('g[data-note="c"] line[data-struck]')).toBeNull();
+        expect(container.querySelector('g[data-note="c"] [data-bracketed]')).toBeNull();
         expect(container.querySelector('rect[data-set-aside]')?.getAttribute('stroke-dasharray')).toBe('none');
         // In black where the readings differ, and as quiet as the grey bar where they agree.
         const strokeOf = (id: string) =>
-            container.querySelector(`g[data-note="${id}"] line[data-struck]`)?.getAttribute('stroke');
+            container.querySelector(`g[data-note="${id}"] [data-bracketed]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
         expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
         // The reading taken is the one not struck, and says nothing more.
         expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1');
     });
 
-    it('strikes nothing while the readings still stand', () => {
+    it('sets the brace clear of the bracket before the earliest bar', () => {
+        // Both readings strike note a together, from different symbols, and rec2's is set aside:
+        // its bracket stands before the onset the brace would otherwise stand at.
+        const { container } = mount({
+            choices: [{ prefer: 'rec1', aspect: 'timing' }],
+            symbols: { 'a/rec1': 'https://example.org/symbol_a1', 'a/rec2': 'https://example.org/symbol_a2' },
+        });
+
+        const numbers = (selector: string) =>
+            [...(container.querySelector(selector)?.getAttribute('d') ?? '').matchAll(/-?[\d.]+/g)].map((n) => Number(n[0]));
+        const [spine] = numbers('g[data-note="a"] path[data-brace]');
+        // `M left top Q control middle left bottom`: a quadratic bows out halfway to its control.
+        const [left, , control] = numbers('g[data-note="a"] [data-bracketed]');
+        expect(spine).toBeLessThan((left! + control!) / 2);
+    });
+
+    it('holds the bars set aside one under the other in one pair of brackets, and no bar taken', () => {
+        // Note b struck later in rec2, so that its three readings are drawn a bar each.
+        const pairs = (prefer: string) => {
+            const { container } = mount({
+                readings: ['rec1', 'rec2', 'rec3'],
+                choices: [{ prefer, aspect: 'timing' }],
+                moved: { 'b/rec2': { onset: 30 } },
+            });
+            return [...container.querySelectorAll('g[data-note="b"] [data-bracketed]')].map((pair) => pair.getAttribute('data-readings'));
+        };
+
+        expect(pairs('rec1')).toEqual(['rec2 rec3']);
+        // The one taken parts the two it stands between.
+        expect(pairs('rec2')).toEqual(['rec1', 'rec3']);
+    });
+
+    it('holds the presses of neighbouring readings set aside at once in one pair of brackets', () => {
+        const { container } = mount({
+            readings: ['rec1', 'rec2', 'rec3'],
+            pedals: [
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec1' },
+                // Its own id, as a reading's record may give it: matched by when it is down.
+                { 'xml:id': 'p1b', type: 'sustain', 'milliseconds.date': 760, 'milliseconds.date.end': 1600, source: 'rec2' },
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec3' },
+                // Down only after the others are up again, so in brackets of its own.
+                { 'xml:id': 'p2', type: 'sustain', 'milliseconds.date': 2000, 'milliseconds.date.end': 2400, source: 'rec3' },
+            ],
+            choices: [{ prefer: 'rec1', aspect: 'pedalling' }],
+        });
+
+        expect([...container.querySelectorAll('[data-lane="sustain"] [data-bracketed]')].map((pair) => pair.getAttribute('data-readings'))).toEqual(
+            ['rec2 rec3', 'rec3'],
+        );
+    });
+
+    it('brackets nothing while the readings still stand', () => {
         const { container, bars, showPlot } = mount();
 
         expect(bars('rect[data-set-aside]')).toEqual([]);
         showPlot('Velocity');
-        expect(container.querySelector('line[data-struck]')).toBeNull();
+        expect(container.querySelector('[data-bracketed]')).toBeNull();
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe('rec2, velocity 80');
     });
 
-    it('strikes the dots of a reading whose velocity was set aside', () => {
+    it('brackets the dots of a reading whose velocity was set aside', () => {
         const { container, dots, showPlot } = mount({ choices: [{ prefer: 'rec1', aspect: 'velocity' }] });
 
         showPlot('Velocity');
         expect(dots('circle[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="velocity"] line[data-struck]')).toHaveLength(4);
-        // Filled as any other, rather than hollow: the stroke is what says it.
+        expect(container.querySelectorAll('svg[data-plot="velocity"] [data-bracketed]')).toHaveLength(4);
+        // Filled as any other, rather than hollow: the brackets are what say it.
         expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
         expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
         expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64');
     });
 
-    it('strikes each press set aside, and no other', () => {
+    it('brackets each press set aside, and no other', () => {
         const { container } = mount({
             pedals: lanes(),
             choices: [
@@ -840,18 +915,19 @@ describe('what a choice set aside, struck through', () => {
             ],
         });
 
-        const struckIn = (lane: string, source: string) =>
-            container.querySelectorAll(`[data-lane="${lane}"] g[data-source="${source}"] line[data-struck]`).length;
-        expect([struckIn('sustain', 'rec1'), struckIn('sustain', 'rec2'), struckIn('soft', 'rec1')]).toEqual([1, 0, 0]);
+        const bracketedIn = (lane: string) =>
+            [...container.querySelectorAll(`[data-lane="${lane}"] [data-bracketed]`)].map((pair) => pair.getAttribute('data-readings'));
+        expect([bracketedIn('sustain'), bracketedIn('soft')]).toEqual([['rec1'], []]);
+        // What it has of the press struck through, measured from the one taken.
         expect(container.querySelector('rect[data-press="p1"][data-source="rec1"] title')?.textContent).toBe(
-            `rec1, ${struck('sustain pedal')}`,
+            `rec1, sustain pedal, ${struck('down −10 ms, held −90 ms')}`,
         );
         expect(container.querySelector('rect[data-press="p1"][data-source="rec2"] title')?.textContent).toBe(
             'rec2, sustain pedal',
         );
     });
 
-    it('leaves the stroke to say itself, and names only the readings in the legend', () => {
+    it('leaves the brackets to say themselves, and names only the readings in the legend', () => {
         const { container } = mount({ choices: [{ prefer: 'rec1' }] });
 
         expect(container.querySelector('[data-legend]')?.textContent).toBe('rec1rec2');
@@ -861,35 +937,47 @@ describe('what a choice set aside, struck through', () => {
 describe('hearing the readings against each other', () => {
     const reading = (name: RegExp) =>
         within(screen.getByRole('group', { name: 'The readings' })).getByRole('button', { name });
-    const baseText = (bar: HTMLElement) => within(bar).getByRole('button', { name: /base text$|^Stop$/ });
+    /** What the app bar's Play plays, as its menu button names it. */
+    const plays = (transport: HTMLElement) => within(transport).getByRole('button', { name: /^What plays: / });
+    const play = (transport: HTMLElement) => within(transport).getByRole('button', { name: /^(Play|Stop)$/ });
 
-    it('plays each reading from its line in the legend, and leaves the bar the base text alone', () => {
-        const { bar } = mount();
+    it('plays each reading from its line in the legend, and the transport turns with it', () => {
+        const { bar, transport } = mount();
 
-        expect(within(bar).queryByRole('group', { name: 'The version heard' })).toBeNull();
+        // The desk has no Play of its own: the base text and the readings are the app bar's.
+        expect(within(bar).queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
         expect(reading(/^Hear rec1$/)).toBeEnabled();
         expect(reading(/^Hear rec2$/)).toBeEnabled();
         // Not until every note has its reading.
-        expect(baseText(bar)).toBeDisabled();
+        fireEvent.click(plays(transport));
+        expect(screen.getByRole('menuitem', { name: /^Base text, the whole piece/ })).toHaveAttribute('aria-disabled', 'true');
+        expect(screen.getByRole('menuitem', { name: /^Rec2, the whole piece/ })).not.toHaveAttribute('aria-disabled');
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
-        // Pressed, a reading plays, or waits for the samples to: its button stops it.
+        // Pressed, a reading plays, or waits for the samples to: its button stops it, and so does
+        // the transport's, which now names it.
         fireEvent.click(reading(/^Hear rec2$/));
         expect(reading(/^Stop rec2$/)).toHaveAttribute('aria-pressed', 'true');
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(plays(transport)).toHaveAccessibleName('What plays: Rec2, the whole piece');
+        expect(play(transport)).toHaveAccessibleName('Stop');
         // Another reading is turned to where the music is.
         fireEvent.click(reading(/^Hear rec1$/));
         expect(reading(/^Stop rec1$/)).toBeInTheDocument();
         expect(reading(/^Hear rec2$/)).toBeInTheDocument();
-        fireEvent.click(reading(/^Stop rec1$/));
+        expect(plays(transport)).toHaveAccessibleName('What plays: Rec1, the whole piece');
+        fireEvent.click(play(transport));
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
+        expect(play(transport)).toHaveAccessibleName('Play');
     });
 
-    it('plays the base text from the bar once a reading is taken for the whole piece', () => {
-        const { bar } = mount({ choices: [{ prefer: 'rec2' }] });
+    it('plays the base text once a reading is taken for the whole piece', () => {
+        const { transport } = mount({ choices: [{ prefer: 'rec2' }] });
 
-        expect(baseText(bar)).toBeEnabled();
-        fireEvent.click(baseText(bar));
-        expect(within(bar).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+        expect(plays(transport)).toHaveAccessibleName('What plays: Base text, the whole piece');
+        expect(play(transport)).toBeEnabled();
+        fireEvent.click(play(transport));
+        expect(play(transport)).toHaveAccessibleName('Stop');
         // No reading sounds, so none of their buttons stops.
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
         expect(reading(/^Hear rec2$/)).toHaveAttribute('aria-pressed', 'false');
@@ -916,9 +1004,9 @@ describe('what differs between the readings', () => {
 
         expect(fills(container, 'b')).toEqual([AGREED]);
         expect(container.querySelector('rect[data-id="b"]')).toHaveAttribute('data-readings', 'rec1 rec2');
-        expect(container.querySelector('g[data-note="b"] path')).toBeNull();
+        expect(container.querySelector('g[data-note="b"] path[data-brace]')).toBeNull();
         expect(fills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
-        expect(container.querySelector('g[data-note="c"] path')).not.toBeNull();
+        expect(container.querySelector('g[data-note="c"] path[data-brace]')).not.toBeNull();
         expect([...container.querySelectorAll('g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['c']);
     });
 
@@ -969,7 +1057,7 @@ describe('what differs between the readings', () => {
         expect(heights('d')).toHaveLength(2);
         for (const height of heights('d')) expect(height).toBeGreaterThan(2 * agreed!);
         // The brace is as tall as the bars it holds.
-        const brace = container.querySelector('g[data-note="d"] path')?.getAttribute('d') ?? '';
+        const brace = container.querySelector('g[data-note="d"] path[data-brace]')?.getAttribute('d') ?? '';
         const ys = [...brace.matchAll(/M [\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
         const bars = [...container.querySelectorAll('rect[data-id="d"]')].map((bar) => Number(bar.getAttribute('y')));
         expect(Math.min(...ys)).toBeCloseTo(Math.min(...bars), 6);
@@ -984,17 +1072,69 @@ describe('what differs between the readings', () => {
         expect(scope()).toBe('1 note');
     });
 
-    it('colours a pedal line only where the readings pedal differently', () => {
-        const { container } = mount({ pedals: lanes() });
+    it('draws a press the readings make alike as one grey bar, unbraced, and one they make differently a bar each, braced', () => {
+        // Well before them, a press both readings make alike.
+        const alike: AlignedPedal[] = ['rec1', 'rec2'].map((source) => (
+            { 'xml:id': 'p0', type: 'sustain', 'milliseconds.date': 50, 'milliseconds.date.end': 150, source }
+        ));
+        const { container } = mount({ pedals: [...alike, ...lanes()] });
+        const bars = (group: string) =>
+            [...container.querySelectorAll(`g[data-press-group="${group}"] rect[data-press]`)].map((bar) => bar.getAttribute('fill'));
+        const braced = (group: string) => container.querySelector(`g[data-press-group="${group}"] path[data-brace]`) !== null;
 
-        const diverging = (type: string) =>
-            container.querySelectorAll(`g[data-lane="${type}"] defs rect`).length;
+        expect(bars('p0')).toEqual([AGREED]);
+        expect(container.querySelector('rect[data-press="p0"]')).toHaveAttribute('data-readings', 'rec1 rec2');
+        expect(braced('p0')).toBe(false);
         // The sustain is pressed 10 ms and lifted 100 ms later in rec2, the soft pedal pressed in
-        // rec1 alone.
-        expect(diverging('sustain')).toBe(2);
-        expect(diverging('soft')).toBe(1);
-        // Read once: the coloured copy carries no press for a click or a count to find twice.
-        expect(container.querySelectorAll('g[data-diverging] [data-press]')).toHaveLength(0);
+        // rec1 alone, which has a bar to itself and rec2 none.
+        expect(bars('p1')).toEqual(['#e6194B', '#3cb44b']);
+        expect(braced('p1')).toBe(true);
+        expect([...container.querySelectorAll('g[data-press-group="p2"] rect[data-source]')].map((bar) => bar.getAttribute('data-source'))).toEqual(['rec1']);
+    });
+
+    it('leaves out the brace of a press put down again as the one before comes up, and its white short of that release', () => {
+        // The press both readings make alike comes up 10 ms before rec1 presses again.
+        const alike: AlignedPedal[] = ['rec1', 'rec2'].map((source) => (
+            { 'xml:id': 'p0', type: 'sustain', 'milliseconds.date': 100, 'milliseconds.date.end': 690, source }
+        ));
+        const { container } = mount({ pedals: [...alike, ...lanes()] });
+        const number = (selector: string, name: string) => Number(container.querySelector(selector)!.getAttribute(name));
+
+        expect(container.querySelector('g[data-press-group="p1"] path[data-brace]')).toBeNull();
+        const released = number('rect[data-press="p0"]', 'x') + number('rect[data-press="p0"]', 'width');
+        expect(number('rect[data-halo="p1"]', 'x')).toBeGreaterThanOrEqual(released);
+    });
+
+    it('lays the white of every stack under the marks of all, so that one does not hide the end of the one before', () => {
+        // Notes a and b and the two presses each differ, the second press put down as the first
+        // comes up in rec2, a brace's width after it.
+        const { container } = mount({
+            moved: { 'a/rec2': { length: 60 }, 'b/rec2': { onset: 30 } },
+            pedals: [
+                ...lanes().filter((pedal) => pedal.type === 'sustain'),
+                { 'xml:id': 'p3', type: 'sustain', 'milliseconds.date': 1610, 'milliseconds.date.end': 2000, source: 'rec1' },
+            ],
+        });
+        const before = (first: string, then: string) =>
+            Boolean(container.querySelector(first)!.compareDocumentPosition(container.querySelector(then)!) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+        expect(before('[data-halo="b"]', 'rect[data-id="a"][data-source="rec2"]')).toBe(true);
+        expect(before('[data-halo="p3"]', 'rect[data-press="p1"][data-source="rec2"]')).toBe(true);
+    });
+
+    it('stands each reading of a press in its own place, so that one which does not press leaves it empty', () => {
+        const { container } = mount({
+            readings: ['rec1', 'rec2', 'rec3'],
+            pedals: [
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec1' },
+                { 'xml:id': 'p1', type: 'sustain', 'milliseconds.date': 700, 'milliseconds.date.end': 1500, source: 'rec3' },
+            ],
+        });
+        const top = (source: string) => Number(container.querySelector(`rect[data-press="p1"][data-source="${source}"]`)?.getAttribute('y'));
+        const height = Number(container.querySelector('rect[data-press="p1"][data-source="rec1"]')?.getAttribute('height'));
+
+        // rec2's place between them is empty: two bars and a gap apart, not one.
+        expect(top('rec3') - top('rec1')).toBeCloseTo(2 * (height + 2), 6);
     });
 
     it('goes from one place to the next, and round again', () => {

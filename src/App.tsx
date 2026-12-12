@@ -999,6 +999,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                 scoreMsm={scoreMsm}
                                 performanceMpm={result.mpm}
                                 dateByNoteId={dateByNoteId}
+                                canPlay={getInstructions(mpm).length > 0}
                             >
                                 <CallSelectionProvider
                                     calls={work.provenance}
@@ -1024,7 +1025,6 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                             scopeLock={scopeLock}
                                             pending={pending}
                                             dirty={dirty}
-                                            canPlay={getInstructions(mpm).length > 0}
                                             canSave={work.provenance.length > 0}
                                             onSave={saveWork}
                                             onOpen={openFilePicker}

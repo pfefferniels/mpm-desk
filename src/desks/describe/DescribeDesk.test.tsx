@@ -8,6 +8,7 @@ import type { DescriptionClient, DescriptionRun, Sounded, Step } from '../../fit
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import { PlaybackProvider } from '../../hooks/PlaybackProvider';
+import { TransportProvider } from '../../hooks/Transport';
 import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { WorkDocumentProvider } from '../../hooks/WorkDocument';
@@ -15,6 +16,7 @@ import { ZoomContext } from '../../hooks/ZoomProvider';
 import type { Call, WorkFile } from '../../model/Work';
 import { initialHistory, workHistoryReducer, type WorkHistory } from '../../model/workReducer';
 import { createFakePiano } from '../../test/fakePiano';
+import { TestTransport } from '../../test/transport';
 import { theme } from '../../theme';
 import { createSession } from './asking';
 import { DescribeDesk } from './DescribeDesk';
@@ -344,6 +346,9 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     const pristine = piece();
     const bar = document.createElement('div');
     document.body.appendChild(bar);
+    /** Where the app bar's transport is, which plays the roll. */
+    const transport = document.createElement('div');
+    document.body.appendChild(transport);
 
     const held: {
         history: WorkHistory;
@@ -365,6 +370,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
             <DescribeServicesContext value={services}>
                 <DescribeDesk />
             </DescribeServicesContext>
+            <TestTransport target={transport} deskName="describe" />
         </PlaybackProvider>
     );
 
@@ -394,7 +400,16 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
                                         onRemoveCalls={vi.fn()}
                                         focusCall={focusCall}
                                     >
-                                        <DeskToolbarProvider target={bar}>{open && (registered ? <Registered /> : <Desk />)}</DeskToolbarProvider>
+                                        <DeskToolbarProvider target={bar}>
+                                            {registered ? (
+                                                open && <Registered />
+                                            ) : (
+                                                <TransportProvider>
+                                                    {open && <Desk />}
+                                                    <TestTransport target={transport} deskName="describe" />
+                                                </TransportProvider>
+                                            )}
+                                        </DeskToolbarProvider>
                                     </CallSelectionProvider>
                                 </ScrollSyncProvider>
                             </ZoomContext>
@@ -442,7 +457,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     const settled = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const card = () => within(one<HTMLElement>('[data-remark-card]'));
 
-    return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, held, one, roll, boxOf, bracket, click, pen, say, calls: document_, remarks, undo, settled, card };
+    return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, transport, held, one, roll, boxOf, bracket, click, pen, say, calls: document_, remarks, undo, settled, card };
 };
 
 /** The roll is drawn once the first run is in. */
@@ -1246,11 +1261,17 @@ describe('the describe desk lets the roll be heard', () => {
     it('plays and stops on Space and from the toolbar', async () => {
         const desk = mount();
         await drawn();
+        // The app bar's Play is the roll's while the desk is open, and Space with it.
+        const transport = within(desk.transport);
+        expect(transport.getByRole('button', { name: 'What plays: The roll, as played' })).toBeInTheDocument();
         fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
         expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
-        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Stop the roll' }));
-        expect(desk.piano.toggle).toHaveBeenCalledTimes(2);
-        expect(within(desk.bar).getByRole('button', { name: 'Play the roll' })).toBeInTheDocument();
+        fireEvent.click(transport.getByRole('button', { name: 'Stop' }));
+        expect(desk.piano.stop).toHaveBeenCalled();
+        expect(desk.piano.bring).toHaveBeenLastCalledWith(null);
+        expect(transport.getByRole('button', { name: 'Play' })).toBeInTheDocument();
+        // And the desk has no Play of its own beside it.
+        expect(within(desk.bar).queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
     });
 
     it('leaves Space to the pen while a remark is being written', async () => {
@@ -1276,11 +1297,18 @@ describe('the describe desk lets the roll be heard', () => {
     it('switches what is heard, and how strongly a remark is brought out', async () => {
         const desk = mount();
         await drawn();
-        const bar = within(desk.bar);
-        expect(bar.getByRole('button', { name: 'as played' })).toHaveAttribute('aria-pressed', 'true');
-        fireEvent.click(bar.getByRole('button', { name: 'as the MPM' }));
-        expect(bar.getByRole('button', { name: 'as the MPM' })).toHaveAttribute('aria-pressed', 'true');
-        expect(bar.getByRole('slider')).toHaveValue('1.5');
+        // What is heard is picked from the app bar's menu, and picking it plays it.
+        const transport = within(desk.transport);
+        fireEvent.click(transport.getByRole('button', { name: 'What plays: The roll, as played' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /The roll, as the MPM/ }));
+        expect(transport.getByRole('button', { name: 'What plays: The roll, as the MPM' })).toBeInTheDocument();
+        expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
+        // Picked again while it plays, the other is turned to, and the roll does not start again.
+        fireEvent.click(transport.getByRole('button', { name: 'What plays: The roll, as the MPM' }));
+        fireEvent.click(screen.getByRole('menuitem', { name: /The roll, as played/ }));
+        expect(transport.getByRole('button', { name: 'What plays: The roll, as played' })).toBeInTheDocument();
+        expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
+        expect(within(desk.bar).getByRole('slider')).toHaveValue('1.5');
     });
 
     it('plays a remark brought out once the pointer has rested on it, and puts everything back when it leaves', async () => {
@@ -1505,10 +1533,10 @@ describe('the describe desk as the Desk opens it', () => {
 
         // The roll plays on the piano the Desk has.
         const before = rig.played.length;
-        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Play the roll' }));
+        fireEvent.click(within(desk.transport).getByRole('button', { name: 'Play' }));
         expect(rig.played).toHaveLength(before + 1);
-        fireEvent.click(await within(desk.bar).findByRole('button', { name: 'Stop the roll' }));
-        expect(await within(desk.bar).findByRole('button', { name: 'Play the roll' })).toBeInTheDocument();
+        fireEvent.click(await within(desk.transport).findByRole('button', { name: 'Stop' }));
+        expect(await within(desk.transport).findByRole('button', { name: 'Play' })).toBeInTheDocument();
 
         // And the key is forgotten where it was given.
         fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert' }));

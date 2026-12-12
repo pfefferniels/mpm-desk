@@ -38,6 +38,7 @@ import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignme
 import { withDraft } from './lineDraft';
 import { drafted, type Unfitted } from './drafted';
 import { HearTools } from '../compare/HearTools';
+import { useHearOptions } from '../compare/useHearOptions';
 import { light, PLAYING_STYLE, quoted } from '../compare/light';
 import { useComparePlayback } from '../compare/useComparePlayback';
 import { heardOf, passageAround, type Version } from '../compare/versions';
@@ -462,6 +463,8 @@ export const CorrectionsDesk = ({
         },
     });
 
+    useHearOptions(playback, versions, passage);
+
     const shown = corrections.filter((correction) => correction.plot === plot);
     const editedModify = editing && isCallOf('Modify')(editing.call) ? editing.call : undefined;
 
@@ -487,7 +490,7 @@ export const CorrectionsDesk = ({
                     }}
                 />
 
-                <HearTools playback={playback} versions={versions} passage={passage} />
+                <HearTools playback={playback} />
 
                 {plot === 'timing' && (
                     <ToolGroup label="Roll">
