@@ -93,8 +93,10 @@ export const pedalY = (frame: Frame, row: number): number => frame.bottom + 6 + 
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The loudness scale of one recording: its median velocity is one unit tall, and every doubling
- * of the velocity adds `perOctave` units, set so that its 98th percentile is three.
+ * The loudness scale of one recording: its median velocity, and how many units of loudness a
+ * doubling of the velocity is, set so that its 98th percentile lies two over the median.
+ * Logarithmic, since loudness is heard in ratios. It says how solid a note is drawn; how tall,
+ * `tall` says.
  */
 export interface LoudnessScale {
     level: number;
@@ -110,13 +112,32 @@ export const scaleOf = (velocities: readonly number[]): LoudnessScale => {
     return { level, perOctave: 2 / Math.max(0.15, Math.log2(Math.max(loudest, level + 1) / level)) };
 };
 
-/** Units a velocity stands above the recording's level (below, if negative): the scale height and opacity share. */
+/** Units a velocity stands above the recording's level (below, if negative): what a note's opacity follows. */
 export const loudness = (scale: LoudnessScale, velocity: number): number =>
     scale.perOctave * Math.log2(Math.max(velocity, 1) / scale.level);
 
-/** How tall a note of this velocity is drawn. */
-export const tall = (frame: Frame, scale: LoudnessScale, gain: number, velocity: number): number =>
-    frame.unit * clamp(1 + gain * loudness(scale, velocity), 0.3, 6);
+/** The loudest velocity there can be. */
+const LOUDEST = 127;
+/** How tall a note is drawn at the loudest velocity, at a gain of 1, in units of a note at the level. */
+export const TALLEST = 2.5;
+
+/**
+ * How tall a note of this velocity is drawn: logarithmic in its velocity, from one unit at the
+ * recording's level to `TALLEST` at the loudest velocity there can be, and at least a little.
+ *
+ * It does not follow the recording's spread, as its loudness does. A roll is played within a
+ * narrow range (a median of 37 and a 98th percentile of 50, say), which makes that scale so steep
+ * that velocity 127 lies nine units up: once the MPM exaggerates the dynamics, as an idea brought
+ * out does, its loud notes were drawn many rows tall, and as tall as one another where the height
+ * was cut off. Bounded by what a velocity can be, no note is taller than `TALLEST` however far the
+ * dynamics are exaggerated, and above the softest a louder note is always the taller.
+ *
+ * `gain` stretches the rise: at 2 a note at the loudest is twice as many units above the level.
+ */
+export const tall = (frame: Frame, { level }: LoudnessScale, gain: number, velocity: number): number => {
+    const rise = Math.log2(Math.max(velocity, 1) / level) / Math.log2(Math.max(LOUDEST / level, 1.01));
+    return frame.unit * clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
+};
 
 /** Opacity of a note: the louder, the more solid. */
 export const solid = (scale: LoudnessScale, velocity: number): number => clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
