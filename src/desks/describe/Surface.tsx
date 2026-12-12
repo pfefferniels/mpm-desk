@@ -5,7 +5,7 @@ import { PlayArrow, Stop } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
 import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
-import { ToolbarButton, ToolbarToggle } from '../../components/toolbar/ToolbarButton';
+import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
@@ -20,7 +20,6 @@ import { Pen } from './Pen';
 import type { DescribePlayback } from './playback';
 import { RemarkCard } from './RemarkCard';
 import { DescribeRoll, type DescribeRollProps } from './roll/DescribeRoll';
-import { SpelledToggle } from '../pitch/SpelledToggle';
 import { xOf } from './roll/geometry';
 import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
@@ -38,6 +37,9 @@ const LINGER_MS = 200;
 const TAKES_SPACE = 'button, summary, [role="button"], [role="combobox"], [role="listbox"], [role="slider"], [contenteditable="true"]';
 /** What takes what is typed, so that typing there does not start a remark. */
 const TAKES_TYPING = `input, textarea, select, ${TAKES_SPACE}`;
+
+/** The roll is drawn by spelling, with the shadows of the notes behind them, at its own loudness. */
+const VIEW: RollView = { loudnessGain: 1 };
 
 /** How a remark stands, for the roll to show. */
 const stateOf = (remark: Remark, run: DescriptionRun | null, asked: Asked | undefined): RemarkState => {
@@ -140,7 +142,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     // The roll
     // -----------------------------------------------------------------------------------------
 
-    const [view, setView] = useState<RollView>({ spelled: true, shadows: true, loudnessGain: 1 });
     /** What is in hand, and what has been written of it so far. */
     const [draft, setDraft] = useState<{ about: About; text: string } | null>(null);
     /** The remark called up. */
@@ -369,7 +370,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                           ? editable
                               ? 'Nothing is described yet. Notes: what the MPM so far renders. Gray: the base text. Drag to bracket a passage, click a note, or just type.'
                               : 'Nothing is described here. Notes: what the MPM renders. Gray: the base text.'
-                          : `Notes: what the MPM so far renders. Gray: the base text. ${ground && ground.assumed.length > 0 ? 'Dashed bar lines: tempo only assumed. ' : ''}Click a remark to see what it became; rest on it to hear it brought out. Space plays.`;
+                          : '';
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
@@ -420,17 +421,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         sx={{ width: 72, mx: 0.5 }}
                     />
                 </ToolGroup>
-                <ToolGroup label="Roll">
-                    <SpelledToggle spelled={view.spelled} onChange={(spelled) => setView((held) => ({ ...held, spelled }))} />
-                    <ToolbarToggle
-                        selected={view.shadows}
-                        tooltip="Behind each note, in gray: the note as the base text has it, the readings chosen and corrected"
-                        label="Shadows of the notes as the base text has them"
-                        onChange={(shadows) => setView((held) => ({ ...held, shadows }))}
-                    >
-                        Shadows
-                    </ToolbarToggle>
-                </ToolGroup>
                 <ToolGroup label="Remarks">
                     <ToggleButtonGroup
                         exclusive
@@ -470,7 +460,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         draft={editable ? (draft?.about ?? null) : null}
                         lit={lit}
                         evidence={evidence}
-                        view={view}
+                        view={VIEW}
                         editable={editable}
                         onPick={pick}
                         onStroke={stroke}
@@ -537,7 +527,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     textOverflow: 'ellipsis',
                 }}
             >
-                {status}
+                {status === '' ? ' ' : status}
             </Typography>
         </Box>
     );

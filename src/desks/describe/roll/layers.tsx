@@ -104,8 +104,8 @@ interface NotesProps {
 
 /**
  * The notes as the MPM so far renders them: each a box on its row, in its hand's colour, the
- * louder the taller and the more solid, and by spelling, where it departs from the key
- * signature, with its accidental.
+ * louder the taller and the more solid, and where it departs from the key signature, with its
+ * accidental.
  */
 export const Notes = ({ placed, frame, dimming }: NotesProps) => {
     // Loudest first, so that a soft note over a loud one stays visible.
@@ -163,8 +163,7 @@ interface GracesProps {
 
 /**
  * The grace notes, each a small wedge where it was struck: the score gives them no time to be
- * drawn against. By spelling, one that departs from the key signature has its accidental, as a
- * note has.
+ * drawn against. One that departs from the key signature has its accidental, as a note has.
  */
 export const Graces = ({ graces, notation, frame, pxPerSecond, dimmed }: GracesProps) => {
     const size = clamp(frame.unit, 5, 13);
@@ -177,7 +176,7 @@ export const Graces = ({ graces, notation, frame, pxPerSecond, dimmed }: GracesP
                 if (!place) return null;
                 const x = xOf(grace.ms, pxPerSecond);
                 const y = yOf(frame, rowOf(frame, place));
-                const accidental = frame.spelled ? accidentalOf(place, notation.signature) : null;
+                const accidental = accidentalOf(place, notation.signature);
                 return (
                     <g key={grace.id}>
                         <path
@@ -198,7 +197,6 @@ interface PedalsProps {
     pedals: RollPedals;
     rows: readonly { kind: PedalKind }[];
     frame: Frame;
-    shadows: boolean;
     pxPerSecond: number;
     /** Where the last move of a pedal is held until. */
     end: number;
@@ -206,7 +204,7 @@ interface PedalsProps {
 }
 
 /** Under the notes, in the same manner: a press as it was recorded is a shadow, and what the MPM moves is solid. */
-export const Pedals = ({ pedals, rows, frame, shadows, pxPerSecond, end, tones }: PedalsProps) => (
+export const Pedals = ({ pedals, rows, frame, pxPerSecond, end, tones }: PedalsProps) => (
     <g data-layer="pedals" pointerEvents="none">
         {rows.map(({ kind }, row) => {
             const y = pedalY(frame, row);
@@ -221,29 +219,28 @@ export const Pedals = ({ pedals, rows, frame, shadows, pxPerSecond, end, tones }
                 .join('');
             return (
                 <g key={kind} data-pedal={kind}>
-                    {shadows &&
-                        pedals.played
-                            .filter((press) => press.kind === kind)
-                            .map((press, i) => {
-                                const xa = xOf(press.ms, pxPerSecond);
-                                const xb = xOf(press.msEnd, pxPerSecond);
-                                return (
-                                    <rect
-                                        // By its place in the list: nothing says two presses cannot begin together.
-                                        key={i}
-                                        data-press={kind}
-                                        x={xa + 0.5}
-                                        y={y + 0.5}
-                                        width={Math.max(1, xb - xa - 1)}
-                                        height={PEDAL - 1}
-                                        fill={tones.pencil}
-                                        fillOpacity={0.1}
-                                        stroke={tones.pencil}
-                                        strokeOpacity={0.6}
-                                        strokeDasharray="3 2"
-                                    />
-                                );
-                            })}
+                    {pedals.played
+                        .filter((press) => press.kind === kind)
+                        .map((press, i) => {
+                            const xa = xOf(press.ms, pxPerSecond);
+                            const xb = xOf(press.msEnd, pxPerSecond);
+                            return (
+                                <rect
+                                    // By its place in the list: nothing says two presses cannot begin together.
+                                    key={i}
+                                    data-press={kind}
+                                    x={xa + 0.5}
+                                    y={y + 0.5}
+                                    width={Math.max(1, xb - xa - 1)}
+                                    height={PEDAL - 1}
+                                    fill={tones.pencil}
+                                    fillOpacity={0.1}
+                                    stroke={tones.pencil}
+                                    strokeOpacity={0.6}
+                                    strokeDasharray="3 2"
+                                />
+                            );
+                        })}
                     <path data-moves={kind} d={depths} fill={tones.pencil} fillOpacity={0.8} />
                 </g>
             );
@@ -316,8 +313,8 @@ interface GutterProps {
 
 /**
  * Beside the roll, where it stays when the roll is scrolled: the name of every C, at the line
- * under it; by spelling, the key signature the accidentals are drawn against, over the rows; and
- * the names of the pedal rows.
+ * under it; the key signature the accidentals are drawn against, over the rows; and the names of
+ * the pedal rows.
  */
 export const Gutter = ({ frame, width, height, signature, pedalRows, tones }: GutterProps) => {
     const small = { fontFamily: tones.type, fontSize: 10.5, fill: tones.faint, dominantBaseline: 'central' } as const;
@@ -325,7 +322,7 @@ export const Gutter = ({ frame, width, height, signature, pedalRows, tones }: Gu
         <svg data-layer="gutter" width={width} height={height} viewBox={[0, 0, width, height].join(' ')} style={{ display: 'block' }} aria-hidden>
             <line x1={width - 0.5} y1={0} x2={width - 0.5} y2={height} stroke={tones.rule} />
             <line x1={0} y1={RULER + 0.5} x2={width} y2={RULER + 0.5} stroke={tones.rule} />
-            {frame.spelled && <KeySignature signature={signature} y={TOP + 16} size={accidentalSize(frame.rowHeight)} fill={tones.soft} />}
+            <KeySignature signature={signature} y={TOP + 16} size={accidentalSize(frame.rowHeight)} fill={tones.soft} />
             <OctaveNames rows={frame} fill={tones.faint} fontFamily={tones.type} />
             {pedalRows.map(({ kind, label }, row) => (
                 <text key={kind} x={7} y={pedalY(frame, row) + PEDAL / 2 + 0.5} {...small}>

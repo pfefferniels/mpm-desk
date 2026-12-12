@@ -67,10 +67,6 @@ export interface RollRemark {
 }
 
 export interface RollView {
-    /** By spelling, a row to each staff position, or key by key. */
-    spelled: boolean;
-    /** Whether the notes as played stand behind the notes as rendered. */
-    shadows: boolean;
     /** How much taller a louder note is drawn; 1 is the prototype's own. */
     loudnessGain: number;
 }

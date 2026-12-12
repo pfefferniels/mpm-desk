@@ -53,8 +53,8 @@ const note = (id: string, hand: 'right' | 'left', step: number, over: Partial<Ro
 /** Two hands that meet on middle C: C4 to A5 in the right, F2 to C4 in the left. */
 const piece = [note('t-low', 'right', 28), note('t-high', 'right', 40), note('b-low', 'left', 17), note('b-high', 'left', 28)];
 
-const frameFor = (notes: readonly RollNote[], height: number, spelled = true, pedalRows = 0): Frame =>
-    frameOf({ height, pedalRows, spelled, reach: notationOf(notes, []).reach });
+const frameFor = (notes: readonly RollNote[], height: number, pedalRows = 0): Frame =>
+    frameOf({ height, pedalRows, reach: notationOf(notes, []).reach });
 
 describe('notationOf', () => {
     it('places every note by its spelling, both hands on one system', () => {
@@ -149,7 +149,7 @@ describe('frameOf, by spelling', () => {
     });
 
     it('puts the top row under the room for the remarks and the bottom row over the pedals', () => {
-        const frame = frameFor(piece, 700, true, 2);
+        const frame = frameFor(piece, 700, 2);
         expect(frame.top).toBe(TOP);
         expect(frame.bottom).toBe(700 - 8 - 2 * (PEDAL + 4));
         expect(yOf(frame, frame.high) - frame.rowHeight / 2).toBeCloseTo(frame.top + HEAD + frame.pad, 6);
@@ -164,31 +164,6 @@ describe('frameOf, by spelling', () => {
             { row: 21, name: 'C3' },
             { row: 28, name: 'C4' },
             { row: 35, name: 'C5' },
-        ]);
-    });
-});
-
-describe('frameOf, key by key', () => {
-    it('gives every key from the lowest to the highest a row, and the rows the height', () => {
-        const frame = frameFor(piece, 600, false);
-        expect([frame.low, frame.high]).toEqual([41, 81]);
-        expect(frame.rowHeight * (81 - 41 + 1)).toBeCloseTo(frame.bottom - frame.top - HEAD, 6);
-        expect(frame.unit).toBe(frame.rowHeight);
-    });
-
-    it('draws a note in the row of its key, whichever hand plays it', () => {
-        const frame = frameFor(piece, 600, false);
-        const { written } = notationOf(piece, []);
-        expect(rowOf(frame, written.get('t-low')!)).toBe(60);
-        expect(rowOf(frame, written.get('b-high')!)).toBe(60);
-        expect(yOf(frame, 61)).toBeLessThan(yOf(frame, 60));
-    });
-
-    it('runs a line under every C, and names it', () => {
-        expect(octavesOf(frameFor(piece, 600, false))).toEqual([
-            { row: 48, name: 'C3' },
-            { row: 60, name: 'C4' },
-            { row: 72, name: 'C5' },
         ]);
     });
 });
@@ -387,14 +362,14 @@ describe('placeNotes', () => {
     const louder = note('louder', 'left', 22, { rendered: { ms: 1000, msEnd: 1500, velocity: 40 } });
     const notes = [...piece, sharp, moved, louder];
     const notation = notationOf(notes, []);
-    const place = (spelled: boolean) => {
-        const frame = frameOf({ height: 800, pedalRows: 0, spelled, reach: notation.reach });
+    const place = () => {
+        const frame = frameOf({ height: 800, pedalRows: 0, reach: notation.reach });
         const drawing: Drawing = { frame, scale: scaleOf(notes.map((n) => n.played.velocity)), gain: 1, pxPerSecond: 20 };
         return new Map(placeNotes(notes, notation, drawing).map((entry) => [entry.note.id, entry]));
     };
 
     it('gives a note a shadow only where it was played otherwise than it is rendered', () => {
-        const placed = place(true);
+        const placed = place();
         expect(placed.get('t-low')!.shadowed).toBe(false);
         expect(placed.get('moved')!.shadowed).toBe(true);
         expect(placed.get('moved')!.was.x).toBe(20);
@@ -404,27 +379,20 @@ describe('placeNotes', () => {
     });
 
     it('keeps note and shadow on the one row', () => {
-        const { now, was, y } = place(true).get('louder')!;
+        const { now, was, y } = place().get('louder')!;
         expect(now.y + now.h / 2).toBeCloseTo(y, 10);
         expect(was.y + was.h / 2).toBeCloseTo(y, 10);
     });
 
     it('gives an accidental to the note that departs from the key signature, and to no other', () => {
-        const placed = place(true);
+        const placed = place();
         expect(placed.get('sharp')!.accidental).toBe(1);
         expect(placed.get('moved')!.accidental).toBeNull();
         // In a key with that sharp, the sharp is in the signature and a natural is the departure.
         const inKey = notationOf([sharp, { ...sharp, id: 'sharp2' }, note('nat', 'right', 38)], []);
-        const frame = frameOf({ height: 800, pedalRows: 0, spelled: true, reach: inKey.reach });
+        const frame = frameOf({ height: 800, pedalRows: 0, reach: inKey.reach });
         const drawn = placeNotes([sharp, note('nat', 'right', 38)], inKey, { frame, scale: scaleOf([64]), gain: 1, pxPerSecond: 20 });
         expect(drawn.map((entry) => entry.accidental)).toEqual([null, 0]);
-    });
-
-    it('has no accidentals key by key', () => {
-        const placed = place(false);
-        expect(placed.get('sharp')!.accidental).toBeNull();
-        // And the same key is in the same row for both hands.
-        expect(placed.get('t-low')!.y).toBe(placed.get('b-high')!.y);
     });
 });
 
@@ -440,30 +408,29 @@ describe('noteAt', () => {
     const late = note('late', 'left', 22, { played: { ms: 3000, msEnd: 3500, velocity: 64 }, rendered: { ms: 4000, msEnd: 4500, velocity: 64 } });
     const notes = [quiet, loud, late];
     const notation = notationOf(notes, []);
-    const frame = frameOf({ height: 800, pedalRows: 0, spelled: true, reach: notation.reach });
+    const frame = frameOf({ height: 800, pedalRows: 0, reach: notation.reach });
     const placed = placeNotes(notes, notation, { frame, scale: scaleOf([40, 64, 100]), gain: 1, pxPerSecond: 20 });
     const y = yOf(frame, 34);
     const low = yOf(frame, 22);
 
     it('finds the note under the pointer, with a little to spare around it', () => {
-        expect(noteAt(placed, 85, low, true)?.note.id).toBe('late');
-        expect(noteAt(placed, 79, low, true)?.note.id).toBe('late');
-        expect(noteAt(placed, 76, low, true)).toBeNull();
+        expect(noteAt(placed, 85, low)?.note.id).toBe('late');
+        expect(noteAt(placed, 79, low)?.note.id).toBe('late');
+        expect(noteAt(placed, 76, low)).toBeNull();
     });
 
     it('takes the smaller of two notes that lie over one another', () => {
-        expect(noteAt(placed, 25, y, true)?.note.id).toBe('quiet');
-        expect(noteAt(placed, 45, y, true)?.note.id).toBe('loud');
+        expect(noteAt(placed, 25, y)?.note.id).toBe('quiet');
+        expect(noteAt(placed, 45, y)?.note.id).toBe('loud');
     });
 
-    it('finds a note by its shadow where the shadows are drawn, and not where they are not', () => {
-        expect(noteAt(placed, 65, low, true)?.note.id).toBe('late');
-        expect(noteAt(placed, 65, low, false)).toBeNull();
+    it('finds a note by its shadow', () => {
+        expect(noteAt(placed, 65, low)?.note.id).toBe('late');
     });
 
     it('finds nothing on empty paper', () => {
-        expect(noteAt(placed, 300, y, true)).toBeNull();
-        expect(noteAt(placed, 25, y + 60, true)).toBeNull();
+        expect(noteAt(placed, 300, y)).toBeNull();
+        expect(noteAt(placed, 25, y + 60)).toBeNull();
     });
 });
 

@@ -179,18 +179,16 @@ interface MarkOptions {
     byId: ReadonlyMap<string, PlacedNote>;
     /** Where a score date is drawn. */
     xAt: (date: number) => number;
-    /** Whether the shadows are drawn, and so have to be cleared too. */
-    shadows: boolean;
 }
 
 /** A brace over the stretch, standing clear of every note in it. */
-const stretchOver = (about: About, { notes, xAt, shadows }: MarkOptions): Mark | null => {
+const stretchOver = (about: About, { notes, xAt }: MarkOptions): Mark | null => {
     const held = notes.filter(({ note }) => note.date >= about.from && note.date < about.to);
     if (held.length === 0) return null;
     const xa = xAt(about.from);
     const xb = Math.max(xAt(about.to), xa + 14);
     let top = Infinity;
-    for (const { now, was } of held) top = Math.min(top, now.y, shadows ? was.y : Infinity);
+    for (const { now, was } of held) top = Math.min(top, now.y, was.y);
     return { kind: 'brace', xa, xb, y: top - 5 };
 };
 

@@ -86,7 +86,7 @@ const base: DescribeRollProps = {
     ],
     assumed: [{ from: 2880, to: 5760 }],
     remarks,
-    view: { spelled: true, shadows: true, loudnessGain: 1 },
+    view: { loudnessGain: 1 },
     editable: true,
 };
 
@@ -195,13 +195,6 @@ describe('DescribeRoll draws the notes', () => {
         expect(one('[data-shadow="b"]').getAttribute('stroke-dasharray')).toBe('3 2');
     });
 
-    it('draws no shadows at all when they are put away', () => {
-        const { all } = mount({ view: { ...base.view, shadows: false } });
-        expect(all('[data-shadow]')).toHaveLength(0);
-        expect(all('[data-press]')).toHaveLength(0);
-        expect(all('[data-note]')).toHaveLength(6);
-    });
-
     it('draws an accidental where a note or a grace note departs from the key', () => {
         const { all, one, boxOf } = mount();
         expect(ids(all('[data-accidental]'), 'data-accidental').sort()).toEqual(['e', 'g']);
@@ -246,16 +239,6 @@ describe('DescribeRoll draws the notes', () => {
         expect(one('[data-signature] text').textContent).toBe('\ue260');
         // And a note the signature covers needs no accidental of its own.
         expect(all('[data-accidental]')).toHaveLength(0);
-    });
-
-    it('can be put back key by key', () => {
-        const { all, boxOf } = mount({ view: { ...base.view, spelled: false } });
-        expect(all('[data-accidental]')).toHaveLength(0);
-        expect(all('[data-signature]')).toHaveLength(0);
-        expect(screen.getByText('C4')).toBeInTheDocument();
-        // Every key a row: the F sharp under middle C, and both under the C an octave up.
-        expect(boxOf('[data-note="f"]').cy).toBeGreaterThan(boxOf('[data-note="a"]').cy);
-        expect(boxOf('[data-note="e"]').cy).toBeGreaterThan(boxOf('[data-note="f"]').cy);
     });
 
     it('draws the grace notes, the pedals as pressed and as moved, and names the pedal row', () => {

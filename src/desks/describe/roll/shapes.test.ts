@@ -292,11 +292,10 @@ const notes = [
     placed('d', 2160, box(300, 260)),
     placed('low', 1440, box(200, 400), { part: 2 }),
 ];
-const options = (shadows = false, over: readonly PlacedNote[] = notes) => ({
+const options = (over: readonly PlacedNote[] = notes) => ({
     notes: over,
     byId: new Map(over.map((entry) => [entry.note.id, entry])),
     xAt: (date: number) => (date / 720) * 100,
-    shadows,
 });
 const about = (kind: About['kind'], from: number, to: number, ids: string[] = []): About => ({ kind, from, to, notes: ids });
 const bounds = { top: 24, left: 0, right: 2000 };
@@ -307,10 +306,9 @@ describe('markOf', () => {
         expect(mark).toEqual({ kind: 'brace', xa: 100, xb: 300, y: 200 - 5 });
     });
 
-    it('clears the shadows too, where they are drawn', () => {
+    it('clears the shadows too', () => {
         const shadowed = [...notes.slice(0, 2), placed('c', 1440, box(200, 200), { was: box(190, 180, 20, 30) }), ...notes.slice(3)];
-        expect(markOf(about('span', 720, 2160), options(false, shadowed))?.y).toBe(195);
-        expect(markOf(about('span', 720, 2160), options(true, shadowed))?.y).toBe(175);
+        expect(markOf(about('span', 720, 2160), options(shadowed))?.y).toBe(175);
     });
 
     it('gives the shortest stretch a brace wide enough to be one', () => {

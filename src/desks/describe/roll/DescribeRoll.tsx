@@ -187,7 +187,7 @@ export const DescribeRoll = ({
     const scale = useMemo(() => scaleOf(notes.map((note) => note.played.velocity)), [notes]);
     const end = useMemo(() => endOf(notes, bars), [notes, bars]);
     const pedalRows = useMemo(() => pedalRowsOf(pedals), [pedals]);
-    const gutter = gutterOf(view.spelled, notation.signature);
+    const gutter = gutterOf(true, notation.signature);
 
     // The remarks about the whole piece, in rows over the roll, with one spare for the next.
     const widths = useMemo(
@@ -213,8 +213,8 @@ export const DescribeRoll = ({
     // The roll itself: what is left of the height, and as long as the recording.
     const rollHeight = height - lanesHeight;
     const frame = useMemo(
-        () => frameOf({ height: rollHeight, pedalRows: pedalRows.length, spelled: view.spelled, reach: notation.reach }),
-        [rollHeight, pedalRows.length, view.spelled, notation.reach],
+        () => frameOf({ height: rollHeight, pedalRows: pedalRows.length, reach: notation.reach }),
+        [rollHeight, pedalRows.length, notation.reach],
     );
     const total = useMemo(() => lastMs(notes, beats, pedals), [notes, beats, pedals]);
     const width = Math.max(size.width, Math.ceil(xOf(total, pxPerSecond) + MARGIN));
@@ -241,8 +241,8 @@ export const DescribeRoll = ({
             .filter((remark) => remark.about.kind !== 'piece')
             .map((remark) => ({ item: remark, about: remark.about, width: widths.get(remark.id) ?? 0 }));
         if (draft && draft.kind !== 'piece') written.push({ item: null, about: draft, width: null });
-        return seatAll(written, { notes: placed, byId, xAt: ruled.xAt, shadows: view.shadows }, { top: frame.top, left: 0, right: width });
-    }, [remarks, widths, draft, placed, byId, ruled.xAt, view.shadows, frame.top, width]);
+        return seatAll(written, { notes: placed, byId, xAt: ruled.xAt }, { top: frame.top, left: 0, right: width });
+    }, [remarks, widths, draft, placed, byId, ruled.xAt, frame.top, width]);
     const said = seated.filter((seat): seat is Seated<RollRemark> => seat.item !== null);
     const drafted = seated.find((seat) => seat.item === null);
 
@@ -273,7 +273,7 @@ export const DescribeRoll = ({
         const next = { ...stroke, x1: at.x, y1: at.y };
         const moved = stroke.moved || hasMoved(next);
         const from = stroke.note === null ? undefined : byId.get(stroke.note);
-        const over = from && moved ? noteAt(placed, at.x, at.y, view.shadows) : null;
+        const over = from && moved ? noteAt(placed, at.x, at.y) : null;
         return { ...next, moved, aim: from && over && over.note.date !== from.note.date ? over.note.id : null };
     };
 
@@ -283,7 +283,7 @@ export const DescribeRoll = ({
         if (!at) return;
         const mark = remarkAt(event.target);
         const ruler = onRuler(at.y);
-        const note = mark !== null || ruler || !editable ? null : (noteAt(placed, at.x, at.y, view.shadows)?.note.id ?? null);
+        const note = mark !== null || ruler || !editable ? null : (noteAt(placed, at.x, at.y)?.note.id ?? null);
         // A finger scrolls the roll, so it only taps; and a reader who may not write only clicks.
         const tap = event.pointerType === 'touch' || !editable;
         if (!tap) {
@@ -318,7 +318,7 @@ export const DescribeRoll = ({
         if (event.pointerType === 'touch') return;
         const mark = remarkAt(event.target);
         hover(mark);
-        setPointed(mark !== null || onRuler(at.y) ? null : (noteAt(placed, at.x, at.y, view.shadows)?.note.id ?? null));
+        setPointed(mark !== null || onRuler(at.y) ? null : (noteAt(placed, at.x, at.y)?.note.id ?? null));
     };
 
     const release = (event: PointerEvent<SVGSVGElement>) => {
@@ -360,7 +360,7 @@ export const DescribeRoll = ({
     const strokeAim = stroke && stroke.aim !== null ? byId.get(stroke.aim) : undefined;
     const arrowMark =
         strokeFrom && strokeAim
-            ? markOf(aboutOf('arrow', [strokeFrom.note, strokeAim.note], notes, end), { notes: placed, byId, xAt: ruled.xAt, shadows: view.shadows })
+            ? markOf(aboutOf('arrow', [strokeFrom.note, strokeAim.note], notes, end), { notes: placed, byId, xAt: ruled.xAt })
             : null;
 
     // How far a note is from its shadow is there to be read by anyone; only a writer can pick it up.
@@ -483,10 +483,10 @@ export const DescribeRoll = ({
                                 />
                             )}
                             <Bars lines={ruled.lines} beats={ruled.beats} frame={frame} tones={tones} />
-                            {view.shadows && <Shadows placed={placed} dimming={dimming} tones={tones} />}
+                            <Shadows placed={placed} dimming={dimming} tones={tones} />
                             <Notes placed={placed} frame={frame} dimming={dimming} />
-                            {view.shadows && pointedNote && <Apart entry={pointedNote} tones={tones} />}
-                            <Pedals pedals={pedals} rows={pedalRows} frame={frame} shadows={view.shadows} pxPerSecond={pxPerSecond} end={total} tones={tones} />
+                            {pointedNote && <Apart entry={pointedNote} tones={tones} />}
+                            <Pedals pedals={pedals} rows={pedalRows} frame={frame} pxPerSecond={pxPerSecond} end={total} tones={tones} />
                             <Graces graces={graces} notation={notation} frame={frame} pxPerSecond={pxPerSecond} dimmed={litRemark !== undefined && dimming !== null} />
                             <Remarks seated={said} lit={lit} tones={tones} />
                             {drafted && draft && (

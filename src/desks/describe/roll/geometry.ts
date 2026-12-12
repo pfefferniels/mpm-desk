@@ -53,27 +53,26 @@ interface FrameOptions {
     /** How tall the roll is, ruler and pedals included. */
     height: number;
     pedalRows: number;
-    spelled: boolean;
     reach: Reach;
 }
 
 /**
  * Lays the rows out in the height there is, under the room for the remarks' words.
  *
- * By spelling, a position is never more than `STAFF_STEP` tall; what height that leaves is shared
- * above and below. Key by key, the rows share the height.
+ * A row to each staff position, never more than `STAFF_STEP` tall; what height that leaves is
+ * shared above and below.
  */
-export const frameOf = ({ height, pedalRows, spelled, reach }: FrameOptions): Frame => {
+export const frameOf = ({ height, pedalRows, reach }: FrameOptions): Frame => {
     const top = TOP;
     const bottom = height - 8 - pedalRows * (PEDAL + PEDAL_GAP);
-    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, spelled, reach, most: spelled ? STAFF_STEP : Infinity });
+    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, spelled: true, reach, most: STAFF_STEP });
     return {
         ...rows,
         top,
         bottom,
-        // By spelling, a note at the level is a little taller than its row, so that a soft one
-        // stays in sight and a box on one position is still told from one on the next.
-        unit: spelled ? rows.rowHeight * 1.15 : rows.rowHeight,
+        // A note at the level is a little taller than its row, so that a soft one stays in sight
+        // and a box on one position is still told from one on the next.
+        unit: rows.rowHeight * 1.15,
     };
 };
 
@@ -286,7 +285,7 @@ export interface PlacedNote {
     was: NoteRect;
     /** Whether the shadow differs visibly from the note, and so is drawn. */
     shadowed: boolean;
-    /** By spelling, the accidental it carries, where it departs from the key signature. */
+    /** The accidental it carries, where it departs from the key signature. */
     accidental: number | null;
 }
 
@@ -304,7 +303,7 @@ export const placeNotes = (notes: readonly RollNote[], notation: Notation, drawi
             now,
             was,
             shadowed: apart(was, now),
-            accidental: frame.spelled ? accidentalOf(place, signature) : null,
+            accidental: accidentalOf(place, signature),
         };
     });
 };
@@ -312,10 +311,8 @@ export const placeNotes = (notes: readonly RollNote[], notation: Notation, drawi
 /**
  * The note at a point: the rendered one, else the one whose shadow is there. Of several the
  * smallest, so that a soft note over a loud one can still be reached.
- *
- * @param shadows whether the shadows are drawn, and so can be pointed at
  */
-export const noteAt = (placed: readonly PlacedNote[], x: number, y: number, shadows: boolean): PlacedNote | null => {
+export const noteAt = (placed: readonly PlacedNote[], x: number, y: number): PlacedNote | null => {
     const reach = 2;
     const holds = (rect: Rect) => x >= rect.x - reach && x <= rect.x + rect.w + reach && y >= rect.y - reach && y <= rect.y + rect.h + reach;
     const smallest = (rectOfNote: (entry: PlacedNote) => Rect | null): PlacedNote | null => {
@@ -329,5 +326,5 @@ export const noteAt = (placed: readonly PlacedNote[], x: number, y: number, shad
         }
         return best;
     };
-    return smallest((entry) => entry.now) ?? (shadows ? smallest((entry) => (entry.shadowed ? entry.was : null)) : null);
+    return smallest((entry) => entry.now) ?? smallest((entry) => (entry.shadowed ? entry.was : null));
 };
