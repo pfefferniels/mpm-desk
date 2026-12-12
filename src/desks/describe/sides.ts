@@ -6,16 +6,14 @@ import type { Remark } from './document';
  *
  * - **The base text**: which reading is taken, and what the roll scan read wrong. Base Text and
  *   the corrections desk.
- * - **The interpretation**: what the pianist made of that text. Every other desk.
+ * - **The interpretation**: what the pianist made of that text. Every other desk, Describe among
+ *   them.
  *
  * A remark holds no such thing. It is read off what the remark came to: the steps the expert made
  * of it and the calls made by hand it points to. So nothing is asked of the reader when a remark
  * is made, and a remark whose steps change sides goes with them.
  */
 export type Side = 'text' | 'interpretation';
-
-/** Which remarks are shown: those on one side, or all of them. */
-export type RemarkFilter = Side | 'all';
 
 /**
  * The calls that settle the base text: a reading taken, and a correction to the recording, of a
@@ -48,10 +46,9 @@ export const sidesOf = (
     ].map(sideOfCall));
 
 /**
- * Whether a remark on these sides is shown under a filter.
+ * Whether a remark on these sides is shown where one side is.
  *
- * A remark on neither side is shown under any: it is words nothing has come of yet, being read
- * by the expert or waiting for calls to be pointed to, and would otherwise vanish as it is said.
+ * A remark on neither side is shown on both: it is words nothing has come of yet, being read by
+ * the expert or waiting for calls to be pointed to, and would otherwise vanish as it is said.
  */
-export const passes = (filter: RemarkFilter, sides: ReadonlySet<Side>): boolean =>
-    filter === 'all' || sides.size === 0 || sides.has(filter);
+export const passes = (side: Side, sides: ReadonlySet<Side>): boolean => sides.size === 0 || sides.has(side);

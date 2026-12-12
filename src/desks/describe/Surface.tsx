@@ -25,7 +25,7 @@ import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
 import type { About, RemarkState, RollRemark, RollView } from './roll/types';
 import type { DescribeServices } from './services';
-import { passes, sidesOf, type RemarkFilter } from './sides';
+import { passes, sidesOf } from './sides';
 import type { Remarks } from './useRemarks';
 import { askedFor, placeOf } from './words';
 
@@ -147,8 +147,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
-    /** Which remarks are on the roll. */
-    const [filter, setFilter] = useState<RemarkFilter>('all');
 
     const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
     const ground = useMemo(() => (run && alignment ? groundOf(run.roll, alignment) : null), [run, alignment]);
@@ -161,10 +159,10 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         () =>
             new Set(
                 remarks
-                    .filter((remark) => passes(filter, sidesOf(remark, (id) => madeByHand.get(id)?.name)))
+                    .filter((remark) => passes('interpretation', sidesOf(remark, (id) => madeByHand.get(id)?.name)))
                     .map((remark) => remark.id),
             ),
-        [remarks, filter, madeByHand],
+        [remarks, madeByHand],
     );
     const present = (id: string | null) => (id !== null && places.has(id) && onRoll.has(id) ? id : null);
     const called = present(open);
@@ -420,24 +418,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         aria-label="How strongly a remark is brought out when the pointer rests on it"
                         sx={{ width: 72, mx: 0.5 }}
                     />
-                </ToolGroup>
-                <ToolGroup label="Remarks">
-                    <ToggleButtonGroup
-                        exclusive
-                        value={filter}
-                        aria-label="Which remarks are on the roll"
-                        onChange={(_, chosen: RemarkFilter | null) => {
-                            if (chosen !== null) setFilter(chosen);
-                        }}
-                    >
-                        <ToggleButton value="all">all</ToggleButton>
-                        <ToggleButton value="text" title="Which reading is taken, and what the roll read wrong">
-                            base text
-                        </ToggleButton>
-                        <ToggleButton value="interpretation" title="What the pianist made of the text">
-                            interpretation
-                        </ToggleButton>
-                    </ToggleButtonGroup>
                 </ToolGroup>
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
