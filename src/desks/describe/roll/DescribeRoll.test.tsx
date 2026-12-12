@@ -218,12 +218,12 @@ describe('DescribeRoll draws the notes', () => {
         expect(spelled.one('[data-accidental="g"]').textContent).toBe('\ue262');
     });
 
-    it('draws no staff, but a line under every C, named beside the roll', () => {
+    it('draws no staff and no lines under the Cs, but names every C beside the roll', () => {
         const { one, all, boxOf } = mount();
         expect(all('[data-layer="staves"]')).toHaveLength(0);
         expect(all('[data-clef]')).toHaveLength(0);
+        expect(all('[data-layer="octaves"]')).toHaveLength(0);
         // From F2 to G5: C3, C4 and C5.
-        expect(one('[data-layer="octaves"]').getAttribute('d')?.match(/M/g)).toHaveLength(3);
         expect(ids(all('[data-octave]'), 'data-octave')).toEqual(['C3', 'C4', 'C5']);
         expect(one('[data-octave="C4"]').closest('[data-layer="gutter"]')).not.toBeNull();
         // Middle C has its name beside its row.
@@ -264,8 +264,8 @@ describe('DescribeRoll draws the notes', () => {
         const { all, one } = mount({ notes: [], graces: [], pedals: { played: [], rendered: [] }, beats: [], bars: [], assumed: [], remarks: [] });
         expect(all('[data-note]')).toHaveLength(0);
         expect(all('[data-pedal]')).toHaveLength(0);
-        // Middle C is there all the same, its line as wide as the window.
-        expect(one('[data-layer="octaves"]').getAttribute('d')?.match(/M/g)).toHaveLength(1);
+        // Middle C is named all the same.
+        expect(ids(all('[data-octave]'), 'data-octave')).toEqual(['C4']);
         expect(Number(one('[data-layer="roll"]').getAttribute('width'))).toBeGreaterThan(0);
     });
 
@@ -664,6 +664,28 @@ describe('DescribeRoll reports gestures', () => {
         viewer.pointer.move(there.cx, there.cy);
         expect(viewer.all('[data-apart]')).toHaveLength(1);
         expect(viewer.roll().style.cursor).toBe('default');
+    });
+
+    it('names the note under the pointer where it stands, as it is written', () => {
+        const { pointer, boxOf, all, one } = mount();
+        expect(all('[data-pitch]')).toHaveLength(0);
+        const e = boxOf('[data-note="e"]');
+        pointer.move(e.cx, e.cy);
+        expect(one('[data-pitch]').getAttribute('data-pitch')).toBe('e');
+        expect(one('[data-pitch]').textContent).toBe('F♯3');
+        // At the note, over it.
+        expect(Number(one('[data-pitch]').getAttribute('x'))).toBe(e.x);
+        expect(Number(one('[data-pitch]').getAttribute('y'))).toBeLessThan(e.y);
+        const b = boxOf('[data-note="b"]');
+        pointer.move(b.cx, b.cy);
+        expect(one('[data-pitch]').textContent).toBe('E5');
+        pointer.move(nowhere.x, nowhere.y);
+        expect(all('[data-pitch]')).toHaveLength(0);
+        // And to a reader who may not write as well.
+        const viewer = mount({ editable: false });
+        const there = viewer.boxOf('[data-note="e"]');
+        viewer.pointer.move(there.cx, there.cy);
+        expect(viewer.one('[data-pitch]').textContent).toBe('F♯3');
     });
 
     it('reports a click on the line that waits over the roll as a remark about the whole piece', () => {

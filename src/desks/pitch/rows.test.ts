@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gutterOf, heightOf, notationOf, octavesOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from './rows';
+import { gutterOf, heightOf, nameOf, notationOf, octavesOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from './rows';
 
 /** Two hands that meet on middle C: C4 to A5, and F2 to C4, as the score spells them. */
 const piece = [
@@ -68,5 +68,21 @@ describe('the gutter beside a roll', () => {
         expect(sharps.size).toBe(7);
         expect(gutterOf(false, sharps)).toBe(34);
         expect(gutterOf(true, sharps)).toBeGreaterThan(34);
+    });
+});
+
+describe('nameOf', () => {
+    const named = (letter: string, alter: number, pitch: number) => nameOf(writtenOf(notationOf([{ id: 'n', pitch, letter, alter }]), { id: 'n', pitch }));
+
+    it('names a note as it is written, middle C being C4', () => {
+        expect(named('c', 0, 60)).toBe('C4');
+        expect(named('f', 1, 54)).toBe('F♯3');
+        expect(named('e', -1, 75)).toBe('E♭5');
+        expect(named('g', 2, 69)).toBe('G♯♯4');
+    });
+
+    it('counts the octave by the letter, as the Cs are counted', () => {
+        expect(named('c', -1, 59)).toBe('C♭4');
+        expect(named('b', 1, 60)).toBe('B♯3');
     });
 });

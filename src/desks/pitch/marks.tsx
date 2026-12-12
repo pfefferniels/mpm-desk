@@ -3,11 +3,12 @@ import { ACCIDENTAL_GLYPH, accidentalBaseline, MUSIC_FONT } from './smufl';
 import type { Signature } from './staff';
 
 /**
- * What every roll of the Desk draws of its rows: a line under every C, the name of each C beside
+ * What the rolls of the Desk draw of their rows: a line under every C, the name of each C beside
  * the roll, the key signature there too, and on a note that departs from it, its accidental.
  *
- * No staff is drawn. The lines under the Cs are what the octaves are counted by, and a note on a
- * row shared by two keys, C and C sharp, is told from the other by the accidental it carries.
+ * No staff is drawn. The lines under the Cs are what the octaves are counted by, where a roll
+ * draws them, and a note on a row shared by two keys, C and C sharp, is told from the other by
+ * the accidental it carries.
  * Each takes its colours from the roll it is drawn on.
  */
 

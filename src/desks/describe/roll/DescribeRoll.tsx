@@ -4,7 +4,7 @@ import { keyframes } from '@mui/material/styles';
 import { usePhysicalZoom } from '../../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../../hooks/useScrollRegistration';
 import { svgPoint } from '../../../utils/svgPoint';
-import { clamp, gutterOf } from '../../pitch/rows';
+import { clamp, gutterOf, nameOf, writtenOf } from '../../pitch/rows';
 import {
     barLinesOf,
     beatLinesOf,
@@ -21,7 +21,7 @@ import {
     TOP,
     xOf,
 } from './geometry';
-import { Apart, Bars, Graces, Gutter, Notes, Octaves, Pedals, Playhead, Ruler, Shadows, type Dimming } from './layers';
+import { Apart, Bars, Graces, Gutter, Notes, Pedals, PitchName, Playhead, Ruler, Shadows, type Dimming } from './layers';
 import { Held, Lanes, Pencil, Preview, Remarks, Said, type Lane } from './marks';
 import { LANE, lanesOf, markOf, markPath, measurer, rowY, seatAll, widthOfWords, type Seated } from './shapes';
 import { aboutOf, caughtBy, endOf, hasMoved, notesOf, remarkAt, wholePiece, type Drag } from './strokes';
@@ -469,7 +469,6 @@ export const DescribeRoll = ({
                             onPointerCancel={() => setDrag(null)}
                             onPointerLeave={leave}
                         >
-                            <Octaves frame={frame} width={width} tones={tones} />
                             {draftSpan && draftSpan.xb > draftSpan.xa && (
                                 <rect
                                     data-draft-span
@@ -488,6 +487,7 @@ export const DescribeRoll = ({
                             {pointedNote && <Apart entry={pointedNote} tones={tones} />}
                             <Pedals pedals={pedals} rows={pedalRows} frame={frame} pxPerSecond={pxPerSecond} end={total} tones={tones} />
                             <Graces graces={graces} notation={notation} frame={frame} pxPerSecond={pxPerSecond} dimmed={litRemark !== undefined && dimming !== null} />
+                            {pointedNote && <PitchName entry={pointedNote} name={nameOf(writtenOf(notation, pointedNote.note))} frame={frame} tones={tones} />}
                             <Remarks seated={said} lit={lit} tones={tones} />
                             {drafted && draft && (
                                 <g data-draft={draft.kind}>

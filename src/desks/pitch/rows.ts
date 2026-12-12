@@ -167,6 +167,10 @@ export const octavesOf = (rows: Rows): { row: number; name: string }[] => {
     return cs;
 };
 
+/** What a written note is called, "F♯3", C4 being middle C: the octave is the letter's, as with the Cs. */
+export const nameOf = ({ letter, alter, step }: Pick<Written, 'letter' | 'alter' | 'step'>): string =>
+    `${letter.toUpperCase()}${(alter > 0 ? '♯' : '♭').repeat(Math.abs(alter))}${String(Math.floor(step / 7))}`;
+
 // ---------------------------------------------------------------------------------------------
 // Beside the roll
 // ---------------------------------------------------------------------------------------------

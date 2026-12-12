@@ -1,4 +1,4 @@
-import { Accidental, KeySignature, OctaveNames, Octaves as OctaveLines } from '../../pitch/marks';
+import { Accidental, KeySignature, OctaveNames } from '../../pitch/marks';
 import { clamp, crisp, rowOf, yOf, type Notation } from '../../pitch/rows';
 import { accidentalSize } from '../../pitch/smufl';
 import { accidentalOf, type Signature } from '../../pitch/staff';
@@ -7,9 +7,9 @@ import { DESCRIBED, GRACE, LEFT_HAND, RIGHT_HAND, type Tones } from './tones';
 import type { PedalKind, RollGrace, RollPedals } from './types';
 
 /**
- * The music as the roll draws it, layer by layer in the order they lie on one another: a line
- * under every C, the bar lines, the shadows, the notes, the pedals, and over them the ruler and
- * the playhead; and beside the roll, the gutter.
+ * The music as the roll draws it, layer by layer in the order they lie on one another: the bar
+ * lines, the shadows, the notes, the pedals, and over them the name of the note pointed at, the
+ * ruler and the playhead; and beside the roll, the gutter.
  *
  * Each layer is handed where things are and draws them; none of them knows of the pointer.
  */
@@ -17,11 +17,6 @@ import type { PedalKind, RollGrace, RollPedals } from './types';
 // ---------------------------------------------------------------------------------------------
 // Under the notes
 // ---------------------------------------------------------------------------------------------
-
-/** A line under every C: no staff is drawn, and these are what the octaves are counted by. */
-export const Octaves = ({ frame, width, tones }: { frame: Frame; width: number; tones: Tones }) => (
-    <OctaveLines rows={frame} width={width} stroke={tones.rule} />
-);
 
 interface BarsProps {
     lines: readonly BarLine[];
@@ -151,6 +146,36 @@ export const Apart = ({ entry, tones }: { entry: PlacedNote; tones: Tones }) => 
         <rect x={entry.was.x + 0.5} y={entry.was.y + 0.5} width={Math.max(1, entry.was.w - 1)} height={Math.max(1, entry.was.h - 1)} rx={round(entry.was)} />
     </g>
 );
+
+/** Room over a note for its name; where the roll has none above it, the name goes under it. */
+const NAME_ROOM = 14;
+
+/**
+ * The name of the note under the pointer, written over it: no staff is drawn and no line runs
+ * under the Cs, so this is where a reader learns which note it is. On the paper's colour, so that
+ * it reads over the notes behind it.
+ */
+export const PitchName = ({ entry, name, frame, tones }: { entry: PlacedNote; name: string; frame: Frame; tones: Tones }) => {
+    const above = entry.now.y - frame.top >= NAME_ROOM;
+    return (
+        <text
+            data-pitch={entry.note.id}
+            x={entry.now.x}
+            y={above ? entry.now.y - 3 : entry.now.y + entry.now.h + 3}
+            dominantBaseline={above ? 'text-after-edge' : 'text-before-edge'}
+            fontFamily={tones.type}
+            fontSize={11}
+            fill={tones.ink}
+            stroke={tones.paper}
+            strokeWidth={3}
+            strokeLinejoin="round"
+            paintOrder="stroke"
+            pointerEvents="none"
+        >
+            {name}
+        </text>
+    );
+};
 
 interface GracesProps {
     graces: readonly RollGrace[];
