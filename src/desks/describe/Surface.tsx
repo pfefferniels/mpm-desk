@@ -240,40 +240,26 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     /**
      * A click on the paper where nothing is. What is called up is put away; else what is in hand
      * let go, though what has been written of it is kept and is now about the whole piece, written
-     * there. With nothing in hand, a remark about the whole piece is begun there, and the line is
-     * set there too.
+     * there. With nothing in hand, a remark about the whole piece is begun there. The line stays
+     * where it is: it is the ruler's to set.
      */
-    const blank = (at: WrittenAt, ms: number) => {
+    const blank = (at: WrittenAt) => {
         if (called !== null) {
             close();
             return;
         }
+        if (!editable) return;
         if (draft) {
             setDraft(draft.text.trim() === '' ? null : { about: wholePiece(end), at, text: draft.text });
             return;
         }
         setDraft({ about: wholePiece(end), at, text: '' });
-        playback.seek(ms);
     };
 
     /** A remark about the whole piece begun at no place, as by typing, is written where the roll puts it. */
     const place = (at: WrittenAt) =>
         setDraft((held) => (held && held.about.kind === 'piece' && !held.at ? { ...held, at } : held));
 
-    /** A click on the ruler, or on nothing in the viewer: what is called up is put away, what is in hand let go, and the line set there. */
-    const seek = (ms: number) => {
-        if (called !== null) {
-            close();
-            return;
-        }
-        if (draft && draft.text.trim() !== '') {
-            // What has been written is kept, and is now about the whole piece.
-            setDraft({ about: wholePiece(end), text: draft.text });
-            return;
-        }
-        setDraft(null);
-        playback.seek(ms);
-    };
 
     const describe = () => {
         const text = draft?.text.trim() ?? '';
@@ -470,7 +456,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         onStroke={stroke}
                         onRemark={callUp}
                         onHover={hover}
-                        onSeek={seek}
+                        // The ruler sets the line, and nothing else; what is called up or in hand stays.
+                        onSeek={playback.seek}
                         onBlank={blank}
                         onPlace={place}
                         pen={

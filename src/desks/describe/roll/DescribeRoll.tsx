@@ -54,7 +54,7 @@ export interface DescribeRollProps {
     evidence?: ReadonlySet<string>;
     playheadMs?: number | null;
     view: RollView;
-    /** False: no strokes and no picking; a click still calls up a remark, or seeks. */
+    /** False: no strokes and no picking; a click still calls up a remark, and the ruler still seeks. */
     editable: boolean;
     /** A note was clicked; `additive` with shift, ctrl or cmd held. */
     onPick?: (noteId: string, additive: boolean) => void;
@@ -64,13 +64,10 @@ export interface DescribeRollProps {
     onRemark?: (id: string) => void;
     /** The pointer came to rest on a remark, or left it. */
     onHover?: (id: string | null) => void;
-    /** A click on the ruler; or, where the reader may not write, on nothing. */
+    /** A click on the ruler, which is where the line is set. */
     onSeek?: (ms: number) => void;
-    /**
-     * A click on nothing, where the reader may write: the place, to write about the whole piece
-     * there, and the moment of the recording it is at.
-     */
-    onBlank?: (at: WrittenAt, ms: number) => void;
+    /** A click on nothing under the ruler: the place, where a writer may write about the whole piece. */
+    onBlank?: (at: WrittenAt) => void;
     /**
      * A remark about the whole piece is being written at no place, as when it was begun by typing:
      * the place the roll gives it, at the left of what is in view, over the notes.
@@ -386,13 +383,11 @@ export const DescribeRoll = ({
         // whether or not the move that brought it there has been drawn yet.
         const done = drag.tap ? drag : reached(drag, at);
         if (done.tap || !done.moved) {
-            const ms = Math.max(0, msOf(done.x0, pxPerSecond));
             if (done.mark !== null) onRemark?.(done.mark);
             else if (done.note !== null) onPick?.(done.note, done.additive);
-            // Paper with nothing on it is where a writer may write about the whole piece.
-            else if (editable && !done.ruler && onBlank)
-                onBlank({ date: Math.round(ruled.dateAt(done.x0)), step: Math.round(stepAt(frame, done.y0) * 10) / 10 }, ms);
-            else onSeek?.(ms);
+            // Only the ruler sets the line; paper with nothing on it is where to write about the whole piece.
+            else if (done.ruler) onSeek?.(Math.max(0, msOf(done.x0, pxPerSecond)));
+            else onBlank?.({ date: Math.round(ruled.dateAt(done.x0)), step: Math.round(stepAt(frame, done.y0) * 10) / 10 });
             return;
         }
         const from = done.note === null ? undefined : byId.get(done.note);

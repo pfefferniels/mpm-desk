@@ -613,28 +613,21 @@ describe('DescribeRoll reports gestures', () => {
         for (const handler of Object.values(on)) expect(handler).not.toHaveBeenCalled();
     });
 
-    it('reports a click on nothing as a place to write about the whole piece, and a moment to play from', () => {
+    it('reports a click on nothing as a place to write about the whole piece, and never as a place to play from', () => {
         const on = handlers();
         const { pointer } = mount(on);
         pointer.click(nowhere.x, nowhere.y);
         expect(on.onBlank).toHaveBeenCalledTimes(1);
-        const [at, ms] = on.onBlank.mock.calls[0] as [{ date: number; step: number }, number];
+        const [at] = on.onBlank.mock.calls[0] as [{ date: number; step: number }];
         // Eight seconds in is the eighth beat after the first, at a beat a second.
         expect(at.date).toBe(5040);
-        expect(ms).toBe(8000);
+        // The line is the ruler's to set.
         expect(on.onSeek).not.toHaveBeenCalled();
         expect(on.onPick).not.toHaveBeenCalled();
         // What is written there is written where the click was.
         const { wordsOf } = mount({ remarks: [{ ...remark('there', 'from here on', whole), at }] });
         expect(wordsOf('there').x + 4).toBeCloseTo(nowhere.x, 6);
         expect(wordsOf('there').cy).toBeCloseTo(nowhere.y, 0);
-    });
-
-    it('seeks on a click on nothing where nothing can be written about it', () => {
-        const on = handlers();
-        const { pointer } = mount({ ...on, onBlank: undefined });
-        pointer.click(nowhere.x, nowhere.y);
-        expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(8000);
     });
 
     it('seeks from the ruler, and takes any stroke along it for a passage', () => {
@@ -797,7 +790,7 @@ describe('DescribeRoll in the viewer', () => {
         expect(on.onPick).not.toHaveBeenCalled();
     });
 
-    it('still calls up a remark, says which one the pointer is on, and seeks', () => {
+    it('still calls up a remark, says which one the pointer is on, and seeks from the ruler', () => {
         const on = handlers();
         const { pointer, boxOf, one } = mount({ ...on, editable: false });
         fireEvent.pointerEnter(one('[data-words="passage"]'));
@@ -807,9 +800,12 @@ describe('DescribeRoll in the viewer', () => {
         pointer.click(band.cx, band.cy, undefined, one('[data-remark="passage"] rect'));
         expect(on.onHover).toHaveBeenCalledExactlyOnceWith('passage');
         expect(on.onRemark.mock.calls).toEqual([['passage'], ['all'], ['passage']]);
-        pointer.click(800, 300);
+        pointer.click(800, 5);
         expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(8000);
-        // A click on nothing begins no remark.
-        expect(on.onBlank).not.toHaveBeenCalled();
+        // A click on nothing is reported as one, and does not set the line: the desk puts away
+        // what is called up, and begins no remark for a reader who may not write.
+        pointer.click(800, 300);
+        expect(on.onBlank).toHaveBeenCalledTimes(1);
+        expect(on.onSeek).toHaveBeenCalledTimes(1);
     });
 });

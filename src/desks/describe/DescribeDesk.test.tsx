@@ -1360,18 +1360,42 @@ describe('the describe desk lets the roll be heard', () => {
         expect(desk.piano.toggle).not.toHaveBeenCalled();
     });
 
-    it('sets the line where nothing is clicked, and draws it there', async () => {
+    it('sets the line where the ruler is clicked, and draws it there', async () => {
         const desk = mount();
         await drawn();
         expect(document.querySelector('[data-playhead]')).toBeNull();
-        desk.click(350, desk.boxOf('low').cy - 60);
+        desk.click(350, 5);
         expect(desk.piano.seek).toHaveBeenCalledExactlyOnceWith(3500);
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(350.5 0)');
-        // And a remark about the whole piece is begun there.
-        expect(desk.pen().placeholder).toBe('about the whole piece…');
         // The line is followed without the desk being drawn again: it is a store.
         act(() => desk.piano.setLine(4200));
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(420.5 0)');
+    });
+
+    it('leaves the line where it is when a remark about the whole piece is begun on the paper', async () => {
+        const desk = mount();
+        await drawn();
+        desk.blank();
+        expect(desk.pen().placeholder).toBe('about the whole piece…');
+        expect(desk.piano.seek).not.toHaveBeenCalled();
+        expect(document.querySelector('[data-playhead]')).toBeNull();
+    });
+
+    it('sets the line from the ruler whatever is called up or being written, and leaves both as they are', async () => {
+        const desk = mount({ calls: [describeCall('kept', 'steady throughout')] });
+        await drawn();
+        fireEvent.click(screen.getByText('steady throughout'));
+        desk.click(350, 5);
+        expect(desk.piano.seek).toHaveBeenLastCalledWith(3500);
+        expect(document.querySelector('[data-remark-card]')).not.toBeNull();
+        // The paper puts it away, and then begins a remark.
+        desk.blank();
+        expect(document.querySelector('[data-remark-card]')).toBeNull();
+        desk.blank();
+        fireEvent.change(desk.pen(), { target: { value: 'half written' } });
+        desk.click(420, 5);
+        expect(desk.piano.seek).toHaveBeenLastCalledWith(4200);
+        expect(desk.pen()).toHaveValue('half written');
     });
 
     it('switches what is heard, and how strongly a remark is brought out', async () => {
