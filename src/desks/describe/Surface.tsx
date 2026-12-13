@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Box, LinearProgress, Slider, Typography } from '@mui/material';
+import { Box, LinearProgress, Typography } from '@mui/material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
-import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
+import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
@@ -404,28 +404,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
-                {/* What is heard, and Play, are the app bar's: see the options offered above. */}
-                <ToolGroup label="Hear">
-                    <ToolLabel>bring out</ToolLabel>
-                    <Slider
-                        size="small"
-                        min={1}
-                        max={1.9}
-                        step={0.1}
-                        value={playback.strength}
-                        onChange={(_, strength) => playback.setStrength(strength as number)}
-                        // While it moves the notes go where the rendering now has them; let go,
-                        // the remark it acts on is played again, to hear what was set.
-                        onChangeCommitted={() => {
-                            const acted = playback.brought ?? called;
-                            if (acted !== null) playback.bring(acted);
-                        }}
-                        valueLabelDisplay="auto"
-                        valueLabelFormat={(strength) => `×${strength.toFixed(1)}`}
-                        aria-label="Bring out"
-                        sx={{ width: 72, mx: 0.5 }}
-                    />
-                </ToolGroup>
+                {/* What is heard, and Play, are the app bar's: see the options offered above. How
+                    strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
                 </ToolGroup>
@@ -490,6 +470,10 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     onReplace={() => told.replace(openRemark.id)}
                                     onKeep={() => told.keep(openRemark.id)}
                                     onOpenCall={focusCall}
+                                    strength={playback.strength}
+                                    onStrength={playback.setStrength}
+                                    // Let go, the remark is played again, to hear what was set.
+                                    onStrengthSet={() => playback.bring(openRemark.id)}
                                 />
                             ) : undefined
                         }
