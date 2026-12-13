@@ -51,7 +51,7 @@ export class DeskErrorBoundary extends Component<Props, State> {
             <Alert severity="error" sx={{ m: 2 }}>
                 <AlertTitle>This desk could not draw</AlertTitle>
                 <Stack spacing={1} alignItems="flex-start">
-                    <span>Your work is still loaded — save it.</span>
+                    <span>Your work is still loaded. Save it.</span>
                     <code style={{ fontSize: 12, opacity: 0.8 }}>{error.message}</code>
                     <Button size="small" onClick={() => this.setState({ error: null })}>
                         Try again

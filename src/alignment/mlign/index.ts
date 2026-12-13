@@ -267,8 +267,8 @@ export async function alignScoreToPerformance(
     if (!options.allowMismatch && wasWindowed && unanchored * 2 > windows.length) {
         throw new MismatchedPairError(
             "This performance does not look like a recording of this score: most of the score " +
-                "has nothing in it that lines up. Check the MIDI file belongs to this score — " +
-                "if it is a recording of one passage only, aligning anyway will work, but it " +
+                "has nothing in it that lines up. Check the MIDI file belongs to this score. " +
+                "If it is a recording of one passage only, aligning anyway will work, but it " +
                 "will be slow.",
             windows.length,
             unanchored
@@ -439,7 +439,7 @@ function isModelPitch(pitch: number): boolean {
  */
 export function checkScore(mei: string): string | undefined {
     if (mei.trim().length === 0) {
-        return "That score file is empty — no notes could be read from it. Choose an MEI file with music in it.";
+        return "That score file has no notes in it. Choose an MEI file with music in it.";
     }
 
     const doc = new DOMParser().parseFromString(mei, "application/xml");

@@ -194,7 +194,7 @@ export const useSampleLoading = (): SampleLoading => {
 export const sampleLoadingHint = ({ failed, percent }: SampleLoading, pending = false) =>
     failed
         ? 'The piano samples could not be loaded'
-        : `Loading piano samples — ${String(percent)}%${pending ? ', then playing' : ''}`
+        : `Loading piano samples (${String(percent)}%)${pending ? ', then playing' : ''}`
 
 /**
  * How many plays have been refused for want of samples.

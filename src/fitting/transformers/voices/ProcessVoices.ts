@@ -149,7 +149,7 @@ export class ProcessVoices extends AbstractTransformer<ProcessVoicesOptions> {
     for (const part of parts) {
       if (!Number.isInteger(part.number) || part.number < 1) {
         console.error(
-          `ProcessVoices: part number ${String(part.number)} is not a part — there is no scope ${String(part.number - 1)}`,
+          `ProcessVoices: part number ${String(part.number)} is not a part. There is no scope ${String(part.number - 1)}.`,
         );
       }
       // `Alignment.build` writes `midiChannel: number - 1` with no channel-10 skip, unlike
@@ -162,7 +162,7 @@ export class ProcessVoices extends AbstractTransformer<ProcessVoicesOptions> {
       }
       if (part.number > MIDI_CHANNELS) {
         console.error(
-          `ProcessVoices: part ${String(part.number)} has no MIDI channel — there are ${String(MIDI_CHANNELS)}`,
+          `ProcessVoices: part ${String(part.number)} has no MIDI channel. There are only ${String(MIDI_CHANNELS)}.`,
         );
       }
       if (seen.has(part.number)) {
