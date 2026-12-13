@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import type { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { getDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
@@ -21,6 +22,7 @@ import { TempoVariance } from "./TempoVariance";
 import { TemporalSpreadInstruction } from "./TemporalSpreadInstruction";
 import { useTimeMapping } from "../../hooks/useTimeMapping";
 import { useCallSelection } from "../../hooks/CallSelection";
+import { useCallMenu } from "../../components/CallMenu";
 import { isCallOf } from "../../fitting/calls";;
 import { useNumberField } from "../../hooks/useNumberField";
 import { SilentOrnaments } from "../SilentOrnaments";
@@ -61,6 +63,14 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
      */
     const [currentGroup, setCurrentGroup] = useState<string>()
     const [placement, setPlacement] = useState<ArpeggioPlacement>('estimate');
+    useHotkeys(
+        'escape',
+        () => {
+            setCurrentDate(undefined);
+            setCurrentGroup(undefined);
+        },
+        { enabled: currentDate !== undefined || currentGroup !== undefined },
+    );
 
     /**
      * How long a chord's roll has to be, in ms, before the default insert writes a spread for it.
@@ -77,6 +87,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
     const stretchX = usePhysicalZoom()
     const { tickToSeconds } = useTimeMapping(msm)
     const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { forElement } = useCallMenu()
 
     // Scoped, and it has to be: `InsertTemporalSpread` writes one default per part, so a lookup
     // by name alone reports part 1's default while part 2 is on screen. Under the old flip button
@@ -360,8 +371,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 // the call that wrote it, where one has.
                                 const written = writtenFigure(figure.principal)?.id
                                 return (
+                                    <g key={`graceFigure_${figure.group}`} onContextMenu={forElement(written)}>
                                     <GraceSpread
-                                        key={`graceFigure_${figure.group}`}
                                         figure={figure}
                                         notes={figure.notes}
                                         stretch={stretchX}
@@ -378,6 +389,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                             : undefined}
                                         evidence={figure.ids.some(id => activeEvidence.has(id))}
                                     />
+                                    </g>
                                 )
                             })}
                         </g>
@@ -392,8 +404,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                         {tickToSeconds && tickBasedSpreads.length > 0 && (
                             <g transform={`translate(0, ${height + 10})`}>
                                 {tickBasedSpreads.map((ornament, index) => (
+                                    <g key={`spreadInstruction_${ornament.id ?? `${ornament.date}_${index}`}`} onContextMenu={forElement(ornament.id)}>
                                     <TemporalSpreadInstruction
-                                        key={`spreadInstruction_${ornament.id ?? `${ornament.date}_${index}`}`}
                                         ornament={ornament}
                                         spread={ornament.def}
                                         frame={ornament.frame}
@@ -411,6 +423,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                         beatLength={beatLength.value}
                                         refBPM={averageBPM}
                                     />
+                                    </g>
                                 ))}
                             </g>
                         )}

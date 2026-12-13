@@ -18,8 +18,14 @@ interface EditorHotkeysProps {
  * are render-null components for the same reason.
  *
  * One file so that something answers "what keys does the editor have", and so that no binding
- * exists only while a toolbar happens to be mounted. In the viewer only Space is bound: the rest
- * edit, save or open, and the viewer does none of the three.
+ * exists only while a toolbar happens to be mounted. In the viewer only Space and Escape are
+ * bound: the rest edit, save or open, and the viewer does none of the three. A desk binds keys of
+ * its own beside these, Escape among them for whatever it has in hand.
+ *
+ * ## Escape
+ *
+ * Lets go of the selected calls, in either mode. A menu or dialog answers Escape first and stops
+ * it, so closing one keeps the selection it was opened over.
  *
  * ## Backspace
  *
@@ -38,7 +44,7 @@ interface EditorHotkeysProps {
  */
 export const EditorHotkeys = ({ onSave, onOpen }: EditorHotkeysProps) => {
     const { undo, redo } = useWorkDocument();
-    const { activeCallIds, removeActiveCalls } = useCallSelection();
+    const { activeCallIds, setActiveCallIds, removeActiveCalls } = useCallSelection();
     const editable = useEditable();
     const editing = { preventDefault: true, enabled: editable };
 
@@ -57,6 +63,10 @@ export const EditorHotkeys = ({ onSave, onOpen }: EditorHotkeysProps) => {
         { enabled: editable },
         [activeCallIds, removeActiveCalls],
     );
+
+    useHotkeys('escape', () => setActiveCallIds(new Set()), { enabled: activeCallIds.size > 0 }, [
+        setActiveCallIds,
+    ]);
 
     // Space is the app bar's Play: see the hook, which tests that mount a desk alone bind too.
     useSpaceToPlay();

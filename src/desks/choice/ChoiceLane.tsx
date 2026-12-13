@@ -2,6 +2,7 @@ import { useState, type MouseEvent } from "react"
 import { Box, Tooltip } from "@mui/material"
 import { Close } from "@mui/icons-material"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { BAR, FONT, HANDLE, INSET, PAD, ROW, listed, type LaidChoice } from "./choiceLane"
 
@@ -33,6 +34,7 @@ interface ChoiceLaneProps {
 export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: ChoiceLaneProps) => {
     const editable = useEditable()
     const { activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } = useCallSelection()
+    const { forCall } = useCallMenu()
     const [hovered, setHovered] = useState<LaidChoice>()
 
     if (height === 0) return null
@@ -122,6 +124,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                                 aria-pressed={selected}
                                 aria-label={said}
                                 onClick={select(call)}
+                                onContextMenu={forCall(call)}
                                 onMouseEnter={() => setHovered(mark)}
                                 onMouseLeave={() => setHovered(undefined)}
                                 sx={{
@@ -168,6 +171,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                                     component='span'
                                     aria-hidden
                                     onClick={inside ? undefined : select(call)}
+                                    onContextMenu={inside ? undefined : forCall(call)}
                                     sx={inside ? undefined : { pointerEvents: 'auto', cursor: 'pointer' }}
                                 >
                                     {label}

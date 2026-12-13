@@ -36,6 +36,7 @@ export default tseslint.config(
           // of the rule still catching the case it is for: a component file that also exports
           // something stateful.
           allowExportNames: [
+            'useCallMenu',
             'useCallSelection',
             'useFollowBack',
             'useMode',

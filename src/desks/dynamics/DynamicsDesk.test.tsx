@@ -248,5 +248,21 @@ describe('pencilling in a guide', () => {
 
         fireEvent.keyDown(window, { key: 'ArrowUp' });
         expect(guide()).toBeCloseTo(at.get(60)! - (at.get(60)! - at.get(65)!) / 5);
+
+        // Escape lets go of it: the guide stays, and the arrows no longer move it.
+        fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+        fireEvent.keyDown(window, { key: 'ArrowUp' });
+        expect(guide()).toBeCloseTo(at.get(60)! - (at.get(60)! - at.get(65)!) / 5);
+    });
+
+    it('switches between Insert and Guide on G', () => {
+        mount();
+        const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+        fireEvent.keyDown(document, { key: 'g', code: 'KeyG' });
+        expect(pressed('Guide')).toBe('true');
+
+        fireEvent.keyDown(document, { key: 'g', code: 'KeyG' });
+        expect(pressed('Insert')).toBe('true');
     });
 });

@@ -140,7 +140,7 @@ interface DescribeSurfaceProps {
  */
 export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, services }: DescribeSurfaceProps) => {
     const editable = useEditable();
-    const { focusCall } = useCallSelection();
+    const { focusCall, activeCallIds } = useCallSelection();
     const { alignment, run, remarks, places, asked } = told;
 
     // -----------------------------------------------------------------------------------------
@@ -325,6 +325,16 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             if (called !== null) close();
             else setDraft(null);
         },
+        [called, open, hovered, playback],
+    );
+    // Backspace deletes the remark called up, as it deletes selected calls elsewhere; with calls
+    // selected it is theirs (`EditorHotkeys`), so that one press never takes both.
+    useHotkeys(
+        ['backspace', 'delete'],
+        () => {
+            if (called !== null) remove(called);
+        },
+        { enabled: editable && called !== null && activeCallIds.size === 0, preventDefault: true },
         [called, open, hovered, playback],
     );
 

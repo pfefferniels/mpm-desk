@@ -917,6 +917,21 @@ describe('the describe desk and the expert', () => {
         expect(desk.calls().map((call) => call.id)).toEqual(['gone', 'gone.0.0', 'gone.1.0', 'stays', 'stays.0.0']);
     });
 
+    it('deletes the remark called up on Backspace', async () => {
+        const desk = mount({
+            calls: [
+                describeCall('gone', 'steady', { model: 'someone', steps: [TEMPO] }),
+                describeCall('stays', 'and this', { model: 'someone', steps: [TEMPO] }),
+            ],
+        });
+        await drawn();
+        await waitFor(() => expect(desk.calls()).toHaveLength(4));
+        callUp('steady');
+        fireEvent.keyDown(document.body, { key: 'Backspace', code: 'Backspace' });
+        expect(desk.calls().map((call) => call.id)).toEqual(['stays', 'stays.0.0']);
+        expect(document.querySelector('[data-remark-card]')).toBeNull();
+    });
+
     it('forgets what was being asked of a remark that is deleted', async () => {
         const desk = await asking();
         callUp('steady throughout');

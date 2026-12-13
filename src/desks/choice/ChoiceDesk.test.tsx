@@ -1126,6 +1126,17 @@ describe('what differs between the readings', () => {
         expect(at()).toBe('1');
     });
 
+    it('goes there on ] and back on [', () => {
+        const { container } = mount({ moved });
+        const at = () => container.querySelector('rect[data-at]')?.getAttribute('data-place');
+
+        fireEvent.keyDown(document, { key: ']', code: 'BracketRight' });
+        fireEvent.keyDown(document, { key: ']', code: 'BracketRight' });
+        expect(at()).toBe('1');
+        fireEvent.keyDown(document, { key: '[', code: 'BracketLeft' });
+        expect(at()).toBe('0');
+    });
+
     it('has nowhere to go where the readings agree throughout', () => {
         const { container, bar } = mount();
 

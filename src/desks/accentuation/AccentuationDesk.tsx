@@ -22,6 +22,7 @@ import { NameDialog } from "./NameDialog";
 import { Preview } from "./Preview";
 import { useSymbolicZoom } from "../../hooks/ZoomProvider";
 import { useCallSelection } from "../../hooks/CallSelection";
+import { useCallMenu } from "../../components/CallMenu";
 import { useEditable } from "../../hooks/Editing";
 import { svgPoint } from "../../utils/svgPoint";
 import { afterClick, fittable, isPending, type Candidate, type Cell } from "./candidate";
@@ -96,6 +97,7 @@ const extractDynamicsSegments = (msm: Alignment, part: Scope, residual: Residual
  */
 export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertMetricalAccentuation | MergeMetricalAccentuations>) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
     const { play, stop } = usePiano()
     const { slice } = useNotes()
@@ -427,34 +429,35 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
 
                 {patterns.map((pattern) => {
                     return (
-                        <Pattern
-                            key={`cell_${pattern.id}`}
-                            pattern={pattern}
-                            stretchX={stretchX}
-                            stretchY={stretchY}
-                            getScreenY={getScreenY}
-                            signature={msm.timeSignatureAt(pattern.date)}
-                            onClick={(e) => {
-                                // The plot underneath turns a click into a candidate. This one
-                                // is spoken for.
-                                e.stopPropagation()
-                                if (e.shiftKey && editable) {
-                                    if (selectedPatterns.includes(pattern)) {
-                                        setSelectedPatterns(selectedPatterns.filter(p => p !== pattern))
+                        <g key={`cell_${pattern.id}`} onContextMenu={forElement(pattern.id)}>
+                            <Pattern
+                                pattern={pattern}
+                                stretchX={stretchX}
+                                stretchY={stretchY}
+                                getScreenY={getScreenY}
+                                signature={msm.timeSignatureAt(pattern.date)}
+                                onClick={(e) => {
+                                    // The plot underneath turns a click into a candidate. This one
+                                    // is spoken for.
+                                    e.stopPropagation()
+                                    if (e.shiftKey && editable) {
+                                        if (selectedPatterns.includes(pattern)) {
+                                            setSelectedPatterns(selectedPatterns.filter(p => p !== pattern))
+                                        }
+                                        else {
+                                            setSelectedPatterns([...selectedPatterns, pattern])
+                                        }
                                     }
-                                    else {
-                                        setSelectedPatterns([...selectedPatterns, pattern])
+                                    else if (pattern.id !== undefined) {
+                                        // `@xml:id` is optional on an espressivo instruction, so
+                                        // the round trip between a drawn pattern and the call that
+                                        // wrote it is guarded. Every one the chain writes has one.
+                                        setActiveElement(pattern.id)
                                     }
-                                }
-                                else if (pattern.id !== undefined) {
-                                    // `@xml:id` is optional on an espressivo instruction, so
-                                    // the round trip between a drawn pattern and the call that
-                                    // wrote it is guarded. Every one the chain writes has one.
-                                    setActiveElement(pattern.id)
-                                }
-                            }}
-                            selected={selectedPatterns.includes(pattern) || (pattern.id !== undefined && activeElements.includes(pattern.id))}
-                        />
+                                }}
+                                selected={selectedPatterns.includes(pattern) || (pattern.id !== undefined && activeElements.includes(pattern.id))}
+                            />
+                        </g>
                     )
                 })}
 

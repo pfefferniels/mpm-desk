@@ -37,6 +37,9 @@ export interface Correction {
     edit?: 'points' | 'change';
 }
 
+/** What editing a correction does, as a button or menu entry says it. */
+export const editLabel = (edit: 'points' | 'change') => (edit === 'points' ? 'Edit points' : 'Edit amount');
+
 const signed = (n: number) => `${n > 0 ? '+' : ''}${String(n)}`;
 
 /** Two decimals at most, which is as fine as anything on either plot can be read. */

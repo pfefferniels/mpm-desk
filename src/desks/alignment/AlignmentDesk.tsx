@@ -43,6 +43,7 @@ import { recordingOption, useRecordingPlayback } from './useRecordingPlayback';
 import { useTransportOptions } from '../../hooks/Transport';
 import { momentOf } from './momentOf';
 import { sameDocument } from '../../mei/sameDocument';
+import { useStepKeys } from '../../hooks/useStepKeys';
 
 /**
  * The score as it was played.
@@ -856,6 +857,7 @@ export const AlignmentDesk = () => {
         },
         [onPage, selected],
     );
+    useStepKeys(step);
 
     /**
      * Open the card at the note it is about.
@@ -991,7 +993,8 @@ export const AlignmentDesk = () => {
                     />
                     <ToolbarButton
                         icon={<NavigateBefore fontSize="small" />}
-                        tooltip="Previous"
+                        label="Previous"
+                        tooltip="Previous ([)"
                         disabled={counts.total === 0}
                         onClick={() => {
                             step(-1);
@@ -999,7 +1002,8 @@ export const AlignmentDesk = () => {
                     />
                     <ToolbarButton
                         icon={<NavigateNext fontSize="small" />}
-                        tooltip="Next"
+                        label="Next"
+                        tooltip="Next (])"
                         disabled={counts.total === 0}
                         onClick={() => {
                             step(1);

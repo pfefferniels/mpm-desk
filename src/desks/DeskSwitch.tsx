@@ -365,6 +365,7 @@ export const correspondingDesks: DeskEntry[] = [
             actions: [
                 { gesture: 'Click a coloured note', does: 'write it another way' },
                 { gesture: '← →, + −', does: 'move the open note; make it longer or shorter' },
+                { gesture: '[ ]', does: 'go to the previous or next alteration' },
             ],
         },
     },
@@ -381,6 +382,7 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: 'Shift-click a later note or press', does: 'reach the scope to it', edits: true },
                 { gesture: 'Click a reading', does: 'open the roll symbol that sounds it', viewOnly: true },
                 { gesture: '1–9', does: 'turn to that reading; after the last, to the base text' },
+                { gesture: '[ ]', does: 'go to the previous or next difference' },
             ],
             key: [
                 { mark: 'Thin grey bar', means: `the readings agree, within ${AGREE_MS} ms` },
@@ -467,6 +469,7 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: 'Shift-click a note', does: 'add it to what is in hand, or let it go', edits: true },
                 { gesture: 'Type', does: 'start a remark', edits: true },
                 { gesture: 'Rest on a remark', does: 'hear what it wrote brought out' },
+                { gesture: 'Backspace', does: 'delete the remark called up', edits: true },
             ],
         },
         // The roll is the recording, and a remark is fitted to it: with the readings still side
@@ -593,6 +596,7 @@ export const correspondingDesks: DeskEntry[] = [
             summary: 'Each chord from its score date to where it was played.',
             actions: [
                 { gesture: 'Click twice', does: 'mark a frame', edits: true },
+                { gesture: 'c', does: 'combine similar neighbours', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -615,6 +619,7 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: 'Drag across the plot', does: 'fit a curve between two anchors', edits: true },
                 { gesture: 'Click in Guide mode', does: 'pencil in a guide', edits: true },
                 { gesture: '↑ ↓', does: 'nudge the guide last picked', edits: true },
+                { gesture: 'g', does: 'switch between Insert and Guide', edits: true },
                 { gesture: 'Shift+Alt-click a guide', does: 'remove it', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
@@ -693,6 +698,7 @@ export const correspondingDesks: DeskEntry[] = [
             summary: 'Each recorded press, with the movements written below.',
             actions: [
                 { gesture: 'Click a press', does: 'write it as movements', edits: true },
+                { gesture: 'g', does: 'switch between Trace and Guide', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
