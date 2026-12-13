@@ -50,7 +50,7 @@ const REMARKS = [
     { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: say('release f and c′ early', 'f und c′ früh wegnehmen') },
     // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
     { kind: 'span', from: 2520, to: 5760, text: say('cresc.', 'cresc.') },
-    { kind: 'span', from: 2520, to: 4320, text: say('slight overlegato', 'leichtes überlegato') },
+    { kind: 'span', from: 2520, to: 4320, text: say('slight overlegato', 'leichtes Überlegato') },
 ];
 
 /** Onsets of the notes of the opening, from the roll (see _demo_notes.ts). */
