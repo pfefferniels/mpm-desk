@@ -187,7 +187,7 @@ export const DescribeRoll = ({
     const scale = useMemo(() => scaleOf(notes.map((note) => note.played.velocity)), [notes]);
     const end = useMemo(() => endOf(notes, bars), [notes, bars]);
     const pedalRows = useMemo(() => pedalRowsOf(pedals), [pedals]);
-    const gutter = gutterOf(true, notation.signature);
+    const gutter = gutterOf(notation.signature);
 
     // The remarks about the whole piece, in rows over the roll, with one spare for the next.
     const widths = useMemo(

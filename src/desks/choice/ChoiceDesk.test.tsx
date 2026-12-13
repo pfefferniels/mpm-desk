@@ -319,7 +319,7 @@ describe('where a note is drawn down the roll', () => {
         // The roll is as tall as the box it is drawn in, which a page lays out and jsdom does not.
         const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
         try {
-            const { container, bar } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
+            const { container } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
 
             // The readings of the C differ: a bar each, one under the other.
             const [first, second] = spans(container, 'a');
@@ -342,11 +342,6 @@ describe('where a note is drawn down the roll', () => {
             expect(Math.max(...spans(container, 'c').map((span) => span.bottom))).toBeLessThan(first!.top);
             expect(Math.abs(octave('C4') - middle(spans(container, 'a')))).toBeLessThan(1);
             expect(Math.abs(octave('C5') - middle(spans(container, 'd')))).toBeLessThan(1);
-
-            // Key by key, the C sharp has a row of its own over the C, and no sharp.
-            fireEvent.click(within(bar).getByRole('button', { name: 'Notes by their spelling' }));
-            expect(middle(spans(container, 'b'))).toBeLessThan(Math.min(...spans(container, 'a').map((span) => span.top)));
-            expect(container.querySelector('[data-accidental]')).toBeNull();
         } finally {
             tall.mockRestore();
         }

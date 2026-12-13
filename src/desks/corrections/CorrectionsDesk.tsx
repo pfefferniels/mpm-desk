@@ -17,7 +17,6 @@ import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
 import { PlotSwitch, type Plot } from '../PlotSwitch';
 import { usePlotInFront } from '../usePlotInFront';
-import { SpelledToggle } from '../pitch/SpelledToggle';
 import { selectorWords } from '../selection';
 import { coveredBy, useEventSelection } from './useEventSelection';
 import { useCorrectionDeltas } from './useCorrectionDeltas';
@@ -209,8 +208,6 @@ export const CorrectionsDesk = ({
 
     // Which plot is in front, and so which of the recording's properties is being corrected.
     const [plot, setPlot] = usePlotInFront(plotOf, 'velocity');
-    // How the timing roll draws its notes: kept here, so that it outlasts a turn on the velocity plot.
-    const [spelled, setSpelled] = useState(true);
     const [draft, setDraft] = useState<Draft>();
     const [pending, setPending] = useState<Pending>();
     const [expanding, setExpanding] = useState(false);
@@ -492,11 +489,6 @@ export const CorrectionsDesk = ({
 
                 <HearTools playback={playback} />
 
-                {plot === 'timing' && (
-                    <ToolGroup label="Roll">
-                        <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                    </ToolGroup>
-                )}
 
                 {editable && (
                     <ToolGroup>
@@ -618,7 +610,6 @@ export const CorrectionsDesk = ({
                     lineGhosts={lineGhosts}
                     editable={editable}
                     evidence={activeEvidence}
-                    spelled={spelled}
                 />
             )}
             </Box>

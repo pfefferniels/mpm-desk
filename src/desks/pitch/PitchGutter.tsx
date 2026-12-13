@@ -14,14 +14,14 @@ interface PitchGutterProps {
 }
 
 /**
- * Beside a roll, where it stays when the roll is scrolled: the name of every C on its row, and by
- * spelling, the key signature the accidentals on the roll are drawn against.
+ * Beside a roll, where it stays when the roll is scrolled: the name of every C on its row, and the
+ * key signature the accidentals on the roll are drawn against.
  *
  * As wide as `gutterOf` says, and drawn in the Desk's own chrome, as the describe desk's gutter is.
  */
 export const PitchGutter = ({ rows, signature, signatureY, height }: PitchGutterProps) => {
     const { palette } = useTheme();
-    const width = gutterOf(rows.spelled, signature);
+    const width = gutterOf(signature);
     return (
         <svg data-layer="pitch-gutter" width={width} height={height} viewBox={[0, 0, width, height].join(' ')} style={{ flex: '0 0 auto', display: 'block' }} aria-hidden>
             <path d={`M${String(width - 0.5)} 0V${String(height)}`} stroke={palette.divider} />
@@ -43,7 +43,7 @@ export const PitchLabels = ({ rows, signature, signatureY, left = 0 }: PitchLabe
     const { palette, typography } = useTheme();
     return (
         <g data-layer="pitch-labels" transform={left === 0 ? undefined : `translate(${String(left)} 0)`}>
-            {rows.spelled && <KeySignature signature={signature} y={signatureY} size={accidentalSize(rows.rowHeight)} fill={palette.text.secondary} />}
+            <KeySignature signature={signature} y={signatureY} size={accidentalSize(rows.rowHeight)} fill={palette.text.secondary} />
             <OctaveNames rows={rows} fill={palette.text.disabled} fontFamily={typography.fontFamily} />
         </g>
     );

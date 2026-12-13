@@ -11,7 +11,6 @@ import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { rangeCovering } from "../dateRange"
 import { selectNotes, selectorWords } from "../selection"
-import { SpelledToggle } from "../pitch/SpelledToggle"
 import { useEditable } from "../../hooks/Editing"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useScoreDocument } from "../../hooks/ScoreDocument"
@@ -118,8 +117,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     const takenVelocity = useMemo(() => takenVelocities(recorded, msm), [recorded, msm])
     const presses = useMemo(() => pressStates(recorded, msm), [recorded, msm])
 
-    // How the roll draws its notes: by spelling, or key by key.
-    const [spelled, setSpelled] = useState(true)
 
     const [scope, setScope] = useState<Scope>()
     const [choosing, setChoosing] = useState(false)
@@ -318,10 +315,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                     heard from its line in the legend as well. */}
                 <HearTools playback={playback} />
 
-                <ToolGroup label='Roll'>
-                    <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                </ToolGroup>
-
                 {/*
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
                     selected: a choice with no scope is the documented way to take a reading for the
@@ -366,7 +359,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                     pressStates={presses}
                     selectedPresses={selectedPresses}
                     onPress={editable ? onPress : undefined}
-                    spelled={spelled}
                 />
             </Box>
 

@@ -28,7 +28,7 @@ import { bracketsReach, runsOf } from "./brackets"
 import { BRACE, BRACE_GAP, ENDS, HALO, READING_GAP, bracePath, endsPath, signedMs } from "./stack"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchLabels } from "../pitch/PitchGutter"
-import { gutterOf, notationOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
+import { gutterOf, notationOf, pitchedOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
 import { accidentalSize } from "../pitch/smufl"
 import { accidentalOf } from "../pitch/staff"
 
@@ -485,8 +485,6 @@ interface ReadingsRollProps extends ReadingsPlotProps {
     selectedPresses: ReadonlySet<string>
     /** Scopes a choice of the pedalling to the press. Absent in the viewer. */
     onPress?: (e: MouseEvent<Element>, pedal: AlignedPedal) => void
-    /** By their spelling, a row to each staff position, or key by key: see `../pitch/rows.ts`. */
-    spelled?: boolean
 }
 
 /** Behind each place where the readings differ, across the whole height of the plot. */
@@ -535,7 +533,7 @@ const TAIL = 10
  *
  * The notes stand on the Desk's rows, as on the describe desk's roll (`../pitch/rows.ts`): by
  * their spelling, a row to each staff position from the lowest note to the highest, the name of
- * every C beside them and a line under it; or key by key. The rows share out what the window
+ * every C beside them and a line under it. The rows share out what the window
  * leaves under the choices, down to the pedals.
  */
 export const ReadingsRoll = ({
@@ -555,7 +553,6 @@ export const ReadingsRoll = ({
     pressStates,
     selectedPresses,
     onPress,
-    spelled = true,
 }: ReadingsRollProps) => {
     const stretchX = usePhysicalZoom()
     const editable = useEditable()
@@ -607,7 +604,6 @@ export const ReadingsRoll = ({
     const rows = rowsOf({
         top: rollTop + head,
         room: rollHeight - head,
-        spelled,
         reach: notation.reach,
         most: ROW_MOST,
     })
@@ -622,7 +618,7 @@ export const ReadingsRoll = ({
     const level = Math.min(LEVEL_MOST, Math.max(LEVEL_LEAST, rows.rowHeight * LEVEL_SHARE))
     const heightOf = (velocity: number) => level * tallness(loudness, 1, velocity)
     const figureSize = Math.min(11, Math.max(8, rows.rowHeight))
-    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(spelled, notation.signature))
+    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(notation.signature))
 
     const differences = useMemo(
         () => timingDifferences(readings.notes, readings.pedals, sources, taken),
@@ -654,8 +650,8 @@ export const ReadingsRoll = ({
         // sounds has nowhere to be drawn.
         if (!notes || notes.length === 0 || !difference) return []
         const written = writtenOf(notation, pitchedOf(difference.reference))
-        const middle = yOf(rows, rowOf(rows, written))
-        const alter = spelled ? accidentalOf(written, notation.signature) : null
+        const middle = yOf(rows, written.step)
+        const alter = accidentalOf(written, notation.signature)
         const sorted = notes.toSorted((a, b) => order(a) - order(b))
         const merged = isMerged(notes, difference)
         return [{
