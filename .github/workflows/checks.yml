@@ -20,11 +20,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # The tests measure the reconstruction as published, and this repository keeps no copy.
+      # The tests measure the reconstruction as published, and this repository keeps no copy. They
+      # measure it at the commit `welte225.ref` names, not at whatever welte225.org holds now: a
+      # reconstruction published again there changes what the tests read, and must not fail a
+      # deploy here that changed nothing. Moving to a newer one is a change of this repository.
+      - name: Which welte225.org the tests measure
+        id: welte225
+        run: echo "commit=$(tr -d '[:space:]' < welte225.ref)" >> "$GITHUB_OUTPUT"
+
       - name: Checkout welte225.org
         uses: actions/checkout@v7
         with:
           repository: pfefferniels/welte225.org
+          ref: ${{ steps.welte225.outputs.commit }}
           path: welte225.org
 
       - name: Setup Node.js

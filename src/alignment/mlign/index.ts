@@ -439,7 +439,7 @@ function isModelPitch(pitch: number): boolean {
  */
 export function checkScore(mei: string): string | undefined {
     if (mei.trim().length === 0) {
-        return "That score file has no notes in it. Choose an MEI file with music in it.";
+        return "That score file is empty. Choose an MEI file with music in it.";
     }
 
     const doc = new DOMParser().parseFromString(mei, "application/xml");
