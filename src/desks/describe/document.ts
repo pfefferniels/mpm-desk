@@ -1,5 +1,5 @@
 import type { DescriptionRun, Step } from '../../fitting/description/client';
-import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
+import type { DescribedPlace, WrittenAt } from '../../fitting/transformers/description/Describe';
 import { serializeWorkFile, type Call } from '../../model/Work';
 
 /**
@@ -35,6 +35,8 @@ export interface Remark {
      * a remark said of calls made by hand, which is where they are. See `placeOfRemark`.
      */
     about: DescribedPlace | null;
+    /** Where its words were written on the roll, for a remark about the whole piece written at a place. */
+    at: WrittenAt | null;
     /** The model that turned it into steps; null where nothing has yet, or a hand did. */
     model: string | null;
     /** When it was made, ISO 8601. */
@@ -67,6 +69,12 @@ const placeOf = (value: unknown): DescribedPlace | null => {
     };
 };
 
+const atOf = (value: unknown): WrittenAt | null => {
+    if (typeof value !== 'object' || value === null) return null;
+    const { date, step } = value as Partial<WrittenAt>;
+    return Number.isFinite(date) && Number.isFinite(step) ? { date: date as number, step: step as number } : null;
+};
+
 const stepsOf = (value: unknown): Step[] =>
     (Array.isArray(value) ? value : []).flatMap((step: Partial<Step> | null) =>
         typeof step?.name === 'string' ? [{ name: step.name, options: step.options ?? {} }] : [],
@@ -82,6 +90,7 @@ const remarkOf = (call: Call): Remark => ({
     id: call.id,
     text: typeof call.options['text'] === 'string' ? call.options['text'] : '',
     about: placeOf(call.options['about']),
+    at: atOf(call.options['at']),
     model: typeof call.options['model'] === 'string' ? call.options['model'] : null,
     date: typeof call.options['date'] === 'string' ? call.options['date'] : null,
     steps: stepsOf(call.options['steps']),
@@ -155,14 +164,17 @@ export const runKey = (calls: readonly Call[]): string => {
 /**
  * A new remark, as the document first holds it: the words, where it was drawn, and nothing they
  * became. A remark said of calls is drawn nowhere (`about` null): it is where they are.
+ *
+ * @param at where a remark about the whole piece was written on the roll; kept for no other
  */
-export const remarkCall = (id: string, text: string, about: DescribedPlace | null, date: string): Call => ({
+export const remarkCall = (id: string, text: string, about: DescribedPlace | null, date: string, at?: WrittenAt | null): Call => ({
     id,
     name: DESCRIBE,
     options: {
         text,
         // A passage and the piece are told by their stretch; only a set, a box and an arrow name notes.
         ...(about && { about: { ...about, notes: about.kind === 'span' || about.kind === 'piece' ? [] : [...about.notes] } }),
+        ...(at && about?.kind === 'piece' && { at: { date: at.date, step: at.step } }),
         model: null,
         date,
         steps: [],

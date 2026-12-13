@@ -22,7 +22,7 @@ import { DescribeRoll, type DescribeRollProps } from './roll/DescribeRoll';
 import { xOf } from './roll/geometry';
 import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
-import type { About, RemarkState, RollRemark, RollView } from './roll/types';
+import type { About, RemarkState, RollRemark, RollView, WrittenAt } from './roll/types';
 import type { DescribeServices } from './services';
 import { passes, sidesOf } from './sides';
 import type { Remarks } from './useRemarks';
@@ -112,7 +112,8 @@ interface DescribeSurfaceProps {
  * to know MPM. The roll shows the notes as the MPM so far renders them, each over its shadow, the
  * same note as it was played. A stroke or a click says what a remark is about, the pen says it,
  * and an expert turns it into steps of the fitting chain; the document is run again, and the
- * notes go to where it now has them.
+ * notes go to where it now has them. A click on the paper where nothing is begins a remark about
+ * the whole piece, which is written there and stays there.
  *
  * ## What is whose
  *
@@ -147,8 +148,11 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     // The roll
     // -----------------------------------------------------------------------------------------
 
-    /** What is in hand, and what has been written of it so far. */
-    const [draft, setDraft] = useState<{ about: About; text: string } | null>(null);
+    /**
+     * What is in hand, and what has been written of it so far; for a remark about the whole piece,
+     * where on the roll it is written, once the roll has said.
+     */
+    const [draft, setDraft] = useState<{ about: About; at?: WrittenAt; text: string } | null>(null);
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
@@ -185,6 +189,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     text: remark.text,
                     about: places.get(remark.id) ?? wholePiece(end),
                     state: stateOf(remark, run, asked.get(remark.id)),
+                    at: remark.at,
                 })),
         [remarks, onRoll, places, end, run, asked],
     );
@@ -225,17 +230,37 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     };
 
     const stroke = (about: About, additive: boolean) => {
-        if (about.kind === 'piece') {
-            close();
-            setDraft({ about, text: draft?.text ?? '' });
-        } else if (additive) take(about.notes, about.kind, true);
+        if (additive && about.kind !== 'piece') take(about.notes, about.kind, true);
         else {
             close();
             setDraft({ about, text: draft?.text ?? '' });
         }
     };
 
-    /** A click on nothing: what is called up is put away, what is in hand let go, and the line set there. */
+    /**
+     * A click on the paper where nothing is. What is called up is put away; else what is in hand
+     * let go, though what has been written of it is kept and is now about the whole piece, written
+     * there. With nothing in hand, a remark about the whole piece is begun there, and the line is
+     * set there too.
+     */
+    const blank = (at: WrittenAt, ms: number) => {
+        if (called !== null) {
+            close();
+            return;
+        }
+        if (draft) {
+            setDraft(draft.text.trim() === '' ? null : { about: wholePiece(end), at, text: draft.text });
+            return;
+        }
+        setDraft({ about: wholePiece(end), at, text: '' });
+        playback.seek(ms);
+    };
+
+    /** A remark about the whole piece begun at no place, as by typing, is written where the roll puts it. */
+    const place = (at: WrittenAt) =>
+        setDraft((held) => (held && held.about.kind === 'piece' && !held.at ? { ...held, at } : held));
+
+    /** A click on the ruler, or on nothing in the viewer: what is called up is put away, what is in hand let go, and the line set there. */
     const seek = (ms: number) => {
         if (called !== null) {
             close();
@@ -253,7 +278,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const describe = () => {
         const text = draft?.text.trim() ?? '';
         if (!draft || text === '') return;
-        told.make(text, draft.about);
+        told.make(text, draft.about, draft.at);
         setDraft(null);
     };
 
@@ -436,6 +461,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         {...ground}
                         remarks={rollRemarks}
                         draft={editable ? (draft?.about ?? null) : null}
+                        draftAt={editable ? (draft?.at ?? null) : null}
                         lit={lit}
                         evidence={evidence}
                         view={VIEW}
@@ -445,11 +471,13 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         onRemark={callUp}
                         onHover={hover}
                         onSeek={seek}
+                        onBlank={blank}
+                        onPlace={place}
                         pen={
                             editable && draft ? (
                                 <Pen
                                     value={draft.text}
-                                    onChange={(text) => setDraft({ about: draft.about, text })}
+                                    onChange={(text) => setDraft((held) => held && { ...held, text })}
                                     placeholder={askedFor(draft.about, bars ?? [])}
                                     onSend={describe}
                                     onDrop={() => setDraft(null)}

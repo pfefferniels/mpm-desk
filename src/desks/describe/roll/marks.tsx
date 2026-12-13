@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import type { Frame } from './geometry';
-import { BADGE, badgeOf, BRACE, bracePath, LANE, rowY, shown, type Seated } from './shapes';
-import { isFlat, remarkAt, type Drag } from './strokes';
+import { BADGE, badgeOf, BRACE, bracePath, ONWARD, shown, type Seated } from './shapes';
+import { isFlat, type Drag } from './strokes';
 import { DESCRIBED, WORDS_FAMILY, WORDS_SIZE, type Tones } from './tones';
 import type { RollRemark } from './types';
 
@@ -27,12 +27,14 @@ interface WordsProps {
 /**
  * A remark's words, and how it stands: pulsing while it waits to be read, a badge where the
  * expert asks back or something went wrong, struck through when it is set aside, underlined when
- * it is the one in hand.
+ * it is the one in hand. Words about the whole piece end in an arrow in the pencil's colour: they
+ * are written somewhere, and go on past it.
  */
 const Words = ({ remark, x, y, width, ground, lit, tones }: WordsProps) => {
     const badge = badgeOf(remark);
     const muted = remark.state === 'muted';
     const colour = muted ? tones.faint : tones.ink;
+    const onward = remark.about.kind === 'piece';
     const words = width - (badge ? BADGE : 0);
     const line = muted ? y + 1 : y + 9.5;
     return (
@@ -49,6 +51,11 @@ const Words = ({ remark, x, y, width, ground, lit, tones }: WordsProps) => {
                 fill={colour}
             >
                 {shown(remark.text)}
+                {onward && (
+                    <tspan data-onward fill={muted ? tones.faint : tones.pencil}>
+                        {ONWARD}
+                    </tspan>
+                )}
             </text>
             {(muted || lit) && <line x1={x} y1={line} x2={x + words} y2={line} stroke={colour} />}
             {badge && (
@@ -99,7 +106,10 @@ interface RemarksProps {
     tones: Tones;
 }
 
-/** The marks of what is said of passages, of sets of notes and of where the playing goes. */
+/**
+ * The marks of what is said of passages, of sets of notes and of where the playing goes; and,
+ * with no mark, of what is said of the whole piece where it was written.
+ */
 export const Remarks = ({ seated, lit, tones }: RemarksProps) => (
     <g data-layer="remarks">
         {seated.map((seat) => {
@@ -107,7 +117,7 @@ export const Remarks = ({ seated, lit, tones }: RemarksProps) => (
             const active = lit === remark.id;
             return (
                 <g key={remark.id} data-remark={remark.id} data-kind={remark.about.kind} data-state={remark.state} data-lit={active || undefined}>
-                    <Pencil seat={seat} alpha={remark.state === 'muted' ? 0.35 : active ? 1 : 0.7} tones={tones} />
+                    {mark.kind !== 'pin' && <Pencil seat={seat} alpha={remark.state === 'muted' ? 0.35 : active ? 1 : 0.7} tones={tones} />}
                     {/* A brace can be pointed at along all its length; a hull and an arrow only by their words, or no note under them could be reached. */}
                     {mark.kind === 'brace' && (
                         <rect x={spot.xa} y={spot.point - 1} width={spot.xb - spot.xa} height={spot.y - spot.point + 3} fill="transparent" style={{ cursor: 'pointer' }} />
@@ -122,8 +132,6 @@ interface SaidProps {
     seat: Seated<RollRemark>;
     /** How wide its words are, badge included. */
     width: number;
-    /** How far down the scroller the roll begins. */
-    offset: number;
     lit: boolean;
     tones: Tones;
     onHover: (id: string | null) => void;
@@ -139,8 +147,10 @@ interface SaidProps {
  * `Held`): in the middle of the brace while that is in view, at the edge of the window while
  * only part of the brace is, and gone with it. Marks whose stretches overlap are seated at
  * different heights, so words that slide along their own stretch still never meet.
+ *
+ * Words about the whole piece have no stretch but their own, and stay where they were written.
  */
-export const Said = ({ seat, width, offset, lit, tones, onHover, onRemark }: SaidProps) => {
+export const Said = ({ seat, width, lit, tones, onHover, onRemark }: SaidProps) => {
     const { item: remark, spot } = seat;
     if (!spot.words) return null;
     const from = Math.min(spot.xa, spot.words.x - 4);
@@ -148,7 +158,7 @@ export const Said = ({ seat, width, offset, lit, tones, onHover, onRemark }: Sai
     return (
         <div
             data-said={remark.id}
-            style={{ position: 'absolute', left: from, width: to - from, top: offset + spot.words.y - 10, height: 20, display: 'flex', pointerEvents: 'none', zIndex: 1 }}
+            style={{ position: 'absolute', left: from, width: to - from, top: spot.words.y - 10, height: 20, display: 'flex', pointerEvents: 'none', zIndex: 1 }}
         >
             <div style={{ flex: `0 0 ${String(spot.words.x - 4 - from)}px` }} />
             <svg
@@ -213,71 +223,6 @@ export const Preview = ({ drag, arrow, frame, tones }: PreviewProps) => {
         </g>
     );
 };
-
-/** A remark about the whole piece, and where it is written over the roll. */
-export interface Lane {
-    remark: RollRemark;
-    x: number;
-    row: number;
-    width: number;
-}
-
-interface LanesProps {
-    lanes: readonly Lane[];
-    /** How many rows are shown. */
-    rows: number;
-    width: number;
-    lit: string | null;
-    /** The row that waits for the next remark about the whole piece, and what it says while it waits. */
-    prompt: { row: number; text: string | null } | null;
-    tones: Tones;
-    onHover: (id: string | null) => void;
-    onRemark: (id: string) => void;
-    onPrompt: () => void;
-}
-
-/** What is said about the whole piece, in rows above the roll. */
-export const Lanes = ({ lanes, rows, width, lit, prompt, tones, onHover, onRemark, onPrompt }: LanesProps) => (
-    <svg
-        data-layer="lanes"
-        width={width}
-        height={rows * LANE}
-        viewBox={[0, 0, width, rows * LANE].join(' ')}
-        style={{ display: 'block' }}
-        onPointerMove={(event) => onHover(remarkAt(event.target))}
-        onPointerLeave={() => onHover(null)}
-        onClick={(event) => {
-            const remark = remarkAt(event.target);
-            if (remark !== null) onRemark(remark);
-        }}
-    >
-        {prompt && (
-            <g data-prompt onClick={onPrompt} style={{ cursor: 'text' }}>
-                <rect x={0} y={rowY(prompt.row)} width={width} height={LANE} fill="transparent" />
-                {prompt.text !== null && (
-                    <text
-                        x={8}
-                        y={rowY(prompt.row) + 10.5}
-                        dominantBaseline="central"
-                        fontFamily={WORDS_FAMILY}
-                        fontSize={WORDS_SIZE - 1}
-                        fontStyle="italic"
-                        fill={tones.faint}
-                    >
-                        {prompt.text}
-                    </text>
-                )}
-            </g>
-        )}
-        {lanes
-            .filter((lane) => lane.row < rows)
-            .map(({ remark, x, row, width: wide }) => (
-                <g key={remark.id} data-remark={remark.id} data-kind="piece" data-state={remark.state} data-lit={lit === remark.id || undefined}>
-                    <Words remark={remark} x={x} y={rowY(row) + 10} width={wide} ground={false} lit={lit === remark.id} tones={tones} />
-                </g>
-            ))}
-    </svg>
-);
 
 interface HeldProps {
     name: 'pen' | 'popover';

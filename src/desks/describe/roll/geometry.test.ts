@@ -4,6 +4,7 @@ import {
     barLinesOf,
     beatLinesOf,
     clockOf,
+    datingOf,
     describedOf,
     frameOf,
     HEAD,
@@ -18,6 +19,7 @@ import {
     placeNotes,
     rectOf,
     scaleOf,
+    stepAt,
     solid,
     STAFF_STEP,
     tall,
@@ -119,6 +121,11 @@ describe('frameOf, by spelling', () => {
     it('gives a row to every position from the lowest written to the highest, and nothing more', () => {
         const frame = frameFor(piece, 800);
         expect([frame.low, frame.high]).toEqual([17, 40]);
+    });
+
+    it('reads a height back as the staff position there, between the rows and past them too', () => {
+        const frame = frameFor(piece, 800);
+        for (const step of [frame.low - 3, frame.low, 28, 28.5, frame.high, frame.high + 4]) expect(stepAt(frame, yOf(frame, step))).toBeCloseTo(step, 10);
     });
 
     it('draws a key in one place, whichever hand plays it', () => {
@@ -263,6 +270,17 @@ describe('along the roll', () => {
         expect(clock(1080)).toBe(3000);
         expect(clock(2160)).toBe(6000);
         expect(clock(-720)).toBe(0);
+    });
+
+    it('reads a moment back as the score date the beats put there, past both ends as well', () => {
+        const beats = [
+            { date: 0, ms: 1000 },
+            { date: 720, ms: 2000 },
+            { date: 1440, ms: 4000 },
+        ];
+        const [clock, dating] = [clockOf(beats), datingOf(beats)];
+        for (const date of [-720, 0, 360, 1080, 2160]) expect(dating(clock(date))).toBeCloseTo(date, 6);
+        expect(datingOf([])(500)).toBe(500);
     });
 
     it('takes a date for its own time where there are no beats to place it', () => {

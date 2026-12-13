@@ -85,6 +85,12 @@ export const pedalRowsOf = ({ played, rendered }: RollPedals): { kind: PedalKind
         ] as const
     ).filter(({ kind }) => played.some((press) => press.kind === kind) || rendered.some((move) => move.kind === kind));
 
+/**
+ * The staff position at a height of the roll, as a fraction where it falls between two rows: the
+ * inverse of `yOf`, and like it reaching past the rows above and below.
+ */
+export const stepAt = (frame: Frame, y: number): number => frame.high + 0.5 - (y - frame.first) / frame.rowHeight;
+
 /** The top of a pedal row, counted from the first under the notes. */
 export const pedalY = (frame: Frame, row: number): number => frame.bottom + 6 + row * (PEDAL + PEDAL_GAP);
 
@@ -183,6 +189,13 @@ export const clockOf = (beats: readonly { date: number; ms: number }[]): ((date:
     const dates = beats.map((beat) => beat.date);
     const ms = beats.map((beat) => beat.ms);
     return (date) => along(dates, ms, date);
+};
+
+/** Where a moment of the recording falls in the score, as the beats place it: the inverse of `clockOf`. */
+export const datingOf = (beats: readonly { date: number; ms: number }[]): ((ms: number) => number) => {
+    const dates = beats.map((beat) => beat.date);
+    const ms = beats.map((beat) => beat.ms);
+    return (moment) => along(ms, dates, moment);
 };
 
 /** The last moment anything on the roll reaches. */

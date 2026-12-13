@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { DescriptionRun } from '../../fitting/description/client';
 import type { AlignmentData } from '../../fitting/fit.worker';
 import { PULSES_PER_QUARTER } from '../../fitting/ppq';
-import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
+import type { DescribedPlace, WrittenAt } from '../../fitting/transformers/description/Describe';
 import { useEditable } from '../../hooks/Editing';
 import { useScoreDocument } from '../../hooks/ScoreDocument';
 import { useLatest } from '../../hooks/useLatest';
@@ -70,8 +70,11 @@ export interface Remarks {
     asked: ReadonlyMap<string, Asked>;
     /** Whether there is a key, and so an expert to ask. */
     canAsk: boolean;
-    /** Record a remark, and ask the expert what it comes to. */
-    make: (text: string, about: DescribedPlace) => void;
+    /**
+     * Record a remark, and ask the expert what it comes to; one about the whole piece with where
+     * on the roll it was written, if it was written at a place.
+     */
+    make: (text: string, about: DescribedPlace, at?: WrittenAt | null) => void;
     /** Say a remark anew: what it became goes, and it is asked again. */
     reword: (id: string, text: string) => void;
     /** Take a remark out, with everything it became. */
@@ -278,9 +281,9 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         places,
         asked,
         canAsk,
-        make: (text, about) => {
+        make: (text, about, at) => {
             const id = services.newId();
-            const edit = made(migrated(calls), remarkCall(id, text, about, services.now()));
+            const edit = made(migrated(calls), remarkCall(id, text, about, services.now(), at));
             replaceCalls(edit.remove, edit.add);
             if (canAsk) toAsk.current.add(id);
         },

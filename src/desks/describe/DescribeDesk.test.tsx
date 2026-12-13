@@ -444,6 +444,8 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
         fireEvent.pointerDown(roll(), at(x, y, init));
         fireEvent.pointerUp(roll(), at(x, y, init));
     };
+    /** A click on the paper where nothing is, three and a half seconds in: a remark about the whole piece is begun there. */
+    const blank = () => click(350, boxOf('low').cy - 60);
     const pen = () => screen.getByLabelText<HTMLTextAreaElement>('Your remark');
     /** Write in the pen that is open, and send it. */
     const say = (text: string) => {
@@ -457,7 +459,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     const settled = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
     const card = () => within(one<HTMLElement>('[data-remark-card]'));
 
-    return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, transport, held, one, roll, boxOf, bracket, click, pen, say, calls: document_, remarks, undo, settled, card };
+    return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, transport, held, one, roll, boxOf, bracket, click, blank, pen, say, calls: document_, remarks, undo, settled, card };
 };
 
 /** The roll is drawn once the first run is in. */
@@ -488,7 +490,7 @@ describe('the describe desk shows the document', () => {
             ],
         });
         await drawn();
-        expect(screen.getByText('steady throughout').closest('[data-layer="lanes"]')).not.toBeNull();
+        expect(screen.getByText('steady throughout').closest('[data-said="whole"]')).not.toBeNull();
         expect(screen.getByText('bring this out').closest('[data-said="part"]')).not.toBeNull();
         expect(document.querySelector('[data-remark="whole"]')?.getAttribute('data-state')).toBe('done');
         // A step that did not run, and words nothing has come of: both are marked.
@@ -648,7 +650,7 @@ describe('the describe desk makes a remark', () => {
             ],
         });
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('rolled chords');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         const { request } = desk.asked[0];
@@ -670,7 +672,7 @@ describe('the describe desk makes a remark', () => {
     it('writes the answer and what it resolves to in one edit', async () => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         const before = desk.held.history.past.length;
@@ -687,7 +689,7 @@ describe('the describe desk makes a remark', () => {
     it('shows the remark done, and the notes where the document now has them', async () => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(desk.boxOf('a').x).toBeCloseTo(110, 6);
@@ -702,7 +704,7 @@ describe('the describe desk makes a remark', () => {
     it('asks one remark at a time, in the order they were made', async () => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('first');
         desk.bracket(1900, 3100);
         desk.say('second');
@@ -753,13 +755,74 @@ describe('the describe desk makes a remark', () => {
         fireEvent.keyDown(document.body, { key: 's', metaKey: true });
         expect(screen.queryByLabelText('Your remark')).toBeNull();
     });
+
+    it('writes one begun by typing at the left of what is in view, and keeps it there', async () => {
+        const desk = mount();
+        await drawn();
+        fireEvent.keyDown(document.body, { key: 'a' });
+        desk.say('all of it lighter');
+        // The roll is at its start, so that is where the piece begins.
+        expect(desk.remarks()[0].options['at']).toMatchObject({ date: 0 });
+        expect(document.querySelector('[data-said="r1"] [data-onward]')?.textContent).toBe(' →');
+    });
+
+    it('writes a remark about the whole piece where the paper was clicked, and keeps it there', async () => {
+        const desk = mount();
+        await drawn();
+        desk.blank();
+        expect(desk.pen().placeholder).toBe('about the whole piece…');
+        desk.say('broader');
+        const { options } = desk.remarks()[0];
+        // About the whole piece, as the expert is told, and written where the click was.
+        expect(options['about']).toEqual({ kind: 'piece', from: 0, to: 2880, notes: [] });
+        expect(options['at']).toEqual({ date: expect.any(Number) as number, step: expect.any(Number) as number });
+        const words = desk.one<HTMLElement>('[data-said="r1"]');
+        expect(Number.parseFloat(words.style.left) + 4).toBeCloseTo(350, 6);
+        expect(Number.parseFloat(words.style.top) + 10).toBeCloseTo(desk.boxOf('low').cy - 60, 0);
+        expect(within(words).getByText('broader')).toBeInTheDocument();
+        // It is read back from the document where it was written.
+        const again = mount({ calls: desk.calls() });
+        await waitFor(() => expect(document.querySelectorAll('[data-said="r1"]')).toHaveLength(2));
+        const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-said="r1"]')];
+        expect(second.style.left).toBe(first.style.left);
+        expect(second.style.top).toBe(first.style.top);
+        again.unmount();
+    });
+
+    it('lets go of what is in hand on a click on the paper, and begins a remark on the next', async () => {
+        const desk = mount();
+        await drawn();
+        desk.bracket(1900, 3100);
+        expect(desk.pen().placeholder).toBe('about bar 1…');
+        desk.blank();
+        expect(screen.queryByLabelText('Your remark')).toBeNull();
+        expect(document.querySelector('[data-draft]')).toBeNull();
+        desk.blank();
+        expect(desk.pen().placeholder).toBe('about the whole piece…');
+        // And an empty pen is let go of the same way.
+        desk.blank();
+        expect(screen.queryByLabelText('Your remark')).toBeNull();
+    });
+
+    it('keeps what was written when the paper is clicked, now about the whole piece and written there', async () => {
+        const desk = mount();
+        await drawn();
+        desk.bracket(1900, 3100);
+        fireEvent.change(desk.pen(), { target: { value: 'not only here' } });
+        desk.blank();
+        expect(desk.pen()).toHaveValue('not only here');
+        expect(desk.pen().placeholder).toBe('about the whole piece…');
+        expect(document.querySelector('[data-draft]')).toBeNull();
+        fireEvent.keyDown(desk.pen(), { key: 'Enter' });
+        expect(desk.remarks()[0].options).toMatchObject({ text: 'not only here', about: { kind: 'piece' }, at: { date: expect.any(Number) as number } });
+    });
 });
 
 describe('the describe desk and the expert', () => {
     const asking = async (text = 'steady throughout') => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say(text);
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         return desk;
@@ -956,7 +1019,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
     const said = async (calls: Call[], text = 'steady throughout') => {
         const desk = mount({ calls });
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say(text);
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         return desk;
@@ -1082,7 +1145,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         const desk = await said([WHOLE]);
         await desk.answer([TEMPO]);
         await waitFor(() => expect(stateOf('r1')).toBe('question'));
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('louder throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(2));
         // The one that waits is shown the expert as the document has it: without its steps.
@@ -1223,7 +1286,7 @@ describe('the describe desk without a key', () => {
     it('records the remark all the same, asks nobody, and says so where the remark is called up', async () => {
         const desk = mount({ expertKey: null });
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         expect(desk.remarks()).toHaveLength(1);
         expect(desk.remarks()[0].options).toMatchObject({ text: 'steady throughout', steps: [], model: null });
@@ -1291,7 +1354,7 @@ describe('the describe desk lets the roll be heard', () => {
     it('leaves Space to the pen while a remark is being written', async () => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         fireEvent.keyDown(desk.pen(), { key: ' ', code: 'Space' });
         expect(desk.piano.toggle).not.toHaveBeenCalled();
     });
@@ -1303,6 +1366,8 @@ describe('the describe desk lets the roll be heard', () => {
         desk.click(350, desk.boxOf('low').cy - 60);
         expect(desk.piano.seek).toHaveBeenCalledExactlyOnceWith(3500);
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(350.5 0)');
+        // And a remark about the whole piece is begun there.
+        expect(desk.pen().placeholder).toBe('about the whole piece…');
         // The line is followed without the desk being drawn again: it is a store.
         act(() => desk.piano.setLine(4200));
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(420.5 0)');
@@ -1413,7 +1478,7 @@ describe('the describe desk shows how well the MPM matches the playing', () => {
         await drawn();
         // Of the four, only the timing is off with nothing described: three quarters are there already.
         await waitFor(() => expect(desk.one<HTMLElement>('[data-match]').getAttribute('aria-label')).toBe('Match with the playing: 75 %'));
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         await desk.answer([TEMPO]);
@@ -1458,12 +1523,12 @@ describe('the describe desk in the viewer', () => {
         expect(desk.held.history.past).toHaveLength(0);
     });
 
-    it('has no pen, no key and no line waiting to be written on', async () => {
+    it('has no pen and no key, and begins no remark wherever it is clicked', async () => {
         const desk = mount({ calls: PUBLISHED, editable: false });
         await drawn();
-        expect(document.querySelector('[data-prompt]')).toBeNull();
         expect(within(desk.bar).queryByRole('button', { name: 'Expert' })).toBeNull();
         fireEvent.keyDown(document.body, { key: 'a' });
+        desk.blank();
         desk.bracket(1900, 3100);
         const a = desk.boxOf('a');
         desk.click(a.cx, a.cy);
@@ -1491,7 +1556,7 @@ describe('the describe desk outlasts being closed', () => {
     it('keeps what is being asked while another desk is open, and writes the answer once it is back', async () => {
         const desk = mount();
         await drawn();
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         const { asking } = desk.services.session;
@@ -1538,7 +1603,7 @@ describe('the describe desk as the Desk opens it', () => {
         await waitFor(() => expect(document.querySelector('[data-expert-key]')).toBeNull());
 
         // A remark is asked of the expert that key makes, and written as any is.
-        fireEvent.click(desk.one('[data-prompt] rect'));
+        desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(desk.createExpert).toHaveBeenCalledWith('sk-ant-the-readers');
