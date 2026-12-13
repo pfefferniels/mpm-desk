@@ -207,10 +207,30 @@ export const RemarkCard = ({
             ) : (
                 <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5 }}>
                 {caption.map((part) => (
                     <span key={part}>{part}</span>
                 ))}
+                {/* At work: the dot pulses as the remark does on the roll, and says what it is
+                    doing only to whoever asks for words. */}
+                {awaited && (
+                    <Box
+                        component="span"
+                        role="status"
+                        aria-label={doing}
+                        title={doing}
+                        data-reading
+                        sx={{
+                            display: 'inline-block',
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            bgcolor: '#0b7566',
+                            animation: `${pulse} 1.1s ease-in-out infinite`,
+                            '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+                        }}
+                    />
+                )}
             </Typography>
 
             {remark.pointsTo.length > 0 && (
@@ -222,25 +242,6 @@ export const RemarkCard = ({
                         </Box>
                     )}
                 </Box>
-            )}
-
-            {awaited && (
-                <Typography variant="body2" color="text.secondary" data-reading>
-                    <Box
-                        component="span"
-                        sx={{
-                            display: 'inline-block',
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            bgcolor: '#0b7566',
-                            mr: 0.75,
-                            animation: `${pulse} 1.1s ease-in-out infinite`,
-                            '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-                        }}
-                    />
-                    {doing}
-                </Typography>
             )}
 
             {displaced !== null && (

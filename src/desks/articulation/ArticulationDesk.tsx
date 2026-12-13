@@ -21,7 +21,6 @@ import { EVIDENCE_COLOUR } from "../evidence"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
-import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { Add, Clear } from "@mui/icons-material"
 import { ArticulationOverlay } from "./ArticulationOverlay"
 import { barThickness } from "./barThickness"
@@ -315,17 +314,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         >
                             Insert
                         </ToolbarButton>
-                        {/*
-                            The note count, not `currentUnit.name`. The name looks like the identifier
-                            to reach for and is not one: a unit is born with `name: v4()` and only ever
-                            gets a readable name inside `UnitDialog`, whose result goes straight to
-                            `insert` and then clears the unit — so the name this bar could ever show is
-                            a raw UUID, every time. What the user is actually building by clicking is
-                            the set of notes, so that is what the readout counts.
-                        */}
-                        <ToolStatus width={112}>
-                            {currentUnit ? `${currentUnit.notes.length} notes` : 'no unit'}
-                        </ToolStatus>
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Unit'

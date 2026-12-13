@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, GlobalStyles, Slider, Stack, Typography } from '@mui/material';
+import { Alert, Box, GlobalStyles, LinearProgress, Slider, Stack, Typography } from '@mui/material';
 import { NavigateBefore, NavigateNext } from '@mui/icons-material';
 import { applyAlignment } from '../../alignment/applyAlignment';
 import { divergencesOf, type Divergence } from '../../alignment/divergences';
@@ -1038,13 +1038,15 @@ export const AlignmentDesk = () => {
                     height: `calc(100dvh - ${String(top)}px)`,
                 }}
             >
+                {/* The bar shows how far along it is; what step it is on is said only on asking. */}
                 {status && (
-                    <Box sx={{ maxWidth: '32rem' }}>
-                        <Typography variant="body2" color="text.secondary">
-                            {status.text}
-                        </Typography>
-                        <Slider value={status.percent} max={100} disabled />
-                    </Box>
+                    <LinearProgress
+                        variant="determinate"
+                        value={status.percent}
+                        aria-label={status.text}
+                        title={status.text}
+                        sx={{ maxWidth: '32rem', my: 1 }}
+                    />
                 )}
 
                 {error && (
@@ -1117,10 +1119,13 @@ export const AlignmentDesk = () => {
                     ) : (
                         /* What a new project opens on, and the only screen in the editor a reader
                            reaches before there is anything to look at. It says the next thing to
-                           do rather than leaving the page blank. */
-                        <Typography variant="body2" color="text.secondary" sx={{ p: 4 }}>
-                            Nothing aligned yet. Add a recording.
-                        </Typography>
+                           do rather than leaving the page blank; while the first alignment runs,
+                           the bar above says it instead. */
+                        !status && (
+                            <Typography variant="body2" color="text.secondary" sx={{ p: 4 }}>
+                                Nothing aligned yet. Add a recording.
+                            </Typography>
+                        )
                     )}
                 </Box>
             </Stack>

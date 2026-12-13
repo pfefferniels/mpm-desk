@@ -29,7 +29,6 @@ import { afterClick, fittable, isPending, type Candidate, type Cell } from "./ca
 import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
-import { ToolStatus } from "../../components/toolbar/ToolStatus";
 import { v4 } from "uuid";
 
 /**
@@ -362,7 +361,6 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                     >
                         Merge
                     </ToolbarButton>
-                    <ToolStatus width={88}>{`${selectedPatterns.length} selected`}</ToolStatus>
                 </ToolGroup>
             </DeskToolbar>}
 

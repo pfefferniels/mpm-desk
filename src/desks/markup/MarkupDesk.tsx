@@ -283,9 +283,9 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                         Download MIDI
                     </ToolbarButton>
                     {/* A failed export has to say so, or it looks exactly like a successful
-                        one. */}
-                    <ToolStatus width={52} tone={exported === 'failed' ? 'warning' : 'default'}>
-                        {exported}
+                        one; a successful one the browser's download says already. */}
+                    <ToolStatus width={52} tone='warning'>
+                        {exported === 'failed' ? 'failed' : ''}
                     </ToolStatus>
                 </ToolGroup>
 

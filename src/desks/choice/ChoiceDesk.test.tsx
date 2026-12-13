@@ -21,9 +21,9 @@ const fills = (container: HTMLElement, id: string) =>
     [...container.querySelectorAll(`svg[data-plot="roll"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
 
 /**
- * What the desk holds after a click, read off the toolbar's own scope readout.
+ * What the desk holds after a click, read off the Make Choice dialog.
  *
- * The selection is component state and the readout is the only place it is said out loud, which
+ * The selection is component state and the dialog is the only place it is said out loud, which
  * makes it the honest thing to assert: it is what the user is told the choice will cover, and it
  * is built from the same `from`/`to` the call carries.
  */
@@ -193,17 +193,23 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 
     /**
-     * In the toolbar, as the marks over the plot name notes too; and beside Make Choice, as the
-     * transport says what it plays in the same words.
+     * What Make Choice is for, as its dialog names it: `1 note`, or `sustain, ticks 720–1440`
+     * where it is a stretch of the pedalling. The roll marks it; the dialog is where it is said.
      */
-    const SCOPE = /notes?$|ticks \d|^whole piece$/;
-    const readouts = () => within(bar).queryAllByText(SCOPE).filter((found) => !found.closest('[aria-label="Hear"]'));
     const scope = () => {
-        const [only, ...more] = readouts();
-        if (!only || more.length > 0) throw new Error(`${String(readouts().length)} scope readouts in the toolbar`);
-        return only.textContent;
+        fireEvent.click(within(bar).getByRole('button', { name: 'Make Choice' }));
+        const dialog = screen.getByRole('dialog');
+        const [, about, aspect] = /For (.+), take the (\w+) from:/.exec(dialog.textContent ?? '') ?? [];
+        const pedals = within(dialog)
+            .queryAllByRole('checkbox')
+            .filter((box) => (box as HTMLInputElement).checked)
+            .map((box) => box.closest('label')?.textContent?.replace(/ pedal$/, '') ?? '');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        if (aspect !== 'pedalling') return about;
+        return `${pedals.length === 1 ? pedals[0] : 'pedals'}, ${about}`;
     };
-    const readout = () => readouts()[0] ?? null;
+    /** Whether the roll marks anything as the scope. */
+    const scoped = () => container.querySelector('[data-selected]') !== null;
 
 
     /** Make Choice, taking the reading named, and what of it the dialog is set to. */
@@ -264,7 +270,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         click,
         press,
         scope,
-        readout,
+        scoped,
         makeChoice,
         addTransformer,
         setActiveCallIds,
@@ -406,10 +412,10 @@ describe('marking out what a choice covers', () => {
 
 describe('in the viewer', () => {
     it('makes no choice, and a click on a note scopes nothing', () => {
-        const { click, readout, addTransformer } = mount({ editable: false });
+        const { click, scoped, addTransformer } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Make Choice' })).toBeNull();
-        expect(readout()).toBeNull();
+        expect(scoped()).toBe(false);
 
         click('b');
 
@@ -773,12 +779,12 @@ describe('the pedalling, press by press', () => {
     });
 
     it('lets the viewer read the presses but scope nothing with them', () => {
-        const { container, readout } = mount({ editable: false, pedals: lanes() });
+        const { container, scoped } = mount({ editable: false, pedals: lanes() });
 
         const bar = container.querySelector('rect[data-press="p1"][data-source="rec1"]');
         expect(bar?.querySelector('title')?.textContent).toBe('rec1, sustain pedal');
         fireEvent.click(bar!);
-        expect(readout()).toBeNull();
+        expect(scoped()).toBe(false);
     });
 });
 

@@ -14,7 +14,6 @@ import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
 import { ToolField } from "../../components/toolbar/ToolField";
-import { ToolStatus } from "../../components/toolbar/ToolStatus";
 import { usePhysicalZoom } from "../../hooks/ZoomProvider";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { Add, DeleteOutline } from "@mui/icons-material";
@@ -273,11 +272,6 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             >
                                 Insert
                             </ToolbarButton>
-                            <ToolStatus width={120}>
-                                {selectedFigure !== undefined
-                                    ? selectedFigure.group
-                                    : currentDate === undefined ? 'no chord' : `tick ${currentDate}`}
-                            </ToolStatus>
                         </ToolGroup>
                         <ToolGroup label='Default'>
                             <ToolbarButton
