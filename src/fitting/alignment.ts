@@ -163,7 +163,7 @@ export type ScoreNote = Pick<
  *
  * An `xml:id` names an event in the *score*. The alignment holds one row per `<when>`, so a
  * document with more than one reading carries every score event once per take under the same id:
- * 900 notes over 450 ids in the shipped transcription, and 107 pedals over 58. The id alone
+ * 900 notes over 450 ids in the shipped transcription, and 108 pedals over 58. The id alone
  * identifies nothing until {@link MakeChoice} has collapsed the readings.
  *
  * Spelled once because a desk that forgets to concatenate both fields fails silently. React
