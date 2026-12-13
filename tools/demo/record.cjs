@@ -38,7 +38,8 @@ const mark = (kind, more = {}) => {
 /** The remarks, as in the reader's screenshot: Träumerei, upbeat and bars 1–2. */
 const REMARKS = [
     { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo' },
-    { kind: 'span', from: 1440, to: 2520, text: 'Verfrühter Nachschlag mit Arpeggio' },
+    // The chord on beat 3 of bar 1: c, f, a, c′.
+    { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'Arpeggio vor dem Schlag' },
     { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'f und c′ früh wegnehmen' },
     // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
     { kind: 'span', from: 2520, to: 5760, text: 'cresc.' },
@@ -283,9 +284,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             await sleep(300);
             await type(remark.text);
         } else if (remark.kind === 'notes') {
-            const [a, b] = remark.notes.map((id) => byId.get(id));
-            await click(a.x + 10, a.y, { ms: 600 });
-            await click(b.x + 10, b.y, { shift: true, ms: 500 });
+            // The first clicked, the others added with Shift.
+            for (const [i, id] of remark.notes.entries()) {
+                const n = byId.get(id);
+                await click(n.x + 10, n.y, { shift: i > 0, ms: i > 0 ? 450 : 600 });
+            }
             await sleep(300);
             await type(remark.text);
         }
