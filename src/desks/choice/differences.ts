@@ -74,25 +74,6 @@ export const noteDifference = (
     }
 }
 
-/**
- * Whether the readings of one score note strike it at one velocity: every reading that sounds
- * notes sounds this one, and every row of it is at the same velocity.
- *
- * Exactly the same, with no tolerance such as the timing's {@link AGREE_MS}: the readings give a
- * velocity in whole steps, so there is no rounding to allow for, and two a step apart differ. Of
- * the 450 notes of WM 225 the two takes strike 158 alike, and most of the rest a step to three
- * apart.
- *
- * @param rows the note's rows, one per reading
- * @param readings every reading that sounds notes, so one that leaves this note out is noticed
- */
-export const velocitiesAgree = (rows: readonly AlignedNote[], readings: readonly string[]): boolean => {
-    if (rows.length === 0 || !rows.every(wasSounded)) return false
-    // A note written outside every `<recording>` is no reading's, so no reading leaves it out.
-    const silent = rows.some(row => row.source) && readings.some(source => !rows.some(row => row.source === source))
-    return !silent && new Set(rows.map(row => row.velocity)).size === 1
-}
-
 /** A stretch of the recording, in seconds. */
 export interface Span {
     from: number

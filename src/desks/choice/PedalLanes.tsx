@@ -157,6 +157,9 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
         />
     )
 
+    // A press says what differs in its tooltip, and has nothing written beside it.
+    if (layer === 'figures') return null
+
     const group = {
         'data-press-group': reference.pedal['xml:id'],
         'data-differs': differs || undefined,

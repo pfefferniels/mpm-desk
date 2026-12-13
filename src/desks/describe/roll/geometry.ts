@@ -134,9 +134,16 @@ export const TALLEST = 2.5;
  *
  * `gain` stretches the rise: at 2 a note at the loudest is twice as many units above the level.
  */
-export const tall = (frame: Frame, { level }: LoudnessScale, gain: number, velocity: number): number => {
+export const tall = (frame: Frame, scale: LoudnessScale, gain: number, velocity: number): number =>
+    frame.unit * tallness(scale, gain, velocity);
+
+/**
+ * How tall a note of this velocity is drawn, in units of a note at the recording's level — see
+ * {@link tall}. Apart from the frame, for a roll that lays out its rows otherwise, as Base Text's.
+ */
+export const tallness = ({ level }: LoudnessScale, gain: number, velocity: number): number => {
     const rise = Math.log2(Math.max(velocity, 1) / level) / Math.log2(Math.max(LOUDEST / level, 1.01));
-    return frame.unit * clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
+    return clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
 };
 
 /** Opacity of a note: the louder, the more solid. */
