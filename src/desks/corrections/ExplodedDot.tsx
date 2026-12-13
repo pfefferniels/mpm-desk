@@ -232,7 +232,7 @@ export const ExplodedDot = ({
                 x,
                 all,
                 'all',
-                onPress ? `${names} ${struck}: drag to correct all of them` : `${names} ${struck}`,
+                `${names} ${struck}`,
                 {
                     offset: allOffset,
                     selected: members.every((member) => member.selected),
@@ -248,7 +248,7 @@ export const ExplodedDot = ({
                     noteX(k),
                     [id],
                     name,
-                    onPress ? `${name} ${struck}: drag to correct it alone` : `${name} ${struck}`,
+                    `${name} ${struck}`,
                     {
                         offset: member.offset,
                         selected: member.selected,

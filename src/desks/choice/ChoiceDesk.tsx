@@ -247,7 +247,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
             return heard ? [{
                 key: source,
                 label: nameFor(source),
-                title: `The reading ${nameFor(source)}, as it was recorded`,
+                title: 'As recorded',
                 colour: colorFor(source),
                 ...heard,
             }] : []
@@ -255,13 +255,13 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         {
             key: BASE_TEXT,
             label: 'base text',
-            title: 'The base text as the choices take it: each note from the reading chosen for it',
+            title: 'As chosen',
             notes: heardBase?.notes ?? [],
             pedals: heardBase?.pedals ?? [],
             unavailable: !heardBase
-                ? 'Nothing has been fitted yet to hear the base text of'
+                ? 'Nothing fitted yet'
                 : unchosen > 0
-                  ? `There is no base text to hear until every note has its reading: ${String(unchosen)} still have several`
+                  ? `${String(unchosen)} notes still have several readings`
                   : undefined,
         },
     ]
@@ -354,7 +354,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                         <ToolbarButton
                             primary
                             label='Make Choice'
-                            tooltip={`Take the ${plot === 'velocity' ? 'velocity' : 'timing or the pedalling'} of ${scopeWhere(scope)} from a reading${scope ? '' : ' — click notes or presses to narrow it'}`}
+                            tooltip={`Take the ${plot === 'velocity' ? 'velocity' : 'timing or pedalling'} from a reading`}
                             onClick={() => setChoosing(true)}
                         >
                             Make Choice
@@ -365,9 +365,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Choice'
-                            tooltip={scope
-                                ? 'Forget what is selected and go back to the whole piece'
-                                : 'Nothing selected to clear'}
+                            tooltip={scope ? 'Back to the whole piece' : 'Nothing selected'}
                             disabled={!scope}
                             onClick={() => setScope(undefined)}
                         >

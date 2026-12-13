@@ -560,15 +560,7 @@ export const TimingReadings = ({
 
     const lanes = pedalLanes(readings.pedals, rollTop + rollHeight + PEDAL_GUTTER)
 
-    const differingNotes = [...differences.notes.values()].filter(difference => difference.differs).length
-    const inWhat = [
-        ...(differingNotes > 0 ? [`${String(differingNotes)} ${differingNotes === 1 ? 'note' : 'notes'}`] : []),
-        ...([...differences.pedals.values()].some(spans => spans.length > 0) ? ['the pedalling'] : []),
-    ].join(' and ')
-    const where = places.length === 0
-        ? `The readings strike, hold and pedal everything within ${String(AGREE_MS)} ms of each other`
-        : `${String(places.length)} ${places.length === 1 ? 'place' : 'places'} where the readings differ`
-            + ` by more than ${String(AGREE_MS)} ms, in ${inWhat}`
+    const none = `No difference over ${String(AGREE_MS)} ms`
 
     return (
         <>
@@ -577,7 +569,7 @@ export const TimingReadings = ({
                     <ToolbarButton
                         icon={<NavigateBefore fontSize='small' />}
                         label='Previous difference'
-                        tooltip={places.length === 0 ? where : 'Go to the place before where the readings differ'}
+                        tooltip={places.length === 0 ? none : 'Previous difference'}
                         disabled={places.length === 0}
                         onClick={() => step(-1)}
                     />
@@ -592,7 +584,7 @@ export const TimingReadings = ({
                     <ToolbarButton
                         icon={<NavigateNext fontSize='small' />}
                         label='Next difference'
-                        tooltip={places.length === 0 ? where : `${where}. Go to the next`}
+                        tooltip={places.length === 0 ? none : 'Next difference'}
                         disabled={places.length === 0}
                         onClick={() => step(1)}
                     />

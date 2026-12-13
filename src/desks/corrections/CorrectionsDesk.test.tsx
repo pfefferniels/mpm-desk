@@ -1287,11 +1287,10 @@ describe('the corrections already made', () => {
         ]);
     });
 
-    it('says how to make one where there is none', () => {
+    it('says where there is none', () => {
         mount();
 
         expect(list()).toHaveTextContent('No velocity corrections yet');
-        expect(list()).toHaveTextContent('Press a dot, drag it up or down, and Apply.');
     });
 
     it('in the viewer, can be selected and read, and neither edited nor taken back', () => {

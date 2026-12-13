@@ -45,14 +45,8 @@ export const CorrectionsList = ({
         <Box component="span" sx={{ fontWeight: 600 }}>
             {corrections.length === 0
                 ? 'No timing corrections yet'
-                : `${count(corrections.length, 'timing correction')}, in the order they run`}
+                : count(corrections.length, 'timing correction')}
         </Box>
-
-        {corrections.length === 0 && editable && (
-            <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                Press a note or pedal, drag it sideways, and Apply. Or draw on a pedal line, or Expand….
-            </Box>
-        )}
 
         {corrections.length > 0 && (
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 240, overflowY: 'auto' }}>
@@ -72,11 +66,6 @@ export const CorrectionsList = ({
                                 component="button"
                                 type="button"
                                 aria-pressed={selected}
-                                title={
-                                    selected
-                                        ? 'Selected: what it changed is ringed on the plot. Click to let go.'
-                                        : 'Select it, and ring what it changed'
-                                }
                                 onClick={(event) =>
                                     onSelect(call.id, event.metaKey || event.ctrlKey || event.shiftKey)
                                 }
@@ -99,13 +88,7 @@ export const CorrectionsList = ({
                             </Box>
 
                             {editable && edit && (
-                                <Tooltip
-                                    title={
-                                        edit === 'points'
-                                            ? 'Retype the points of the expansion'
-                                            : 'Change the amount'
-                                    }
-                                >
+                                <Tooltip title={edit === 'points' ? 'Edit points' : 'Edit amount'}>
                                     <IconButton
                                         size="small"
                                         aria-label={`Edit ${said}`}
@@ -116,7 +99,7 @@ export const CorrectionsList = ({
                                 </Tooltip>
                             )}
                             {editable && (
-                                <Tooltip title="Take this correction back (undo brings it back)">
+                                <Tooltip title="Remove">
                                     <IconButton
                                         size="small"
                                         aria-label={`Remove ${said}`}
