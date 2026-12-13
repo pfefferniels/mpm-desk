@@ -38,13 +38,13 @@ const mark = (kind, more = {}) => {
 /** The remarks, as in the reader's screenshot: Träumerei, upbeat and bars 1–2. */
 const REMARKS = [
     { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo' },
+    { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
     // The chord on beat 3 of bar 1: c, f, a, c′.
     { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'Arpeggio vor dem Schlag' },
     { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'f und c′ früh wegnehmen' },
     // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
     { kind: 'span', from: 2520, to: 5760, text: 'cresc.' },
     { kind: 'span', from: 2520, to: 4320, text: 'leichtes überlegato' },
-    { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
 ];
 
 /** Onsets of the notes of the opening, from the roll (see _demo_notes.ts). */
