@@ -6,7 +6,9 @@ export type { Published };
 
 /**
  * The published files on disk: a checkout of welte225.org, the sibling directory unless
- * `WELTE225` says otherwise (CI checks the repository out inside the workspace).
+ * `WELTE225` says otherwise (CI checks the repository out inside the workspace). The tests are
+ * written against the commit `welte225.ref` names, which is the one CI checks out; a checkout
+ * at another commit may hold another reconstruction, and fail them for that alone.
  */
 const checkout = resolve(process.env.WELTE225 ?? '../welte225.org');
 

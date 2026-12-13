@@ -710,7 +710,8 @@ describe('the describe desk makes a remark', () => {
         desk.say('second');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(desk.asked[0].request.remark.text).toBe('first');
-        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Reading “first”… 1 more waiting');
+        // Both pulse on the roll, which is all that says they are being read: no line says it again.
+        expect(document.querySelector('[data-status]')).toBeNull();
         await desk.answer([TEMPO]);
         await waitFor(() => expect(desk.asked).toHaveLength(2));
         expect(desk.asked[1].request.remark.text).toBe('second');
@@ -905,9 +906,11 @@ describe('the describe desk and the expert', () => {
     it('stops an asking under way, and says that it was stopped', async () => {
         const desk = await asking();
         callUp('steady throughout');
-        expect(desk.card().getByText('Reading…')).toBeInTheDocument();
+        // A pulsing dot, whose words are for whoever asks for them, not printed on the card.
+        expect(desk.card().getByRole('status', { name: 'Reading…' })).toBeInTheDocument();
+        expect(desk.card().queryByText('Reading…')).toBeNull();
         act(() => desk.asked[0].progress?.('Trying 2 steps on the roll…'));
-        expect(desk.card().getByText('Trying 2 steps on the roll…')).toBeInTheDocument();
+        expect(desk.card().getByRole('status', { name: 'Trying 2 steps on the roll…' })).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'Stop' }));
         expect(desk.asked[0].signal?.aborted).toBe(true);
         expect(await desk.card().findByText('Stopped.')).toBeInTheDocument();
@@ -1066,7 +1069,6 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         // Not a call is touched, and the remark is as it was said: words and a place.
         expect(desk.calls()).toBe(before);
         expect(desk.remarks()[0].options).toMatchObject({ steps: [], model: null, calls: [] });
-        expect(screen.getByText('“steady throughout” would replace what was drawn by hand.')).toBeInTheDocument();
         fireEvent.click(screen.getByText('steady throughout'));
         const card = desk.card();
         expect(card.getByText('Would replace 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
@@ -1398,7 +1400,7 @@ describe('the describe desk lets the roll be heard', () => {
         expect(desk.pen()).toHaveValue('half written');
     });
 
-    it('switches what is heard, and how strongly a remark is brought out', async () => {
+    it('switches what is heard', async () => {
         const desk = mount();
         await drawn();
         // What is heard is picked from the app bar's menu, and picking it plays it.
@@ -1412,7 +1414,8 @@ describe('the describe desk lets the roll be heard', () => {
         fireEvent.click(screen.getByRole('menuitem', { name: /The roll, as played/ }));
         expect(transport.getByRole('button', { name: 'What plays: The roll, as played' })).toBeInTheDocument();
         expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
-        expect(within(desk.bar).getByRole('slider')).toHaveValue('1.5');
+        // How strongly a remark is brought out is the remark's card's, not the toolbar's.
+        expect(within(desk.bar).queryByRole('slider')).toBeNull();
     });
 
     it('plays a remark brought out once the pointer has rested on it, and puts everything back when it leaves', async () => {
@@ -1423,7 +1426,6 @@ describe('the describe desk lets the roll be heard', () => {
         expect(document.querySelector('[data-remark="r"]')?.getAttribute('data-lit')).toBe('true');
         expect(desk.piano.bring).not.toHaveBeenCalled();
         await waitFor(() => expect(desk.piano.bring).toHaveBeenCalledExactlyOnceWith('r'), { timeout: 1500 });
-        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Bringing out “steady” ×1.5');
         fireEvent.pointerLeave(desk.one('[data-words="r"]'));
         await waitFor(() => expect(desk.piano.bring).toHaveBeenLastCalledWith(null), { timeout: 1500 });
     });
@@ -1447,16 +1449,36 @@ describe('the describe desk lets the roll be heard', () => {
         expect(document.querySelector('[data-remark="r"]')?.getAttribute('data-lit')).toBe('true');
     });
 
-    it('moves the notes with the slider, and plays the remark again once the slider is let go', async () => {
+    it('moves the notes with the slider on the card, and plays the remark again once the slider is let go', async () => {
         const desk = mount({ calls: TOLD });
         await drawn();
         fireEvent.pointerEnter(desk.one('[data-words="r"]'));
         await waitFor(() => expect(desk.piano.bring).toHaveBeenCalledTimes(1), { timeout: 1500 });
-        fireEvent.change(within(desk.bar).getByRole('slider'), { target: { value: '1.8' } });
-        expect(within(desk.bar).getByRole('slider')).toHaveValue('1.8');
+        // Only resting on it, there is no slider: it is the card's.
+        expect(screen.queryByRole('slider')).toBeNull();
+        fireEvent.click(screen.getByText('steady'));
+        expect(desk.card().getByRole('slider', { name: 'Bring out' })).toHaveValue('1.5');
+        fireEvent.change(desk.card().getByRole('slider'), { target: { value: '1.8' } });
+        expect(desk.card().getByRole('slider')).toHaveValue('1.8');
         expect(desk.piano.bring).toHaveBeenLastCalledWith('r');
         expect(desk.piano.bring).toHaveBeenCalledTimes(2);
-        expect(desk.one<HTMLElement>('[data-status]').textContent).toMatch(/×1\.8/);
+    });
+
+    it('plays the remark called up brought out once its slider is let go, though it was not yet', async () => {
+        const desk = mount({ calls: TOLD });
+        await drawn();
+        fireEvent.click(screen.getByText('steady'));
+        expect(desk.piano.bring).not.toHaveBeenCalled();
+        fireEvent.change(desk.card().getByRole('slider'), { target: { value: '1.2' } });
+        expect(desk.piano.bring).toHaveBeenCalledExactlyOnceWith('r');
+    });
+
+    it('offers no slider on the card of a remark that wrote nothing to bring out', async () => {
+        const desk = mount({ calls: [describeCall('kept', 'something else')] });
+        await drawn();
+        fireEvent.click(screen.getByText('something else'));
+        expect(desk.card().getByText('something else', { exact: false })).toBeInTheDocument();
+        expect(desk.card().queryByRole('slider')).toBeNull();
     });
 
     it('leaves a remark brought out while it is the one called up', async () => {

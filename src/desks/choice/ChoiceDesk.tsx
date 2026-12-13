@@ -9,7 +9,6 @@ import { rowId, type AlignedNote, type AlignedPedal } from "../../fitting/alignm
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
-import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { rangeCovering } from "../dateRange"
 import { selectNotes, selectorWords } from "../selection"
 import { useEditable } from "../../hooks/Editing"
@@ -50,13 +49,6 @@ type Scope = NoteChoice | RangeChoice
 /** Where the scope is, in words: `3 notes`, `ticks 720–1440`, `the whole piece`. */
 const scopeWhere = (scope: Scope | undefined): string =>
     (scope && selectorWords(scope)) ?? 'the whole piece'
-
-/** The scope as the toolbar says it, which names the pedals of a stretch of the pedalling too. */
-const scopeLabel = (scope: Scope | undefined): string => {
-    const where = scopeWhere(scope)
-    if (!scope || !('pedals' in scope) || !scope.pedals) return where
-    return `${scope.pedals.length === 1 ? scope.pedals[0] : 'pedals'}, ${where}`
-}
 
 /** The stretch covering these dates, of which there may be none. */
 const stretchOf = ([first, ...more]: readonly number[]) =>
@@ -273,8 +265,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
     useHearOptions(playback, versions, passage)
 
-    const label = scopeLabel(scope)
-
     // A reading's button in the legend: plays the passage in it, turns to it from what sounds, or
     // stops it where it is the one sounding.
     const sounding = playback.playing || playback.pending
@@ -316,7 +306,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
                     selected: a choice with no scope is the documented way to take a reading for the
                     whole piece, so no selection is a legitimate scope rather than a missing
-                    precondition. The readout beside it says which scope is in force, so the label
+                    precondition. The roll marks the scope in force, and the dialog names it.
                     does not reflow under the cursor on its way over from the plot.
                 */}
                 {editable && (
@@ -329,9 +319,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                         >
                             Make Choice
                         </ToolbarButton>
-                        {/* Wide enough for `sustain, ticks 12345–67890`; anything longer is cut off
-                            rather than moving the button after it. */}
-                        <ToolStatus width={176}>{label}</ToolStatus>
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Choice'

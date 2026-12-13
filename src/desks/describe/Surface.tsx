@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Box, Slider, Typography } from '@mui/material';
+import { Box, LinearProgress, Typography } from '@mui/material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
-import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
+import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
@@ -20,7 +20,6 @@ import type { DescribePlayback } from './playback';
 import { RemarkCard } from './RemarkCard';
 import { DescribeRoll, type DescribeRollProps } from './roll/DescribeRoll';
 import { xOf } from './roll/geometry';
-import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
 import type { About, RemarkState, RollRemark, RollView, WrittenAt } from './roll/types';
 import type { DescribeServices } from './services';
@@ -376,26 +375,11 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     // What is said under the roll
     // -----------------------------------------------------------------------------------------
 
-    const read = [...asked].find(([, entry]) => entry.turn === 'asking')?.[0];
-    const waiting = [...asked].filter(([, entry]) => entry.turn === 'waiting').length;
-    /** A remark that waits for the reader's word on what it would take the place of. */
-    const undecided = [...asked].find(([, entry]) => entry.displacing !== null)?.[0];
-    const textOf = (id: string | null | undefined) => shown(remarks.find((remark) => remark.id === id)?.text ?? '');
-    const status = !alignment
-        ? 'No score is open.'
-        : told.problem !== null
-          ? told.problem
-          : !run
-            ? 'Laying out the roll…'
-            : playback.pending
-              ? 'Fetching the piano…'
-              : playback.brought !== null && places.has(playback.brought)
-                ? `Bringing out “${textOf(playback.brought)}” ×${playback.strength.toFixed(1)}`
-                : read !== undefined
-                  ? `Reading “${textOf(read)}”…${waiting > 0 ? ` ${String(waiting)} more waiting` : ''}`
-                  : undecided !== undefined && places.has(undecided)
-                    ? `“${textOf(undecided)}” would replace what was drawn by hand.`
-                    : run.problems.join(' ');
+    // Only what goes wrong is put in words. What the desk is busy with shows where it happens: a
+    // remark being read pulses on the roll, one brought out is lit, one waiting for a word wears
+    // its question, and the piano loading turns the app bar's Play into a ring.
+    const status = !alignment ? 'No score is open.' : (told.problem ?? (run ? run.problems.join(' ') : ''));
+    const laying = Boolean(alignment) && told.problem === null && !run;
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
@@ -406,28 +390,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
-                {/* What is heard, and Play, are the app bar's: see the options offered above. */}
-                <ToolGroup label="Hear">
-                    <ToolLabel>bring out</ToolLabel>
-                    <Slider
-                        size="small"
-                        min={1}
-                        max={1.9}
-                        step={0.1}
-                        value={playback.strength}
-                        onChange={(_, strength) => playback.setStrength(strength as number)}
-                        // While it moves the notes go where the rendering now has them; let go,
-                        // the remark it acts on is played again, to hear what was set.
-                        onChangeCommitted={() => {
-                            const acted = playback.brought ?? called;
-                            if (acted !== null) playback.bring(acted);
-                        }}
-                        valueLabelDisplay="auto"
-                        valueLabelFormat={(strength) => `×${strength.toFixed(1)}`}
-                        aria-label="Bring out"
-                        sx={{ width: 72, mx: 0.5 }}
-                    />
-                </ToolGroup>
+                {/* What is heard, and Play, are the app bar's: see the options offered above. How
+                    strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
                 </ToolGroup>
@@ -439,6 +403,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             </DeskToolbar>
 
             <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
+                {laying && <LinearProgress aria-label="Laying out the roll" sx={{ height: 2 }} />}
                 {run && ground && (
                     <LiveRoll
                         line={playback.line}
@@ -492,6 +457,10 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     onReplace={() => told.replace(openRemark.id)}
                                     onKeep={() => told.keep(openRemark.id)}
                                     onOpenCall={focusCall}
+                                    strength={playback.strength}
+                                    onStrength={playback.setStrength}
+                                    // Let go, the remark is played again, to hear what was set.
+                                    onStrengthSet={() => playback.bring(openRemark.id)}
                                 />
                             ) : undefined
                         }
@@ -499,23 +468,25 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                 )}
             </Box>
 
-            <Typography
-                data-status
-                variant="caption"
-                color={told.problem !== null ? 'error' : 'text.secondary'}
-                sx={{
-                    flex: '0 0 auto',
-                    px: 1.5,
-                    py: 0.5,
-                    borderTop: 1,
-                    borderColor: 'divider',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                }}
-            >
-                {status === '' ? ' ' : status}
-            </Typography>
+            {status !== '' && (
+                <Typography
+                    data-status
+                    variant="caption"
+                    color={told.problem !== null ? 'error' : 'text.secondary'}
+                    sx={{
+                        flex: '0 0 auto',
+                        px: 1.5,
+                        py: 0.5,
+                        borderTop: 1,
+                        borderColor: 'divider',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {status}
+                </Typography>
+            )}
         </Box>
     );
 };

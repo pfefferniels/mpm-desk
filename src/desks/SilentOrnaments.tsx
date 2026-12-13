@@ -26,7 +26,7 @@ export const SilentOrnaments = ({ mpm, scope }: { mpm: Mpm; scope?: Scope }) => 
 
     return (
         <ToolStatus width={104} tone={silent ? 'warning' : 'default'}>
-            {`${silent} unstylized`}
+            {silent ? `${silent} unstylized` : ''}
         </ToolStatus>
     );
 };

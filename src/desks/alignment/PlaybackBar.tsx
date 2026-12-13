@@ -60,12 +60,6 @@ export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => 
                 </IconButton>
             )}
 
-            {samples.loading && (
-                <Typography variant="caption" color="text.secondary">
-                    Loading piano samples ({samples.loaded} of {samples.total})
-                </Typography>
-            )}
-
             {samples.failed && (
                 <Typography variant="body2" color="error">
                     Piano samples could not be loaded

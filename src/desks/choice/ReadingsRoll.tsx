@@ -703,7 +703,7 @@ export const ReadingsRoll = ({
                     {/* Wide enough for `12 of 34`. */}
                     <ToolStatus width={52}>
                         {places.length === 0
-                            ? 'none'
+                            ? ''
                             : at === undefined
                               ? `${String(places.length)} ${places.length === 1 ? 'place' : 'places'}`
                               : `${String(at + 1)} of ${String(places.length)}`}

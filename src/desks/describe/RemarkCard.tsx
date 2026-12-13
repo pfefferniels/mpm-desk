@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Box, Button, InputBase, Link, Paper, Typography } from '@mui/material';
+import { Box, Button, InputBase, Link, Paper, Slider, Typography } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import type { RemarkReport } from '../../fitting/description/client';
 import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
@@ -38,6 +38,12 @@ interface RemarkCardProps {
     onKeep: () => void;
     /** Go to a call: one the remark became, or one made by hand it met. Select it, on the desk that shows it. */
     onOpenCall: (id: string) => void;
+    /** How strongly what it wrote is brought out when it is played, from 1 (as written) to 1.9. */
+    strength: number;
+    /** The strength moved: the notes go where the rendering now has them. */
+    onStrength: (strength: number) => void;
+    /** The strength let go of. */
+    onStrengthSet: () => void;
 }
 
 /** How many of a step's calls are offered as links before the rest are only counted. */
@@ -121,6 +127,13 @@ const Calls = ({
  * again. What a step became is a list of links to the calls it resolved to, which are plain calls
  * of the Desk: a link selects one on the desk that shows it, as a link to a call does anywhere.
  * The calls made by hand that a remark points to are links of the same kind, under its words.
+ *
+ * ## Brought out
+ *
+ * A remark that wrote something to the MPM has a slider for how strongly that is brought out
+ * when it is played: it acts on nothing else, so it is here and nowhere else. One strength holds
+ * for every remark, rested on or called up. It is offered in the viewer as well, since hearing a
+ * remark changes nothing of it.
  */
 export const RemarkCard = ({
     remark,
@@ -140,6 +153,9 @@ export const RemarkCard = ({
     onReplace,
     onKeep,
     onOpenCall,
+    strength,
+    onStrength,
+    onStrengthSet,
 }: RemarkCardProps) => {
     // The words as they are being changed; null while they are as the document has them.
     const [typed, setTyped] = useState<string | null>(null);
@@ -155,6 +171,8 @@ export const RemarkCard = ({
     const pointed = remark.pointsTo.flatMap((id) => madeByHand.get(id) ?? []);
     const untold =
         remark.steps.length === 0 && remark.model === null && !awaited && displaced === null && question === null && failure === null;
+    // What there is to bring out: the MPM elements its steps wrote.
+    const audible = (report?.steps ?? []).some((step) => step.elements.length > 0);
     const doing =
         turn === 'waiting' ? 'Waiting…' : turn === 'asking' ? (asked?.progress ?? 'Reading…') : asked?.kept ? 'Writing…' : 'Trying it out…';
 
@@ -207,10 +225,30 @@ export const RemarkCard = ({
             ) : (
                 <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5 }}>
                 {caption.map((part) => (
                     <span key={part}>{part}</span>
                 ))}
+                {/* At work: the dot pulses as the remark does on the roll, and says what it is
+                    doing only to whoever asks for words. */}
+                {awaited && (
+                    <Box
+                        component="span"
+                        role="status"
+                        aria-label={doing}
+                        title={doing}
+                        data-reading
+                        sx={{
+                            display: 'inline-block',
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            bgcolor: '#0b7566',
+                            animation: `${pulse} 1.1s ease-in-out infinite`,
+                            '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+                        }}
+                    />
+                )}
             </Typography>
 
             {remark.pointsTo.length > 0 && (
@@ -222,25 +260,6 @@ export const RemarkCard = ({
                         </Box>
                     )}
                 </Box>
-            )}
-
-            {awaited && (
-                <Typography variant="body2" color="text.secondary" data-reading>
-                    <Box
-                        component="span"
-                        sx={{
-                            display: 'inline-block',
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            bgcolor: '#0b7566',
-                            mr: 0.75,
-                            animation: `${pulse} 1.1s ease-in-out infinite`,
-                            '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
-                        }}
-                    />
-                    {doing}
-                </Typography>
             )}
 
             {displaced !== null && (
@@ -341,6 +360,27 @@ export const RemarkCard = ({
                             </Box>
                         );
                     })}
+                </Box>
+            )}
+
+            {audible && (
+                <Box data-bring-out sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                    <Typography variant="caption" color="text.secondary">
+                        Bring out
+                    </Typography>
+                    <Slider
+                        size="small"
+                        min={1}
+                        max={1.9}
+                        step={0.1}
+                        value={strength}
+                        onChange={(_, value) => onStrength(value as number)}
+                        onChangeCommitted={onStrengthSet}
+                        valueLabelDisplay="auto"
+                        valueLabelFormat={(value) => `×${value.toFixed(1)}`}
+                        aria-label="Bring out"
+                        sx={{ width: 120 }}
+                    />
                 </Box>
             )}
 

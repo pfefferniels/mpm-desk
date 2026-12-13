@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, LinearProgress, Stack, Tooltip, Typography } from '@mui/material';
 import { Close, FiberManualRecord, FolderOpen, Stop } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolField } from '../../components/toolbar/ToolField';
@@ -188,7 +188,12 @@ export const TakeDesk = () => {
     const [fields, setFields] = useState<Fields>(FIELDS);
     const [pulse, setPulse] = useState(720);
     const [take, setTake] = useState<OnDesk | null>(null);
+    /** What has to be said in words: what went wrong, or came to nothing. */
     const [status, setStatus] = useState('');
+    /** How far the analysis of the take on the desk has got, by its rounds, once it has said. */
+    const [analysed, setAnalysed] = useState<number>();
+    /** Waiting for the piano before something can sound. */
+    const [loadingPiano, setLoadingPiano] = useState(false);
     /** What the desk sounds: the bars, the bars recorded over, or the take or its copy over them. */
     const [sounding, setSounding] = useState<'listening' | 'recording' | 'take' | 'copy' | null>(null);
     const [withRoll, setWithRoll] = useState(true);
@@ -248,7 +253,8 @@ export const TakeDesk = () => {
                 setFields(up.fields);
                 setPulse(selected.pulse);
                 setAsking(null);
-                setStatus('Reading the take …');
+                setStatus('');
+                setAnalysed(undefined);
             } else {
                 setStatus(`The voice of the take over ${barsOf(selected.section)} is not in the project.`);
             }
@@ -288,10 +294,7 @@ export const TakeDesk = () => {
                 if (response.key !== on?.key) return;
                 switch (response.type) {
                     case 'round':
-                        setStatus(
-                            `Analysing: round ${String(response.pass + 1)} of ${String(response.passes + 1)}, ` +
-                                `${response.misfit.level.toFixed(1)} dB off in level`,
-                        );
+                        setAnalysed((response.pass + 1) / (response.passes + 1));
                         return;
                     case 'unknown':
                         inverted.current.delete(response.key);
@@ -348,10 +351,14 @@ export const TakeDesk = () => {
         silenceDesk();
         setSounding(kind);
         audio
-            .play({ ...playing, ended: () => setSounding(null) }, () => setStatus('Loading the piano …'))
+            .play({ ...playing, ended: () => setSounding(null) }, () => setLoadingPiano(true))
             .then(
-                () => setStatus(''),
+                () => {
+                    setLoadingPiano(false);
+                    setStatus('');
+                },
                 (error: unknown) => {
+                    setLoadingPiano(false);
                     setSounding(null);
                     setStatus(messageOf(error));
                 },
@@ -378,11 +385,15 @@ export const TakeDesk = () => {
             const recorded = await audio.record(
                 { from, to, piano: notesIn(from, to) },
                 {
-                    loading: () => setStatus('Loading the piano …'),
-                    started: () => setStatus('Recording: hum, and tap the beat on any key (Esc stops)'),
+                    loading: () => setLoadingPiano(true),
+                    started: () => {
+                        setLoadingPiano(false);
+                        setStatus('');
+                    },
                 },
             );
             setSounding(null);
+            setLoadingPiano(false);
             if (!recorded) {
                 setStatus('Nothing was recorded.');
                 return;
@@ -398,9 +409,11 @@ export const TakeDesk = () => {
                 result: null,
                 ...(tapLead !== undefined && { tapLead }),
             });
-            setStatus('Analysing the take …');
+            setStatus('');
+            setAnalysed(undefined);
         } catch (error) {
             setSounding(null);
+            setLoadingPiano(false);
             setStatus(messageOf(error));
         }
     };
@@ -439,7 +452,8 @@ export const TakeDesk = () => {
             result: null,
             ...(tapLead !== undefined && { tapLead }),
         });
-        setStatus('Analysing the take …');
+        setStatus('');
+            setAnalysed(undefined);
     };
 
     const standing = take?.result ? standingIn(calls, take.timing.section, take.held ? take.key : undefined) : null;
@@ -614,9 +628,19 @@ export const TakeDesk = () => {
 
             {problem && <Alert severity='info'>{problem}</Alert>}
 
-            <Typography role='status' variant='body2' color='error' sx={{ minHeight: '1.5em', mb: 1 }}>
-                {status || (busy ? 'Analysing the take …' : '')}
-            </Typography>
+            {/* Words for what went wrong; a bar for what is under way, the analysis by its rounds. */}
+            {!status && (busy || loadingPiano) ? (
+                <LinearProgress
+                    variant={busy && analysed !== undefined ? 'determinate' : 'indeterminate'}
+                    value={(analysed ?? 0) * 100}
+                    aria-label={busy ? 'Analysing the take' : 'Loading the piano'}
+                    sx={{ my: 1 }}
+                />
+            ) : (
+                <Typography role='status' variant='body2' color='error' sx={{ minHeight: '1.5em', mb: 1 }}>
+                    {status}
+                </Typography>
+            )}
 
             {asking && take && (
                 <Alert
