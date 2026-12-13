@@ -83,6 +83,26 @@ const CURSOR = () => {
         window.addEventListener('pointermove', (e) => { x = e.clientX; y = e.clientY; place(); }, true);
         window.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; down = true; place(); }, true);
         window.addEventListener('pointerup', () => { down = false; place(); }, true);
+        // Two fingertips for a pinch, while the pointer stands aside.
+        const tips = [0, 1].map(() => {
+            const t = document.createElement('div');
+            Object.assign(t.style, {
+                position: 'fixed', left: '0', top: '0', width: '34px', height: '34px', marginLeft: '-17px', marginTop: '-17px',
+                borderRadius: '50%', background: 'rgba(66, 99, 235, 0.30)', border: '2px solid rgba(66, 99, 235, 0.65)',
+                zIndex: '2147483646', pointerEvents: 'none', display: 'none',
+            });
+            document.documentElement.append(t);
+            return t;
+        });
+        const touch = (e) => {
+            tips.forEach((t, i) => {
+                const p = e.touches[i];
+                t.style.display = p ? 'block' : 'none';
+                if (p) t.style.transform = `translate(${p.clientX}px, ${p.clientY}px)`;
+            });
+            c.style.opacity = e.touches.length ? '0' : '1';
+        };
+        for (const kind of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) window.addEventListener(kind, touch, true);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
     else install();
@@ -175,6 +195,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await page.mouse.up();
         await sleep(250);
     };
+    /** Two fingers on the roll, moving apart from `d0` to `d1` pixels around (cx, cy). */
+    const pinch = async (cx, cy, d0, d1, ms) => {
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+        const points = (d) => [{ x: cx - d / 2, y: cy - d * 0.12 }, { x: cx + d / 2, y: cy + d * 0.12 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(d0) });
+        await sleep(180);
+        const steps = Math.round(ms / 16);
+        for (let i = 1; i <= steps; i++) {
+            const k = i / steps;
+            const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(d0 + (d1 - d0) * e) });
+            await sleep(16);
+        }
+        await sleep(150);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    };
     const type = async (text) => {
         for (const ch of text) {
             await page.keyboard.type(ch);
@@ -246,12 +283,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const ab = await aspects.boundingBox();
     await click(ab.x + ab.width / 2, ab.y + ab.height / 2);
     await sleep(400);
-    const zoomThumb = page.locator('[aria-label="Zoom"]').locator('..');
-    const zb = await zoomThumb.boundingBox();
-    // Drag the thumb to near the right end of the slider.
-    await drag(zb.x + zb.width / 2, zb.y + zb.height / 2, zb.x + zb.width / 2 + 60, zb.y + zb.height / 2, 700);
-    await page.evaluate(() => document.activeElement?.blur());
-    await sleep(1500);
+    // Pinch the opening open with two fingers, from the default zoom to about 2.6 times it.
+    const upbeat = (await notesNow()).find((n) => n.id === 'npk4lw6');
+    await pinch(upbeat.x + 40, (await rollBox()).y + 300, 70, 182, 550);
+    await sleep(900);
     mark('ready', { zoom: await page.locator('[aria-label="Zoom"]').getAttribute('aria-valuenow') });
 
     const roll = await rollBox();
@@ -271,7 +306,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         };
         if (remark.kind === 'piece') {
             // A click on empty paper begins a remark about the whole piece, written where it was.
-            await click(onsetX(0).min + 30, roll.y + 30, { ms: 600 });
+            // Over the start of bar 1, above the melody and below where the spans are dragged.
+            await click(onsetX(720).min + 20, roll.y + 125, { ms: 600 });
             await sleep(300);
             await type(remark.text);
         } else if (remark.kind === 'span') {
