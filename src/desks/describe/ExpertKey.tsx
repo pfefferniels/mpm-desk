@@ -28,14 +28,12 @@ export const KeyField = ({ held, onChange, model }: KeyFieldProps) => {
     return (
         <Box data-expert-key sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography variant="body2" color="text.secondary">
-                A remark is turned into steps by {model}, asked with your own Anthropic API key. The key is kept in this browser only,
-                never in the document. When you make a remark, it is sent to Anthropic’s API together with the remark, the notes of the
-                piece and what has been described so far.
+                Remarks go to {model} with the notes of the piece, on your Anthropic API key. The key stays in this browser.
             </Typography>
             {held !== null ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Typography variant="body2" sx={{ flex: 1 }}>
-                        A key is kept, ending in {held.slice(-4)}.
+                        Key ending in {held.slice(-4)}
                     </Typography>
                     <Button variant="outlined" onClick={() => onChange(null)}>
                         Forget it
@@ -82,11 +80,7 @@ export const ExpertKey = ({ held, onChange, model }: KeyFieldProps) => {
             <ToolbarButton
                 icon={<Key fontSize="small" color={held === null ? 'warning' : 'inherit'} />}
                 label="Expert"
-                tooltip={
-                    held === null
-                        ? 'No key: remarks are kept as words, and not turned into steps. Enter one here'
-                        : 'Remarks are turned into steps with your key'
-                }
+                tooltip={held === null ? 'No key: remarks are not turned into steps' : 'Your Anthropic API key'}
                 onClick={() => setOpen(true)}
             >
                 Expert

@@ -42,11 +42,6 @@ export const Match = ({ now, was, stale }: MatchProps) => {
             slotProps={{ tooltip: { sx: { bgcolor: 'background.paper', color: 'text.primary', border: 1, borderColor: 'divider', boxShadow: 3, maxWidth: 360, p: 1.5 } } }}
             title={
                 <Box data-match-parts>
-                    <Typography variant="body2" sx={{ mb: 1 }}>
-                        A note is what the MPM so far renders, its shadow the same note as it was played. Each number is the distance
-                        between the two over all the notes; at nought the MPM plays what was played. The match is the share of what there
-                        was with nothing described that is gone, each of the four counting a quarter.
-                    </Typography>
                     {METERS.map(({ key, name, says }) => (
                         <Box key={key} data-meter={key} sx={{ mb: 0.75 }}>
                             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
@@ -60,7 +55,7 @@ export const Match = ({ now, was, stale }: MatchProps) => {
                             </Box>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 {says}
-                                {now && was && ` ${amountOf(key, was[key])} with nothing described.`}
+                                {now && was && ` · from ${amountOf(key, was[key])}`}
                             </Typography>
                         </Box>
                     ))}

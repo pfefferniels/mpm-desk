@@ -26,26 +26,10 @@ type Meter = 'pulse' | 'chords' | 'loud' | 'length';
 
 /** The four, in the order they are shown, with what each is called and what it says. */
 export const METERS: readonly { key: Meter; name: string; says: string }[] = [
-    {
-        key: 'pulse',
-        name: 'Timing',
-        says: 'How early or late a chord sounds against where it was played. Remarks about tempo and rubato bring it down.',
-    },
-    {
-        key: 'chords',
-        name: 'In chords',
-        says: 'How far the notes of one chord were played from each other, beyond what the MPM has: rolled chords, hands not together.',
-    },
-    {
-        key: 'loud',
-        name: 'Loudness',
-        says: 'How much louder or softer a note was played, in key velocity (the MIDI scale, 1 to 127). Dynamics and accents.',
-    },
-    {
-        key: 'length',
-        name: 'Length',
-        says: 'How much longer or shorter a note was held. Articulation: legato, detached, held over.',
-    },
+    { key: 'pulse', name: 'Timing', says: 'Chords early or late' },
+    { key: 'chords', name: 'In chords', says: 'Notes of a chord apart' },
+    { key: 'loud', name: 'Loudness', says: 'Key velocity' },
+    { key: 'length', name: 'Length', says: 'Held longer or shorter' },
 ];
 
 /** A distance as it is read: milliseconds, seconds from a thousand of them, velocity for loudness. */

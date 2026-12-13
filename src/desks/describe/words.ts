@@ -42,12 +42,12 @@ export const askedFor = (about: DescribedPlace, bars: Bars): string => {
 /** Why no answer came, as the reader is told. */
 export const failureOf = (failure: Failure): string =>
     ({
-        key: 'The API did not accept the key. Enter another one under Expert.',
-        busy: 'The expert is taking too many requests just now. Ask again in a moment.',
-        declined: 'The expert declined to answer this.',
-        unreadable: 'An answer came, but not one that can be read as steps.',
-        stopped: 'Stopped before an answer came.',
-        failed: 'No answer came. Ask again, or look at the connection.',
+        key: 'The key was not accepted.',
+        busy: 'The expert is busy. Ask again in a moment.',
+        declined: 'The expert declined.',
+        unreadable: 'The answer could not be read as steps.',
+        stopped: 'Stopped.',
+        failed: 'No answer came.',
     })[failure];
 
 /** What a step wrote into the MPM, counted by element: `tempo ×8, dynamics`. */
@@ -120,8 +120,8 @@ const reachOf = (calls: readonly Pick<Call, 'options'>[], bars: Bars, within?: {
 };
 
 /**
- * What an answer would take the place of, as the reader is asked: `take the place of 5 tempos
- * drawn by hand in bars 16–17`, and, where a call is only cut into, that the rest of it stays.
+ * What an answer would take the place of, as the reader is asked: `replace 5 tempos drawn by hand
+ * in bars 16–17`, and, where a call is only cut into, that it is replaced in part.
  */
 export const displacingOf = (displaced: readonly Displaced[], about: DescribedPlace, bars: Bars): string => {
     const where = reachOf(
@@ -130,11 +130,10 @@ export const displacingOf = (displaced: readonly Displaced[], about: DescribedPl
         about.kind === 'piece' ? undefined : about,
     );
     const cut = displaced.filter(({ left }) => left.length > 0).length;
-    const whose = cut === displaced.length ? (cut === 1 ? 'it says' : 'they say') : `${String(cut)} of them ${cut === 1 ? 'says' : 'say'}`;
     return [
-        `take the place of ${countedOf(displaced.map(({ call }) => call))} drawn by hand`,
+        `replace ${countedOf(displaced.map(({ call }) => call))} drawn by hand`,
         where === '' ? '' : ` in ${where}`,
-        cut === 0 ? '' : `, leaving what ${whose} elsewhere`,
+        cut === 0 ? '' : cut === displaced.length ? ', in part' : `, ${String(cut)} of them in part`,
     ].join('');
 };
 
