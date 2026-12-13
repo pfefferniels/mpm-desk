@@ -2,7 +2,9 @@
 Cuts a recorded run into a video: what the reader does plays in real time, the stretches in which
 the expert is thinking are sped up, with a badge saying how much and how long it really took.
 
-    python3 tools/demo/assemble.py <demo dir>/run <out.mp4> [--target 7]
+    python3 tools/demo/assemble.py <demo dir>/run <out.mp4> [--target 7] [--from <seconds>]
+
+The video starts on the Describe desk, where the run marked it, or at `--from` seconds into it.
 """
 import json
 import os
@@ -45,8 +47,11 @@ def speed_at(t):
     return 1.0
 
 
-# Cut the opening: nothing worth watching before the start screen has painted.
-first = next((e['t'] for e in events if e['kind'] == 'open'), 0.0)
+# Cut the opening: the video starts once the Describe desk has laid out the roll.
+first = (
+    float(sys.argv[sys.argv.index('--from') + 1]) if '--from' in sys.argv
+    else next((e['t'] for kind in ('describe', 'open') for e in events if e['kind'] == kind), 0.0)
+)
 
 lines = []
 clock = 0.0

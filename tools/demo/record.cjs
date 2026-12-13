@@ -234,6 +234,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await click(db.x + db.width / 2, db.y + db.height / 2);
     await page.waitForSelector('[data-describe-roll]', { timeout: 60000 });
     await page.waitForFunction(() => !/Laying out/.test(document.querySelector('[data-status]')?.textContent ?? ''), null, { timeout: 120000 });
+    mark('describe'); // the video starts here
     await sleep(800);
 
     // Fold the aspect list away, and zoom in on the opening.
