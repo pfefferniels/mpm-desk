@@ -1,6 +1,6 @@
 # Demo video of the Describe desk
 
-A sped-up recording of the opening of Träumerei described on the Describe desk in seven remarks,
+A sped-up recording of the opening of Träumerei described on the Describe desk in six remarks,
 each turned into steps by the expert. Your actions play in real time; the stretches in which the
 expert is thinking are sped up, with a badge giving the factor and the real time it took.
 

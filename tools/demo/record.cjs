@@ -1,5 +1,5 @@
 /**
- * Records a demo of the Describe desk: the opening of Träumerei described in seven remarks, one
+ * Records a demo of the Describe desk: the opening of Träumerei described in six remarks, one
  * after the other, each turned into steps by the expert while the recording waits.
  *
  * Frames come from the CDP screencast and are kept as JPEGs with their timestamps; `events.json`
@@ -40,9 +40,9 @@ const REMARKS = [
     { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo' },
     { kind: 'span', from: 1440, to: 2520, text: 'Verfrühter Nachschlag mit Arpeggio' },
     { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'f und c′ früh wegnehmen' },
-    { kind: 'span', from: 2520, to: 3960, text: 'cresc.' },
+    // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
+    { kind: 'span', from: 2520, to: 5760, text: 'cresc.' },
     { kind: 'span', from: 2520, to: 4320, text: 'leichtes überlegato' },
-    { kind: 'span', from: 3960, to: 5760, text: 'decresc.' },
     { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
 ];
 
