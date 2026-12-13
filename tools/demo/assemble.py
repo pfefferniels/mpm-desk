@@ -94,7 +94,7 @@ for i, ((a, b, label), s) in enumerate(zip(waits, speeds)):
     # The real time the expert has been thinking, counted up as the sped-up stretch plays.
     real = f'(t-{oa:.3f})*{s}'
     open(text_file, 'w').write(
-        f'⏩ ×{s}   The expert is thinking — '
+        f'» ×{s}   The expert is thinking — '
         f'%{{eif:trunc({real}/60):d}}:%{{eif:mod(trunc({real}),60):d:2}}'
     )
     filters.append(
