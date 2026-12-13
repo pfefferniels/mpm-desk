@@ -26,7 +26,7 @@ import type { About, RemarkState, RollRemark, RollView } from './roll/types';
 import type { DescribeServices } from './services';
 import { passes, sidesOf } from './sides';
 import type { Remarks } from './useRemarks';
-import { askedFor, placeOf } from './words';
+import { askedFor } from './words';
 
 /** The pointer rests this long on a remark before it is played, and it plays on this long after the pointer has left. */
 const DWELL_MS = 450;
@@ -370,20 +370,16 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             : playback.pending
               ? 'Fetching the piano…'
               : playback.brought !== null && places.has(playback.brought)
-                ? `Bringing out “${textOf(playback.brought)}”: what it wrote ×${playback.strength.toFixed(1)}, the rest held back.`
-                : draft
-                  ? `Writing about ${placeOf(draft.about, bars ?? [])}.`
-                  : read !== undefined
-                    ? `Reading “${textOf(read)}”${waiting > 0 ? `, ${String(waiting)} more waiting` : ''}. You can go on writing.`
-                    : undecided !== undefined && places.has(undecided)
-                      ? `“${textOf(undecided)}” would take the place of what was drawn by hand: click it to replace that, or keep it.`
-                      : run.problems.length > 0
-                        ? run.problems.join(' ')
-                        : remarks.length === 0
-                          ? editable
-                              ? 'Nothing is described yet. Notes: what the MPM so far renders. Gray: the base text. Drag to bracket a passage, click a note, or just type.'
-                              : 'Nothing is described here. Notes: what the MPM renders. Gray: the base text.'
-                          : '';
+                ? `Bringing out “${textOf(playback.brought)}” ×${playback.strength.toFixed(1)}`
+                : read !== undefined
+                  ? `Reading “${textOf(read)}”…${waiting > 0 ? ` ${String(waiting)} more waiting` : ''}`
+                  : undecided !== undefined && places.has(undecided)
+                    ? `“${textOf(undecided)}” would replace what was drawn by hand.`
+                    : run.problems.length > 0
+                      ? run.problems.join(' ')
+                      : remarks.length === 0 && editable && !draft
+                        ? 'Drag over a passage, click a note, or type.'
+                        : '';
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
@@ -412,7 +408,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         }}
                         valueLabelDisplay="auto"
                         valueLabelFormat={(strength) => `×${strength.toFixed(1)}`}
-                        aria-label="How strongly a remark is brought out when the pointer rests on it"
+                        aria-label="Bring out"
                         sx={{ width: 72, mx: 0.5 }}
                     />
                 </ToolGroup>
@@ -450,14 +446,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     value={draft.text}
                                     onChange={(text) => setDraft({ about: draft.about, text })}
                                     placeholder={askedFor(draft.about, bars ?? [])}
-                                    hint={
-                                        told.canAsk
-                                            ? 'Enter to say it · Esc to drop it'
-                                            : 'Enter to keep it · Esc to drop it. Without a key it is not turned into steps'
-                                    }
                                     onSend={describe}
                                     onDrop={() => setDraft(null)}
-                                    grows={draft.about.kind === 'piece' ? 'down' : 'up'}
                                 />
                             ) : undefined
                         }

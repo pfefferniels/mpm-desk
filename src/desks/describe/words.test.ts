@@ -41,33 +41,33 @@ describe('calls made by hand, counted', () => {
 describe('what an answer would take the place of, as the reader is asked', () => {
     it('says what kind, how many and where', () => {
         const five = [0, 720, 1440, 2880, 4320].map((from, index) => gone(tempo(`t${String(index)}`, from, from + 720)));
-        expect(displacingOf(five, PASSAGE, bars)).toBe('take the place of 5 tempos drawn by hand in bars 16–17');
-        expect(displacingOf([gone(tempo('t', 2880, 5760))], PASSAGE, bars)).toBe('take the place of 1 tempo drawn by hand in bar 17');
+        expect(displacingOf(five, PASSAGE, bars)).toBe('replace 5 tempos drawn by hand in bars 16–17');
+        expect(displacingOf([gone(tempo('t', 2880, 5760))], PASSAGE, bars)).toBe('replace 1 tempo drawn by hand in bar 17');
     });
 
     it('joins several kinds in the one sentence', () => {
         const mixed = [gone(tempo('t', 0, 2880)), gone(tempo('u', 2880, 5760)), gone(call('InsertDynamics', 'd', { from: 0, to: 5760 })), gone(call('InsertTemporalSpread', 's', { date: 1440 }))];
-        expect(displacingOf(mixed, PASSAGE, bars)).toBe('take the place of 2 tempos, 1 dynamics curve and 1 spread drawn by hand in bars 16–17');
+        expect(displacingOf(mixed, PASSAGE, bars)).toBe('replace 2 tempos, 1 dynamics curve and 1 spread drawn by hand in bars 16–17');
     });
 
     it('looks no further than the remark, where a call runs on outside it', () => {
         // A tempo over all four bars, met by a remark on the first two.
         const long = tempo('t', 0, 11520);
         const cut = gone(long, tempo('t', 5760, 11520));
-        expect(displacingOf([cut], PASSAGE, bars)).toBe('take the place of 1 tempo drawn by hand in bars 16–17, leaving what it says elsewhere');
+        expect(displacingOf([cut], PASSAGE, bars)).toBe('replace 1 tempo drawn by hand in bars 16–17, in part');
         // A remark on the whole piece has no stretch of its own to stop at.
-        expect(displacingOf([gone(long)], PIECE, bars)).toBe('take the place of 1 tempo drawn by hand in bars 16–19');
+        expect(displacingOf([gone(long)], PIECE, bars)).toBe('replace 1 tempo drawn by hand in bars 16–19');
     });
 
     it('says how many are only cut into', () => {
         const whole = gone(tempo('a', 0, 2880));
         const cut = gone(tempo('b', 2880, 8640), tempo('b', 5760, 8640));
         const other = gone(tempo('c', 0, 8640), tempo('c', 5760, 8640));
-        expect(displacingOf([whole, cut], PASSAGE, bars)).toBe('take the place of 2 tempos drawn by hand in bars 16–17, leaving what 1 of them says elsewhere');
-        expect(displacingOf([cut, other], PASSAGE, bars)).toBe('take the place of 2 tempos drawn by hand in bars 16–17, leaving what they say elsewhere');
+        expect(displacingOf([whole, cut], PASSAGE, bars)).toBe('replace 2 tempos drawn by hand in bars 16–17, 1 of them in part');
+        expect(displacingOf([cut, other], PASSAGE, bars)).toBe('replace 2 tempos drawn by hand in bars 16–17, in part');
     });
 
     it('says no place where none of them names one', () => {
-        expect(displacingOf([gone(call('InsertPedal', 'p', { pedal: 'press-1' }))], PASSAGE, bars)).toBe('take the place of 1 pedal line drawn by hand');
+        expect(displacingOf([gone(call('InsertPedal', 'p', { pedal: 'press-1' }))], PASSAGE, bars)).toBe('replace 1 pedal line drawn by hand');
     });
 });
