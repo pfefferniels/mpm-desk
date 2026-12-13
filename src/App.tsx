@@ -32,6 +32,7 @@ import { takeSource } from './mei/take';
 import { checkPerformance } from './alignment/mlign';
 import { ZoomContext } from './hooks/ZoomProvider';
 import { CallSelectionProvider } from './hooks/CallSelection';
+import { CallMenuProvider } from './components/CallMenu';
 import { WorkDocumentProvider } from './hooks/WorkDocument';
 import { ScoreDocumentProvider } from './hooks/ScoreDocument';
 import { useLatest } from './hooks/useLatest';
@@ -741,6 +742,16 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     }, []);
 
     /**
+     * Open the markup desk at a call, selected, so that its lines are marked and scrolled to. A
+     * new history entry, as `followToBaseText` makes.
+     */
+    const showInMarkup = useCallback((id: string) => {
+        setActiveCallIds(new Set([id]));
+        setSelectedDesk('markup');
+        window.history.pushState(null, '');
+    }, []);
+
+    /**
      * Back and Forward: put back the desk, scope and selection the entry was left on, where
      * `ViewHistory` recorded them. An entry that holds none is the hash's to answer, below: one
      * an address was typed into, or one left while the piece played.
@@ -1009,6 +1020,9 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                     onRemoveCalls={removeCalls}
                                     focusCall={focusCall}
                                 >
+                                    <CallMenuProvider
+                                        showInMarkup={deskEntry?.aspect === 'markup' ? undefined : showInMarkup}
+                                    >
                                     <ScrollSyncProvider
                                         symbolicZoom={zoomContextValue.symbolic.stretchX}
                                         physicalZoom={zoomContextValue.physical.stretchX}
@@ -1113,6 +1127,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                         {!editable && <ViewerAddress />}
                                         <ViewHistory desk={selectedDesk} scope={scope} />
                                     </ScrollSyncProvider>
+                                    </CallMenuProvider>
                                 </CallSelectionProvider>
                             </PlaybackProvider>
                             </TakeSoundsProvider>

@@ -10,6 +10,7 @@ import { RubatoInstruction } from "./RubatoInstruction"
 import { DatesRow, Frame } from "./DatesRow"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
@@ -29,6 +30,7 @@ import { usePiano } from "../../performance/piano"
  */
 export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedTransformerViewProps<InsertRubato | CombineAdjacentRubatos>) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
     const { play, stop } = usePiano()
     const [frame, setFrame] = useState<Frame>()
@@ -103,9 +105,9 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
         const id = rubato.id
 
         return (
+            <g key={`rubatoInstruction_${rubato.date}`} onContextMenu={forElement(id)}>
             <RubatoInstruction
                 active={id !== undefined && activeElements.includes(id)}
-                key={`rubatoInstruction_${rubato.date}`}
                 rubato={rubato}
                 onsetDates={Array.from(affected)}
                 stretchX={stretchX}
@@ -117,6 +119,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     if (id !== undefined) setActiveElement(id)
                 }}
             />
+            </g>
         )
     })
 

@@ -14,6 +14,7 @@ import { UnitDialog } from "./UnitDialog"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { DeskToolbar } from "../../components/DeskToolbar"
@@ -174,6 +175,7 @@ export type UnitWithDef = {
  */
 export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: ScopedTransformerViewProps<InsertArticulation | MakeDefaultArticulation>) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
+    const { forElement } = useCallMenu()
     const editable = useEditable()
     const [currentUnit, setCurrentUnit] = useState<UnitWithDef>()
     const [unitDialogOpen, setUnitDialogOpen] = useState(false)
@@ -230,6 +232,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                     selected={currentUnit?.notes.includes(note) || false}
                     evidence={activeEvidence.has(note['xml:id'])}
                     fill={active ? 'red' : effectiveArtic ? 'orange' : 'gray'}
+                    onContextMenu={forElement(effectiveArtic?.id)}
                     onClick={(e) => {
                         if (effectiveArtic) {
                             if (effectiveArtic.id) setActiveElement(effectiveArtic.id)
@@ -272,17 +275,18 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const overlays = artics.map((artic, index) => {
         const def = getDefinition(mpm, 'articulationDef', artic.nameRef)
         return (
-            <ArticulationOverlay
-                key={`overlay_${artic.id ?? `${artic.date}_${index}`}`}
-                instruction={artic}
-                def={def ?? undefined}
-                notes={allNotes}
-                residual={residual}
-                stretchX={stretchX}
-                yOf={placed.yOf}
-                active={artic.id !== undefined && activeElements.includes(artic.id)}
-                onClick={() => artic.id && setActiveElement(artic.id)}
-            />
+            <g key={`overlay_${artic.id ?? `${artic.date}_${index}`}`} onContextMenu={forElement(artic.id)}>
+                <ArticulationOverlay
+                    instruction={artic}
+                    def={def ?? undefined}
+                    notes={allNotes}
+                    residual={residual}
+                    stretchX={stretchX}
+                    yOf={placed.yOf}
+                    active={artic.id !== undefined && activeElements.includes(artic.id)}
+                    onClick={() => artic.id && setActiveElement(artic.id)}
+                />
+            </g>
         )
     })
 

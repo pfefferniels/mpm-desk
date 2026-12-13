@@ -14,6 +14,7 @@ import { VerticalScale } from "./VerticalScale";
 import { evidenceDates, extractDynamicsSegments } from "./segments";
 import { useSymbolicZoom } from "../../hooks/ZoomProvider";
 import { useCallSelection } from "../../hooks/CallSelection";
+import { useCallMenu } from "../../components/CallMenu";
 import { useEditable } from "../../hooks/Editing";
 import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
@@ -69,6 +70,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
     InsertDynamics
 >) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
     const [datePlayed, setDatePlayed] = useState<number>()
     const [currentGuideDate, setCurrentGuideDate] = useState<number>()
@@ -323,8 +325,8 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
     // Keyed by date where there is no id to key by: no two `<dynamics>` of one map share a date.
     const curves = instructions.map(i => {
         return (
+            <g key={i.id ?? `dynamics_${i.date}`} onContextMenu={forElement(i.id)}>
             <CurveSegment
-                key={i.id ?? `dynamics_${i.date}`}
                 active={i.id !== undefined && activeElements.includes(i.id)}
                 instruction={i}
                 stretchX={stretchX}
@@ -333,6 +335,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
                     if (i.id !== undefined) setActiveElement(i.id)
                 }}
             />
+            </g>
         )
     })
 

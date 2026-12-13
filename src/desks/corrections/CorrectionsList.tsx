@@ -1,6 +1,7 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { Close, EditOutlined } from '@mui/icons-material';
-import type { Correction } from './describeCorrection';
+import { editLabel, type Correction } from './describeCorrection';
+import { useCallMenu } from '../../components/CallMenu';
 import { count } from '../../utils/utils';
 
 interface CorrectionsListProps {
@@ -37,82 +38,92 @@ export const CorrectionsList = ({
     onSelect,
     onEdit,
     onRemove,
-}: CorrectionsListProps) => (
-    <Box
-        data-corrections="timing"
-        sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.875rem' }}
-    >
-        <Box component="span" sx={{ fontWeight: 600 }}>
-            {corrections.length === 0
-                ? 'No timing corrections yet'
-                : count(corrections.length, 'timing correction')}
-        </Box>
+}: CorrectionsListProps) => {
+    const { forCall } = useCallMenu();
 
-        {corrections.length > 0 && (
-            <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 240, overflowY: 'auto' }}>
-                {corrections.map((correction) => {
-                    const { call, what, about, scope, edit } = correction;
-                    const selected = active.has(call.id);
-                    const said = [what, about, scope].filter(Boolean).join(' · ');
-
-                    return (
-                        <Box
-                            component="li"
-                            key={call.id}
-                            data-call={call.id}
-                            sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 28 }}
-                        >
-                            <Box
-                                component="button"
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={(event) =>
-                                    onSelect(call.id, event.metaKey || event.ctrlKey || event.shiftKey)
-                                }
-                                sx={{
-                                    font: 'inherit',
-                                    color: 'inherit',
-                                    textAlign: 'left',
-                                    border: 0,
-                                    borderRadius: '4px',
-                                    px: 0.5,
-                                    py: 0.25,
-                                    cursor: 'pointer',
-                                    fontVariantNumeric: 'tabular-nums',
-                                    bgcolor: selected ? '#e5e7eb' : 'transparent',
-                                    fontWeight: selected ? 600 : 400,
-                                    '&:hover': { bgcolor: selected ? '#e5e7eb' : '#f3f4f6' },
-                                }}
-                            >
-                                {said}
-                            </Box>
-
-                            {editable && edit && (
-                                <Tooltip title={edit === 'points' ? 'Edit points' : 'Edit amount'}>
-                                    <IconButton
-                                        size="small"
-                                        aria-label={`Edit ${said}`}
-                                        onClick={() => onEdit(correction)}
-                                    >
-                                        <EditOutlined fontSize="inherit" />
-                                    </IconButton>
-                                </Tooltip>
-                            )}
-                            {editable && (
-                                <Tooltip title="Remove">
-                                    <IconButton
-                                        size="small"
-                                        aria-label={`Remove ${said}`}
-                                        onClick={() => onRemove(call.id)}
-                                    >
-                                        <Close fontSize="inherit" />
-                                    </IconButton>
-                                </Tooltip>
-                            )}
-                        </Box>
-                    );
-                })}
+    return (
+        <Box
+            data-corrections="timing"
+            sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.875rem' }}
+        >
+            <Box component="span" sx={{ fontWeight: 600 }}>
+                {corrections.length === 0
+                    ? 'No timing corrections yet'
+                    : count(corrections.length, 'timing correction')}
             </Box>
-        )}
-    </Box>
-);
+
+            {corrections.length > 0 && (
+                <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 240, overflowY: 'auto' }}>
+                    {corrections.map((correction) => {
+                        const { call, what, about, scope, edit } = correction;
+                        const selected = active.has(call.id);
+                        const said = [what, about, scope].filter(Boolean).join(' · ');
+
+                        return (
+                            <Box
+                                component="li"
+                                key={call.id}
+                                data-call={call.id}
+                                sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 28 }}
+                            >
+                                <Box
+                                    component="button"
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={(event) =>
+                                        onSelect(call.id, event.metaKey || event.ctrlKey || event.shiftKey)
+                                    }
+                                    onContextMenu={forCall(
+                                        call.id,
+                                        editable && edit
+                                            ? [{ label: `${editLabel(edit)}…`, onClick: () => onEdit(correction) }]
+                                            : [],
+                                    )}
+                                    sx={{
+                                        font: 'inherit',
+                                        color: 'inherit',
+                                        textAlign: 'left',
+                                        border: 0,
+                                        borderRadius: '4px',
+                                        px: 0.5,
+                                        py: 0.25,
+                                        cursor: 'pointer',
+                                        fontVariantNumeric: 'tabular-nums',
+                                        bgcolor: selected ? '#e5e7eb' : 'transparent',
+                                        fontWeight: selected ? 600 : 400,
+                                        '&:hover': { bgcolor: selected ? '#e5e7eb' : '#f3f4f6' },
+                                    }}
+                                >
+                                    {said}
+                                </Box>
+
+                                {editable && edit && (
+                                    <Tooltip title={editLabel(edit)}>
+                                        <IconButton
+                                            size="small"
+                                            aria-label={`Edit ${said}`}
+                                            onClick={() => onEdit(correction)}
+                                        >
+                                            <EditOutlined fontSize="inherit" />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
+                                {editable && (
+                                    <Tooltip title="Remove">
+                                        <IconButton
+                                            size="small"
+                                            aria-label={`Remove ${said}`}
+                                            onClick={() => onRemove(call.id)}
+                                        >
+                                            <Close fontSize="inherit" />
+                                        </IconButton>
+                                    </Tooltip>
+                                )}
+                            </Box>
+                        );
+                    })}
+                </Box>
+            )}
+        </Box>
+    );
+};

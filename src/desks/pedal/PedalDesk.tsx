@@ -10,6 +10,7 @@ import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { MovementSegment } from "./MovementSegment"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { PressBox } from "./PressBox"
 import { usePiano } from "../../performance/piano"
@@ -64,6 +65,7 @@ interface Draft {
  */
 export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertPedal>) => {
     const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls, removeCall } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
 
     const stretchX = useSymbolicZoom()
@@ -287,14 +289,15 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                                     {/* A movement lasts until the next; the last one holds to the
                                         end of the piece (issue #33). */}
                                     {movements.map((movement, i) => (
-                                        <MovementSegment
-                                            instruction={{ ...movement, endDate: movements[i + 1]?.date ?? msm.end }}
-                                            key={`movement_${movement.id}`}
-                                            stretchX={stretchX}
-                                            stretchY={LANE_HEIGHT}
-                                            onClick={() => movement.id && setActiveElement(movement.id)}
-                                            fill={movement.id && activeElements.includes(movement.id) ? 'orange' : 'lightblue'}
-                                        />
+                                        <g key={`movement_${movement.id}`} onContextMenu={forElement(movement.id)}>
+                                            <MovementSegment
+                                                instruction={{ ...movement, endDate: movements[i + 1]?.date ?? msm.end }}
+                                                stretchX={stretchX}
+                                                stretchY={LANE_HEIGHT}
+                                                onClick={() => movement.id && setActiveElement(movement.id)}
+                                                fill={movement.id && activeElements.includes(movement.id) ? 'orange' : 'lightblue'}
+                                            />
+                                        </g>
                                     ))}
 
                                     {stated.filter(({ type }) => type === lane.controller).map(({ call, guides }) =>

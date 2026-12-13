@@ -3,8 +3,9 @@ import { Box, Tooltip } from '@mui/material';
 import { Close, EditOutlined, UnfoldMore } from '@mui/icons-material';
 import type { Alignment } from '../../fitting/alignment';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
-import type { Correction } from './describeCorrection';
+import { editLabel, type Correction } from './describeCorrection';
 import { reachOf, stack, type Reach } from './correctionLane';
+import { useCallMenu } from '../../components/CallMenu';
 
 export interface CorrectionLaneProps {
     /** The velocity corrections that reach the scope on the picker, in the order the chain runs them. */
@@ -125,6 +126,7 @@ export const CorrectionLane = ({
     chartHeight,
 }: CorrectionLaneProps & Frame) => {
     const stretchX = useSymbolicZoom();
+    const { forCall } = useCallMenu();
     const [hovered, setHovered] = useState<string>();
 
     const marks = useMemo(() => {
@@ -192,6 +194,10 @@ export const CorrectionLane = ({
                 const colour = selected ? COLOURS.selected : COLOURS.rest;
                 const said = [what, about, scope].filter(Boolean).join(' · ');
                 const handles = selected && editable;
+                const menu = forCall(
+                    call.id,
+                    editable && edit ? [{ label: `${editLabel(edit)}…`, onClick: () => onEdit(correction) }] : [],
+                );
 
                 return (
                     <Box
@@ -224,6 +230,7 @@ export const CorrectionLane = ({
                                 aria-label={said}
                                 onClick={select(call.id)}
                                 onDoubleClick={editable && edit ? () => onEdit(correction) : undefined}
+                                onContextMenu={menu}
                                 onMouseEnter={() => setHovered(call.id)}
                                 onMouseLeave={() => setHovered(undefined)}
                                 sx={{
@@ -288,6 +295,7 @@ export const CorrectionLane = ({
                                     aria-hidden
                                     onClick={inside ? undefined : select(call.id)}
                                     onDoubleClick={!inside && editable && edit ? () => onEdit(correction) : undefined}
+                                    onContextMenu={inside ? undefined : menu}
                                     sx={inside ? undefined : { pointerEvents: 'auto', cursor: 'pointer' }}
                                 >
                                     {label}
@@ -295,7 +303,7 @@ export const CorrectionLane = ({
                                 {handles && edit && (
                                     <Handle
                                         label={`Edit ${said}`}
-                                        tooltip={edit === 'points' ? 'Edit points (double-click)' : 'Edit amount (double-click)'}
+                                        tooltip={`${editLabel(edit)} (double-click)`}
                                         onClick={() => onEdit(correction)}
                                     >
                                         <EditOutlined sx={{ fontSize: FONT + 1 }} />
