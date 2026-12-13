@@ -277,14 +277,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForSelector('[data-describe-roll]', { timeout: 60000 });
     // Laying out the roll shows as a thin progress bar.
     await page.waitForFunction(() => !document.querySelector('[aria-label="Laying out the roll"]') && document.querySelector('[data-layer="notes"] [data-note]'), null, { timeout: 120000 });
+    // The aspect list has done its part: out of the picture, before the video starts.
+    await page.addStyleTag({ content: '[data-aspect-select] { display: none !important; }' });
+    await sleep(200);
     mark('describe'); // the video starts here
     await sleep(800);
 
-    // Fold the aspect list away, and zoom in on the opening.
-    const aspects = page.getByText('Aspects').first();
-    const ab = await aspects.boundingBox();
-    await click(ab.x + ab.width / 2, ab.y + ab.height / 2);
-    await sleep(400);
+    // Zoom in on the opening.
     // Pinch the opening open with two fingers, from the default zoom to about 2.6 times it.
     const upbeat = (await notesNow()).find((n) => n.id === 'npk4lw6');
     await pinch(upbeat.x + 40, (await rollBox()).y + 300, 70, 182, 550);
