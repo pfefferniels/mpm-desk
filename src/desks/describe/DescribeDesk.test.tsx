@@ -745,6 +745,20 @@ describe('the describe desk makes a remark', () => {
         expect(desk.remarks()[0].options['about']).toEqual({ kind: 'notes', from: 1440, to: 2160, notes: ['c'] });
     });
 
+    it('lets a click with shift held through the pen, which may stand over the next note up', async () => {
+        const desk = mount();
+        await drawn();
+        const a = desk.boxOf('a');
+        desk.click(a.cx, a.cy);
+        const holder = () => desk.pen().closest<HTMLElement>('[data-held="pen"] > *:last-child')!;
+        expect(getComputedStyle(holder()).pointerEvents).toBe('auto');
+        fireEvent.keyDown(desk.pen(), { key: 'Shift', shiftKey: true });
+        expect(getComputedStyle(holder()).pointerEvents).toBe('none');
+        expect(getComputedStyle(desk.pen()).pointerEvents).toBe('none');
+        fireEvent.keyUp(desk.pen(), { key: 'Shift', shiftKey: false });
+        expect(getComputedStyle(holder()).pointerEvents).toBe('auto');
+    });
+
     it('starts a remark about the whole piece from whatever is typed with nothing in hand', async () => {
         const desk = mount();
         await drawn();
@@ -1317,7 +1331,7 @@ describe('the describe desk without a key', () => {
     it('has the key on the toolbar too, and forgets it there', async () => {
         const desk = mount({ expertKey: 'sk-ant-abcd' });
         await drawn();
-        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert' }));
+        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         expect(screen.getByText('Key ending in abcd')).toBeInTheDocument();
         // The key itself is not shown again.
         expect(document.body.textContent).not.toContain('sk-ant-abcd');
@@ -1573,7 +1587,7 @@ describe('the describe desk in the viewer', () => {
     it('has no pen and no key, and begins no remark wherever it is clicked', async () => {
         const desk = mount({ calls: PUBLISHED, editable: false });
         await drawn();
-        expect(within(desk.bar).queryByRole('button', { name: 'Expert' })).toBeNull();
+        expect(within(desk.bar).queryByRole('button', { name: 'Expert settings' })).toBeNull();
         fireEvent.keyDown(document.body, { key: 'a' });
         desk.blank();
         desk.bracket(1900, 3100);
@@ -1642,7 +1656,7 @@ describe('the describe desk as the Desk opens it', () => {
         await drawn();
 
         // No key is kept in this browser yet. It is given on the toolbar, and kept here.
-        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert' }));
+        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         fireEvent.change(screen.getByLabelText('Anthropic API key'), { target: { value: 'sk-ant-the-readers' } });
         fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
         expect(localStorage.getItem('mpm-desk.expert-key')).toBe('sk-ant-the-readers');
@@ -1666,7 +1680,7 @@ describe('the describe desk as the Desk opens it', () => {
         expect(await within(desk.transport).findByRole('button', { name: 'Play' })).toBeInTheDocument();
 
         // And the key is forgotten where it was given.
-        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert' }));
+        fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Forget it' }));
         expect(localStorage.getItem('mpm-desk.expert-key')).toBeNull();
     });

@@ -184,6 +184,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
      * land after every desk's controls.
      */
     const [deskRow, setDeskRow] = useState<HTMLDivElement | null>(null);
+    const [deskSettings, setDeskSettings] = useState<HTMLSpanElement | null>(null);
 
     /**
      * The document as it was last written out, and the hidden input Open reaches through.
@@ -1031,6 +1032,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                     >
                                         <EditorAppBar
                                             deskRowRef={setDeskRow}
+                                            deskSettingsRef={setDeskSettings}
                                             deskName={deskName}
                                             help={deskEntry?.help}
                                             parts={parts}
@@ -1058,7 +1060,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                             page. No desk reserves a gutter for it; the menu collapses
                                             to an icon when it is in the way. */}
                                         <Box sx={{ position: 'relative' }}>
-                                            <DeskToolbarProvider target={deskRow}>
+                                            <DeskToolbarProvider target={deskRow} settings={deskSettings}>
                                                 <NotesProvider notes={alignment.allNotes}>
                                                     {/* A desk that throws must not take the editor with it:
                                                     the work is unsaved and Save lives in the bar above.

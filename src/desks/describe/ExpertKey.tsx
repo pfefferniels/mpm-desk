@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Box, Button, Popover, TextField, Typography } from '@mui/material';
-import { Key } from '@mui/icons-material';
-import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
+import { Box, Button, IconButton, Popover, TextField, Tooltip, Typography } from '@mui/material';
+import { SettingsOutlined } from '@mui/icons-material';
 
 interface KeyFieldProps {
     /** The key in use, if there is one. */
@@ -66,34 +65,33 @@ export const KeyField = ({ held, onChange, model }: KeyFieldProps) => {
 };
 
 /**
- * The key, called up from the toolbar.
+ * The key, called up from the settings beside the desk's help.
  *
- * The button says whether there is one: without it remarks are kept as words and nothing comes
- * of them, which the reader should not have to make a remark to find out.
+ * The icon says whether there is one: without it remarks are kept as words and nothing comes of
+ * them, which the reader should not have to make a remark to find out.
  */
 export const ExpertKey = ({ held, onChange, model }: KeyFieldProps) => {
-    // The button's holder in state, not a ref: it is what the popover is hung on while it renders.
-    const [holder, setHolder] = useState<HTMLSpanElement | null>(null);
-    const [open, setOpen] = useState(false);
+    const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return (
-        <span ref={setHolder} style={{ display: 'inline-flex' }}>
-            <ToolbarButton
-                icon={<Key fontSize="small" color={held === null ? 'warning' : 'inherit'} />}
-                label="Expert"
-                tooltip={held === null ? 'No key: remarks are not turned into steps' : 'Your Anthropic API key'}
-                onClick={() => setOpen(true)}
-            >
-                Expert
-            </ToolbarButton>
+        <>
+            <Tooltip title={held === null ? 'Expert settings: no key, so remarks are not turned into steps' : 'Expert settings'}>
+                <IconButton
+                    aria-label="Expert settings"
+                    onClick={(event) => setAnchor(event.currentTarget)}
+                    sx={{ flexShrink: 0, color: held === null ? 'warning.main' : 'text.disabled' }}
+                >
+                    <SettingsOutlined fontSize="small" />
+                </IconButton>
+            </Tooltip>
             <Popover
-                open={open}
-                anchorEl={holder}
-                onClose={() => setOpen(false)}
+                open={anchor !== null}
+                anchorEl={anchor}
+                onClose={() => setAnchor(null)}
                 anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                 slotProps={{ paper: { sx: { p: 2, width: 380, mt: 0.5 } } }}
             >
                 <KeyField held={held} onChange={onChange} model={model} />
             </Popover>
-        </span>
+        </>
     );
 };

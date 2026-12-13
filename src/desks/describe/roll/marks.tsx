@@ -234,6 +234,8 @@ interface HeldProps {
     top: number;
     bottom: number;
     grows: 'up' | 'down';
+    /** Whether a click goes through it to the roll beneath, as one adding a note does. */
+    through?: boolean;
     children: ReactNode;
 }
 
@@ -252,7 +254,7 @@ interface HeldProps {
  * Standing on its place it grows upwards; where it is taller than the room over it, it is let
  * down from the top instead of running out of the roll.
  */
-export const Held = ({ name, from, to, at, top, bottom, grows, children }: HeldProps) => (
+export const Held = ({ name, from, to, at, top, bottom, grows, through = false, children }: HeldProps) => (
     <Box
         data-held={name}
         sx={{
@@ -270,6 +272,7 @@ export const Held = ({ name, from, to, at, top, bottom, grows, children }: HeldP
     >
         <Box sx={{ flex: `0 0 ${String(Math.max(0, at - from))}px` }} />
         <Box
+            data-through={through || undefined}
             sx={{
                 position: 'sticky',
                 left: 8,
@@ -277,7 +280,8 @@ export const Held = ({ name, from, to, at, top, bottom, grows, children }: HeldP
                 flex: '0 0 auto',
                 maxHeight: grows === 'down' ? '100%' : undefined,
                 overflowY: grows === 'down' ? 'auto' : undefined,
-                pointerEvents: 'auto',
+                pointerEvents: through ? 'none' : 'auto',
+                ...(through && { '& *': { pointerEvents: 'none' } }),
                 userSelect: 'text',
             }}
         >

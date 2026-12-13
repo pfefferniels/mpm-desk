@@ -29,6 +29,8 @@ interface EditorAppBarProps {
      * note beside `deskRow` in `App.tsx` for why it reaches them through state and not a ref.
      */
     deskRowRef: Ref<HTMLDivElement>;
+    /** Where a desk's settings go, beside its help: see `DeskSettings`. */
+    deskSettingsRef?: Ref<HTMLSpanElement>;
     /** What the open desk calls itself, off the registry — `displayName ?? aspect`. */
     deskName: string;
     /**
@@ -154,6 +156,7 @@ const ScopeOption = ({ label, note }: { label: string; note?: string }) => (
  */
 export const EditorAppBar = ({
     deskRowRef,
+    deskSettingsRef,
     deskName,
     help,
     parts,
@@ -437,6 +440,7 @@ export const EditorAppBar = ({
                 </Typography>
 
                 {help && <DeskHelpButton deskName={deskName} help={help} />}
+                <Box component="span" ref={deskSettingsRef} sx={{ display: 'inline-flex', flexShrink: 0 }} />
 
                 {/*
                     The portal target, and it holds nothing that React owns.

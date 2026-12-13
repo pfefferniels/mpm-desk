@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, LinearProgress, Typography } from '@mui/material';
-import { DeskToolbar } from '../../components/DeskToolbar';
+import { DeskSettings, DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import type { DescriptionRun } from '../../fitting/description/client';
@@ -395,12 +395,12 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
                 </ToolGroup>
-                {editable && (
-                    <ToolGroup>
-                        <ExpertKey held={expertKey} onChange={onExpertKey} model={services.expertModel} />
-                    </ToolGroup>
-                )}
             </DeskToolbar>
+            {editable && (
+                <DeskSettings>
+                    <ExpertKey held={expertKey} onChange={onExpertKey} model={services.expertModel} />
+                </DeskSettings>
+            )}
 
             <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
                 {laying && <LinearProgress aria-label="Laying out the roll" sx={{ height: 2 }} />}
