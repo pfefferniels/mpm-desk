@@ -745,6 +745,20 @@ describe('the describe desk makes a remark', () => {
         expect(desk.remarks()[0].options['about']).toEqual({ kind: 'notes', from: 1440, to: 2160, notes: ['c'] });
     });
 
+    it('lets a click with shift held through the pen, which may stand over the next note up', async () => {
+        const desk = mount();
+        await drawn();
+        const a = desk.boxOf('a');
+        desk.click(a.cx, a.cy);
+        const holder = () => desk.pen().closest<HTMLElement>('[data-held="pen"] > *:last-child')!;
+        expect(getComputedStyle(holder()).pointerEvents).toBe('auto');
+        fireEvent.keyDown(desk.pen(), { key: 'Shift', shiftKey: true });
+        expect(getComputedStyle(holder()).pointerEvents).toBe('none');
+        expect(getComputedStyle(desk.pen()).pointerEvents).toBe('none');
+        fireEvent.keyUp(desk.pen(), { key: 'Shift', shiftKey: false });
+        expect(getComputedStyle(holder()).pointerEvents).toBe('auto');
+    });
+
     it('starts a remark about the whole piece from whatever is typed with nothing in hand', async () => {
         const desk = mount();
         await drawn();

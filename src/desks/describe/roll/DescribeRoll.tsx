@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import { usePhysicalZoom } from '../../../hooks/ZoomProvider';
@@ -198,6 +198,24 @@ export const DescribeRoll = ({
     );
 
     const [drag, setDrag] = useState<Drag | null>(null);
+    /**
+     * Whether Shift, Cmd or Ctrl is held: a click is then adding a note to what is in hand, and the
+     * pen, which stands where its words will stand and so often over the next note up, lets it
+     * through to the roll rather than take it.
+     */
+    const [adding, setAdding] = useState(false);
+    useEffect(() => {
+        const track = (event: KeyboardEvent) => setAdding(event.shiftKey || event.metaKey || event.ctrlKey);
+        const release = () => setAdding(false);
+        window.addEventListener('keydown', track);
+        window.addEventListener('keyup', track);
+        window.addEventListener('blur', release);
+        return () => {
+            window.removeEventListener('keydown', track);
+            window.removeEventListener('keyup', track);
+            window.removeEventListener('blur', release);
+        };
+    }, []);
     const [pointed, setPointed] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
 
@@ -520,6 +538,7 @@ export const DescribeRoll = ({
                                 top={2}
                                 bottom={drafted.spot.point - 2}
                                 grows="up"
+                                through={adding}
                             >
                                 {pen}
                             </Held>
