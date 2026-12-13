@@ -410,7 +410,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                             primary
                             icon={<Add />}
                             label='Insert Default'
-                            tooltip={defaultCall ? 'Already inserted' : 'Insert Default'}
+                            tooltip={defaultCall ? 'Already inserted' : ''}
                             disabled={defaultCall !== undefined}
                             onClick={transformDefault}
                         >
@@ -419,7 +419,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Default'
-                            tooltip={defaultCall ? 'Remove Default' : 'No default here'}
+                            tooltip={defaultCall ? '' : 'No default here'}
                             disabled={!defaultCall}
                             onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                         >

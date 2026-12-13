@@ -138,7 +138,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             primary
                             label='Stylize Ornaments'
-                            tooltip={existingTransformer ? 'Already stylized' : 'Stylize Ornaments'}
+                            tooltip={existingTransformer ? 'Already stylized' : ''}
                             disabled={existingTransformer !== undefined}
                             onClick={transformOrnaments}
                         >
@@ -147,7 +147,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Style'
-                            tooltip={existingTransformer ? 'Remove Style' : 'Not stylized'}
+                            tooltip={existingTransformer ? '' : 'Not stylized'}
                             disabled={!existingTransformer}
                             onClick={() => { if (existingTransformer) removeCall(existingTransformer.id) }}
                         >

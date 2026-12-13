@@ -245,8 +245,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 icon={<Add />}
                                 label='Insert'
                                 tooltip={selectedFigure !== undefined
-                                    ? writtenFigure(selectedFigure.principal) ? 'Already written' : 'Insert'
-                                    : currentDate === undefined ? 'Select a chord or a grace figure first' : 'Insert'}
+                                    ? writtenFigure(selectedFigure.principal) ? 'Already written' : ''
+                                    : currentDate === undefined ? 'Select a chord or a grace figure first' : ''}
                                 disabled={selectedFigure !== undefined
                                     ? writtenFigure(selectedFigure.principal) !== undefined
                                     : currentDate === undefined}
@@ -272,7 +272,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert Default'
-                                tooltip={defaultCall ? 'Already inserted' : 'Insert Default'}
+                                tooltip={defaultCall ? 'Already inserted' : ''}
                                 disabled={defaultCall !== undefined}
                                 onClick={() => setInsert('default')}
                             >
@@ -281,7 +281,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove Default'
-                                tooltip={defaultCall ? 'Remove Default' : 'No default here'}
+                                tooltip={defaultCall ? '' : 'No default here'}
                                 disabled={!defaultCall}
                                 onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                             >
@@ -298,7 +298,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert All'
-                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? 'Insert All' : 'No grace figures here'}
+                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
                                 disabled={defaultFiguresCall !== undefined || !hasFigures}
                                 onClick={() => addTransformer(new InsertTemporalSpread({ scope: part, graces: 'all' }))}
                             >
@@ -307,7 +307,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove All'
-                                tooltip={defaultFiguresCall ? 'Remove All' : 'Not inserted'}
+                                tooltip={defaultFiguresCall ? '' : 'Not inserted'}
                                 disabled={!defaultFiguresCall}
                                 onClick={() => { if (defaultFiguresCall) removeCall(defaultFiguresCall.id) }}
                             >

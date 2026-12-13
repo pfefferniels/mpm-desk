@@ -305,7 +305,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                             primary
                             icon={<Add fontSize='small' />}
                             label='Insert'
-                            tooltip={currentUnit ? 'Insert' : 'Click a note first'}
+                            tooltip={currentUnit ? '' : 'Click a note first'}
                             disabled={!currentUnit}
                             onClick={() => setUnitDialogOpen(true)}
                         >
@@ -325,7 +325,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Unit'
-                            tooltip={currentUnit ? 'Clear Unit' : 'No unit to clear'}
+                            tooltip={currentUnit ? '' : 'No unit to clear'}
                             disabled={!currentUnit}
                             onClick={() => setCurrentUnit(undefined)}
                         >
@@ -336,7 +336,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         <ToolbarButton
                             icon={<Add fontSize='small' />}
                             label='Insert Default'
-                            tooltip='Insert Default'
+                            tooltip=''
                             onClick={makeDefault}
                         >
                             Insert Default

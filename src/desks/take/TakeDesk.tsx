@@ -589,7 +589,7 @@ export const TakeDesk = () => {
                 </ToolGroup>
                 <ToolGroup>
                     <ToolbarButton
-                        tooltip={take?.result ? (take.held ? 'Write its calls anew' : 'Write into the document') : 'Record a take first'}
+                        tooltip={take?.result ? '' : 'Record a take first'}
                         label={take?.held ? 'Write its calls anew' : 'Write into the document'}
                         disabled={!take?.result || asking !== null}
                         onClick={askToWrite}

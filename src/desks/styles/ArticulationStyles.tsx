@@ -141,7 +141,7 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
                         tooltip={written
                             ? 'Already stylized'
                             : canStylize
-                                ? 'Stylize Articulations'
+                                ? ''
                                 : 'No articulations to stylize'}
                         disabled={written !== undefined || !canStylize}
                         onClick={transformArticulations}
@@ -151,7 +151,7 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<DeleteOutline />}
                         label='Remove Style'
-                        tooltip={written ? 'Remove Style' : 'Not stylized'}
+                        tooltip={written ? '' : 'Not stylized'}
                         disabled={!written}
                         onClick={() => { if (written) removeCall(written.id) }}
                     >

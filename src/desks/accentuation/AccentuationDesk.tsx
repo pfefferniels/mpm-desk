@@ -331,7 +331,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                             : pending
                                 ? 'Click again to close the range'
                                 : cell
-                                    ? 'Insert'
+                                    ? ''
                                     : 'Shift-click to give the range a length'}
                         disabled={!cell}
                         onClick={() => setInsertDialogOpen(true)}
@@ -354,7 +354,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                         label='Merge'
                         tooltip={selectedPatterns.length < 2
                             ? 'Shift-click two or more patterns first'
-                            : `Merge ${selectedPatterns.length} patterns`}
+                            : ''}
                         disabled={selectedPatterns.length < 2}
                         onClick={() => setNameDialogOpen(true)}
                     >
