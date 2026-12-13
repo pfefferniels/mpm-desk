@@ -116,7 +116,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                             describeChild
                             placement='bottom-start'
                             disableInteractive
-                            title={reach.kind === 'nothing' ? `${said} · covers no note here` : said}
+                            title={reach.kind === 'nothing' ? `${said} (covers no note here)` : said}
                         >
                             <Box
                                 component='button'

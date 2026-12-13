@@ -40,11 +40,11 @@ const labelWidth = (label: string) => label.length * FONT * 0.6
 export const listed = (words: readonly string[]): string =>
     words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 
-/** What a mark says: the reading and what is taken of it, `#take-75 · soft pedal`. */
+/** What a mark says: the reading and what is taken of it, `#take-75: velocity and soft pedal`. */
 const labelOf = ({ preference, takes }: PlacedChoice, name: string) => {
     const what = takes.map(aspect =>
         aspect === 'pedalling' && preference.pedals?.length === 1 ? `${preference.pedals[0] ?? ''} pedal` : aspect)
-    return `${name} · ${what.join(', ')}`
+    return `${name}: ${listed(what)}`
 }
 
 export interface LaidChoice extends PlacedChoice {

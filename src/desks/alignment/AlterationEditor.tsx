@@ -111,11 +111,11 @@ const choicesFor = (divergence: Divergence, outcome: Outcome | undefined): Notat
 const accountOf = (divergence: Divergence, outcome: Outcome | undefined): string => {
     const what =
         divergence.kind === "added"
-            ? `${timestamp(divergence.onsetMs)} · ${divergence.pitches.slice(0, 8).map(pitchName).join(" ")}${
+            ? `${divergence.pitches.slice(0, 8).map(pitchName).join(" ")}${
                   divergence.pitches.length > 8 ? " …" : ""
-              }`
+              } at ${timestamp(divergence.onsetMs)}`
             : divergence.kind === "replaced"
-              ? `${timestamp(divergence.onsetMs)} · ${pitchName(divergence.pitches[0])} written, ${pitchName(
+              ? `At ${timestamp(divergence.onsetMs)}, ${pitchName(divergence.pitches[0])} written, ${pitchName(
                     divergence.pitches[1],
                 )} played`
               : `${String(divergence.scoreIds.length)} written`;

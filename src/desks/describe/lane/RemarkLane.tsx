@@ -319,8 +319,8 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const show = (text: string, canUndo: boolean) => setToast((last) => ({ text, undo: canUndo, n: (last?.n ?? 0) + 1 }));
 
     const besides = (effects: Effects) => [
-        ...[...effects.moved.keys()].map((id) => `taken from “${remarks.find((remark) => remark.id === id)?.text ?? '?'}”`),
-        ...(effects.now ? [`now ${placeOf(effects.now, bars)}`] : []),
+        ...[...effects.moved.keys()].map((id) => `Taken from “${remarks.find((remark) => remark.id === id)?.text ?? '?'}”`),
+        ...(effects.now ? [`Now ${placeOf(effects.now, bars)}`] : []),
     ];
 
     /** Take a remark in hand: its calls are selected, unless something else is. */
@@ -337,7 +337,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         // Drawn nowhere: it is where the calls it is said of are.
         const edit = saidOf(migrated(calls), remarkCall(id, text, null, new Date().toISOString()), selection);
         replaceCalls(edit.remove, edit.add);
-        show([`Said of ${placeOf(place, bars)}`, ...besides(effects)].join(' · '), true);
+        show([`Said of ${placeOf(place, bars)}`, ...besides(effects)].join('. '), true);
         setInHand(id);
     };
 
@@ -348,7 +348,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         if (effects.fresh.length === 0) return;
         const edit = pointed(migrated(calls), id, { add: effects.fresh });
         replaceCalls(edit.remove, edit.add);
-        show([`Added ${counted(effects.fresh)} to “${target.text}”`, ...besides(effects)].join(' · '), true);
+        show([`Added ${counted(effects.fresh)} to “${target.text}”`, ...besides(effects)].join('. '), true);
         setInHand(id);
     };
 
@@ -372,7 +372,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         const edit = removed(migrated(calls), target.id);
         replaceCalls(edit.remove, edit.add);
         setInHand(null);
-        show(`Deleted “${target.text}” · its calls stay`, true);
+        show(`Deleted “${target.text}” but not its calls`, true);
     };
 
     const merge = (a: string, b: string) => {
