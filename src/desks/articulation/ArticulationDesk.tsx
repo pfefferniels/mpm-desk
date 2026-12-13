@@ -305,9 +305,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                             primary
                             icon={<Add fontSize='small' />}
                             label='Insert'
-                            tooltip={currentUnit
-                                ? 'Name this unit and write an articulation for its notes'
-                                : 'Click a note on the plot to start a unit first'}
+                            tooltip={currentUnit ? '' : 'Click a note first'}
                             disabled={!currentUnit}
                             onClick={() => setUnitDialogOpen(true)}
                         >
@@ -327,9 +325,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Unit'
-                            tooltip={currentUnit
-                                ? 'Drop the unit and start selecting again'
-                                : 'No unit to clear'}
+                            tooltip={currentUnit ? '' : 'No unit to clear'}
                             disabled={!currentUnit}
                             onClick={() => setCurrentUnit(undefined)}
                         >
@@ -340,7 +336,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         <ToolbarButton
                             icon={<Add fontSize='small' />}
                             label='Insert Default'
-                            tooltip='Write the part-wide default articulation, which needs no selection'
+                            tooltip=''
                             onClick={makeDefault}
                         >
                             Insert Default

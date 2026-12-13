@@ -81,13 +81,6 @@ const lineLabel = ({ change, before }: LineDraft): string =>
           ? `Add 1 ${change.type} pedal`
           : 'Apply line to 1 pedal';
 
-const lineTooltip = ({ change, before }: LineDraft): string =>
-    'remove' in change
-        ? 'Drop the press from the recording'
-        : before === null && 'type' in change
-          ? `Add a ${change.type} press the roll lacks`
-          : 'Redraw the line of the press';
-
 /** The three ways a passage is heard here: as the roll read it, as corrected, and with the draft. */
 const AS_READ = 'as read';
 const CORRECTED = 'corrected';
@@ -119,7 +112,7 @@ const heldOver = (pedal: AlignedPedal, notes: readonly AlignedNote[]): number[] 
 const unheard = (alignment: Alignment): string | undefined => {
     const unchosen = alignment.unchosenNotes();
     return unchosen > 0
-        ? `Choose a base text first: ${String(unchosen)} notes still have several readings, which would sound together`
+        ? `Choose a base text first: ${String(unchosen)} notes have several readings`
         : undefined;
 };
 
@@ -401,29 +394,25 @@ export const CorrectionsDesk = ({
         {
             key: AS_READ,
             label: 'as read',
-            title: 'The recording as the roll scan read it, before any correction',
+            title: 'Before any correction',
             notes: heardAsRead?.notes ?? [],
             pedals: heardAsRead?.pedals ?? [],
-            unavailable: !chosen ? 'Nothing has been fitted yet to hear as read' : unheard(chosen),
+            unavailable: !chosen ? 'Nothing fitted yet' : unheard(chosen),
         },
         {
             key: CORRECTED,
             label: 'corrected',
-            title: 'The recording as the corrections applied so far leave it',
+            title: 'With the corrections applied',
             ...heardCorrected,
             unavailable: several,
         },
         {
             key: DRAFT,
             label: 'draft',
-            title: 'The recording with the correction drafted on the plot, before it is applied',
+            title: 'With the drag not yet applied',
             notes: heardDraft?.notes ?? [],
             pedals: heardDraft?.pedals ?? [],
-            unavailable:
-                several ??
-                (heardDraft
-                    ? undefined
-                    : 'Nothing is drafted: drag a selected event, or a pedal’s line, to hear the correction before applying it'),
+            unavailable: several ?? (heardDraft ? undefined : 'Nothing drafted'),
         },
     ];
 
@@ -469,12 +458,12 @@ export const CorrectionsDesk = ({
     const editedModify = editing && isCallOf('Modify')(editing.call) ? editing.call : undefined;
 
     const applyTooltip = line
-        ? lineTooltip(line)
+        ? applyLabel
         : !scopeLabel
-          ? 'Click an event on the plot to say what the correction is about'
+          ? 'Select an event first'
           : !shift || !correction
-            ? 'Drag a selected event first — there is no correction to apply'
-            : `Add ${correction} to the ${shift.aspect} of ${scopeLabel}`;
+            ? 'Drag a selected event first'
+            : `Add ${correction} to the ${shift.aspect}`;
 
     return (
         <div>
@@ -513,11 +502,7 @@ export const CorrectionsDesk = ({
                         <ToolbarButton
                             icon={<Clear fontSize="small" />}
                             label="Clear selection"
-                            tooltip={
-                                selection
-                                    ? 'Forget the selected events and the correction drawn on them (Esc)'
-                                    : 'Nothing selected to clear'
-                            }
+                            tooltip={selection ? 'Clear selection (Esc)' : 'Nothing selected'}
                             disabled={!selection}
                             onClick={clearAll}
                         >
@@ -532,9 +517,7 @@ export const CorrectionsDesk = ({
                             icon={<UnfoldMore fontSize="small" />}
                             label="Expand…"
                             tooltip={
-                                plot === 'velocity' && pedalsOnly
-                                    ? 'A pedal has no velocity to expand'
-                                    : `Map a range of recorded values onto another, for ${expandAbout}`
+                                plot === 'velocity' && pedalsOnly ? 'A pedal has no velocity' : `Remap the values of ${expandAbout}`
                             }
                             disabled={plot === 'velocity' && pedalsOnly}
                             onClick={() => setExpanding(true)}

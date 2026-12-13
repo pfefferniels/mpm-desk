@@ -125,7 +125,7 @@ describe('the ornament style desk', () => {
     it('says so in the viewer where the chain stylizes nothing', () => {
         renderDesk({ editable: false });
 
-        expect(screen.getByText(/does not stylize its ornaments/)).toBeInTheDocument();
+        expect(screen.getByText(/Not stylized/)).toBeInTheDocument();
     });
 });
 
@@ -181,23 +181,19 @@ describe('the plot', () => {
             (circle) => circle.getAttribute('stroke') === GRACE_COLOUR,
         );
         expect(ringed).toHaveLength(1);
-        expect(screen.getByText(/a grace figure/)).toBeInTheDocument();
+        expect(screen.getByText(/grace figure/)).toBeInTheDocument();
     });
 
-    it('sends the editor to fit spreads where the scope holds none', () => {
+    it('says so where the scope holds no ornament', () => {
         renderDesk();
 
-        expect(screen.getByText(/Fit temporal spreads first/)).toBeInTheDocument();
+        expect(screen.getByText('No ornament in this scope')).toBeInTheDocument();
     });
 
-    /** A reader of the viewer cannot fit anything, so the editor's remedy is no answer there. */
-    it('tells the viewer what the reconstruction did instead', () => {
+    it('says the same in the viewer', () => {
         renderDesk({ editable: false, calls: [style] });
 
-        expect(screen.queryByText(/Fit temporal spreads/)).toBeNull();
-        expect(
-            screen.getByText(/The reconstruction fits no temporal spread in this scope/),
-        ).toBeInTheDocument();
+        expect(screen.getByText('No ornament in this scope')).toBeInTheDocument();
     });
 
     it('labels the frames in the unit they are in', () => {

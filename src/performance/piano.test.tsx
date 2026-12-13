@@ -110,7 +110,7 @@ describe('sending for the samples', () => {
         expect(downloads).toBe(1);
         expect(play).not.toHaveBeenCalled();
         expect(screen.getByText('loading')).toBeInTheDocument();
-        expect(screen.getByText(/still loading its samples/)).toBeInTheDocument();
+        expect(screen.getByText(/Loading piano samples — \d+ of \d+/)).toBeInTheDocument();
     });
 
     it('sends for them on the first audition too', () => {
@@ -119,7 +119,7 @@ describe('sending for the samples', () => {
 
         expect(downloads).toBe(1);
         expect(playSingleNote).not.toHaveBeenCalled();
-        expect(screen.getByText(/still loading its samples/)).toBeInTheDocument();
+        expect(screen.getByText(/Loading piano samples — \d+ of \d+/)).toBeInTheDocument();
     });
 
     it('sends for them once, however often it is asked', () => {
@@ -154,7 +154,7 @@ describe('the piano once it has been sent for', () => {
         pressTwice();
 
         expect(play).not.toHaveBeenCalled();
-        expect(screen.getByText(/still loading its samples/)).toBeInTheDocument();
+        expect(screen.getByText(/Loading piano samples — \d+ of \d+/)).toBeInTheDocument();
     });
 
     it('takes a piano that has said nothing yet for one that is loading', () => {

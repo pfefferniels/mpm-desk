@@ -408,9 +408,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                                 primary
                                 icon={<Add />}
                                 label='Insert'
-                                tooltip={drawnLines.length === 0
-                                    ? 'Draw a tempo curve first — there is nothing to insert'
-                                    : `Write ${drawnLines.length} drawn ${drawnLines.length === 1 ? 'curve' : 'curves'} into the document`}
+                                tooltip={drawnLines.length === 0 ? 'Draw a curve first' : ''}
                                 disabled={drawnLines.length === 0}
                                 onClick={insertTempoValues}
                             >
@@ -419,9 +417,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                             <ToolbarButton
                                 icon={<Merge />}
                                 label='Combine'
-                                tooltip={selectedSegments.length < 2
-                                    ? 'Select two or more segments to combine them'
-                                    : `Combine the ${selectedSegments.length} selected segments into one`}
+                                tooltip={selectedSegments.length < 2 ? 'Select two or more segments' : ''}
                                 disabled={selectedSegments.length < 2}
                                 onClick={combineSegments}
                             >
@@ -437,7 +433,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                         checked={groupByMetre}
                         onChange={setGroupByMetre}
                         label='Metre'
-                        tooltip='Also draw the boxes the time signature implies: the beat, the bar, and the levels between'
+                        tooltip='Boxes by beat and bar'
                     />
                 </ToolGroup>
             </DeskToolbar>

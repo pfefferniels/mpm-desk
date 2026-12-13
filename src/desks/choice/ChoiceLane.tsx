@@ -84,7 +84,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                         whiteSpace: 'nowrap',
                     }}
                 >
-                    No choice yet. Make Choice takes a reading for the whole piece; click notes or a press first to take it for them alone.
+                    No choice yet
                 </Box>
             )}
 
@@ -114,17 +114,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                             describeChild
                             placement='bottom-start'
                             disableInteractive
-                            title={
-                                <>
-                                    <div>{said}</div>
-                                    <div style={{ opacity: 0.8 }}>
-                                        {reach.kind === 'nothing' ? 'It covers no note drawn here. ' : ''}
-                                        {selected
-                                            ? 'Selected: the notes it was made for are marked. Click to let go.'
-                                            : 'Click to select it, and mark the notes it was made for.'}
-                                    </div>
-                                </>
-                            }
+                            title={reach.kind === 'nothing' ? `${said} · covers no note here` : said}
                         >
                             <Box
                                 component='button'
@@ -183,7 +173,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
                                     {label}
                                 </Box>
                                 {selected && editable && (
-                                    <Tooltip describeChild title='Take this choice back (Delete; undo brings it back)' disableInteractive>
+                                    <Tooltip describeChild title='Remove (Delete)' disableInteractive>
                                         <Box
                                             component='button'
                                             type='button'

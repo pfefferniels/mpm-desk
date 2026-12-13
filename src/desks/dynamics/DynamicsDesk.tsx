@@ -398,9 +398,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Guides'
-                        tooltip={guides.size === 0
-                            ? 'No guides to clear'
-                            : `Discard the ${guides.size} ${guides.size === 1 ? 'guide' : 'guides'}`}
+                        tooltip={guides.size === 0 ? 'No guides' : ''}
                         disabled={guides.size === 0}
                         onClick={() => {
                             setGuides(new Map())

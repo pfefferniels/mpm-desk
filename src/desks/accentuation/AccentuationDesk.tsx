@@ -327,12 +327,12 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                         icon={<Add fontSize='small' />}
                         label='Insert'
                         tooltip={!candidate
-                            ? 'Click the plot to start a candidate range'
+                            ? 'Click the plot to start a range'
                             : pending
-                                ? 'Click again to close the range where the preview ends'
+                                ? 'Click again to close the range'
                                 : cell
-                                    ? 'Fit a metrical accentuation pattern to the candidate range'
-                                    : 'Shift-click elsewhere to give the candidate a length'}
+                                    ? ''
+                                    : 'Shift-click to give the range a length'}
                         disabled={!cell}
                         onClick={() => setInsertDialogOpen(true)}
                     >
@@ -343,9 +343,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                     <ToolbarButton
                         icon={<Delete fontSize='small' />}
                         label='Clear Candidate'
-                        tooltip={candidate
-                            ? 'Drop the candidate range and start marking again (Esc)'
-                            : 'No candidate to clear'}
+                        tooltip={candidate ? 'Clear Candidate (Esc)' : 'No candidate to clear'}
                         disabled={!candidate}
                         onClick={clearCandidate}
                     >
@@ -355,8 +353,8 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
                         icon={<Merge fontSize='small' />}
                         label='Merge'
                         tooltip={selectedPatterns.length < 2
-                            ? 'Shift-click two or more patterns on the plot to merge them'
-                            : `Merge the ${selectedPatterns.length} selected patterns into one`}
+                            ? 'Shift-click two or more patterns first'
+                            : ''}
                         disabled={selectedPatterns.length < 2}
                         onClick={() => setNameDialogOpen(true)}
                     >

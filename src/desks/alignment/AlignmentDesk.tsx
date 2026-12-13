@@ -925,11 +925,7 @@ export const AlignmentDesk = () => {
             return [];
         });
     }, [open, divergences, outcomes]);
-    const alignTooltip = !performance
-        ? 'Open a MIDI recording of this score first'
-        : busy
-          ? 'The model is running'
-          : `Put ${performance.name} note against note with this score, and write what was played differently into it`;
+    const alignTooltip = !performance ? 'Add a recording first' : busy ? 'Aligning…' : '';
 
     if (!mei) return null;
 
@@ -958,7 +954,7 @@ export const AlignmentDesk = () => {
                     </Box>
                     <ToolbarButton
                         label="Add recording"
-                        tooltip="Open a MIDI performance of this score"
+                        tooltip="Open a MIDI file"
                         onClick={() => midiInput.current?.click()}
                     >
                         Add…
@@ -980,26 +976,22 @@ export const AlignmentDesk = () => {
                                 colour: EXTRA_COLOUR,
                                 count: counts.added,
                                 name: 'added',
-                                meaning: 'Notes the performer played that the source does not write. They are written into the score.',
                             },
                             {
                                 colour: OMITTED_COLOUR,
                                 count: counts.omitted,
                                 name: 'left out',
-                                meaning: 'Notes the source writes that were not played. They are taken out of the performance reading.',
                             },
                             {
                                 colour: REPLACED_COLOUR,
                                 count: counts.changed,
                                 name: 'changed',
-                                meaning: 'Notes played at another pitch than written. The played pitch is written.',
                             },
                         ]}
                     />
                     <ToolbarButton
                         icon={<NavigateBefore fontSize="small" />}
-                        label="Previous"
-                        tooltip="Go to the one before"
+                        tooltip="Previous"
                         disabled={counts.total === 0}
                         onClick={() => {
                             step(-1);
@@ -1007,8 +999,7 @@ export const AlignmentDesk = () => {
                     />
                     <ToolbarButton
                         icon={<NavigateNext fontSize="small" />}
-                        label="Next"
-                        tooltip="Go to the next one"
+                        tooltip="Next"
                         disabled={counts.total === 0}
                         onClick={() => {
                             step(1);
@@ -1069,7 +1060,7 @@ export const AlignmentDesk = () => {
                         action={
                             <ToolbarButton
                                 label="Align anyway"
-                                tooltip="Align these two files even though they may not be the same music"
+                                tooltip=""
                                 onClick={() => void align(true)}
                             >
                                 Align anyway
@@ -1096,16 +1087,7 @@ export const AlignmentDesk = () => {
 
                 {/* Only where there is a recording to hear. A transport over nothing is an
                     offer that cannot be taken. */}
-                {(alignment?.spans.length ?? 0) > 0 && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-                        <PlaybackBar playback={playback} />
-                        {counts.total > 0 && (
-                            <Typography variant="body2" color="text.secondary">
-                                Click a coloured note to change how it is written.
-                            </Typography>
-                        )}
-                    </Box>
-                )}
+                {(alignment?.spans.length ?? 0) > 0 && <PlaybackBar playback={playback} />}
 
                 <Box
                     ref={setRoot}
@@ -1132,14 +1114,9 @@ export const AlignmentDesk = () => {
                         /* What a new project opens on, and the only screen in the editor a reader
                            reaches before there is anything to look at. It says the next thing to
                            do rather than leaving the page blank. */
-                        <Stack spacing={1} sx={{ p: 4, maxWidth: '34rem' }}>
-                            <Typography variant="h6">Nothing aligned yet</Typography>
-                            <Typography variant="body2" color="text.secondary">
-                                Add a recording. It is aligned with the score at once, and
-                                what was played differently is written into it: added notes
-                                green, left out red, changed violet.
-                            </Typography>
-                        </Stack>
+                        <Typography variant="body2" color="text.secondary" sx={{ p: 4 }}>
+                            Nothing aligned yet. Add a recording.
+                        </Typography>
                     )}
                 </Box>
             </Stack>

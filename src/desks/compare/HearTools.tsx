@@ -13,7 +13,7 @@ export const HearTools = ({ playback }: { playback: ComparePlayback }) => (
             selected={playback.looping}
             icon={<Repeat fontSize="small" />}
             label="Loop"
-            tooltip="Play the passage again and again, to switch between the versions while it repeats"
+            tooltip="Loop"
             onChange={playback.setLooping}
         />
     </ToolGroup>

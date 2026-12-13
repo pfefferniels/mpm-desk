@@ -499,8 +499,8 @@ describe('every reading, and what the chain took of each', () => {
         expect(bars()).toHaveLength(8);
         expect(taken()).toEqual([]);
         expect(choiceMarks()).toEqual([]);
-        // In the editor the empty lane says how a choice is made.
-        expect(container.querySelector('[data-choices]')?.textContent).toContain('Make Choice');
+        // In the editor the empty lane says there is none.
+        expect(container.querySelector('[data-choices]')?.textContent).toBe('No choice yet');
     });
 
     it('marks no lane of choices in the viewer where there is none', () => {

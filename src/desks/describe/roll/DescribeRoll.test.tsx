@@ -697,11 +697,6 @@ describe('DescribeRoll reports gestures', () => {
         expect(on.onRemark).not.toHaveBeenCalled();
     });
 
-    it('says more on that line while nothing has been said yet', () => {
-        mount({ remarks: [] });
-        expect(screen.getByText(/write here about the whole piece, or drag across the notes/)).toBeInTheDocument();
-    });
-
     it('lets a finger tap but not draw, since a finger scrolls the roll', () => {
         const on = handlers();
         const { boxOf, pointer } = mount(on);

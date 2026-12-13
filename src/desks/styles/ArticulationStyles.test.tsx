@@ -97,7 +97,7 @@ const renderDesk = (
         addTransformer,
         plot: () => container.querySelector('svg'),
         points: () => [...container.querySelectorAll('circle')],
-        emptyNote: () => screen.queryByText(/this plot shows the scope the bar is set to/),
+        emptyNote: () => container.querySelector('[data-empty]'),
         button: () => screen.getByRole('button', { name: 'Stylize Articulations' }),
     };
 };
@@ -244,7 +244,7 @@ describe('in the viewer', () => {
     it('sends nobody to fit anything where the scope holds no articulation', () => {
         const { emptyNote } = renderDesk(createMpm(), 'global', { editable: false });
 
-        expect(emptyNote()).toHaveTextContent(/The reconstruction articulates nothing in this scope/);
+        expect(emptyNote()).toHaveTextContent('No articulation in this scope');
         expect(emptyNote()).not.toHaveTextContent(/Fit/);
     });
 
@@ -253,7 +253,7 @@ describe('in the viewer', () => {
 
         expect(screen.queryByRole('button', { name: 'Stylize Articulations' })).toBeNull();
         expect(screen.queryAllByRole('slider')).toHaveLength(0);
-        expect(screen.getByText(/does not stylize its articulations/)).toBeInTheDocument();
+        expect(screen.getByText(/Not stylized/)).toBeInTheDocument();
         expect(plot()).not.toBeNull();
     });
 

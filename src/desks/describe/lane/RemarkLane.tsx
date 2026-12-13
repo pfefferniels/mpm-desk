@@ -185,7 +185,7 @@ const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.l
 /** Has the expert made calls of it: then the describe desk is where it is changed. */
 const answered = (remark: Remark) => remark.steps.length > 0;
 
-const ANSWERED = 'The expert made calls of this remark: change it on the Describe desk';
+const ANSWERED = 'Change this remark on the Describe desk';
 
 interface RemarkLaneProps {
     /** The remark in hand, by id, and how it is taken up and let go. */
@@ -382,7 +382,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         setInHand(done.into);
         const [into] = remarksOf(done.edit.add.filter((call) => call.id === done.into));
         const place = into ? placeOfRemark(into, reaches, ground) : WHOLE_PIECE;
-        show(`Merged into one remark over ${placeOf(place, bars)} · Enter to reword it`, true);
+        show(`Merged into one remark over ${placeOf(place, bars)}`, true);
     };
 
     // ---- the pen ----
@@ -762,7 +762,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                         sx={{ px: 1.5, py: 0.5, fontFamily: WORDS_FAMILY, fontSize: 18 }}
                                     />
                                     {pen.mode === 'edit' && hand && (
-                                        <Tooltip title="Delete the remark; its calls stay">
+                                        <Tooltip title="Delete the remark">
                                             <IconButton
                                                 size="small"
                                                 aria-label="Delete the remark"

@@ -93,8 +93,7 @@ export const UnitDialog = ({ unit, durationMeasured, open, onClose, onDone }: Un
                 </FormGroup>
                 {!durationMeasured && (
                     <FormHelperText>
-                        No tempo places these notes on the tick grid, so only relativeVelocity can be
-                        measured. Draw one on the tempo desk first.
+                        Without a tempo, only relativeVelocity. Draw one on the tempo desk first.
                     </FormHelperText>
                 )}
             </DialogContent>

@@ -117,6 +117,6 @@ describe('the range', () => {
     it('is what the transport says it plays', () => {
         mount();
         fireEvent.click(within(transport).getByRole('button', { name: 'What plays: The recording' }));
-        expect(screen.getByRole('menuitem', { name: /The recording/ })).toHaveTextContent('The whole performance · 0:02');
+        expect(screen.getByRole('menuitem', { name: /The recording/ })).toHaveTextContent('0:00 – 0:02');
     });
 });

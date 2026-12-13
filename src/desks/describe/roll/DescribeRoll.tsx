@@ -419,11 +419,7 @@ export const DescribeRoll = ({
                                     editable
                                         ? {
                                               row: freeRow,
-                                              text: draft
-                                                  ? null
-                                                  : remarks.length > 0
-                                                    ? 'write here about the whole piece…'
-                                                    : 'write here about the whole piece, or drag across the notes to hold a passage in a brace…',
+                                              text: draft ? null : 'write here about the whole piece…',
                                           }
                                         : null
                                 }

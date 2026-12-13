@@ -74,14 +74,6 @@ export const ChoiceDialog = ({
     )
     const ready = prefer !== '' && (aspect !== 'pedalling' || pedals.length > 0)
 
-    const note =
-        aspect === 'velocity'
-            ? 'Every reading of the notes stays until a choice of the timing takes one, which then plays at this velocity.'
-            : aspect === 'timing'
-              ? whole
-                  ? 'Takes the pedalling of the reading too, wherever no choice of the pedalling has taken it.'
-                  : 'Keeps the reading’s notes and drops the others. The pedalling is left to its own choice.'
-              : 'Takes the reading’s presses over the stretch, and drops another reading’s there.'
 
     return (
         <Dialog open onClose={onClose}>
@@ -140,7 +132,9 @@ export const ChoiceDialog = ({
                         </Box>
                     )}
 
-                    <Typography variant='caption' color='text.secondary'>{note}</Typography>
+                    {aspect === 'timing' && whole && (
+                        <Typography variant='caption' color='text.secondary'>Takes the pedalling too.</Typography>
+                    )}
                 </Stack>
             </DialogContent>
             <DialogActions>

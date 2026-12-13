@@ -7,7 +7,7 @@ import { ToolbarToggle } from '../../components/toolbar/ToolbarButton';
 export const SpelledToggle = ({ spelled, onChange }: { spelled: boolean; onChange: (spelled: boolean) => void }) => (
     <ToolbarToggle
         selected={spelled}
-        tooltip="Draw the notes by their spelling, a row to each staff position and both hands on one system, or key by key"
+        tooltip="A row per staff position, not per key"
         label="Notes by their spelling"
         onChange={onChange}
     >

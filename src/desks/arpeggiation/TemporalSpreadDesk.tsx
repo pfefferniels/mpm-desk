@@ -245,12 +245,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 icon={<Add />}
                                 label='Insert'
                                 tooltip={selectedFigure !== undefined
-                                    ? writtenFigure(selectedFigure.principal)
-                                        ? 'The selected grace figure is already written'
-                                        : 'Write the selected grace figure as an ornament on its principal'
-                                    : currentDate === undefined
-                                        ? 'Select a chord or a grace figure in the plot below to spread it'
-                                        : 'Insert a temporal spread on the selected chord'}
+                                    ? writtenFigure(selectedFigure.principal) ? 'Already written' : ''
+                                    : currentDate === undefined ? 'Select a chord or a grace figure first' : ''}
                                 disabled={selectedFigure !== undefined
                                     ? writtenFigure(selectedFigure.principal) !== undefined
                                     : currentDate === undefined}
@@ -276,9 +272,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert Default'
-                                tooltip={defaultCall
-                                    ? 'This part already has a default temporal spread'
-                                    : 'Spread every chord in this part that is long enough'}
+                                tooltip={defaultCall ? 'Already inserted' : ''}
                                 disabled={defaultCall !== undefined}
                                 onClick={() => setInsert('default')}
                             >
@@ -287,9 +281,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove Default'
-                                tooltip={defaultCall
-                                    ? 'Remove the default temporal spread from this part'
-                                    : 'This part has no default temporal spread'}
+                                tooltip={defaultCall ? '' : 'No default here'}
                                 disabled={!defaultCall}
                                 onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                             >
@@ -306,11 +298,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert All'
-                                tooltip={defaultFiguresCall
-                                    ? 'This scope already writes all of its grace figures'
-                                    : hasFigures
-                                        ? 'Write every grace figure in this scope as an ornament on its principal'
-                                        : 'The recording times no grace figure in this scope'}
+                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
                                 disabled={defaultFiguresCall !== undefined || !hasFigures}
                                 onClick={() => addTransformer(new InsertTemporalSpread({ scope: part, graces: 'all' }))}
                             >
@@ -319,9 +307,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove All'
-                                tooltip={defaultFiguresCall
-                                    ? 'Remove the call that writes every grace figure in this scope'
-                                    : 'This scope has no call that writes all of its grace figures'}
+                                tooltip={defaultFiguresCall ? '' : 'Not inserted'}
                                 disabled={!defaultFiguresCall}
                                 onClick={() => { if (defaultFiguresCall) removeCall(defaultFiguresCall.id) }}
                             >
@@ -463,7 +449,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <FormControl>
                                 <TextField
                                     label="Duration Threshold (ms)"
-                                    helperText="Chords rolled faster than this are left alone"
+                                    helperText="Shorter rolls are left alone"
                                     type="number"
                                     value={durationThreshold.text}
                                     onChange={(e) => durationThreshold.setText(e.target.value)}

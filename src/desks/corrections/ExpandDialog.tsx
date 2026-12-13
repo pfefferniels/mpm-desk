@@ -4,7 +4,6 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
-    DialogContentText,
     DialogTitle,
     IconButton,
     Stack,
@@ -80,13 +79,7 @@ export const ExpandDialog = ({ about, aspects, recorded, onClose, onApply, initi
     const map = expansion(points);
     const changes = points.some(([from, to]) => from !== to);
     const unchanged = initial !== undefined && JSON.stringify(points) === JSON.stringify(initial.points);
-    const problem = !map
-        ? 'Two points at least, with the recorded values rising from row to row.'
-        : !changes
-          ? 'Every point keeps its value: there is nothing to expand yet.'
-          : unchanged
-            ? 'These are the points it has already.'
-            : undefined;
+    const problem = !map ? 'At least two points, recorded values rising' : undefined;
 
     const setCell = (row: number, column: 0 | 1, value: string) =>
         setRows((current) =>
@@ -107,11 +100,6 @@ export const ExpandDialog = ({ about, aspects, recorded, onClose, onApply, initi
         <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
             <DialogTitle>{initial ? `Edit the expansion of ${about}` : `Expand ${about}`}</DialogTitle>
             <DialogContent>
-                <DialogContentText variant="body2" sx={{ mb: 2 }}>
-                    Map the recorded values onto new ones: between two points along a line, beyond
-                    the outermost ones along the outermost line.
-                </DialogContentText>
-
                 {!initial && aspects.length > 1 && (
                     <ToggleButtonGroup
                         value={aspect}
@@ -176,7 +164,7 @@ export const ExpandDialog = ({ about, aspects, recorded, onClose, onApply, initi
                 <Button onClick={onClose}>Cancel</Button>
                 <Button
                     variant="contained"
-                    disabled={problem !== undefined}
+                    disabled={problem !== undefined || !changes || unchanged}
                     onClick={() => onApply(aspect, points)}
                 >
                     Apply

@@ -73,7 +73,7 @@ describe('the aspect menu', () => {
     it('greys out Base Text when there is only one recording, and says why', () => {
         const { setSelectedDesk, row, wrapper, icon } = mount({ readings: 1 });
         expect(row).toHaveAttribute('aria-disabled', 'true');
-        expect(wrapper?.getAttribute('title')).toMatch(/one recording/i);
+        expect(wrapper?.getAttribute('title')).toBe('Align a second recording first.');
         expect(icon).not.toBeNull();
 
         fireEvent.click(row!);
@@ -89,12 +89,12 @@ describe('the aspect menu', () => {
         expect(setSelectedDesk).toHaveBeenCalledWith('rubato');
     });
 
-    it('greys out rubato before one is, and names the desk that writes it', () => {
+    it('greys out rubato before one is, and says to draw one', () => {
         // The case the whole gate is for: a rubato is a distortion of a tempo, so the desk cannot
         // draw or write anything until there is one to be rubato against.
         const { setSelectedDesk, row, wrapper } = mount({ tempos: 0 }, 'rubato');
         expect(row).toHaveAttribute('aria-disabled', 'true');
-        expect(wrapper?.getAttribute('title')).toMatch(/tempo desk/i);
+        expect(wrapper?.getAttribute('title')).toBe('Draw a tempo first.');
 
         fireEvent.click(row!);
         expect(setSelectedDesk).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('the aspect menu', () => {
     it('greys out the tempo desk itself while nothing is aligned', () => {
         const { setSelectedDesk, row, wrapper } = mount({ aligned: 0 }, 'tempo');
         expect(row).toHaveAttribute('aria-disabled', 'true');
-        expect(wrapper?.getAttribute('title')).toMatch(/aligned/i);
+        expect(wrapper?.getAttribute('title')).toBe('Align a recording first.');
 
         fireEvent.click(row!);
         expect(setSelectedDesk).not.toHaveBeenCalled();
@@ -117,7 +117,7 @@ describe('the aspect menu', () => {
 
         const spread = rowNamed('Temporal Spread');
         expect(spread.row).toHaveAttribute('aria-disabled', 'true');
-        expect(spread.wrapper?.getAttribute('title')).toMatch(/aligned/i);
+        expect(spread.wrapper?.getAttribute('title')).toBe('Align a recording first.');
         expect(spread.icon).not.toBeNull();
 
         // Beside it in the same list: a desk that reads the MPM and needs no recording.

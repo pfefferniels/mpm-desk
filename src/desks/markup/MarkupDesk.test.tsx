@@ -138,28 +138,17 @@ describe('MarkupDesk', () => {
         expect(rows()[0].textContent).toContain('<msm');
     });
 
-    /** The MPM is the desk's own document, so only the MSM says what it is. */
-    it('captions the MSM alone', () => {
-        const { bar, getByText, queryByText } = mount();
-
-        expect(queryByText(/velocities and millisecond onsets/)).toBeNull();
-
-        fireEvent.click(bar.getByRole('button', { name: 'MSM' }));
-
-        expect(getByText(/velocities and millisecond onsets as measured/)).toBeInTheDocument();
-    });
-
     /**
      * MUI's exclusive group answers a click on the pressed button with `null` and types it `any`,
      * so nothing catches it. There is no "no document" here — that click must do nothing.
      */
     it('stays on the pane you click twice', () => {
-        const { bar, getByText } = mount();
+        const { bar, rows } = mount();
 
         fireEvent.click(bar.getByRole('button', { name: 'MSM' }));
         fireEvent.click(bar.getByRole('button', { name: 'MSM' }));
 
-        expect(getByText(/velocities and millisecond onsets as measured/)).toBeInTheDocument();
+        expect(rows()[0].textContent).toContain('<msm');
     });
 
     it('lights the lines a selected call wrote', () => {
@@ -178,12 +167,11 @@ describe('MarkupDesk', () => {
         expect(view.focusCall).toHaveBeenCalledWith(writer.id);
     });
 
-    it('says so on the line, so the click is not a surprise', () => {
+    it('names the element on its line', () => {
         const view = mount();
         const row = view.container.querySelector(`[data-id="${written}"]`)!;
 
-        expect(row.getAttribute('title')).toContain(written);
-        expect(row.getAttribute('title')).toContain('Open the desk that wrote this');
+        expect(row.getAttribute('title')).toBe(written);
     });
 
     /** Structure is not something the editor can talk about: only elements carry ids. */
@@ -231,19 +219,5 @@ describe('MarkupDesk', () => {
         expect(bar.getByRole('button', { name: 'Download MIDI' })).toBeInTheDocument();
         expect(bar.queryByRole('button', { name: /Download MPM/ })).toBeNull();
         expect(bar.queryByRole('button', { name: /Clipboard/ })).toBeNull();
-    });
-
-    it('says where the markup is to be had: the archive in the editor, welte225.org in the viewer', () => {
-        // The tooltip stands as the wrapper's `title` while it is closed (`ToolbarButton`).
-        const editor = mount();
-        expect(editor.bar.getByTitle(/the archive Save writes/)).toBeInTheDocument();
-        editor.unmount();
-
-        // The viewer has no Save to point at.
-        const viewer = mount(undefined, { editable: false });
-        expect(
-            viewer.bar.getByTitle(/published at https:\/\/welte225\.org\/mpm\/performance\.mpm\./),
-        ).toBeInTheDocument();
-        expect(viewer.bar.queryByTitle(/Save/)).toBeNull();
     });
 });

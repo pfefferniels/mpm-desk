@@ -64,7 +64,7 @@ export const TransportButton = ({ deskName }: TransportButtonProps) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const menuId = useId();
 
-    const unavailable = chosen ? chosen.unavailable : 'There is nothing to play';
+    const unavailable = chosen ? chosen.unavailable : 'Nothing to play';
     const playing = sounding && !pending;
 
     const tooltip =

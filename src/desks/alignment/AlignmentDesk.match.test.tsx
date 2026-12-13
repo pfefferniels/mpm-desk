@@ -43,7 +43,7 @@ const click = async (element: Element | null | undefined) => {
     });
 };
 
-const TOOL = 'button[aria-label="It is a written note: click which"]';
+const TOOL = 'button[aria-label="Match a written note"]';
 const bar = () => document.querySelector('.MuiPopover-paper .alignment-bar');
 
 beforeAll(async () => {

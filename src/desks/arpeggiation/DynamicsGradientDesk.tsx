@@ -410,9 +410,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                             primary
                             icon={<Add />}
                             label='Insert Default'
-                            tooltip={defaultCall
-                                ? 'This part already has a default dynamics gradient'
-                                : 'Ramp every arpeggio in this part, up or down with its direction'}
+                            tooltip={defaultCall ? 'Already inserted' : ''}
                             disabled={defaultCall !== undefined}
                             onClick={transformDefault}
                         >
@@ -421,9 +419,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Default'
-                            tooltip={defaultCall
-                                ? 'Remove the default dynamics gradient from this part'
-                                : 'This part has no default dynamics gradient'}
+                            tooltip={defaultCall ? '' : 'No default here'}
                             disabled={!defaultCall}
                             onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                         >
@@ -440,7 +436,6 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                             checked={sortVelocities}
                             onChange={setSortVelocities}
                             label='Sort Velocities'
-                            tooltip='Order the notes of each chord by velocity, so the ramp runs monotonically'
                         />
                     </ToolGroup>
                     {/* A ramp drawn here is inaudible until the Styles desk has made a definition of

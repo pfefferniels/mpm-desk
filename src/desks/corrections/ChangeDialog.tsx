@@ -4,7 +4,6 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
-    DialogContentText,
     DialogTitle,
     TextField,
     Typography,
@@ -41,21 +40,12 @@ export const ChangeDialog = ({ about, aspect, change, onClose, onApply }: Change
     const [typed, setTyped] = useState(String(change));
 
     const value = typed.trim() === '' ? NaN : Number(typed);
-    const problem = !Number.isFinite(value)
-        ? 'A number, positive to raise or delay, negative to lower or bring forward.'
-        : value === 0
-          ? 'A shift of nothing: remove the correction instead.'
-          : value === change
-            ? 'This is the amount it adds already.'
-            : undefined;
+    const problem = !Number.isFinite(value) ? 'Not a number' : value === 0 ? 'Zero: remove the correction instead' : undefined;
 
     return (
         <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
-            <DialogTitle>Edit the shift of {about}</DialogTitle>
+            <DialogTitle>Shift the {aspect} of {about}</DialogTitle>
             <DialogContent>
-                <DialogContentText variant="body2" sx={{ mb: 2 }}>
-                    How much the {aspect} of {about} moves from what the roll recorded.
-                </DialogContentText>
                 <TextField
                     label={`Change (${UNIT[aspect]})`}
                     type="number"
@@ -72,7 +62,7 @@ export const ChangeDialog = ({ about, aspect, change, onClose, onApply }: Change
             </DialogContent>
             <DialogActions>
                 <Button onClick={onClose}>Cancel</Button>
-                <Button variant="contained" disabled={problem !== undefined} onClick={() => onApply(value)}>
+                <Button variant="contained" disabled={problem !== undefined || value === change} onClick={() => onApply(value)}>
                     Apply
                 </Button>
             </DialogActions>
