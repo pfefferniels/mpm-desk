@@ -49,7 +49,7 @@ describe('the symbols of the shipped transcription', () => {
 
     it('are named by every row of both takes', () => {
         expect(rows.length).toBeGreaterThan(0);
-        expect(rows.filter((row) => !row.symbol?.startsWith('https://welte225.org/symbol_'))).toEqual([]);
+        expect(rows.filter((row) => !/^https:\/\/welte225\.org\/(symbol_)?[0-9a-f-]{36}$/.test(row.symbol ?? ''))).toEqual([]);
     });
 
     it('differ between the takes wherever the edition punched a note anew', () => {

@@ -458,7 +458,7 @@ export const DescribeRoll = ({
 
                         <svg
                             data-layer="roll"
-                            aria-label="Piano roll on the recording's clock: the notes as the MPM so far renders them, each with a gray shadow where the base text has it."
+                            aria-label="Piano roll"
                             width={width}
                             height={rollHeight}
                             viewBox={[0, 0, width, rollHeight].join(' ')}

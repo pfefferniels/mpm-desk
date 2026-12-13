@@ -461,7 +461,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
 };
 
 /** The roll is drawn once the first run is in. */
-const drawn = () => screen.findByLabelText(/Piano roll on the recording's clock/);
+const drawn = () => screen.findByLabelText('Piano roll');
 
 describe('the describe desk shows the document', () => {
     it('runs the document and draws its roll: the notes where the run renders them, each over its shadow', async () => {
@@ -708,7 +708,7 @@ describe('the describe desk makes a remark', () => {
         desk.say('second');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(desk.asked[0].request.remark.text).toBe('first');
-        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Reading “first”, 1 more waiting. You can go on writing.');
+        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Reading “first”… 1 more waiting');
         await desk.answer([TEMPO]);
         await waitFor(() => expect(desk.asked).toHaveLength(2));
         expect(desk.asked[1].request.remark.text).toBe('second');
@@ -833,7 +833,7 @@ describe('the describe desk and the expert', () => {
         await desk.fail('busy');
         await waitFor(() => expect(document.querySelector('[data-remark="r1"]')?.getAttribute('data-state')).toBe('trouble'));
         callUp('steady throughout');
-        expect(desk.card().getByText(/too many requests just now/)).toBeInTheDocument();
+        expect(desk.card().getByText(/The expert is busy/)).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'Ask again' }));
         await waitFor(() => expect(desk.asked).toHaveLength(2));
         expect(desk.card().queryByText(/too many requests/)).toBeNull();
@@ -842,12 +842,12 @@ describe('the describe desk and the expert', () => {
     it('stops an asking under way, and says that it was stopped', async () => {
         const desk = await asking();
         callUp('steady throughout');
-        expect(desk.card().getByText('Reading the remark…')).toBeInTheDocument();
+        expect(desk.card().getByText('Reading…')).toBeInTheDocument();
         act(() => desk.asked[0].progress?.('Trying 2 steps on the roll…'));
         expect(desk.card().getByText('Trying 2 steps on the roll…')).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'Stop' }));
         expect(desk.asked[0].signal?.aborted).toBe(true);
-        expect(await desk.card().findByText('Stopped before an answer came.')).toBeInTheDocument();
+        expect(await desk.card().findByText('Stopped.')).toBeInTheDocument();
         expect(desk.remarks()).toHaveLength(1);
     });
 
@@ -893,7 +893,7 @@ describe('the describe desk and the expert', () => {
         fireEvent.click(card.getByRole('button', { name: 'InsertTempo' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('r.0.0');
         // What ran in the picture and is kept out, and what did not run, each in plain words.
-        expect(card.getByText(/Not written into the document\. InsertRubato needs an InsertTempo before it, and this run only assumed one\./)).toBeInTheDocument();
+        expect(card.getByText(/Not written\. InsertRubato needs an InsertTempo before it, and this run only assumed one\./)).toBeInTheDocument();
         expect(card.getByText(/Broken did not run: there is nothing there to fit/)).toBeInTheDocument();
     });
 
@@ -987,15 +987,15 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         // Not a call is touched, and the remark is as it was said: words and a place.
         expect(desk.calls()).toBe(before);
         expect(desk.remarks()[0].options).toMatchObject({ steps: [], model: null, calls: [] });
-        expect(screen.getByText(/“steady throughout” would take the place of what was drawn by hand: click it to replace that, or keep it\./)).toBeInTheDocument();
+        expect(screen.getByText('“steady throughout” would replace what was drawn by hand.')).toBeInTheDocument();
         fireEvent.click(screen.getByText('steady throughout'));
         const card = desk.card();
-        expect(card.getByText('This would take the place of 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
+        expect(card.getByText('Would replace 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
         expect(card.getByRole('button', { name: 'Replace' })).toBeInTheDocument();
         expect(card.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
         // It is the reader who is asked, not the expert: there is nothing to type an answer into.
         expect(card.queryByLabelText('Your answer')).toBeNull();
-        expect(card.queryByText(/has not been turned into steps/)).toBeNull();
+        expect(card.queryByText(/Not turned into steps/)).toBeNull();
     });
 
     it('replaces what was drawn by hand in one edit, which one step of undo takes back', async () => {
@@ -1023,7 +1023,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
     it('puts what is left of a call it only cuts into in that call\'s place', async () => {
         const desk = await asked([WHOLE], [ON_THE_BEAT]);
         const before = desk.calls();
-        expect(desk.card().getByText('This would take the place of 1 tempo drawn by hand in bar 1, leaving what it says elsewhere.')).toBeInTheDocument();
+        expect(desk.card().getByText('Would replace 1 tempo drawn by hand in bar 1, in part.')).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'Replace' }));
         await waitFor(() => expect(ids(desk)).toEqual(['hand', 'hand.1', 'r1', 'r1.0.0']));
         expect(desk.calls().slice(0, 2).map((call) => [call.options['from'], call.options['to']])).toEqual([
@@ -1046,7 +1046,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         // It says nothing at the moment, and nothing is wrong with it.
         await waitFor(() => expect(stateOf('r1')).toBe('muted'));
         const card = desk.card();
-        expect(card.getByText('Stands behind what was drawn by hand here: 1 tempo.')).toBeInTheDocument();
+        expect(card.getByText('Stands behind 1 tempo drawn by hand.')).toBeInTheDocument();
         expect(card.queryByRole('button', { name: 'Replace' })).toBeNull();
         fireEvent.click(card.getByRole('button', { name: 'bar 1' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('hand');
@@ -1054,11 +1054,11 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
 
     it('says of a step that was cut round what was drawn by hand that it was, and shows the remark done', async () => {
         const desk = await asked([BEAT], [TEMPO]);
-        expect(desk.card().getByText('This would take the place of 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
+        expect(desk.card().getByText('Would replace 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'Keep' }));
         await waitFor(() => expect(ids(desk)).toEqual(['beat', 'r1', 'r1.0.0']));
         expect(stateOf('r1')).toBe('done');
-        expect(desk.card().getByText('Cut round what was drawn by hand here: 1 tempo.')).toBeInTheDocument();
+        expect(desk.card().getByText('Cut round 1 tempo drawn by hand.')).toBeInTheDocument();
         fireEvent.click(desk.card().getByRole('button', { name: 'bar 1, beat 2' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('beat');
     });
@@ -1143,7 +1143,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         await drawn();
         expect(stateOf('r')).toBe('muted');
         fireEvent.click(screen.getByText('steady throughout'));
-        expect(desk.card().getByText('Stands behind what was drawn by hand here: 1 tempo.')).toBeInTheDocument();
+        expect(desk.card().getByText('Stands behind 1 tempo drawn by hand.')).toBeInTheDocument();
         expect(desk.card().queryByRole('button', { name: /Replace|Keep/ })).toBeNull();
     });
 });
@@ -1168,8 +1168,8 @@ describe('the describe desk and a remark said of what was made by hand', () => {
         fireEvent.click(screen.getByText('drawn steady'));
         const card = desk.card();
         expect(card.getByText(/^bar 1 · /)).toBeInTheDocument();
-        expect(card.getByText(/Said of what was made by hand: 1 tempo and 1 pedal line\./)).toBeInTheDocument();
-        expect(card.queryByText(/has not been turned into steps/)).toBeNull();
+        expect(card.getByText(/About 1 tempo and 1 pedal line/)).toBeInTheDocument();
+        expect(card.queryByText(/Not turned into steps/)).toBeNull();
         fireEvent.click(card.getByRole('button', { name: 'bar 1, beat 2' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('drawn');
     });
@@ -1209,14 +1209,13 @@ describe('the describe desk without a key', () => {
         const desk = mount({ expertKey: null });
         await drawn();
         fireEvent.click(desk.one('[data-prompt] rect'));
-        expect(screen.getByText(/Without a key it is not turned into steps/)).toBeInTheDocument();
         desk.say('steady throughout');
         expect(desk.remarks()).toHaveLength(1);
         expect(desk.remarks()[0].options).toMatchObject({ text: 'steady throughout', steps: [], model: null });
         await desk.settled();
         expect(desk.asked).toHaveLength(0);
         fireEvent.click(await screen.findByText('steady throughout'));
-        expect(desk.card().getByText(/This remark has not been turned into steps: there is no key to ask the expert with/)).toBeInTheDocument();
+        expect(desk.card().getByText('Not turned into steps: no key.')).toBeInTheDocument();
         expect(desk.card().queryByRole('button', { name: /Ask/ })).toBeNull();
     });
 
@@ -1225,8 +1224,8 @@ describe('the describe desk without a key', () => {
         await drawn();
         fireEvent.click(screen.getByText('steady throughout'));
         const card = desk.card();
-        expect(card.getByText(/kept in this browser only, never in the document/)).toBeInTheDocument();
-        expect(card.getByText(/sent to Anthropic’s API together with the remark, the notes of the piece and what has been described so far/)).toBeInTheDocument();
+        expect(card.getByText(/The key stays in this browser\./)).toBeInTheDocument();
+        expect(card.getByText(/Remarks go to .+ with the notes of the piece/)).toBeInTheDocument();
         fireEvent.change(card.getByLabelText('Anthropic API key'), { target: { value: 'sk-ant-test' } });
         fireEvent.click(card.getByRole('button', { name: 'Keep it' }));
         fireEvent.click(desk.card().getByRole('button', { name: 'Ask the expert' }));
@@ -1238,7 +1237,7 @@ describe('the describe desk without a key', () => {
         const desk = mount({ expertKey: 'sk-ant-abcd' });
         await drawn();
         fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert' }));
-        expect(screen.getByText('A key is kept, ending in abcd.')).toBeInTheDocument();
+        expect(screen.getByText('Key ending in abcd')).toBeInTheDocument();
         // The key itself is not shown again.
         expect(document.body.textContent).not.toContain('sk-ant-abcd');
         fireEvent.click(screen.getByRole('button', { name: 'Forget it' }));
@@ -1319,7 +1318,7 @@ describe('the describe desk lets the roll be heard', () => {
         expect(document.querySelector('[data-remark="r"]')?.getAttribute('data-lit')).toBe('true');
         expect(desk.piano.bring).not.toHaveBeenCalled();
         await waitFor(() => expect(desk.piano.bring).toHaveBeenCalledExactlyOnceWith('r'), { timeout: 1500 });
-        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Bringing out “steady”: what it wrote ×1.5, the rest held back.');
+        expect(desk.one<HTMLElement>('[data-status]').textContent).toBe('Bringing out “steady” ×1.5');
         fireEvent.pointerLeave(desk.one('[data-words="r"]'));
         await waitFor(() => expect(desk.piano.bring).toHaveBeenLastCalledWith(null), { timeout: 1500 });
     });
@@ -1520,7 +1519,7 @@ describe('the describe desk as the Desk opens it', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
         expect(localStorage.getItem('mpm-desk.expert-key')).toBe('sk-ant-the-readers');
         expect(desk.calls()).toEqual([]);
-        fireEvent.keyDown(screen.getByText(/^A key is kept, ending in/), { key: 'Escape', code: 'Escape' });
+        fireEvent.keyDown(screen.getByText(/^Key ending in/), { key: 'Escape', code: 'Escape' });
         await waitFor(() => expect(document.querySelector('[data-expert-key]')).toBeNull());
 
         // A remark is asked of the expert that key makes, and written as any is.

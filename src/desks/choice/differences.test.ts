@@ -5,10 +5,10 @@ import type { AlignedNote, AlignedPedal } from '../../fitting/alignment';
 import { asMSM } from '../../fitting/asMSM';
 import { performanceReading } from '../../mei/performanceReading';
 import { publishedPath } from '../../test/published';
-import { noteDifference, pedalDivergence, timingDifferences } from './differences';
+import { noteDifference, pedalDivergence, timingDifferences, velocitiesAgree } from './differences';
 
 /** A note as one reading plays it, struck at `onset` and held `length`, in milliseconds. */
-const row = (id: string, source: string, onset: number, length = 500): AlignedNote => ({
+const row = (id: string, source: string, onset: number, length = 500, velocity = 64): AlignedNote => ({
     'xml:id': id,
     part: 1,
     staff: '1',
@@ -21,7 +21,7 @@ const row = (id: string, source: string, onset: number, length = 500): AlignedNo
     'milliseconds.date': onset,
     'milliseconds.date.end': onset + length,
     'midi.pitch': 60,
-    velocity: 64,
+    velocity,
     source,
 });
 
@@ -64,6 +64,25 @@ describe('how the readings of a note differ', () => {
 
         expect(difference?.silent).toEqual(['rec2']);
         expect(difference?.differs).toBe(true);
+    });
+});
+
+describe('whether the readings strike a note at one velocity', () => {
+    it('finds them alike where every reading strikes it at the same velocity, however it times it', () => {
+        expect(velocitiesAgree([row('a', 'rec1', 1000), row('a', 'rec2', 1117, 372)], ['rec1', 'rec2'])).toBe(true);
+    });
+
+    it('takes a step apart for a difference', () => {
+        expect(velocitiesAgree([row('a', 'rec1', 1000), row('a', 'rec2', 1000, 500, 65)], ['rec1', 'rec2'])).toBe(false);
+    });
+
+    it('counts a reading that leaves the note out, or does not sound it, as a difference', () => {
+        expect(velocitiesAgree([row('a', 'rec1', 1000)], ['rec1', 'rec2'])).toBe(false);
+        expect(velocitiesAgree([row('a', 'rec1', 1000), row('a', 'rec2', NaN)], ['rec1', 'rec2'])).toBe(false);
+    });
+
+    it('leaves out no reading from a note written outside every recording', () => {
+        expect(velocitiesAgree([{ ...row('a', '', 1000), source: undefined }], ['rec1', 'rec2'])).toBe(true);
     });
 });
 
@@ -111,11 +130,11 @@ describe('the places to go to', () => {
 });
 
 /**
- * The two takes of WM 225, which agree to the millisecond on all but two notes and part of the
+ * The two takes of WM 225, which agree to the millisecond on all but eight notes and part of the
  * pedalling between 104 s and 124 s, and once at the end.
  */
 describe('the published reconstruction', () => {
-    it('finds the two notes and the pedalling its takes differ in', () => {
+    it('finds the eight notes and the pedalling its takes differ in', () => {
         const mei = readFileSync(publishedPath('mei'), 'utf-8');
         const movement = convertMeiToMsm(performanceReading(mei))[0];
         if (!movement) throw new Error('no movement');
@@ -124,8 +143,22 @@ describe('the published reconstruction', () => {
 
         const { notes, places } = timingDifferences(recorded.allNotes, recorded.pedals, readings, new Map());
 
-        expect([...notes].filter(([, difference]) => difference.differs).map(([id]) => id).sort()).toEqual(['n1w4q0p7', 'nh1xkvc']);
-        expect(places.length).toBeGreaterThan(2);
-        expect(places.length).toBeLessThan(10);
+        expect([...notes].filter(([, difference]) => difference.differs).map(([id]) => id).sort()).toEqual([
+            'n1diq0re', 'n1dkdu1', 'n1qopko1-rend2', 'n1tx276h', 'n1w4q0p7', 'n2oaybz', 'nh1xkvc', 'nvlszd',
+        ]);
+        expect(places.length).toBeGreaterThan(7);
+        expect(places.length).toBeLessThan(15);
+    });
+
+    it('finds the takes striking a third of its notes at one velocity', () => {
+        const mei = readFileSync(publishedPath('mei'), 'utf-8');
+        const movement = convertMeiToMsm(performanceReading(mei))[0];
+        if (!movement) throw new Error('no movement');
+        const recorded = asMSM(mei, movement.msm, movement.graces);
+        const readings = [...recorded.sources()];
+
+        const notes = [...Map.groupBy(recorded.allNotes, note => note['xml:id']).values()];
+        expect(notes).toHaveLength(450);
+        expect(notes.filter(rows => velocitiesAgree(rows, readings))).toHaveLength(158);
     });
 });

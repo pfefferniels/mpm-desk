@@ -92,13 +92,15 @@ interface MountOptions {
     pedals?: AlignedPedal[];
     /** Rows struck later or held longer than the rest, in milliseconds, by `note/reading`. */
     moved?: Record<string, { onset?: number; length?: number }>;
+    /** Rows struck at another velocity than the rest of their reading, by `note/reading`. */
+    velocities?: Record<string, number>;
     /** How a note is written and what it sounds, by note, where the middle C of every note will not do. */
     pitches?: Record<string, Pick<AlignedNote, 'pitchname' | 'accidentals' | 'midi.pitch'>>;
     /** The readings of every note, where two will not do. */
     readings?: readonly string[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
+const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, velocities = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
     const pristine = alignment(readings);
     pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
@@ -106,6 +108,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         const { onset = 0, length = 0 } = moved[`${row['xml:id']}/${row.source ?? ''}`] ?? {};
         row['milliseconds.date'] += onset;
         row['milliseconds.date.end'] += onset + length;
+    });
+    pristine.allNotes.forEach((row) => {
+        row.velocity = velocities[`${row['xml:id']}/${row.source ?? ''}`] ?? row.velocity;
     });
     pristine.allNotes.forEach((row) => {
         const symbol = symbols[`${row['xml:id']}/${row.source ?? ''}`];
@@ -1165,5 +1170,64 @@ describe('what differs between the readings', () => {
 
         expect(within(bar).getByRole('button', { name: 'Next difference' })).toBeDisabled();
         expect(container.querySelectorAll('rect[data-place]')).toHaveLength(0);
+    });
+});
+
+/**
+ * The velocity plot drawn as the roll is: grey where every reading strikes a note at one velocity,
+ * and in the readings' colours where they do not, so that the colours are where there is something
+ * to choose.
+ */
+describe('the velocities the readings strike alike', () => {
+    /** The fills of a note's dots on the velocity plot: one per reading, or one for all of them. */
+    const dotFills = (container: HTMLElement, id: string) =>
+        [...container.querySelectorAll(`svg[data-plot="velocity"] circle[data-id="${id}"]`)].map((dot) => dot.getAttribute('fill'));
+
+    it('draws a note every reading strikes at one velocity as one grey dot, and one they differ on a dot each in colour', () => {
+        const { container, showPlot, dots } = mount({ velocities: { 'b/rec2': 64 } });
+
+        showPlot('Velocity');
+        expect(dotFills(container, 'b')).toEqual([AGREED]);
+        expect(container.querySelector('circle[data-id="b"]')).toHaveAttribute('data-readings', 'rec1 rec2');
+        expect(container.querySelector('circle[data-id="b"] title')?.textContent).toBe('rec1 and rec2, alike, velocity 64');
+        // Nothing to join.
+        expect(container.querySelector('g[data-note="b"] polyline')).toBeNull();
+        expect(dotFills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
+        expect([...container.querySelectorAll('svg[data-plot="velocity"] g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['a', 'c', 'd']);
+        // Every reading still drawn, the one dot standing for both.
+        expect(dots('circle[data-source], circle[data-readings]')).toHaveLength(8);
+    });
+
+    it('takes a velocity one step apart for a difference', () => {
+        const { container, showPlot } = mount({ velocities: { 'b/rec2': 65 } });
+
+        showPlot('Velocity');
+        expect(dotFills(container, 'b')).toEqual(['#e6194B', '#3cb44b']);
+    });
+
+    it('marks which reading the one dot was taken from, edged no more than the grey around it', () => {
+        const { container, showPlot } = mount({ velocities: { 'b/rec2': 64 }, choices: [{ prefer: 'rec2', aspect: 'velocity' }] });
+
+        showPlot('Velocity');
+        const dot = container.querySelector('circle[data-id="b"]');
+        expect(dot).toHaveAttribute('data-taken', 'rec2');
+        expect(dot).toHaveAttribute('stroke', AGREED);
+        expect(container.querySelector('g[data-note="b"] [data-bracketed]')).toBeNull();
+        // Where they differ, the one taken is edged in black and the other bracketed.
+        expect(container.querySelector('circle[data-id="c"][data-source="rec2"]')).toHaveAttribute('stroke', 'black');
+        expect(container.querySelector('g[data-note="c"] [data-bracketed]')).not.toBeNull();
+    });
+
+    it('keeps a dot for each reading where they strike the note alike from different symbols, grey until hovered', () => {
+        const { container, showPlot } = mount({
+            editable: false,
+            velocities: { 'b/rec2': 64 },
+            symbols: { 'b/rec1': 'https://example.org/symbol_b1', 'b/rec2': 'https://example.org/symbol_b2' },
+        });
+
+        showPlot('Velocity');
+        expect(dotFills(container, 'b')).toEqual([AGREED, AGREED]);
+        fireEvent.mouseEnter(container.querySelector('svg[data-plot="velocity"] g[data-note="b"]')!);
+        expect(dotFills(container, 'b')).toEqual(['#e6194B', '#3cb44b']);
     });
 });

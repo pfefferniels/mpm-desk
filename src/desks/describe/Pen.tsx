@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import { WORDS_FAMILY } from './roll/tones';
 
 interface PenProps {
@@ -6,17 +6,10 @@ interface PenProps {
     onChange: (value: string) => void;
     /** What it asks for while nothing is written: what the remark will be about. */
     placeholder: string;
-    /** What Enter and Esc will do, said under the line. */
-    hint: string;
     /** Enter. */
     onSend: () => void;
     /** Esc. */
     onDrop: () => void;
-    /**
-     * Whether it stands on its place and grows upwards, as over a mark on the roll, or hangs from
-     * it, as on the line over the roll. The line that is written on is the one nearest the place.
-     */
-    grows: 'up' | 'down';
 }
 
 const type = { fontFamily: WORDS_FAMILY, fontSize: 17, lineHeight: 1.3 } as const;
@@ -31,8 +24,8 @@ const type = { fontFamily: WORDS_FAMILY, fontSize: 17, lineHeight: 1.3 } as cons
  * It sizes itself to its text without measuring anything: the text is set a second time, unseen,
  * in the same cell of a grid, and the field fills the cell that sets out.
  */
-export const Pen = ({ value, onChange, placeholder, hint, onSend, onDrop, grows }: PenProps) => (
-    <Box data-pen sx={{ display: 'flex', flexDirection: grows === 'up' ? 'column-reverse' : 'column', alignItems: 'flex-start', gap: 0.5 }}>
+export const Pen = ({ value, onChange, placeholder, onSend, onDrop }: PenProps) => (
+    <Box data-pen sx={{ display: 'flex', alignItems: 'flex-start' }}>
         <Box
             data-sized={value || placeholder}
             sx={{
@@ -84,8 +77,5 @@ export const Pen = ({ value, onChange, placeholder, hint, onSend, onDrop, grows 
                 }}
             />
         </Box>
-        <Typography variant="caption" color="text.secondary" sx={{ bgcolor: 'rgba(255, 255, 255, 0.92)', borderRadius: 0.5, px: 0.5, whiteSpace: 'nowrap' }}>
-            {hint}
-        </Typography>
     </Box>
 );

@@ -89,7 +89,7 @@ const Calls = ({
                 variant="caption"
                 underline="hover"
                 data-call={call.id}
-                title={`${call.name}: select this call on its own desk`}
+                title={call.name}
                 onClick={() => onOpen(call.id)}
             >
                 {calls.length === 1 && named ? call.name : alike(calls) || !named ? whereOf(call, at, bars) : `${call.name}, ${whereOf(call, at, bars)}`}
@@ -156,13 +156,7 @@ export const RemarkCard = ({
     const untold =
         remark.steps.length === 0 && remark.model === null && !awaited && displaced === null && question === null && failure === null;
     const doing =
-        turn === 'waiting'
-            ? 'Waiting for its turn…'
-            : turn === 'asking'
-              ? (asked?.progress ?? 'Reading the remark…')
-              : asked?.kept
-                ? 'Writing it behind what was drawn by hand…'
-                : 'Trying it out on the document…';
+        turn === 'waiting' ? 'Waiting…' : turn === 'asking' ? (asked?.progress ?? 'Reading…') : asked?.kept ? 'Writing…' : 'Trying it out…';
 
     const commit = () => {
         const text = (typed ?? '').trim();
@@ -216,7 +210,7 @@ export const RemarkCard = ({
 
             {remark.pointsTo.length > 0 && (
                 <Box data-points-to sx={{ typography: 'caption', color: 'text.secondary' }}>
-                    Said of what was made by hand: {gaveWayOf(remark.pointsTo, madeByHand)}.
+                    About {gaveWayOf(remark.pointsTo, madeByHand)}
                     {pointed.length > 0 && (
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 8px', mt: 0.25 }}>
                             <Calls calls={pointed} bars={bars} named={false} onOpen={onOpenCall} />
@@ -246,23 +240,13 @@ export const RemarkCard = ({
 
             {displaced !== null && (
                 <Note tone="question">
-                    <Box data-displacing>This would {displacingOf(displaced, place, bars)}.</Box>
+                    <Box data-displacing>Would {displacingOf(displaced, place, bars)}.</Box>
                     {editable && (
                         <Box sx={{ display: 'flex', gap: 0.5, mt: 0.75, ml: -0.75 }}>
-                            <Button
-                                variant="text"
-                                color="inherit"
-                                title="Take them out and write the remark in their place. One step of undo brings them back."
-                                onClick={onReplace}
-                            >
+                            <Button variant="text" color="inherit" onClick={onReplace}>
                                 Replace
                             </Button>
-                            <Button
-                                variant="text"
-                                color="inherit"
-                                title="Leave them as they are. The remark is written and stands behind them."
-                                onClick={onKeep}
-                            >
+                            <Button variant="text" color="inherit" onClick={onKeep}>
                                 Keep
                             </Button>
                         </Box>
@@ -296,7 +280,7 @@ export const RemarkCard = ({
 
             {untold && remark.pointsTo.length === 0 && (
                 <Note tone="plain">
-                    This remark has not been turned into steps{editable && !hasKey ? ': there is no key to ask the expert with.' : '.'}
+                    Not turned into steps{editable && !hasKey ? ': no key.' : '.'}
                     {editable && !hasKey && <Box sx={{ mt: 1 }}>{keyField}</Box>}
                 </Note>
             )}
@@ -334,8 +318,7 @@ export const RemarkCard = ({
                                 {gaveWayTo.length > 0 && (
                                     <Note tone="plain">
                                         <Box data-gave-way={told?.behind !== undefined ? 'behind' : 'cut'}>
-                                            {told?.behind !== undefined ? 'Stands behind' : 'Cut round'} what was drawn by hand here:{' '}
-                                            {gaveWayOf(gaveWayTo, madeByHand)}.
+                                            {`${told?.behind !== undefined ? 'Stands behind' : 'Cut round'} ${gaveWayOf(gaveWayTo, madeByHand)} drawn by hand.`}
                                         </Box>
                                         {met.length > 0 && (
                                             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 8px', mt: 0.25 }}>
@@ -349,7 +332,7 @@ export const RemarkCard = ({
                                         {step.name} did not run: {told.error}
                                     </Note>
                                 )}
-                                {told?.withheld !== undefined && <Note tone="plain">Not written into the document. {sentence(told.withheld)}</Note>}
+                                {told?.withheld !== undefined && <Note tone="plain">Not written. {sentence(told.withheld)}</Note>}
                             </Box>
                         );
                     })}
