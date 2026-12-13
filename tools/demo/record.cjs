@@ -35,18 +35,22 @@ const mark = (kind, more = {}) => {
     console.log(`[${e.t.toFixed(1)}s] ${kind}`, Object.keys(more).length ? JSON.stringify(more) : '');
 };
 
-/** The remarks, after the reader's screenshot, in English: Träumerei, upbeat and bars 1–2. */
+/** In English, or with `REMARKS=de` in German as the reader wrote them. */
+const GERMAN = process.env.REMARKS === 'de';
+const say = (english, german) => (GERMAN ? german : english);
+
+/** The remarks, after the reader's screenshot: Träumerei, upbeat and bars 1–2. */
 const REMARKS = [
     // Its answer times the whole roll anew, so the expert is waited for before going on; the
     // other remarks are made one after the other while it reads them, and waited for at the end.
-    { kind: 'piece', text: 'steady tempo in half bars', settle: true },
-    { kind: 'span', from: 4320, to: 5760, text: 'arpeggio with a late melody note' },
+    { kind: 'piece', text: say('steady tempo in half bars', 'auf Halbtakte gleichmäßiges Tempo'), settle: true },
+    { kind: 'span', from: 4320, to: 5760, text: say('arpeggio with a late melody note', 'Arpeggio mit spätem Melodieton') },
     // The chord on beat 3 of bar 1: c, f, a, c′.
-    { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'arpeggio before the beat' },
-    { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'release f and c′ early' },
+    { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: say('arpeggio before the beat', 'Arpeggio vor dem Schlag') },
+    { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: say('release f and c′ early', 'f und c′ früh wegnehmen') },
     // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
-    { kind: 'span', from: 2520, to: 5760, text: 'cresc.' },
-    { kind: 'span', from: 2520, to: 4320, text: 'slight overlegato' },
+    { kind: 'span', from: 2520, to: 5760, text: say('cresc.', 'cresc.') },
+    { kind: 'span', from: 2520, to: 4320, text: say('slight overlegato', 'leichtes überlegato') },
 ];
 
 /** Onsets of the notes of the opening, from the roll (see _demo_notes.ts). */
@@ -158,7 +162,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         if (mode === 'wait') await sleep(400);
         cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
     });
-    const startCast = () => cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: W * SCALE, maxHeight: H * SCALE, everyNthFrame: 1 });
+    const startCast = () => cdp.send('Page.startScreencast', { format: 'jpeg', quality: 95, maxWidth: W * SCALE, maxHeight: H * SCALE, everyNthFrame: 1 });
 
     // ---------------------------------------------------------------- pointer
     let at = { x: W / 2, y: H / 2 };
@@ -356,7 +360,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
 
     // What two of the remarks became: their cards, called up one after the other.
-    for (const text of ['steady tempo', 'late melody note']) {
+    for (const text of [say('steady tempo', 'auf Halbtakte'), say('late melody note', 'spätem Melodieton')]) {
         const words = page.locator('[data-words], [data-layer="lanes"] [data-remark]').filter({ hasText: text }).first();
         const box = await words.boundingBox().catch(() => null);
         if (!box) continue;

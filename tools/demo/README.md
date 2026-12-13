@@ -15,5 +15,8 @@ W="if(gte(val\,248)\,255\,val)"
 ffmpeg -i demo/describe-desk.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,format=rgb24,lutrgb=r='$W':g='$W':b='$W',split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/describe-desk.gif
 ```
 
+The remarks are in English; `REMARKS=de` has them in German. For a copy to upload elsewhere,
+`assemble.py … --crf 14` keeps more of the picture.
+
 Without `--expert` nothing is asked: a dry run of the gestures. Needs Playwright with Chromium,
 ffmpeg with drawtext, and the Inter font. `HTTPS_PROXY`, where set, is the browser's way out.

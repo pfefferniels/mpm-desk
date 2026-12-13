@@ -2,7 +2,7 @@
 Cuts a recorded run into a video: what the reader does plays in real time, the stretches in which
 the expert is being waited for are sped up, with a badge saying how much.
 
-    python3 tools/demo/assemble.py <demo dir>/run <out.mp4> [--target 7] [--from <seconds>]
+    python3 tools/demo/assemble.py <demo dir>/run <out.mp4> [--target 7] [--from <seconds>] [--crf 20]
 
 The video starts on the Describe desk, where the run marked it, or at `--from` seconds into it.
 """
@@ -14,6 +14,8 @@ import sys
 run = os.path.abspath(sys.argv[1])
 out = os.path.abspath(sys.argv[2])
 TARGET = float(sys.argv[sys.argv.index('--target') + 1]) if '--target' in sys.argv else 7.0
+# 20 is plenty for the README; 14 or so for a copy to be uploaded and encoded again.
+CRF = sys.argv[sys.argv.index('--crf') + 1] if '--crf' in sys.argv else '20'
 FONT = '/usr/share/fonts/opentype/inter/Inter-Medium.otf'
 FONT_BOLD = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
 
@@ -103,7 +105,7 @@ filters.append('format=yuv420p')
 
 cmd = [
     'ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', f'{run}/concat.txt',
-    '-vf', ','.join(filters), '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-movflags', '+faststart', out,
+    '-vf', ','.join(filters), '-c:v', 'libx264', '-preset', 'slow', '-crf', CRF, '-movflags', '+faststart', out,
 ]
 subprocess.run(cmd, check=True)
 print(f'video: {clock:.1f}s -> {out}')
