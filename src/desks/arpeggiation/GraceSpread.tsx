@@ -119,7 +119,7 @@ export const GraceSpread = ({ figure, notes, onClick, selected = false, evidence
                     fontWeight='bold'
                     pointerEvents='none'
                 >
-                    {describeFigure(figure)} · {(frameLength * 1000).toFixed(0)}ms
+                    {describeFigure(figure)} over {(frameLength * 1000).toFixed(0)}ms
                 </text>
             )}
         </g>

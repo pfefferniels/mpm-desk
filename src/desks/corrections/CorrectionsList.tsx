@@ -1,6 +1,6 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { Close, EditOutlined } from '@mui/icons-material';
-import { editLabel, type Correction } from './describeCorrection';
+import { editLabel, saidOf, type Correction } from './describeCorrection';
 import { useCallMenu } from '../../components/CallMenu';
 import { count } from '../../utils/utils';
 
@@ -55,9 +55,9 @@ export const CorrectionsList = ({
             {corrections.length > 0 && (
                 <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 240, overflowY: 'auto' }}>
                     {corrections.map((correction) => {
-                        const { call, what, about, scope, edit } = correction;
+                        const { call, edit } = correction;
                         const selected = active.has(call.id);
-                        const said = [what, about, scope].filter(Boolean).join(' · ');
+                        const said = saidOf(correction);
 
                         return (
                             <Box

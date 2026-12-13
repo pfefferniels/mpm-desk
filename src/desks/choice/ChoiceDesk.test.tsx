@@ -517,7 +517,7 @@ describe('every reading, and what the chain took of each', () => {
             'rec1, preferred for velocity, timing and pedalling over the whole piece',
         );
         // The label over the roll names what of the reading it takes.
-        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1 · velocity, timing, pedalling');
+        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1: velocity, timing and pedalling');
     });
 
     it('says a narrower choice by its range, and takes the reading there alone', () => {

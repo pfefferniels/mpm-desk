@@ -97,7 +97,7 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
       const mean = avarageTickDate(notes, residual);
       if (mean === undefined) {
         console.error(
-          'InsertRubato: some note has no tick date or duration — run a tempo interpolation first.',
+          'InsertRubato: some note has no tick date or duration. Run a tempo interpolation first.',
         );
         return;
       }

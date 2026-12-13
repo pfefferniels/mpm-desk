@@ -676,7 +676,8 @@ export const TakeDesk = () => {
                         {takes.map((held) => {
                             const has = sounds.has(held.sound);
                             const count = standingOf(calls, held).length;
-                            const label = `${barsOf(held.section)}${held.date ? ` · ${dateOf(held.date)}` : ''} · ${String(count)} ${count === 1 ? 'call' : 'calls'}`;
+                            // Set apart by space alone: the date holds commas of its own.
+                            const label = [barsOf(held.section), dateOf(held.date), `${String(count)} ${count === 1 ? 'call' : 'calls'}`].filter(Boolean);
                             return (
                                 <Stack key={held.id} direction='row' alignItems='center'>
                                     <Tooltip title={has ? '' : 'Its voice is not in the project'}>
@@ -688,7 +689,11 @@ export const TakeDesk = () => {
                                                 disabled={!has || !idle}
                                                 onClick={() => callUp(held)}
                                             >
-                                                {label}
+                                                <Box component='span' sx={{ display: 'inline-flex', columnGap: 1 }}>
+                                                    {label.map((part) => (
+                                                        <span key={part}>{part}</span>
+                                                    ))}
+                                                </Box>
                                             </Button>
                                         </span>
                                     </Tooltip>

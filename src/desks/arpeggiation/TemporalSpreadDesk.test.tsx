@@ -435,7 +435,7 @@ describe('the grace figures it plots', () => {
             fireEvent.mouseOver(figures()[0]?.querySelector('rect') as Element);
         });
         // `g1` is a G4, 300 ms before the `d` it leads to.
-        expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 · 300ms');
+        expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 over 300ms');
         dispose();
     });
 

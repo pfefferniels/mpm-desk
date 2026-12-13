@@ -3,7 +3,7 @@ import { Box, Tooltip } from '@mui/material';
 import { Close, EditOutlined, UnfoldMore } from '@mui/icons-material';
 import type { Alignment } from '../../fitting/alignment';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
-import { editLabel, type Correction } from './describeCorrection';
+import { editLabel, saidOf, type Correction } from './describeCorrection';
 import { reachOf, stack, type Reach } from './correctionLane';
 import { useCallMenu } from '../../components/CallMenu';
 
@@ -133,7 +133,7 @@ export const CorrectionLane = ({
         const laid = corrections.map((correction) => {
             const reach = reachOf(correction.call, msm);
             const expansion = correction.edit === 'points';
-            const label = [correction.amount, correction.scope].filter(Boolean).join(' · ');
+            const label = `${correction.amount}${correction.scope ? ` in ${correction.scope}` : ''}`;
             const room = labelWidth(label, expansion) + 2 * INSET;
             const { left, bar, inside, ticks } = place(reach, msm.end, stretchX, room);
             const right = inside ? left + bar : left + bar + room;
@@ -189,10 +189,10 @@ export const CorrectionLane = ({
             )}
 
             {marks.map(({ correction, reach, left, bar, expansion, label, inside, row }, i) => {
-                const { call, what, about, scope, edit } = correction;
+                const { call, edit } = correction;
                 const selected = active.has(call.id);
                 const colour = selected ? COLOURS.selected : COLOURS.rest;
-                const said = [what, about, scope].filter(Boolean).join(' · ');
+                const said = saidOf(correction);
                 const handles = selected && editable;
                 const menu = forCall(
                     call.id,
@@ -217,11 +217,10 @@ export const CorrectionLane = ({
                             describeChild
                             placement="top"
                             disableInteractive
-                            title={[
-                                said,
+                            title={`${said} (${[
                                 `${ordinal(i + 1)} of ${String(corrections.length)}`,
                                 ...(reach.kind === 'nothing' ? ['reaches no note here'] : []),
-                            ].join(' · ')}
+                            ].join(', ')})`}
                         >
                             <Box
                                 component="button"

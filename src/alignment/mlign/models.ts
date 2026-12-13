@@ -40,7 +40,7 @@ const MLIGN_MODELS: Record<MlignModelId, { file: string; note: string }> = {
         note:
             "Attribution conditioned on the match head, trained on trills that " +
             "move at the speed real ones do and that re-strike their principal " +
-            "the way real ones do — which is what the head had never been shown.",
+            "the way real ones do, which is what the head had never been shown.",
     },
 };
 

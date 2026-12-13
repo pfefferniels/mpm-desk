@@ -50,7 +50,7 @@ describe('opening picked files', () => {
 
     it('names what it cannot open', () => {
         expect(planOpen(files('a.mei', 'notes.txt'), false)).toEqual({
-            problem: 'Cannot open notes.txt — expected a .zip, .mei, .xml, .json or .mid.',
+            problem: 'Cannot open notes.txt. Open a .zip, .mei, .xml, .json or .mid file.',
         });
     });
 });

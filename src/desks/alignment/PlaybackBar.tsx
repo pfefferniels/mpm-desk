@@ -62,7 +62,7 @@ export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => 
 
             {samples.loading && (
                 <Typography variant="caption" color="text.secondary">
-                    Loading piano samples · {samples.loaded} of {samples.total}
+                    Loading piano samples ({samples.loaded} of {samples.total})
                 </Typography>
             )}
 

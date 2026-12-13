@@ -198,8 +198,8 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                                     ringOf={point => styles.figures.has(point.index) ? GRACE_COLOUR : undefined}
                                 />
                                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block', width: 560 }}>
-                                    Size: intensity ·{' '}
-                                    <Box component='span' sx={{ color: GRACE_COLOUR, fontWeight: 600 }}>ringed</Box>
+                                    <Box component='span' sx={{ mr: 2 }}>Size: intensity</Box>
+                                    <Box component='span' sx={{ color: GRACE_COLOUR, fontWeight: 600 }}>Ringed</Box>
                                     : grace figure
                                 </Typography>
                             </>

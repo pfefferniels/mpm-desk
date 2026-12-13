@@ -114,13 +114,13 @@ export abstract class AbstractTransformer<
       throw new Error(
         `${this.name} left ${String(unnamed.length)} instruction(s) with no xml:id ` +
           `(${unnamed.slice(0, 3).join(', ')}). One without an id cannot be attributed ` +
-          'to the transformer that wrote it — pass `id` in the options.',
+          'to the transformer that wrote it. Pass `id` in the options.',
       );
     }
     if (nonFinite.length > 0) {
       throw new Error(
         `${this.name} wrote ${nonFinite.slice(0, 3).join(', ')}: an MPM attribute must be ` +
-          'a finite number. Whatever computed it produced NaN or an infinity — look ' +
+          'a finite number. Whatever computed it produced NaN or an infinity. Look ' +
           'there, not here.',
       );
     }

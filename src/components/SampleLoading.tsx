@@ -84,7 +84,7 @@ export const SampleLoadingNotice = () => {
                 <Typography variant='body2'>
                     {loading.failed
                         ? 'Piano samples could not be loaded'
-                        : `Loading piano samples — ${String(loading.loaded)} of ${String(loading.total)}`}
+                        : `Loading piano samples (${String(loading.loaded)} of ${String(loading.total)})`}
                 </Typography>
             </Paper>
         </Snackbar>

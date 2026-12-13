@@ -163,7 +163,10 @@ export const RemarkCard = ({
         setTyped(null);
         if (text !== '' && text !== remark.text) onReword(text);
     };
-    const answered = [remark.model ?? (remark.steps.length > 0 ? 'steps written by hand' : null), dayOf(remark.date)].filter(Boolean).join(' · ');
+    // Where, by whom and when: set apart by space alone, since a place and a date both hold commas.
+    const caption = [placeOf(place, bars), remark.model ?? (remark.steps.length > 0 ? 'steps written by hand' : null), dayOf(remark.date)].filter(
+        (part): part is string => Boolean(part),
+    );
 
     return (
         <Paper
@@ -204,8 +207,10 @@ export const RemarkCard = ({
             ) : (
                 <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
             )}
-            <Typography variant="caption" color="text.secondary">
-                {[placeOf(place, bars), answered].filter(Boolean).join(' · ')}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}>
+                {caption.map((part) => (
+                    <span key={part}>{part}</span>
+                ))}
             </Typography>
 
             {remark.pointsTo.length > 0 && (

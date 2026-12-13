@@ -91,7 +91,7 @@ export const readScore = async (mei: string): Promise<ScoreNote[]> => {
         console.warn('Alignment: verovio could not read this score', cause);
         throw new Error(
             'That score could not be read as music. The file is XML, but the notation in it ' +
-                'could not be laid out — check that it opens in another MEI viewer.',
+                'could not be laid out. Check that it opens in another MEI viewer.',
         );
     });
 

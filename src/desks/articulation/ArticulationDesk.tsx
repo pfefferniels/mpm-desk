@@ -145,7 +145,7 @@ const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, sel
                     fill="black"
                 >
                     {note.date}
-                    {velocityOff !== undefined && ` · velocity ${velocityOff > 0 ? '+' : ''}${velocityOff}`}
+                    {velocityOff !== undefined && `, velocity ${velocityOff > 0 ? '+' : ''}${velocityOff}`}
                 </text>
             )}
         </g>

@@ -116,7 +116,7 @@ export const ArticulationOverlay = ({ instruction, def, notes, residual, stretch
                     fill="black"
                     style={{ pointerEvents: 'none' }}
                 >
-                    {attrs.join(' · ')}
+                    {attrs.join(', ')}
                 </text>
             )}
         </g>

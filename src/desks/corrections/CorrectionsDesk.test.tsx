@@ -1136,13 +1136,13 @@ describe('the corrections already made', () => {
             'shift',
         ]);
         // Named in full, and labelled with what it does where the plot says the rest.
-        expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 · every note')).toBeInTheDocument();
+        expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 on every note')).toBeInTheDocument();
         expect(rowOf('expansion')).toHaveTextContent('35 → 20, 54 → 46');
-        expect(markOf('shift', '-6 velocity · 1 note')).toBeInTheDocument();
+        expect(markOf('shift', '-6 velocity on 1 note')).toBeInTheDocument();
         expect(rowOf('shift')).toHaveTextContent('-6');
 
         showRoll();
-        expect(rowOf('later')).toHaveTextContent('+30 ms onset · 1 note');
+        expect(rowOf('later')).toHaveTextContent('+30 ms onset on 1 note');
         expect(list().querySelector('[data-call="shift"]')).toBeNull();
     });
 
@@ -1233,7 +1233,7 @@ describe('the corrections already made', () => {
         expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
         expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
         expect(addTransformer).not.toHaveBeenCalled();
-        expect(markOf('shift', '-4 velocity · 1 note')).toBeInTheDocument();
+        expect(markOf('shift', '-4 velocity on 1 note')).toBeInTheDocument();
     });
 
     it('opens the same dialog on a double click on the mark', () => {

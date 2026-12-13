@@ -950,7 +950,8 @@ describe('the describe desk and the expert', () => {
         await waitFor(() => expect(desk.calls()).toHaveLength(2));
         callUp('steady, then rubato');
         const card = desk.card();
-        expect(card.getByText(/the whole piece · claude-opus-5-5 · /)).toBeInTheDocument();
+        expect(card.getByText('the whole piece')).toBeInTheDocument();
+        expect(card.getByText('claude-opus-5-5')).toBeInTheDocument();
         expect(card.getByText(/wrote tempo/)).toBeInTheDocument();
         // What ran and was written is a link to the call it became; a click goes to that call.
         fireEvent.click(card.getByRole('button', { name: 'InsertTempo' }));
@@ -1245,7 +1246,7 @@ describe('the describe desk and a remark said of what was made by hand', () => {
 
         fireEvent.click(screen.getByText('drawn steady'));
         const card = desk.card();
-        expect(card.getByText(/^bar 1 · /)).toBeInTheDocument();
+        expect(card.getByText('bar 1')).toBeInTheDocument();
         expect(card.getByText(/About 1 tempo and 1 pedal line/)).toBeInTheDocument();
         expect(card.queryByText(/Not turned into steps/)).toBeNull();
         fireEvent.click(card.getByRole('button', { name: 'bar 1, beat 2' }));
@@ -1541,7 +1542,8 @@ describe('the describe desk in the viewer', () => {
         await drawn();
         fireEvent.click(screen.getByText('steady'));
         const card = desk.card();
-        expect(card.getByText(/bar 1 · claude-opus-5-5/)).toBeInTheDocument();
+        expect(card.getByText('bar 1')).toBeInTheDocument();
+        expect(card.getByText('claude-opus-5-5')).toBeInTheDocument();
         expect(card.getByText(/Broken did not run/)).toBeInTheDocument();
         expect(card.queryByLabelText('The remark')).toBeNull();
         expect(card.queryByRole('button', { name: /Ask|Delete|Stop/ })).toBeNull();
