@@ -56,11 +56,23 @@ The reconstruction of WM 225 is kept in `mpm/` of the
 [welte225.org](https://github.com/pfefferniels/welte225.org) repository. The tests expect a
 checkout of it at `../welte225.org`, or wherever `WELTE225` points.
 
+They measure the commit of welte225.org that `welte225.ref` names, and CI checks out exactly
+that commit, so the reconstruction being published again there fails no deploy here. Run them
+locally against the same commit, for instance:
+
+```sh
+git -C ../welte225.org worktree add ../welte225.org-pinned "$(cat welte225.ref)"
+WELTE225=../welte225.org-pinned npm run test:run
+```
+
 After changing the fitting chain, regenerate the published files with:
 
 ```sh
 npx vite-node scripts/recordOutcomes.ts
 ```
+
+and once welte225.org has them, or whenever the tests are to measure a newer reconstruction,
+put that commit in `welte225.ref`, bringing the tests along with it in the same change.
 
 ## License
 
