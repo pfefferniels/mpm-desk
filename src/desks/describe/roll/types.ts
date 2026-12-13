@@ -57,6 +57,15 @@ export interface About {
     notes: string[];
 }
 
+/**
+ * Where words about the whole piece are written on the roll: the score date they begin at, in
+ * ticks, and the staff position they stand on, as the rows count them (middle C is 28).
+ */
+export interface WrittenAt {
+    date: number;
+    step: number;
+}
+
 export type RemarkState = 'done' | 'pending' | 'question' | 'trouble' | 'muted';
 
 export interface RollRemark {
@@ -64,6 +73,8 @@ export interface RollRemark {
     text: string;
     about: About;
     state: RemarkState;
+    /** Where a remark about the whole piece was written; one written at no place is written at the start. */
+    at?: WrittenAt | null;
 }
 
 export interface RollView {

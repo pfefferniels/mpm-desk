@@ -12,6 +12,16 @@ export interface DescribedPlace {
   notes: string[];
 }
 
+/**
+ * Where the words of a remark about the whole piece were written on the describe desk's roll: the
+ * score date they begin at, in ticks, and the staff position they stand on, as the roll counts its
+ * rows (middle C is 28). It says where they are drawn and nothing of what the remark is about.
+ */
+export interface WrittenAt {
+  date: number;
+  step: number;
+}
+
 export interface DescribeOptions extends TransformationOptions {
   /** The remark, in the words it was made in. */
   text: string;
@@ -24,6 +34,11 @@ export interface DescribeOptions extends TransformationOptions {
    * as it was drawn on the describe desk.
    */
   about?: DescribedPlace;
+  /**
+   * Where a remark about the whole piece was written on the roll, by a click on the paper there.
+   * Absent where it was not written at a place: it is then written at the start of the piece.
+   */
+  at?: WrittenAt;
   /** The model that turned the remark into calls; null where they were written by hand. */
   model: string | null;
   /** When the remark was made, ISO 8601. */

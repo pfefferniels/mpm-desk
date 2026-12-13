@@ -1,14 +1,15 @@
-import { useCallback, useMemo, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import { usePhysicalZoom } from '../../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../../hooks/useScrollRegistration';
 import { svgPoint } from '../../../utils/svgPoint';
-import { clamp, gutterOf, nameOf, writtenOf } from '../../pitch/rows';
+import { clamp, gutterOf, nameOf, writtenOf, yOf } from '../../pitch/rows';
 import {
     barLinesOf,
     beatLinesOf,
     clockOf,
+    datingOf,
     describedOf,
     frameOf,
     lastMs,
@@ -18,15 +19,16 @@ import {
     pedalRowsOf,
     placeNotes,
     scaleOf,
+    stepAt,
     TOP,
     xOf,
 } from './geometry';
 import { Apart, Bars, Graces, Gutter, Notes, Pedals, PitchName, Playhead, Ruler, Shadows, type Dimming } from './layers';
-import { Held, Lanes, Pencil, Preview, Remarks, Said, type Lane } from './marks';
-import { LANE, lanesOf, markOf, markPath, measurer, rowY, seatAll, widthOfWords, type Seated } from './shapes';
-import { aboutOf, caughtBy, endOf, hasMoved, notesOf, remarkAt, wholePiece, type Drag } from './strokes';
+import { Held, Pencil, Preview, Remarks, Said } from './marks';
+import { LANE, lanesOf, markOf, markPath, measurer, seatAll, widthOfWords, type Pinned, type Seated } from './shapes';
+import { aboutOf, caughtBy, endOf, hasMoved, notesOf, remarkAt, type Drag } from './strokes';
 import { useTones, WORDS_FONT } from './tones';
-import type { About, RollGrace, RollNote, RollPedals, RollRemark, RollView } from './types';
+import type { About, RollGrace, RollNote, RollPedals, RollRemark, RollView, WrittenAt } from './types';
 
 export interface DescribeRollProps {
     notes: readonly RollNote[];
@@ -41,6 +43,11 @@ export interface DescribeRollProps {
     remarks: readonly RollRemark[];
     /** The selection being described: drawn like a remark without words, the rest dimmed. */
     draft?: About | null;
+    /**
+     * Where a remark about the whole piece is being written: the pen is held there. One being
+     * written at no place yet is given one (`onPlace`).
+     */
+    draftAt?: WrittenAt | null;
     /** The remark that is lit (pointed at or called up): its notes stand out, the rest dim. */
     lit?: string | null;
     /** Notes the lit remark was fitted to, where known; otherwise its `about` decides. */
@@ -51,17 +58,24 @@ export interface DescribeRollProps {
     editable: boolean;
     /** A note was clicked; `additive` with shift, ctrl or cmd held. */
     onPick?: (noteId: string, additive: boolean) => void;
-    /**
-     * A passage, a box of notes or an arrow was drawn; or, with `kind: 'piece'`, the line that
-     * waits for a remark about the whole piece was clicked.
-     */
+    /** A passage, a box of notes or an arrow was drawn. */
     onStroke?: (about: About, additive: boolean) => void;
     /** A remark was clicked. */
     onRemark?: (id: string) => void;
     /** The pointer came to rest on a remark, or left it. */
     onHover?: (id: string | null) => void;
-    /** A click on nothing, or on the ruler. */
+    /** A click on the ruler; or, where the reader may not write, on nothing. */
     onSeek?: (ms: number) => void;
+    /**
+     * A click on nothing, where the reader may write: the place, to write about the whole piece
+     * there, and the moment of the recording it is at.
+     */
+    onBlank?: (at: WrittenAt, ms: number) => void;
+    /**
+     * A remark about the whole piece is being written at no place, as when it was begun by typing:
+     * the place the roll gives it, at the left of what is in view, over the notes.
+     */
+    onPlace?: (at: WrittenAt) => void;
     /** Rendered by the roll at the draft's place: the pen. */
     pen?: ReactNode;
     /** Rendered by the roll at the lit remark's words: its popover. */
@@ -79,6 +93,10 @@ const REACH = 340;
 const PEN = 150;
 /** A popover goes over its remark where less than this is left under it. */
 const POPOVER_ROOM = 220;
+/** Where words about the whole piece written at no place stand: under the ruler, over the notes. */
+const UNPLACED = 14;
+/** How far a pen's words stand under its top edge. */
+const PEN_LINE = 12;
 
 interface Size {
     width: number;
@@ -115,7 +133,8 @@ const pulse = keyframes({ from: { opacity: 0.15 }, to: { opacity: 0.75 } });
  * The roll is on the recording's clock. Its notes are what the MPM so far renders, and behind
  * each stands its shadow, the same note as the base text has it. A reader writes on it as on paper: a
  * stroke along it brackets a passage, a stroke down it boxes some of its notes, a stroke from one
- * note to another is an arrow, and a click picks a note.
+ * note to another is an arrow, and a click picks a note. A click where nothing is says where to
+ * write about the whole piece: those words are written there, followed by an arrow, and stay there.
  *
  * **It draws and it reports, and holds nothing.** The remarks, the selection being described and
  * which remark is lit are the desk's, handed in; a gesture is handed out as what it would be
@@ -136,6 +155,7 @@ export const DescribeRoll = ({
     assumed,
     remarks,
     draft = null,
+    draftAt = null,
     lit = null,
     evidence,
     playheadMs = null,
@@ -146,6 +166,8 @@ export const DescribeRoll = ({
     onRemark,
     onHover,
     onSeek,
+    onBlank,
+    onPlace,
     pen,
     popover,
 }: DescribeRollProps) => {
@@ -157,9 +179,12 @@ export const DescribeRoll = ({
     // laid out in, less the scrollbar, which `clientHeight` already leaves out.
     const joinScroll = useScrollRegistration('describe-roll', 'physical');
     const [viewport, setViewport] = useState<Size | null>(typeof ResizeObserver === 'undefined' ? UNMEASURED : null);
+    /** The scroller itself, to know what of the roll is in view. */
+    const shown = useRef<HTMLDivElement | null>(null);
     const scroller = useCallback(
         (element: HTMLDivElement | null) => {
             if (!element) return;
+            shown.current = element;
             const quit = joinScroll(element);
             if (typeof ResizeObserver === 'undefined') return quit;
             const observer = new ResizeObserver(() => {
@@ -189,32 +214,15 @@ export const DescribeRoll = ({
     const pedalRows = useMemo(() => pedalRowsOf(pedals), [pedals]);
     const gutter = gutterOf(notation.signature);
 
-    // The remarks about the whole piece, in rows over the roll, with one spare for the next.
     const widths = useMemo(
         () => new Map(remarks.map((remark) => [remark.id, widthOfWords(measureWords, remark)])),
         [remarks, measureWords],
     );
-    const lanes = useMemo(() => {
-        const whole = remarks.filter((remark) => remark.about.kind === 'piece');
-        const laid = lanesOf(
-            whole.map((remark) => widths.get(remark.id) ?? 0),
-            8,
-            size.width - 8,
-        );
-        return {
-            rows: laid.rows,
-            placed: whole.map((remark, i): Lane => ({ remark, ...laid.places[i], width: widths.get(remark.id) ?? 0 })),
-        };
-    }, [remarks, widths, size.width]);
-    const laneRows = Math.min(lanes.rows + (editable ? 1 : 0), 6);
-    const freeRow = Math.min(lanes.rows, Math.max(0, laneRows - 1));
-    const lanesHeight = laneRows * LANE;
 
-    // The roll itself: what is left of the height, and as long as the recording.
-    const rollHeight = height - lanesHeight;
+    // The roll itself: as tall as the box, and as long as the recording.
     const frame = useMemo(
-        () => frameOf({ height: rollHeight, pedalRows: pedalRows.length, reach: notation.reach }),
-        [rollHeight, pedalRows.length, notation.reach],
+        () => frameOf({ height, pedalRows: pedalRows.length, reach: notation.reach }),
+        [height, pedalRows.length, notation.reach],
     );
     const total = useMemo(() => lastMs(notes, beats, pedals), [notes, beats, pedals]);
     const width = Math.max(size.width, Math.ceil(xOf(total, pxPerSecond) + MARGIN));
@@ -226,14 +234,45 @@ export const DescribeRoll = ({
 
     const ruled = useMemo(() => {
         const clock = clockOf(beats);
+        const dating = datingOf(beats);
         const xAt = (date: number) => xOf(clock(date), pxPerSecond);
         return {
             xAt,
+            dateAt: (x: number) => dating(msOf(x, pxPerSecond)),
             lines: barLinesOf(bars, assumed, xAt),
             beats: beatLinesOf(bars, beats, assumed, xAt),
             described: describedOf(assumed, end).map(([from, to]) => [Math.max(0, xAt(from)), xAt(to)] as const),
         };
     }, [beats, bars, assumed, end, pxPerSecond]);
+
+    /**
+     * Where words about the whole piece go, their left end and their middle: where they were
+     * written, kept inside the roll, or, where they were written at no place, one after another
+     * along the top from where the piece begins.
+     */
+    const writtenAt = useCallback(
+        (at: WrittenAt, wide: number) => ({
+            x: clamp(ruled.xAt(at.date), 6, width - wide - 8),
+            y: clamp(yOf(frame, at.step), frame.top + LANE / 2, frame.bottom - LANE / 2),
+        }),
+        [ruled, width, frame],
+    );
+    const pinned = useMemo(() => {
+        const whole = remarks.filter((remark) => remark.about.kind === 'piece');
+        const unplaced = whole.filter((remark) => !remark.at);
+        const start = Math.max(6, ruled.xAt(0));
+        const laid = lanesOf(
+            unplaced.map((remark) => widths.get(remark.id) ?? 0),
+            start,
+            width - 8,
+        );
+        return whole.map((remark): Pinned<RollRemark> => {
+            const wide = widths.get(remark.id) ?? 0;
+            if (remark.at) return { item: remark, width: wide, ...writtenAt(remark.at, wide) };
+            const { x, row } = laid.places[unplaced.indexOf(remark)];
+            return { item: remark, width: wide, x, y: frame.top + UNPLACED + row * LANE };
+        });
+    }, [remarks, widths, ruled, width, frame.top, writtenAt]);
 
     // Every mark in the roll with its words, and the selection being described after them.
     const seated = useMemo(() => {
@@ -241,10 +280,26 @@ export const DescribeRoll = ({
             .filter((remark) => remark.about.kind !== 'piece')
             .map((remark) => ({ item: remark, about: remark.about, width: widths.get(remark.id) ?? 0 }));
         if (draft && draft.kind !== 'piece') written.push({ item: null, about: draft, width: null });
-        return seatAll(written, { notes: placed, byId, xAt: ruled.xAt }, { top: frame.top, left: 0, right: width });
-    }, [remarks, widths, draft, placed, byId, ruled.xAt, frame.top, width]);
+        return seatAll(written, { notes: placed, byId, xAt: ruled.xAt }, { top: frame.top, left: 0, right: width }, pinned);
+    }, [remarks, widths, draft, placed, byId, ruled.xAt, frame.top, width, pinned]);
     const said = seated.filter((seat): seat is Seated<RollRemark> => seat.item !== null);
     const drafted = seated.find((seat) => seat.item === null);
+
+    // A remark about the whole piece being written: where its pen is, once it has a place.
+    const whole = editable && draft?.kind === 'piece';
+    const penAt = whole && draftAt ? writtenAt(draftAt, PEN) : null;
+
+    // One begun at no place is given the first free line over the notes at the left of the view,
+    // before it is drawn, so that its pen appears where its words will stand.
+    useLayoutEffect(() => {
+        if (!whole || draftAt || !onPlace) return;
+        const x = Math.max((shown.current?.scrollLeft ?? 0) + 12, ruled.xAt(0));
+        const meets = (y: number) =>
+            pinned.some((pin) => pin.x - 4 < x + PEN && pin.x + pin.width + 4 > x && Math.abs(pin.y - y) < LANE);
+        let y = frame.top + UNPLACED;
+        while (meets(y) && y + LANE < frame.bottom) y += LANE;
+        onPlace({ date: Math.round(ruled.dateAt(x)), step: Math.round(stepAt(frame, y) * 10) / 10 });
+    }, [whole, draftAt, onPlace, ruled, pinned, frame]);
 
     // Which notes stand out: those the lit remark was fitted to or is about; else those in hand.
     const litRemark = lit === null ? undefined : remarks.find((remark) => remark.id === lit);
@@ -331,9 +386,13 @@ export const DescribeRoll = ({
         // whether or not the move that brought it there has been drawn yet.
         const done = drag.tap ? drag : reached(drag, at);
         if (done.tap || !done.moved) {
+            const ms = Math.max(0, msOf(done.x0, pxPerSecond));
             if (done.mark !== null) onRemark?.(done.mark);
             else if (done.note !== null) onPick?.(done.note, done.additive);
-            else onSeek?.(Math.max(0, msOf(done.x0, pxPerSecond)));
+            // Paper with nothing on it is where a writer may write about the whole piece.
+            else if (editable && !done.ruler && onBlank)
+                onBlank({ date: Math.round(ruled.dateAt(done.x0)), step: Math.round(stepAt(frame, done.y0) * 10) / 10 }, ms);
+            else onSeek?.(ms);
             return;
         }
         const from = done.note === null ? undefined : byId.get(done.note);
@@ -369,9 +428,8 @@ export const DescribeRoll = ({
 
     // Where the desk's own things are held: the pen at the draft, the popover at the lit remark.
     const litSeat = litRemark ? said.find((seat) => seat.item.id === litRemark.id) : undefined;
-    const litLane = litRemark ? lanes.placed.find((lane) => lane.remark.id === litRemark.id && lane.row < laneRows) : undefined;
     const litWords = litSeat?.spot.words;
-    const popoverBelow = litSeat && litWords ? lanesHeight + litWords.y + 18 : 0;
+    const popoverBelow = litSeat && litWords ? litWords.y + 18 : 0;
     const popoverUnder = popoverBelow + POPOVER_ROOM <= height;
     const stretchOf = (xa: number, xb: number) => ({ from: Math.max(0, xa - REACH), to: Math.min(width, xb + REACH) });
 
@@ -397,67 +455,19 @@ export const DescribeRoll = ({
             {/* The gutter has a column of its own beside the scroller, as the lane names of the
                 corrections roll have, so the names of the octaves stay in sight once the roll has
                 been scrolled on, and second zero of the recording is the scroller's own left edge. */}
-            <div style={{ flex: '0 0 auto', width: gutter, paddingTop: lanesHeight }}>
-                {viewport && (
-                    <Gutter frame={frame} width={gutter} height={rollHeight} signature={notation.signature} pedalRows={pedalRows} tones={tones} />
-                )}
+            <div style={{ flex: '0 0 auto', width: gutter }}>
+                {viewport && <Gutter frame={frame} width={gutter} height={height} signature={notation.signature} pedalRows={pedalRows} tones={tones} />}
             </div>
 
             <div ref={scroller} style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', position: 'relative' }}>
                 {viewport && (
                     <>
-                        {/* What is said of the whole piece is not at any place along the roll, and stays
-                            where it is. A sticky box stacks what it holds by itself: it is raised as a
-                            whole, or the words on the roll would be drawn over a popover hanging from it. */}
-                        <div style={{ position: 'sticky', left: 0, width: size.width, height: lanesHeight, zIndex: 3 }}>
-                            <Lanes
-                                lanes={lanes.placed}
-                                rows={laneRows}
-                                width={size.width}
-                                lit={lit}
-                                prompt={
-                                    editable
-                                        ? {
-                                              row: freeRow,
-                                              text: draft ? null : 'write here about the whole piece…',
-                                          }
-                                        : null
-                                }
-                                tones={tones}
-                                onHover={hover}
-                                onRemark={(id) => onRemark?.(id)}
-                                onPrompt={() => onStroke?.(wholePiece(end), false)}
-                            />
-                            {/* A draft with no place on the roll is still being written, so its pen is here too. */}
-                            {pen !== undefined && draft && !drafted && (
-                                <div data-held="pen" style={{ position: 'absolute', left: 8, top: rowY(freeRow) - 1, zIndex: 3, userSelect: 'text' }}>
-                                    {pen}
-                                </div>
-                            )}
-                            {popover !== undefined && litRemark && !litSeat && (
-                                <div
-                                    data-held="popover"
-                                    style={{
-                                        position: 'absolute',
-                                        left: clamp((litLane?.x ?? 8) - 4, 8, size.width - REACH),
-                                        top: rowY(litLane?.row ?? freeRow) + LANE + 6,
-                                        maxHeight: height - rowY(litLane?.row ?? freeRow) - LANE - 14,
-                                        overflowY: 'auto',
-                                        zIndex: 3,
-                                        userSelect: 'text',
-                                    }}
-                                >
-                                    {popover}
-                                </div>
-                            )}
-                        </div>
-
                         <svg
                             data-layer="roll"
                             aria-label="Piano roll"
                             width={width}
-                            height={rollHeight}
-                            viewBox={[0, 0, width, rollHeight].join(' ')}
+                            height={height}
+                            viewBox={[0, 0, width, height].join(' ')}
                             style={{ display: 'block', cursor, touchAction: 'pan-x' }}
                             onPointerDown={press}
                             onPointerMove={move}
@@ -500,7 +510,6 @@ export const DescribeRoll = ({
                                 key={seat.item.id}
                                 seat={seat}
                                 width={widths.get(seat.item.id) ?? 0}
-                                offset={lanesHeight}
                                 lit={lit === seat.item.id}
                                 tones={tones}
                                 onHover={hover}
@@ -514,9 +523,15 @@ export const DescribeRoll = ({
                                 {...stretchOf(drafted.spot.xa, drafted.spot.xb)}
                                 at={(drafted.spot.xa + drafted.spot.xb) / 2 - PEN / 2}
                                 top={2}
-                                bottom={lanesHeight + drafted.spot.point - 2}
+                                bottom={drafted.spot.point - 2}
                                 grows="up"
                             >
+                                {pen}
+                            </Held>
+                        )}
+                        {/* Over the words it will be, where they will be: it goes no further along than a popover would. */}
+                        {pen !== undefined && penAt && (
+                            <Held name="pen" from={penAt.x - 4} to={Math.min(width, penAt.x + REACH)} at={penAt.x - 4} top={penAt.y - PEN_LINE} bottom={height - 8} grows="down">
                                 {pen}
                             </Held>
                         )}
@@ -526,7 +541,7 @@ export const DescribeRoll = ({
                                 {...stretchOf(Math.min(litSeat.spot.xa, litWords.x), Math.max(litSeat.spot.xb, litWords.x + (widths.get(litSeat.item.id) ?? 0)))}
                                 at={litWords.x - 4}
                                 top={popoverUnder ? popoverBelow : 8}
-                                bottom={popoverUnder ? height - 8 : lanesHeight + litWords.y - 18}
+                                bottom={popoverUnder ? height - 8 : litWords.y - 18}
                                 grows={popoverUnder ? 'down' : 'up'}
                             >
                                 {popover}
