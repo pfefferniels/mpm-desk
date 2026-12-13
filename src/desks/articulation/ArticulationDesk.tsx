@@ -3,6 +3,7 @@ import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
 import { MouseEventHandler, SVGProps, useState } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { asMIDI } from "../../utils/utils"
 import { ArticulationProperty, InsertArticulation, MakeDefaultArticulation } from "../../fitting/transformers/articulation/index"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
@@ -180,6 +181,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const [currentUnit, setCurrentUnit] = useState<UnitWithDef>()
     const [unitDialogOpen, setUnitDialogOpen] = useState(false)
     const { palette } = useTheme()
+    useHotkeys('escape', () => setCurrentUnit(undefined), { enabled: currentUnit !== undefined })
 
     const scrollContainerRef = useScrollRegistration('articulation-desk', 'symbolic');
 

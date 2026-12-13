@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Check, Clear } from "@mui/icons-material"
 import type { Normalized } from "espressivo"
@@ -77,6 +78,12 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
     const [draft, setDraft] = useState<Draft>()
     /** The date of the guide being dragged. */
     const [dragging, setDragging] = useState<number>()
+
+    useHotkeys('escape', () => setDraft(undefined), { enabled: editable && draft !== undefined })
+    useHotkeys('g', () => {
+        setMode(mode === 'trace' ? 'guide' : 'trace')
+        setDraft(undefined)
+    }, { enabled: editable }, [mode])
 
     // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
     // what leaves a residual to place the pedals by: the type system catching up with that, not a

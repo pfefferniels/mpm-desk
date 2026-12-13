@@ -1,6 +1,7 @@
 
 import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { useMemo, useState } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { CombineAdjacentRubatos } from "../../fitting/transformers/rubato/CombineAdjacentRubatos"
 import { InsertRubato } from "../../fitting/transformers/rubato/InsertRubato"
@@ -75,6 +76,9 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
     }
 
     const allRubatos = performedInstructions(mpm, 'rubato', part)
+
+    useHotkeys('escape', () => setFrame(undefined), { enabled: editable && frame !== undefined })
+    useHotkeys('c', handleCombine, { enabled: editable && allRubatos.length > 1, preventDefault: true }, [handleCombine])
     const chords = msm.in(part).chords()
 
     /** The dates of this part's chords any of whose notes a selected call was fitted to. */
@@ -165,7 +169,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<Merge />}
                         label='Combine'
-                        tooltip={allRubatos.length <= 1 ? 'Needs two or more rubatos' : 'Merges similar neighbours'}
+                        tooltip={allRubatos.length <= 1 ? 'Needs two or more rubatos' : 'Merges similar neighbours (C)'}
                         disabled={allRubatos.length <= 1}
                         onClick={handleCombine}
                     >
@@ -174,7 +178,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Frame'
-                        tooltip={!frame ? 'No frame marked' : ''}
+                        tooltip={!frame ? 'No frame marked' : 'Esc'}
                         disabled={!frame}
                         onClick={() => setFrame(undefined)}
                     >

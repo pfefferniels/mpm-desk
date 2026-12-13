@@ -1,6 +1,7 @@
 import { Clear } from "@mui/icons-material"
 import { Box } from "@mui/material"
 import { useMemo, useState, type MouseEvent } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { MakeChoice } from "../../fitting/transformers/choice/MakeChoice"
 import type { MakeChoiceOptions, NoteChoice, RangeChoice } from "../../fitting/transformers/choice/MakeChoice"
@@ -119,6 +120,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
     const [scope, setScope] = useState<Scope>()
     const [choosing, setChoosing] = useState(false)
+    useHotkeys('escape', () => setScope(undefined), { enabled: scope !== undefined && !choosing })
 
     // Pedals count towards the colouring as well: a reading that only differs in its pedalling
     // still has a line to draw, and it has to be the colour its notes carry elsewhere. Off the

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import type { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { getDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
@@ -62,6 +63,14 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
      */
     const [currentGroup, setCurrentGroup] = useState<string>()
     const [placement, setPlacement] = useState<ArpeggioPlacement>('estimate');
+    useHotkeys(
+        'escape',
+        () => {
+            setCurrentDate(undefined);
+            setCurrentGroup(undefined);
+        },
+        { enabled: currentDate !== undefined || currentGroup !== undefined },
+    );
 
     /**
      * How long a chord's roll has to be, in ms, before the default insert writes a spread for it.

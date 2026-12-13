@@ -323,6 +323,22 @@ describe('PedalDesk, guiding a press', () => {
         expect(document.querySelector('.draftGuides')).toBeNull()
     })
 
+    it('switches Trace and Guide on G, and lets go of the press picked on Escape', () => {
+        renderDesk([pedal('sustain', 0)], createMpm())
+        const key = (key: string, code: string) => fireEvent.keyDown(document, { key, code })
+
+        key('g', 'KeyG')
+        expect(screen.getByRole('button', { name: 'Guide' })).toHaveAttribute('aria-pressed', 'true')
+        pick('sustain_0')
+        expect(document.querySelector('.draftGuides')).not.toBeNull()
+
+        key('Escape', 'Escape')
+        expect(document.querySelector('.draftGuides')).toBeNull()
+
+        key('g', 'KeyG')
+        expect(screen.getByRole('button', { name: 'Trace' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
     it('writes nothing on a click in Guide mode, which picks the press', () => {
         const addTransformer = renderDesk([pedal('sustain', 0)], createMpm())
 

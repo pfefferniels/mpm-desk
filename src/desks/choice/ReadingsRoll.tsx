@@ -31,6 +31,7 @@ import { PitchLabels } from "../pitch/PitchGutter"
 import { gutterOf, notationOf, pitchedOf, rowsOf, writtenOf, yOf } from "../pitch/rows"
 import { accidentalSize } from "../pitch/smufl"
 import { accidentalOf } from "../pitch/staff"
+import { useStepKeys } from "../../hooks/useStepKeys"
 
 /**
  * The tallest a row is drawn: past it, a narrow piece would be a few fat rows. The bars of a note
@@ -643,6 +644,7 @@ export const ReadingsRoll = ({
         }
         setGoneTo(next)
     }
+    useStepKeys(step)
 
     const groups = Object.entries(Object.groupBy(readings.notes, note => note['xml:id'])).flatMap(([xmlId, notes]) => {
         const difference = differences.notes.get(xmlId)
@@ -694,7 +696,7 @@ export const ReadingsRoll = ({
                     <ToolbarButton
                         icon={<NavigateBefore fontSize='small' />}
                         label='Previous difference'
-                        tooltip={places.length === 0 ? none : 'Previous difference'}
+                        tooltip={places.length === 0 ? none : 'Previous difference ([)'}
                         disabled={places.length === 0}
                         onClick={() => step(-1)}
                     />
@@ -709,7 +711,7 @@ export const ReadingsRoll = ({
                     <ToolbarButton
                         icon={<NavigateNext fontSize='small' />}
                         label='Next difference'
-                        tooltip={places.length === 0 ? none : 'Next difference'}
+                        tooltip={places.length === 0 ? none : 'Next difference (])'}
                         disabled={places.length === 0}
                         onClick={() => step(1)}
                     />

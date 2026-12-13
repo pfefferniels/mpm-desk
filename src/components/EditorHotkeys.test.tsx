@@ -15,7 +15,7 @@ import { readNoteDates } from '../utils/score';
 import { ZoomContext } from '../hooks/ZoomProvider';
 import { PlaybackProvider } from '../hooks/PlaybackProvider';
 import { WorkDocumentProvider } from '../hooks/WorkDocument';
-import { CallSelectionProvider } from '../hooks/CallSelection';
+import { CallSelectionProvider, useCallSelection } from '../hooks/CallSelection';
 import { initialHistory } from '../model/workReducer';
 import { EditingContext } from '../hooks/Editing';
 import { EditorHotkeys } from './EditorHotkeys';
@@ -56,6 +56,9 @@ const Selection = ({
     );
 };
 
+/** How many calls are selected, as the page would show it. */
+const Selected = () => <output aria-label='selected'>{useCallSelection().activeCallIds.size}</output>;
+
 const mount = ({
     onSave = () => {},
     onOpen = () => {},
@@ -87,6 +90,7 @@ const mount = ({
                         <Selection selected={selected} onRemoveCalls={onRemoveCalls}>
                             <EditorHotkeys onSave={onSave} onOpen={onOpen} />
                             <button>Insert</button>
+                            <Selected />
                         </Selection>
                     </PlaybackProvider>
                 </WorkDocumentProvider>
@@ -194,6 +198,28 @@ describe('removing the selected calls', () => {
 
         expect(onRemoveCalls).not.toHaveBeenCalled();
         expect(event.defaultPrevented).toBe(false);
+        field.remove();
+    });
+});
+
+describe('letting go of the selected calls', () => {
+    it.each([true, false])('Escape lets go of them (editable: %s)', (editable) => {
+        mount({ editable, selected: new Set(['a', 'b']) });
+
+        press(document, { key: 'Escape', code: 'Escape' });
+
+        expect(screen.getByLabelText('selected')).toHaveTextContent('0');
+    });
+
+    it('leaves Escape to a text field', () => {
+        mount({ selected: new Set(['a']) });
+        const field = document.createElement('input');
+        document.body.appendChild(field);
+        field.focus();
+
+        press(field, { key: 'Escape', code: 'Escape' });
+
+        expect(screen.getByLabelText('selected')).toHaveTextContent('1');
         field.remove();
     });
 });

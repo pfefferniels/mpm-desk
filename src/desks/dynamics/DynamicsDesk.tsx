@@ -1,4 +1,5 @@
 import { type JSX, useEffect, useMemo, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { usePiano } from "../../performance/piano";
 import { useNotes } from "../../hooks/NotesProvider";
@@ -224,6 +225,13 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
         setDragMouse(undefined)
         setDragTo(undefined)
     }
+
+    // Escape lets go of the curve being drawn and of the guide the arrows nudge.
+    useHotkeys('escape', () => {
+        cancelDrag()
+        setCurrentGuideDate(undefined)
+    }, { enabled: dragFrom !== undefined || currentGuideDate !== undefined })
+    useHotkeys('g', () => setMode(mode === 'insert' ? 'guide' : 'insert'), { enabled: editable }, [mode])
 
     const handlePlay = (from: number, to?: number) => {
         let notes =
