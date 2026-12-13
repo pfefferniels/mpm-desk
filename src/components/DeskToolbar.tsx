@@ -10,21 +10,25 @@ import { createPortal } from 'react-dom';
  * later render. The bar's node arrives here through a callback ref held in state, so by the time
  * a desk reads it it is either the real bar or honestly nothing.
  */
-const DeskToolbarContext = createContext<HTMLElement | null>(null);
+const DeskToolbarContext = createContext<{ row: HTMLElement | null; settings: HTMLElement | null }>({ row: null, settings: null });
 
 /**
- * Publishes the app bar as the target for `DeskToolbar`.
+ * Publishes the app bar as the target for `DeskToolbar`, and the place beside the desk's help for
+ * `DeskSettings`.
  *
  * `target` is null wherever there is no bar to portal into — a desk mounted on its own, as in a
- * test — and a desk under a null target simply renders no toolbar.
+ * test — and a desk under a null target simply renders no toolbar. Without a `settings` place, a
+ * desk's settings go to the toolbar row.
  */
 export const DeskToolbarProvider = ({
     target,
+    settings = null,
     children,
 }: {
     target: HTMLElement | null;
+    settings?: HTMLElement | null;
     children: ReactNode;
-}) => <DeskToolbarContext value={target}>{children}</DeskToolbarContext>;
+}) => <DeskToolbarContext value={{ row: target, settings: settings ?? target }}>{children}</DeskToolbarContext>;
 
 /**
  * A desk's controls, in the shared app bar.
@@ -43,7 +47,17 @@ export const DeskToolbarProvider = ({
  * for. A desk no longer needs `appBarRef` in its props, nor to import `react-dom`.
  */
 export const DeskToolbar = ({ children }: { children: ReactNode }) => {
-    const target = useContext(DeskToolbarContext);
-    if (!target) return null;
-    return createPortal(children, target);
+    const { row } = useContext(DeskToolbarContext);
+    if (!row) return null;
+    return createPortal(children, row);
+};
+
+/**
+ * What a desk is set up with rather than worked with, such as a key: an icon beside the desk's
+ * help, at the start of the bar's second row.
+ */
+export const DeskSettings = ({ children }: { children: ReactNode }) => {
+    const { settings } = useContext(DeskToolbarContext);
+    if (!settings) return null;
+    return createPortal(children, settings);
 };
