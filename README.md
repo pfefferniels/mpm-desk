@@ -5,6 +5,11 @@ A browser-based editor for reconstructing recorded performances as
 with its MEI score, writes what the performer played differently into the score, and fits MPM
 instructions (tempo, dynamics, rubato, articulation, …) to the recording.
 
+![The opening of Schumann's Träumerei described in six remarks on the Describe desk, each turned into MPM by the expert](docs/describe-desk.gif)
+
+*The Describe desk: the opening of Träumerei (Welte-Mignon 225) described in six remarks, each
+turned into MPM by the expert. Made with `tools/demo`.*
+
 ## Getting started
 
 ```sh
