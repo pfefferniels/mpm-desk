@@ -111,9 +111,9 @@ describe('the rows of the shipped transcription, before a base text is chosen', 
   });
 
   test('and every pedal likewise', () => {
-    expect(takes.pedals).toHaveLength(107);
+    expect(takes.pedals).toHaveLength(108);
     expect(distinct(takes.pedals.map((p) => p['xml:id']))).toBe(58);
-    expect(distinct(takes.pedals.map(rowId))).toBe(107);
+    expect(distinct(takes.pedals.map(rowId))).toBe(108);
   });
 
   test('the notes of a chord are told apart, which is what ChordSpread keys on', () => {

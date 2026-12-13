@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import type { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { getDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
@@ -13,7 +14,6 @@ import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
 import { ToolField } from "../../components/toolbar/ToolField";
-import { ToolStatus } from "../../components/toolbar/ToolStatus";
 import { usePhysicalZoom } from "../../hooks/ZoomProvider";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { Add, DeleteOutline } from "@mui/icons-material";
@@ -21,6 +21,7 @@ import { TempoVariance } from "./TempoVariance";
 import { TemporalSpreadInstruction } from "./TemporalSpreadInstruction";
 import { useTimeMapping } from "../../hooks/useTimeMapping";
 import { useCallSelection } from "../../hooks/CallSelection";
+import { useCallMenu } from "../../components/CallMenu";
 import { isCallOf } from "../../fitting/calls";;
 import { useNumberField } from "../../hooks/useNumberField";
 import { SilentOrnaments } from "../SilentOrnaments";
@@ -61,6 +62,14 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
      */
     const [currentGroup, setCurrentGroup] = useState<string>()
     const [placement, setPlacement] = useState<ArpeggioPlacement>('estimate');
+    useHotkeys(
+        'escape',
+        () => {
+            setCurrentDate(undefined);
+            setCurrentGroup(undefined);
+        },
+        { enabled: currentDate !== undefined || currentGroup !== undefined },
+    );
 
     /**
      * How long a chord's roll has to be, in ms, before the default insert writes a spread for it.
@@ -77,6 +86,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
     const stretchX = usePhysicalZoom()
     const { tickToSeconds } = useTimeMapping(msm)
     const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { forElement } = useCallMenu()
 
     // Scoped, and it has to be: `InsertTemporalSpread` writes one default per part, so a lookup
     // by name alone reports part 1's default while part 2 is on screen. Under the old flip button
@@ -245,12 +255,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 icon={<Add />}
                                 label='Insert'
                                 tooltip={selectedFigure !== undefined
-                                    ? writtenFigure(selectedFigure.principal)
-                                        ? 'The selected grace figure is already written'
-                                        : 'Write the selected grace figure as an ornament on its principal'
-                                    : currentDate === undefined
-                                        ? 'Select a chord or a grace figure in the plot below to spread it'
-                                        : 'Insert a temporal spread on the selected chord'}
+                                    ? writtenFigure(selectedFigure.principal) ? 'Already written' : ''
+                                    : currentDate === undefined ? 'Select a chord or a grace figure first' : ''}
                                 disabled={selectedFigure !== undefined
                                     ? writtenFigure(selectedFigure.principal) !== undefined
                                     : currentDate === undefined}
@@ -266,19 +272,12 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             >
                                 Insert
                             </ToolbarButton>
-                            <ToolStatus width={120}>
-                                {selectedFigure !== undefined
-                                    ? selectedFigure.group
-                                    : currentDate === undefined ? 'no chord' : `tick ${currentDate}`}
-                            </ToolStatus>
                         </ToolGroup>
                         <ToolGroup label='Default'>
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert Default'
-                                tooltip={defaultCall
-                                    ? 'This part already has a default temporal spread'
-                                    : 'Spread every chord in this part that is long enough'}
+                                tooltip={defaultCall ? 'Already inserted' : ''}
                                 disabled={defaultCall !== undefined}
                                 onClick={() => setInsert('default')}
                             >
@@ -287,9 +286,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove Default'
-                                tooltip={defaultCall
-                                    ? 'Remove the default temporal spread from this part'
-                                    : 'This part has no default temporal spread'}
+                                tooltip={defaultCall ? '' : 'No default here'}
                                 disabled={!defaultCall}
                                 onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                             >
@@ -306,11 +303,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<Add />}
                                 label='Insert All'
-                                tooltip={defaultFiguresCall
-                                    ? 'This scope already writes all of its grace figures'
-                                    : hasFigures
-                                        ? 'Write every grace figure in this scope as an ornament on its principal'
-                                        : 'The recording times no grace figure in this scope'}
+                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
                                 disabled={defaultFiguresCall !== undefined || !hasFigures}
                                 onClick={() => addTransformer(new InsertTemporalSpread({ scope: part, graces: 'all' }))}
                             >
@@ -319,9 +312,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <ToolbarButton
                                 icon={<DeleteOutline />}
                                 label='Remove All'
-                                tooltip={defaultFiguresCall
-                                    ? 'Remove the call that writes every grace figure in this scope'
-                                    : 'This scope has no call that writes all of its grace figures'}
+                                tooltip={defaultFiguresCall ? '' : 'Not inserted'}
                                 disabled={!defaultFiguresCall}
                                 onClick={() => { if (defaultFiguresCall) removeCall(defaultFiguresCall.id) }}
                             >
@@ -374,8 +365,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 // the call that wrote it, where one has.
                                 const written = writtenFigure(figure.principal)?.id
                                 return (
+                                    <g key={`graceFigure_${figure.group}`} onContextMenu={forElement(written)}>
                                     <GraceSpread
-                                        key={`graceFigure_${figure.group}`}
                                         figure={figure}
                                         notes={figure.notes}
                                         stretch={stretchX}
@@ -392,6 +383,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                             : undefined}
                                         evidence={figure.ids.some(id => activeEvidence.has(id))}
                                     />
+                                    </g>
                                 )
                             })}
                         </g>
@@ -406,8 +398,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                         {tickToSeconds && tickBasedSpreads.length > 0 && (
                             <g transform={`translate(0, ${height + 10})`}>
                                 {tickBasedSpreads.map((ornament, index) => (
+                                    <g key={`spreadInstruction_${ornament.id ?? `${ornament.date}_${index}`}`} onContextMenu={forElement(ornament.id)}>
                                     <TemporalSpreadInstruction
-                                        key={`spreadInstruction_${ornament.id ?? `${ornament.date}_${index}`}`}
                                         ornament={ornament}
                                         spread={ornament.def}
                                         frame={ornament.frame}
@@ -425,6 +417,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                         beatLength={beatLength.value}
                                         refBPM={averageBPM}
                                     />
+                                    </g>
                                 ))}
                             </g>
                         )}
@@ -463,7 +456,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             <FormControl>
                                 <TextField
                                     label="Duration Threshold (ms)"
-                                    helperText="Chords rolled faster than this are left alone"
+                                    helperText="Shorter rolls are left alone"
                                     type="number"
                                     value={durationThreshold.text}
                                     onChange={(e) => durationThreshold.setText(e.target.value)}

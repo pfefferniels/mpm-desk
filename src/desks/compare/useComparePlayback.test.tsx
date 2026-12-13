@@ -1,5 +1,5 @@
 /**
- * Comparative listening: a passage played in one version, another taken up where it is, the loop,
+ * Comparative listening: a passage played in one version, another taken up where it is,
  * and what plays while the desk changes under it.
  *
  * Against the rig of `test/fakePiano`, whose transport only moves when it is told to. Nothing here
@@ -208,35 +208,31 @@ describe('changing the version while it plays', () => {
     });
 });
 
-describe('the loop', () => {
-    it('plays the passage again once it has died away, in the version heard then', () => {
+describe('the passage played', () => {
+    it('stops once it has died away', () => {
         const { playback } = mount();
-        act(() => playback.current.setLooping(true));
         act(() => playback.current.toggle());
-        runTo(2.8);
-        act(() => playback.current.hear('B'));
         runTo(4.5);
 
-        expect(rig.played).toHaveLength(2);
-        expect(keys(rig.played[1])[0]).toBe('60 60 90');
-        expect(playback.current.playing).toBe(true);
+        expect(rig.played).toHaveLength(1);
+        expect(playback.current.playing).toBe(false);
     });
 
-    it('holds the passage while it plays: a new selection is played at the next turn, none keeps it', () => {
+    it('is held while it plays: a selection made or given up meanwhile is played at the next press', () => {
         const bar2 = { from: 2880, to: 5760 };
         const bar1 = { from: 0, to: 2880 };
         const { playback, set } = mount({ passage: bar2 });
-        act(() => playback.current.setLooping(true));
         act(() => playback.current.toggle());
 
         set({ passage: null });
         expect(playback.current.playingPassage).toEqual(bar2);
-        runTo(2);
-        expect(keys(rig.played[1])).toEqual(['60 67 60', '560 69 60']);
-
         set({ passage: bar1 });
-        runTo(4);
-        expect(keys(rig.played[2]).map((key) => key.split(' ')[1])).toEqual(['60', '62', '64', '65', '67']);
+        expect(playback.current.playingPassage).toEqual(bar2);
+        runTo(2);
+        expect(playback.current.playing).toBe(false);
+
+        act(() => playback.current.toggle());
+        expect(keys(rig.played[1]).map((key) => key.split(' ')[1])).toEqual(['60', '62', '64', '65', '67']);
         expect(playback.current.playingPassage).toEqual(bar1);
     });
 });

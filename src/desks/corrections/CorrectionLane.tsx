@@ -3,8 +3,9 @@ import { Box, Tooltip } from '@mui/material';
 import { Close, EditOutlined, UnfoldMore } from '@mui/icons-material';
 import type { Alignment } from '../../fitting/alignment';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
-import type { Correction } from './describeCorrection';
+import { editLabel, saidOf, type Correction } from './describeCorrection';
 import { reachOf, stack, type Reach } from './correctionLane';
+import { useCallMenu } from '../../components/CallMenu';
 
 export interface CorrectionLaneProps {
     /** The velocity corrections that reach the scope on the picker, in the order the chain runs them. */
@@ -125,13 +126,14 @@ export const CorrectionLane = ({
     chartHeight,
 }: CorrectionLaneProps & Frame) => {
     const stretchX = useSymbolicZoom();
+    const { forCall } = useCallMenu();
     const [hovered, setHovered] = useState<string>();
 
     const marks = useMemo(() => {
         const laid = corrections.map((correction) => {
             const reach = reachOf(correction.call, msm);
             const expansion = correction.edit === 'points';
-            const label = [correction.amount, correction.scope].filter(Boolean).join(' · ');
+            const label = `${correction.amount}${correction.scope ? ` in ${correction.scope}` : ''}`;
             const room = labelWidth(label, expansion) + 2 * INSET;
             const { left, bar, inside, ticks } = place(reach, msm.end, stretchX, room);
             const right = inside ? left + bar : left + bar + room;
@@ -182,17 +184,20 @@ export const CorrectionLane = ({
                         whiteSpace: 'nowrap',
                     }}
                 >
-                    No velocity corrections yet. Press a dot, drag it up or down, and Apply. Or Expand… to
-                    map the recorded range onto another.
+                    No velocity corrections yet
                 </Box>
             )}
 
             {marks.map(({ correction, reach, left, bar, expansion, label, inside, row }, i) => {
-                const { call, what, about, scope, edit } = correction;
+                const { call, edit } = correction;
                 const selected = active.has(call.id);
                 const colour = selected ? COLOURS.selected : COLOURS.rest;
-                const said = [what, about, scope].filter(Boolean).join(' · ');
+                const said = saidOf(correction);
                 const handles = selected && editable;
+                const menu = forCall(
+                    call.id,
+                    editable && edit ? [{ label: `${editLabel(edit)}…`, onClick: () => onEdit(correction) }] : [],
+                );
 
                 return (
                     <Box
@@ -212,20 +217,10 @@ export const CorrectionLane = ({
                             describeChild
                             placement="top"
                             disableInteractive
-                            title={
-                                <>
-                                    <div>{said}</div>
-                                    <div style={{ opacity: 0.8 }}>
-                                        {`Runs ${ordinal(i + 1)} of ${String(corrections.length)}. `}
-                                        {reach.kind === 'nothing'
-                                            ? 'It reaches no note the plot draws. '
-                                            : ''}
-                                        {selected
-                                            ? 'Selected: what it changed is ringed. Click to let go.'
-                                            : 'Click to select it, and ring what it changed.'}
-                                    </div>
-                                </>
-                            }
+                            title={`${said} (${[
+                                `${ordinal(i + 1)} of ${String(corrections.length)}`,
+                                ...(reach.kind === 'nothing' ? ['reaches no note here'] : []),
+                            ].join(', ')})`}
                         >
                             <Box
                                 component="button"
@@ -234,6 +229,7 @@ export const CorrectionLane = ({
                                 aria-label={said}
                                 onClick={select(call.id)}
                                 onDoubleClick={editable && edit ? () => onEdit(correction) : undefined}
+                                onContextMenu={menu}
                                 onMouseEnter={() => setHovered(call.id)}
                                 onMouseLeave={() => setHovered(undefined)}
                                 sx={{
@@ -298,6 +294,7 @@ export const CorrectionLane = ({
                                     aria-hidden
                                     onClick={inside ? undefined : select(call.id)}
                                     onDoubleClick={!inside && editable && edit ? () => onEdit(correction) : undefined}
+                                    onContextMenu={inside ? undefined : menu}
                                     sx={inside ? undefined : { pointerEvents: 'auto', cursor: 'pointer' }}
                                 >
                                     {label}
@@ -305,11 +302,7 @@ export const CorrectionLane = ({
                                 {handles && edit && (
                                     <Handle
                                         label={`Edit ${said}`}
-                                        tooltip={
-                                            edit === 'points'
-                                                ? 'Retype the points of the expansion (or double-click the mark)'
-                                                : 'Change the amount (or double-click the mark)'
-                                        }
+                                        tooltip={`${editLabel(edit)} (double-click)`}
                                         onClick={() => onEdit(correction)}
                                     >
                                         <EditOutlined sx={{ fontSize: FONT + 1 }} />
@@ -318,7 +311,7 @@ export const CorrectionLane = ({
                                 {handles && (
                                     <Handle
                                         label={`Remove ${said}`}
-                                        tooltip="Take this correction back (Delete; undo brings it back)"
+                                        tooltip="Remove (Delete)"
                                         onClick={() => onRemove(call.id)}
                                     >
                                         <Close sx={{ fontSize: FONT + 1 }} />

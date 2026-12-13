@@ -4,6 +4,7 @@ import {
     barLinesOf,
     beatLinesOf,
     clockOf,
+    datingOf,
     describedOf,
     frameOf,
     HEAD,
@@ -18,6 +19,7 @@ import {
     placeNotes,
     rectOf,
     scaleOf,
+    stepAt,
     solid,
     STAFF_STEP,
     tall,
@@ -27,7 +29,7 @@ import {
     type Drawing,
     type Frame,
 } from './geometry';
-import { octavesOf, reachOf, rowOf, yOf } from '../../pitch/rows';
+import { octavesOf, reachOf, yOf } from '../../pitch/rows';
 import { accidentalBaseline, accidentalSize } from '../../pitch/smufl';
 import type { RollNote, Sounded } from './types';
 
@@ -94,11 +96,10 @@ describe('reachOf', () => {
     it('reaches from the lowest staff position written on to the highest', () => {
         const { reach } = notationOf(piece, []);
         expect(reach.steps).toEqual([17, 40]);
-        expect(reach.keys).toEqual([41, 81]);
     });
 
     it('stands on middle C where nothing is written', () => {
-        expect(reachOf([])).toEqual({ keys: [60, 60], steps: [28, 28] });
+        expect(reachOf([])).toEqual({ steps: [28, 28] });
     });
 });
 
@@ -122,12 +123,16 @@ describe('frameOf, by spelling', () => {
         expect([frame.low, frame.high]).toEqual([17, 40]);
     });
 
-    it('draws a key in one place, whichever hand plays it', () => {
+    it('reads a height back as the staff position there, between the rows and past them too', () => {
         const frame = frameFor(piece, 800);
+        for (const step of [frame.low - 3, frame.low, 28, 28.5, frame.high, frame.high + 4]) expect(stepAt(frame, yOf(frame, step))).toBeCloseTo(step, 10);
+    });
+
+    it('draws a key in one place, whichever hand plays it', () => {
         const { written } = notationOf(piece, []);
         // Both are middle C.
-        expect(rowOf(frame, written.get('t-low')!)).toBe(28);
-        expect(rowOf(frame, written.get('b-high')!)).toBe(28);
+        expect(written.get('t-low')!.step).toBe(28);
+        expect(written.get('b-high')!.step).toBe(28);
     });
 
     it('keeps every step the same height, with no break between the staves', () => {
@@ -265,6 +270,17 @@ describe('along the roll', () => {
         expect(clock(1080)).toBe(3000);
         expect(clock(2160)).toBe(6000);
         expect(clock(-720)).toBe(0);
+    });
+
+    it('reads a moment back as the score date the beats put there, past both ends as well', () => {
+        const beats = [
+            { date: 0, ms: 1000 },
+            { date: 720, ms: 2000 },
+            { date: 1440, ms: 4000 },
+        ];
+        const [clock, dating] = [clockOf(beats), datingOf(beats)];
+        for (const date of [-720, 0, 360, 1080, 2160]) expect(dating(clock(date))).toBeCloseTo(date, 6);
+        expect(datingOf([])(500)).toBe(500);
     });
 
     it('takes a date for its own time where there are no beats to place it', () => {

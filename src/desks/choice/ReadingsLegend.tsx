@@ -54,7 +54,7 @@ export const ReadingsLegend = ({ readings, colorFor, sounding, playing, onPlay, 
                 ? 'Stop'
                 : playing
                   ? `Hear ${name} from here`
-                  : `Play ${where}, as ${name} recorded it`
+                  : `Play ${where}`
             return (
                 <Box key={source} data-reading={source} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, whiteSpace: 'nowrap' }}>
                     <Tooltip title={tooltip} placement='right' disableInteractive>

@@ -91,15 +91,14 @@ export const readScore = async (mei: string): Promise<ScoreNote[]> => {
         console.warn('Alignment: verovio could not read this score', cause);
         throw new Error(
             'That score could not be read as music. The file is XML, but the notation in it ' +
-                'could not be laid out — check that it opens in another MEI viewer.',
+                'could not be laid out. Check that it opens in another MEI viewer.',
         );
     });
 
     return withTimeout(
         reading,
         SCORE_READ_TIMEOUT_MS,
-        'This score is taking too long to read. It may be far larger than the browser can lay ' +
-            'out, or the file may be damaged.',
+        'This score takes too long to read.',
     );
 };
 
@@ -132,35 +131,18 @@ const noticesFor = (mei: string, result: AlignResult, unshowable: ReadonlySet<st
     const messages: string[] = [];
 
     if (unshowable.size > 0) {
-        messages.push(
-            `${String(unshowable.size)} notes of a repeated passage were aligned but cannot be ` +
-                `shown. The score writes the repeat with repeat signs, so it is engraved once; ` +
-                `only the first time through can be drawn.`,
-        );
+        messages.push(`${String(unshowable.size)} notes on a repeat are aligned but not shown.`);
     } else if (hasRepeatSigns(mei)) {
-        messages.push(
-            `This score has repeat signs and is not written out. The repeats are not unfolded, ` +
-                `so everything the performer played on a repeat is reported as an extra note.`,
-        );
+        messages.push('Repeats are not unfolded: notes played on a repeat show as added.');
     }
     if (hasUntimedGraceNotes(mei)) {
-        messages.push(
-            `This score writes grace notes but records nothing about where they fall in the ` +
-                `notation, so they are aligned from the moment verovio would play them — just ` +
-                `before the beat they lean on — rather than from the beat itself.`,
-        );
+        messages.push('Untimed grace notes are aligned just before their beat.');
     }
     if (result.stats.skippedScoreNotes > 0) {
-        messages.push(
-            `${String(result.stats.skippedScoreNotes)} notes in the score have no pitch this ` +
-                `aligner could read and were left out of the alignment.`,
-        );
+        messages.push(`${String(result.stats.skippedScoreNotes)} score notes without a readable pitch were left out.`);
     }
     if (result.stats.skippedPerformedNotes > 0) {
-        messages.push(
-            `${String(result.stats.skippedPerformedNotes)} notes in the MIDI file have no ` +
-                `readable pitch or time and were left out of the alignment.`,
-        );
+        messages.push(`${String(result.stats.skippedPerformedNotes)} MIDI notes without a readable pitch or time were left out.`);
     }
 
     return messages;

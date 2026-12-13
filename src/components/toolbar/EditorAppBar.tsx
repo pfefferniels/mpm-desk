@@ -61,9 +61,6 @@ interface EditorAppBarProps {
     onOpen: () => void;
 }
 
-/** How wide the fit indicator's slot is, occupied or not. See the note where it is rendered. */
-const STATUS_WIDTH = 92;
-
 /**
  * Where the bar is laid out for a phone: below `sm`, which is 600px, so every phone held upright
  * and none of the windows the bar was drawn for.
@@ -363,14 +360,14 @@ export const EditorAppBar = ({
                     unmounted while idle announces nothing when it comes back — the region has
                     to already be in the accessibility tree for a change inside it to be seen.
 
-                    On a phone the slot is the spinner's width and the word is out of sight,
-                    though not out of the region, which is what is announced.
+                    The slot is the spinner's width. The word is out of sight, though not out of
+                    the region, which is what is announced: the spinner says it to the eye.
                 */}
                 <Box
                     role="status"
                     aria-live="polite"
                     sx={{
-                        width: { xs: 16, sm: STATUS_WIDTH },
+                        width: 16,
                         flexShrink: 0,
                         display: 'flex',
                         alignItems: 'center',
@@ -382,12 +379,9 @@ export const EditorAppBar = ({
                     {pending && (
                         <>
                             <CircularProgress size={13} color="inherit" />
-                            <Typography
-                                variant="caption"
-                                sx={(theme) => ({ [PHONE(theme)]: visuallyHidden })}
-                            >
+                            <Box component="span" sx={visuallyHidden}>
                                 refitting
-                            </Typography>
+                            </Box>
                         </>
                     )}
                 </Box>
@@ -396,7 +390,8 @@ export const EditorAppBar = ({
                     <>
                         <ToolbarButton
                             icon={<UploadFile fontSize="small" />}
-                            tooltip={`Open a ZIP, or an MEI with its work JSON (${shortcut('O')})`}
+                            label="Open"
+                            tooltip={`Open (${shortcut('O')})`}
                             onClick={onOpen}
                         >
                             Open
@@ -405,13 +400,7 @@ export const EditorAppBar = ({
                             primary
                             icon={<Save fontSize="small" />}
                             label="Save"
-                            tooltip={
-                                canSave
-                                    ? dirty
-                                        ? `Save — unsaved changes (${shortcut('S')})`
-                                        : `Save (${shortcut('S')})`
-                                    : 'Nothing to save yet'
-                            }
+                            tooltip={canSave ? `Save (${shortcut('S')})` : 'Nothing to save yet'}
                             disabled={!canSave}
                             onClick={onSave}
                         />

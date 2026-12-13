@@ -443,15 +443,6 @@ describe('the timing roll', () => {
         expect(element('[data-accidental="c-sharp"]').textContent).toBe('');
         expect(document.querySelector('[data-accidental="c"]')).toBeNull();
         expect(Math.abs(Number(element('[data-octave="C4"]').getAttribute('y')) - c.middle)).toBeLessThan(1);
-
-        // Key by key, the C sharp is a row over its C, and needs no sharp to be told from it.
-        act(() => {
-            screen.getByRole('button', { name: 'Notes by their spelling' }).click();
-        });
-        const [keyC, keySharp, keyE] = [box('c'), box('c-sharp'), box('e')];
-        expect(keyC.middle - keySharp.middle).toBeCloseTo(keyC.height + 1.5, 6);
-        expect(keyC.middle - keyE.middle).toBeCloseTo(4 * (keyC.height + 1.5), 6);
-        expect(document.querySelector('[data-accidental]')).toBeNull();
     });
 
     /** The corners of one pedal line, as numbers. */
@@ -1145,13 +1136,13 @@ describe('the corrections already made', () => {
             'shift',
         ]);
         // Named in full, and labelled with what it does where the plot says the rest.
-        expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 · every note')).toBeInTheDocument();
+        expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 on every note')).toBeInTheDocument();
         expect(rowOf('expansion')).toHaveTextContent('35 → 20, 54 → 46');
-        expect(markOf('shift', '-6 velocity · 1 note')).toBeInTheDocument();
+        expect(markOf('shift', '-6 velocity on 1 note')).toBeInTheDocument();
         expect(rowOf('shift')).toHaveTextContent('-6');
 
         showRoll();
-        expect(rowOf('later')).toHaveTextContent('+30 ms onset · 1 note');
+        expect(rowOf('later')).toHaveTextContent('+30 ms onset on 1 note');
         expect(list().querySelector('[data-call="shift"]')).toBeNull();
     });
 
@@ -1242,7 +1233,7 @@ describe('the corrections already made', () => {
         expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
         expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
         expect(addTransformer).not.toHaveBeenCalled();
-        expect(markOf('shift', '-4 velocity · 1 note')).toBeInTheDocument();
+        expect(markOf('shift', '-4 velocity on 1 note')).toBeInTheDocument();
     });
 
     it('opens the same dialog on a double click on the mark', () => {
@@ -1287,11 +1278,10 @@ describe('the corrections already made', () => {
         ]);
     });
 
-    it('says how to make one where there is none', () => {
+    it('says where there is none', () => {
         mount();
 
         expect(list()).toHaveTextContent('No velocity corrections yet');
-        expect(list()).toHaveTextContent('Press a dot, drag it up or down, and Apply.');
     });
 
     it('in the viewer, can be selected and read, and neither edited nor taken back', () => {
@@ -1348,12 +1338,11 @@ describe('hearing the correction', () => {
         expect(plays()).toHaveAccessibleName('What plays: Corrected, tick 0');
     });
 
-    it('has no Play of its own, only the loop', () => {
+    it('has no Play of its own, nor a loop: what plays is the app bar’s', () => {
         mount();
 
-        const hear = within(screen.getByRole('group', { name: 'Hear' }));
-        expect(hear.queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
-        expect(hear.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Hear' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Loop' })).toBeNull();
     });
 
     it('can be listened to in the viewer', () => {

@@ -55,7 +55,7 @@ export const Match = ({ now, was, stale }: MatchProps) => {
                             </Box>
                             <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                                 {says}
-                                {now && was && ` · from ${amountOf(key, was[key])}`}
+                                {now && was && `, was ${amountOf(key, was[key])}`}
                             </Typography>
                         </Box>
                     ))}

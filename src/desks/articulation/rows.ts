@@ -1,5 +1,5 @@
 import type { AlignedNote } from '../../fitting/alignment';
-import { heightOf, notationOf, pitchedOf, reachOf, rowOf, rowsOf, writtenOf, yOf, type Notation, type Rows } from '../pitch/rows';
+import { heightOf, notationOf, pitchedOf, reachOf, rowsOf, writtenOf, yOf, type Notation, type Rows } from '../pitch/rows';
 import { accidentalOf } from '../pitch/staff';
 
 /**
@@ -38,18 +38,17 @@ interface ArticulationRows {
  * @param every the notes of the piece, which the key signature is read off
  * @param shown the notes in scope, which the rows reach
  */
-export const articulationRowsOf = (every: readonly AlignedNote[], shown: readonly AlignedNote[], spelled: boolean): ArticulationRows => {
+export const articulationRowsOf = (every: readonly AlignedNote[], shown: readonly AlignedNote[]): ArticulationRows => {
     const notation = notationOf(every.map(pitchedOf));
     const written = (note: AlignedNote) => writtenOf(notation, pitchedOf(note));
     const reach = reachOf(shown.map(written));
-    const rowHeight = spelled ? STEP : (STEP * 7) / 12;
-    const room = heightOf(reach, spelled, rowHeight);
-    const rows = rowsOf({ top: HEAD, room, spelled, reach, most: rowHeight, least: rowHeight });
+    const room = heightOf(reach, STEP);
+    const rows = rowsOf({ top: HEAD, room, reach, most: STEP, least: STEP });
     return {
         rows,
         notation,
         height: HEAD + room + FOOT,
-        yOf: (note) => yOf(rows, rowOf(rows, written(note))),
-        accidentalOf: (note) => (spelled ? accidentalOf(written(note), notation.signature) : null),
+        yOf: (note) => yOf(rows, written(note).step),
+        accidentalOf: (note) => accidentalOf(written(note), notation.signature),
     };
 };

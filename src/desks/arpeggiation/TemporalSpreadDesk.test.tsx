@@ -435,7 +435,7 @@ describe('the grace figures it plots', () => {
             fireEvent.mouseOver(figures()[0]?.querySelector('rect') as Element);
         });
         // `g1` is a G4, 300 ms before the `d` it leads to.
-        expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 · 300ms');
+        expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 over 300ms');
         dispose();
     });
 
@@ -450,7 +450,7 @@ describe('the grace figures it plots', () => {
         expect(lost?.hasAttribute('data-unstruck')).toBe(true);
         expect(lost?.querySelector('rect')).toBeNull();
         expect(lost?.querySelector('line')?.getAttribute('stroke-dasharray')).toBeTruthy();
-        expect(lost?.querySelector('title')?.textContent).toMatch(/does not strike/);
+        expect(lost?.querySelector('title')?.textContent).toMatch(/principal not struck/);
         dispose();
     });
 

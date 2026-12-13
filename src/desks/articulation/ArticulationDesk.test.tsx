@@ -277,11 +277,6 @@ describe('where a note is drawn down the plot', () => {
         expect(document.querySelector(`[data-accidental="${cSharp['xml:id']}"]`)?.textContent).toBe('');
         expect(document.querySelector(`[data-accidental="${c['xml:id']}"]`)).toBeNull();
         expect(document.querySelector('[data-signature]')?.getAttribute('data-signature')).toBe('-1');
-
-        // Key by key, the C sharp is a row above its C, and no accidental is needed to tell them apart.
-        fireEvent.click(screen.getByRole('button', { name: 'Notes by their spelling' }));
-        expect(middle(barOf(c)) - middle(barOf(cSharp))).toBeCloseTo((STEP * 7) / 12, 6);
-        expect(document.querySelector('[data-accidental]')).toBeNull();
         desk.dispose();
     });
 

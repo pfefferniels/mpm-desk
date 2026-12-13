@@ -8,13 +8,12 @@ import { signatureOf, spell, stepOf, writes, type Signature, type Spelled } from
  * spelling**, as welte225.org's roll does, a row to every staff position from the lowest the piece
  * is written on to the highest, one continuous system for both hands, with no break between the
  * staves and no lines. So a key is in one place whichever hand plays it, and a third is as far as
- * a third wherever it is. Or **key by key**, a row to every key the piece reaches, where a reader
- * would rather count semitones.
+ * a third wherever it is.
  *
- * Either way only what the piece reaches is given a row: a piece seldom uses half the keyboard,
- * and a roll drawn from the lowest key to the highest leaves the rest of its height empty and its
- * notes too thin to be told apart. By spelling, a roll needs some six rows in ten of what it needs
- * key by key; between the two, a note is drawn three times as tall in the same height.
+ * Only what the piece reaches is given a row: a piece seldom uses half the keyboard, and a roll
+ * drawn from the lowest key to the highest leaves the rest of its height empty and its notes too
+ * thin to be told apart. A roll by spelling needs some six rows in ten of what one key by key
+ * would, which the rolls offered beside it until every reader drew them by spelling.
  *
  * Rows count upwards, as pitches do; y counts downwards. What goes across, and what else stands
  * above and below the rows, is each roll's own.
@@ -50,9 +49,8 @@ export interface Written extends Spelled {
     step: number;
 }
 
-/** What a roll has to show: the keys the piece uses, and the staff positions it is written on. */
+/** What a roll has to show: the staff positions the piece is written on. */
 export interface Reach {
-    keys: readonly [number, number];
     steps: readonly [number, number];
 }
 
@@ -64,15 +62,12 @@ export interface Notation {
     reach: Reach;
 }
 
-/** Middle C, where nothing is written. */
-const MIDDLE_C = { pitch: 60, step: 28 };
+/** The staff position of middle C, where nothing is written. */
+const MIDDLE_C = 28;
 
-export const reachOf = (written: readonly Pick<Written, 'pitch' | 'step'>[]): Reach => {
-    const pitches = written.map((note) => note.pitch);
+export const reachOf = (written: readonly Pick<Written, 'step'>[]): Reach => {
     const steps = written.map((note) => note.step);
-    return written.length
-        ? { keys: [Math.min(...pitches), Math.max(...pitches)], steps: [Math.min(...steps), Math.max(...steps)] }
-        : { keys: [MIDDLE_C.pitch, MIDDLE_C.pitch], steps: [MIDDLE_C.step, MIDDLE_C.step] };
+    return { steps: written.length ? [Math.min(...steps), Math.max(...steps)] : [MIDDLE_C, MIDDLE_C] };
 };
 
 const given = ({ pitch, letter, alter }: Pitched): Spelled | null =>
@@ -108,10 +103,8 @@ export const writtenOf = ({ written, signature }: Notation, note: Pick<Pitched, 
 // Down the roll
 // ---------------------------------------------------------------------------------------------
 
-/** The rows of a roll. */
+/** The rows of a roll, a row to each staff position. */
 export interface Rows {
-    /** By spelling, a row to each staff position; or key by key. */
-    spelled: boolean;
     /** Where the highest row's upper edge is. */
     first: number;
     /** Pixels per row. */
@@ -127,7 +120,6 @@ interface RowsOptions {
     /** Where the room for the rows begins, and how tall it is. */
     top: number;
     room: number;
-    spelled: boolean;
     reach: Reach;
     /** The tallest a row is drawn: what height that leaves is shared above and below. */
     most?: number;
@@ -136,22 +128,19 @@ interface RowsOptions {
 }
 
 /** Lays the rows out in the room there is: every row the piece reaches, as tall as the room allows. */
-export const rowsOf = ({ top, room, spelled, reach, most = Infinity, least = 3 }: RowsOptions): Rows => {
-    const [low, high] = spelled ? reach.steps : reach.keys;
+export const rowsOf = ({ top, room, reach, most = Infinity, least = 3 }: RowsOptions): Rows => {
+    const [low, high] = reach.steps;
     const count = high - low + 1;
     const rowHeight = clamp(room / count, least, most);
     const pad = Math.max(0, (room - rowHeight * count) / 2);
-    return { spelled, first: top + pad, rowHeight, low, high, pad };
+    return { first: top + pad, rowHeight, low, high, pad };
 };
 
 /** How tall the rows of a reach are, at `rowHeight` each: what a roll that sets the height of its rows asks for. */
-export const heightOf = (reach: Reach, spelled: boolean, rowHeight: number): number => {
-    const [low, high] = spelled ? reach.steps : reach.keys;
+export const heightOf = (reach: Reach, rowHeight: number): number => {
+    const [low, high] = reach.steps;
     return (high - low + 1) * rowHeight;
 };
-
-/** The row a note is drawn in: its staff position, or its key. */
-export const rowOf = (rows: Pick<Rows, 'spelled'>, { step, pitch }: Pick<Written, 'step' | 'pitch'>): number => (rows.spelled ? step : pitch);
 
 /** The middle of a row. */
 export const yOf = (rows: Rows, row: number): number => rows.first + (rows.high - row + 0.5) * rows.rowHeight;
@@ -159,11 +148,7 @@ export const yOf = (rows: Rows, row: number): number => rows.first + (rows.high 
 /** The rows a line runs under, one under every C, so that the octaves can be counted; and what each C is called. */
 export const octavesOf = (rows: Rows): { row: number; name: string }[] => {
     const cs: { row: number; name: string }[] = [];
-    if (rows.spelled) {
-        for (let step = Math.ceil(rows.low / 7) * 7; step <= rows.high; step += 7) cs.push({ row: step, name: `C${String(step / 7)}` });
-    } else {
-        for (let pitch = Math.ceil(rows.low / 12) * 12; pitch <= rows.high; pitch += 12) cs.push({ row: pitch, name: `C${String(pitch / 12 - 1)}` });
-    }
+    for (let step = Math.ceil(rows.low / 7) * 7; step <= rows.high; step += 7) cs.push({ row: step, name: `C${String(step / 7)}` });
     return cs;
 };
 
@@ -175,13 +160,12 @@ export const nameOf = ({ letter, alter, step }: Pick<Written, 'letter' | 'alter'
 // Beside the roll
 // ---------------------------------------------------------------------------------------------
 
-/** Beside a roll: room for the name of a C; and by spelling, for each accidental of the key signature. */
+/** Beside a roll: room for the name of a C, and for each accidental of the key signature. */
 const GUTTER = 34;
 /** How far apart the accidentals of the key signature stand. */
 export const SIGN = 7;
 /** Where the key signature's first accidental stands in the gutter. */
 export const SIGN_LEFT = 9;
 
-/** How wide the gutter is: by spelling, as wide as the key signature needs. */
-export const gutterOf = (spelled: boolean, signature: Signature): number =>
-    spelled ? Math.max(GUTTER, SIGN_LEFT + SIGN * signature.size + 8) : GUTTER;
+/** How wide the gutter is: as wide as the key signature needs. */
+export const gutterOf = (signature: Signature): number => Math.max(GUTTER, SIGN_LEFT + SIGN * signature.size + 8);

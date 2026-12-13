@@ -242,8 +242,8 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
       const drawn = expansion(options.points);
       if (!drawn) {
         console.error(
-          `Modify: ${JSON.stringify(options.points)} draws no map — it needs two points or more, ` +
-            'of finite numbers, with the recorded values rising',
+          `Modify: ${JSON.stringify(options.points)} draws no map. It needs two points or more, ` +
+            'of finite numbers, with the recorded values rising.',
         );
         return;
       }

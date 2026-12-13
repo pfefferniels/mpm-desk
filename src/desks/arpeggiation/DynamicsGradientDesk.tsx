@@ -15,6 +15,7 @@ import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
 import { asMIDI } from "../../utils/utils"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { isCallOf } from "../../fitting/calls"
 import { SilentOrnaments } from "../SilentOrnaments"
 import { useEditable } from "../../hooks/Editing"
@@ -313,6 +314,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
     // The axis spans the whole recording, so the plot keeps its width across the picker.
     const physicalEnd = Math.max(...msm.allNotes.map(releaseSeconds))
     const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { forElement } = useCallMenu()
 
     const scoped = msm.in(part)
 
@@ -410,9 +412,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                             primary
                             icon={<Add />}
                             label='Insert Default'
-                            tooltip={defaultCall
-                                ? 'This part already has a default dynamics gradient'
-                                : 'Ramp every arpeggio in this part, up or down with its direction'}
+                            tooltip={defaultCall ? 'Already inserted' : ''}
                             disabled={defaultCall !== undefined}
                             onClick={transformDefault}
                         >
@@ -421,9 +421,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Default'
-                            tooltip={defaultCall
-                                ? 'Remove the default dynamics gradient from this part'
-                                : 'This part has no default dynamics gradient'}
+                            tooltip={defaultCall ? '' : 'No default here'}
                             disabled={!defaultCall}
                             onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
                         >
@@ -440,7 +438,6 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                             checked={sortVelocities}
                             onChange={setSortVelocities}
                             label='Sort Velocities'
-                            tooltip='Order the notes of each chord by velocity, so the ramp runs monotonically'
                         />
                     </ToolGroup>
                     {/* A ramp drawn here is inaudible until the Styles desk has made a definition of
@@ -470,14 +467,15 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                                 const mpmGradient = getMPMGradient(date);
                                 if (mpmGradient) {
                                     return (
-                                        <GradientInstruction
-                                            key={`mpm_gradient_${date}`}
-                                            notes={notes}
-                                            ornament={mpmGradient}
-                                            getY={getY}
-                                            active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
-                                            onClick={() => mpmGradient.id && setActiveElement(mpmGradient.id)}
-                                        />
+                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.id)}>
+                                            <GradientInstruction
+                                                notes={notes}
+                                                ornament={mpmGradient}
+                                                getY={getY}
+                                                active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
+                                                onClick={() => mpmGradient.id && setActiveElement(mpmGradient.id)}
+                                            />
+                                        </g>
                                     )
                                 }
                                 else if (pendingDates.has(date)) {

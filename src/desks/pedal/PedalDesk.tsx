@@ -1,4 +1,5 @@
 import { useState, type MouseEvent } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Check, Clear } from "@mui/icons-material"
 import type { Normalized } from "espressivo"
@@ -10,6 +11,7 @@ import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { MovementSegment } from "./MovementSegment"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { PressBox } from "./PressBox"
 import { usePiano } from "../../performance/piano"
@@ -64,6 +66,7 @@ interface Draft {
  */
 export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertPedal>) => {
     const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls, removeCall } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
 
     const stretchX = useSymbolicZoom()
@@ -75,6 +78,12 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
     const [draft, setDraft] = useState<Draft>()
     /** The date of the guide being dragged. */
     const [dragging, setDragging] = useState<number>()
+
+    useHotkeys('escape', () => setDraft(undefined), { enabled: editable && draft !== undefined })
+    useHotkeys('g', () => {
+        setMode(mode === 'trace' ? 'guide' : 'trace')
+        setDraft(undefined)
+    }, { enabled: editable }, [mode])
 
     // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
     // what leaves a residual to place the pedals by: the type system catching up with that, not a
@@ -171,11 +180,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                     <ToolbarButton
                         icon={<Check />}
                         label='Apply'
-                        tooltip={!draft
-                            ? 'Pick a press in Guide mode to guide it'
-                            : draft.guides.size < 2
-                              ? 'A curve needs two guides at least'
-                              : `Write the ${draft.pedal.type} press through its ${String(draft.guides.size)} guides`}
+                        tooltip={!draft ? 'Pick a press in Guide mode' : draft.guides.size < 2 ? 'Needs two guides' : ''}
                         disabled={!draft || draft.guides.size < 2}
                         onClick={apply}
                     >
@@ -184,9 +189,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Guides'
-                        tooltip={!draft || draft.guides.size === 0
-                            ? 'No guides to clear'
-                            : `Discard the ${String(draft.guides.size)} guides of the ${draft.pedal.type} press`}
+                        tooltip={!draft || draft.guides.size === 0 ? 'No guides' : ''}
                         disabled={!draft || draft.guides.size === 0}
                         onClick={() => setDraft(draft && { ...draft, guides: new Map() })}
                     >
@@ -293,14 +296,15 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                                     {/* A movement lasts until the next; the last one holds to the
                                         end of the piece (issue #33). */}
                                     {movements.map((movement, i) => (
-                                        <MovementSegment
-                                            instruction={{ ...movement, endDate: movements[i + 1]?.date ?? msm.end }}
-                                            key={`movement_${movement.id}`}
-                                            stretchX={stretchX}
-                                            stretchY={LANE_HEIGHT}
-                                            onClick={() => movement.id && setActiveElement(movement.id)}
-                                            fill={movement.id && activeElements.includes(movement.id) ? 'orange' : 'lightblue'}
-                                        />
+                                        <g key={`movement_${movement.id}`} onContextMenu={forElement(movement.id)}>
+                                            <MovementSegment
+                                                instruction={{ ...movement, endDate: movements[i + 1]?.date ?? msm.end }}
+                                                stretchX={stretchX}
+                                                stretchY={LANE_HEIGHT}
+                                                onClick={() => movement.id && setActiveElement(movement.id)}
+                                                fill={movement.id && activeElements.includes(movement.id) ? 'orange' : 'lightblue'}
+                                            />
+                                        </g>
                                     ))}
 
                                     {stated.filter(({ type }) => type === lane.controller).map(({ call, guides }) =>

@@ -1,7 +1,7 @@
 import { Box, IconButton, Tooltip } from '@mui/material';
 import { Close, EditOutlined } from '@mui/icons-material';
-import type { Correction } from './describeCorrection';
-import { count } from '../../utils/utils';
+import { editLabel, saidOf, type Correction } from './describeCorrection';
+import { useCallMenu } from '../../components/CallMenu';
 
 interface CorrectionsListProps {
     /** The corrections that reach the scope on the picker and are drawn on the roll. */
@@ -37,29 +37,22 @@ export const CorrectionsList = ({
     onSelect,
     onEdit,
     onRemove,
-}: CorrectionsListProps) => (
-    <Box
-        data-corrections="timing"
-        sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.875rem' }}
-    >
-        <Box component="span" sx={{ fontWeight: 600 }}>
-            {corrections.length === 0
-                ? 'No timing corrections yet'
-                : `${count(corrections.length, 'timing correction')}, in the order they run`}
-        </Box>
+}: CorrectionsListProps) => {
+    const { forCall } = useCallMenu();
 
-        {corrections.length === 0 && editable && (
-            <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
-                Press a note or pedal, drag it sideways, and Apply. Or draw on a pedal line, or Expand….
-            </Box>
-        )}
+    // The rows are the count; with none, there is nothing to list.
+    if (corrections.length === 0) return null;
 
-        {corrections.length > 0 && (
+    return (
+        <Box
+            data-corrections="timing"
+            sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: '0.875rem' }}
+        >
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, maxHeight: 240, overflowY: 'auto' }}>
                 {corrections.map((correction) => {
-                    const { call, what, about, scope, edit } = correction;
+                    const { call, edit } = correction;
                     const selected = active.has(call.id);
-                    const said = [what, about, scope].filter(Boolean).join(' · ');
+                    const said = saidOf(correction);
 
                     return (
                         <Box
@@ -72,14 +65,15 @@ export const CorrectionsList = ({
                                 component="button"
                                 type="button"
                                 aria-pressed={selected}
-                                title={
-                                    selected
-                                        ? 'Selected: what it changed is ringed on the plot. Click to let go.'
-                                        : 'Select it, and ring what it changed'
-                                }
                                 onClick={(event) =>
                                     onSelect(call.id, event.metaKey || event.ctrlKey || event.shiftKey)
                                 }
+                                onContextMenu={forCall(
+                                    call.id,
+                                    editable && edit
+                                        ? [{ label: `${editLabel(edit)}…`, onClick: () => onEdit(correction) }]
+                                        : [],
+                                )}
                                 sx={{
                                     font: 'inherit',
                                     color: 'inherit',
@@ -99,13 +93,7 @@ export const CorrectionsList = ({
                             </Box>
 
                             {editable && edit && (
-                                <Tooltip
-                                    title={
-                                        edit === 'points'
-                                            ? 'Retype the points of the expansion'
-                                            : 'Change the amount'
-                                    }
-                                >
+                                <Tooltip title={editLabel(edit)}>
                                     <IconButton
                                         size="small"
                                         aria-label={`Edit ${said}`}
@@ -116,7 +104,7 @@ export const CorrectionsList = ({
                                 </Tooltip>
                             )}
                             {editable && (
-                                <Tooltip title="Take this correction back (undo brings it back)">
+                                <Tooltip title="Remove">
                                     <IconButton
                                         size="small"
                                         aria-label={`Remove ${said}`}
@@ -130,6 +118,6 @@ export const CorrectionsList = ({
                     );
                 })}
             </Box>
-        )}
-    </Box>
-);
+        </Box>
+    );
+};

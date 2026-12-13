@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
+import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, IconButton, Popover, Tooltip, Typography } from '@mui/material';
 import { InfoOutlined } from '@mui/icons-material';
 import type { DeskHelp } from '../../desks/DeskSwitch';
@@ -24,19 +25,33 @@ interface DeskHelpButtonProps {
  * In the viewer it leaves out the gestures that edit (`DeskAction.edits`), which the viewer does
  * not offer, and in the editor those the viewer alone offers (`DeskAction.viewOnly`). Under the
  * gestures, where the desk has one, the key to its marks (`DeskHelp.key`).
+ *
+ * `?` opens it too, as the character typed, whichever key and Shift a layout puts it on.
  */
 export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+    const button = useRef<HTMLButtonElement>(null);
     const label = `About the ${deskName} desk`;
     const editable = useEditable();
     const actions = help.actions?.filter((action) => (editable ? !action.viewOnly : !action.edits));
+
+    useHotkeys(
+        '?',
+        (event) => {
+            if (event.metaKey || event.ctrlKey) return;
+            event.preventDefault();
+            setAnchor(button.current);
+        },
+        { useKey: true, ignoreModifiers: true },
+    );
 
     return (
         <>
             {/* No `Hinted` wrapper: that `<span>` exists so a tooltip hears a hover a *disabled*
                 button would swallow, and this control has no disabled state. */}
-            <Tooltip title={label}>
+            <Tooltip title={`${label} (?)`}>
                 <IconButton
+                    ref={button}
                     aria-label={label}
                     onClick={(event) => {
                         setAnchor(event.currentTarget);

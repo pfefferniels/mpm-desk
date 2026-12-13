@@ -26,6 +26,18 @@ const open = (editable: boolean, deskHelp: DeskHelp = help) => {
 };
 
 describe('a desk’s help', () => {
+    it('opens on ?', () => {
+        render(
+            <EditingContext value>
+                <DeskHelpButton deskName='tempo' help={help} />
+            </EditingContext>,
+        );
+
+        fireEvent.keyDown(document, { key: '?', code: 'Slash', shiftKey: true });
+
+        expect(screen.getByText('The tempo, against the recording.')).toBeInTheDocument();
+    });
+
     it('lists every gesture in the editor', () => {
         open(true);
         expect(screen.getByText('Hover a box')).toBeInTheDocument();

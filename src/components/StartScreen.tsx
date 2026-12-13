@@ -49,7 +49,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({ onOpen, problem, onDis
                         Open existing project
                     </Button>
                     <Typography variant="caption" color="text.secondary">
-                        a .zip, or an .mei with its work .json
+                        .zip, or .mei with its .json
                     </Typography>
                 </Stack>
 

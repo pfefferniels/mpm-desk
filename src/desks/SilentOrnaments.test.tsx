@@ -29,9 +29,10 @@ describe('SilentOrnaments', () => {
      * whatever the count — see `ToolStatus`. A conditional one would jump the row it sits in at
      * the moment the last ornament gains a definition.
      */
-    it('stays on the bar when there is nothing outstanding', () => {
-        render(<SilentOrnaments mpm={createMpm()} />);
+    it('holds its place on the bar, empty, when there is nothing outstanding', () => {
+        const { container } = render(<SilentOrnaments mpm={createMpm()} />);
 
-        expect(screen.getByText('0 unstylized')).toBeInTheDocument();
+        expect(container.firstChild).toBeInTheDocument();
+        expect(container).toHaveTextContent(/^$/);
     });
 });

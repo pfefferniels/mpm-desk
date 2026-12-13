@@ -12,6 +12,7 @@ const remark = (id: string, pointsTo: string[] = [], about: DescribedPlace | nul
     id,
     text: id,
     about,
+    at: null,
     model: null,
     date: null,
     steps: [],

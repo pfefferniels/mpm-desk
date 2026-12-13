@@ -17,8 +17,6 @@ import { GRACE_COLOUR } from "../arpeggiation/graceFigures";
 
 interface ToleranceProps {
     label: string
-    /** What the epsilon is measured against, in the terms the MPM uses. */
-    note: string
     unit?: string
     value: number
     min: number
@@ -29,7 +27,7 @@ interface ToleranceProps {
     onChange: (value: number) => void
 }
 
-const Tolerance = ({ label, note, unit, value, min, max, step, disabled, onChange }: ToleranceProps) => (
+const Tolerance = ({ label, unit, value, min, max, step, disabled, onChange }: ToleranceProps) => (
     <Box>
         <Stack direction='row' justifyContent='space-between' alignItems='baseline'>
             <Typography variant='body2'>{label}</Typography>
@@ -46,7 +44,6 @@ const Tolerance = ({ label, note, unit, value, min, max, step, disabled, onChang
             max={max}
             disabled={disabled}
         />
-        <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>{note}</Typography>
     </Box>
 )
 
@@ -141,9 +138,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             primary
                             label='Stylize Ornaments'
-                            tooltip={existingTransformer
-                                ? 'The chain already holds a Stylize Ornaments call'
-                                : 'Cluster the fitted ornaments and define one style per cluster'}
+                            tooltip={existingTransformer ? 'Already stylized' : ''}
                             disabled={existingTransformer !== undefined}
                             onClick={transformOrnaments}
                         >
@@ -152,9 +147,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Style'
-                            tooltip={existingTransformer
-                                ? 'Drop the ornament definitions and leave the ornaments as fitted'
-                                : 'The ornaments are not stylized yet'}
+                            tooltip={existingTransformer ? '' : 'Not stylized'}
                             disabled={!existingTransformer}
                             onClick={() => { if (existingTransformer) removeCall(existingTransformer.id) }}
                         >
@@ -179,20 +172,11 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
             */}
             <Stack direction='row' spacing={4} alignItems='flex-start' sx={{ p: 2 }}>
                 <Box>
-                    {/*
-                        Two sentences, one per mode. Fitting is the editor's remedy and no answer to
-                        a reader of the viewer, who can do nothing about it; there the plot is empty
-                        because the reconstruction made no spread here, and the scope is all that
-                        is theirs to change. A spread is a roll's or a grace figure's alike: both
-                        are fitted on the Temporal Spread desk and both are clustered here.
-                    */}
+                    {/* A spread is a roll's or a grace figure's alike: both are clustered here. */}
                     {styles.points.length === 0
                         ? (
                             <Typography color='text.secondary' sx={{ width: 560, py: 4 }}>
-                                {editable
-                                    ? 'No ornament here carries a frame. Fit temporal spreads first, or look in another scope'
-                                    : 'The reconstruction fits no temporal spread in this scope, so it has no ornament here to cluster. Look in another'}
-                                {' — this plot shows the scope the bar is set to.'}
+                                No ornament in this scope
                             </Typography>
                         )
                         : (
@@ -214,11 +198,9 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                                     ringOf={point => styles.figures.has(point.index) ? GRACE_COLOUR : undefined}
                                 />
                                 <Typography variant='caption' color='text.secondary' sx={{ display: 'block', width: 560 }}>
-                                    One point per ornament, where the fitters measured it.
-                                    Colour: the definition it lands in, grey for one it holds
-                                    alone. Size: intensity. Ringed in{' '}
-                                    <Box component='span' sx={{ color: GRACE_COLOUR, fontWeight: 600 }}>this colour</Box>
-                                    : a grace figure.
+                                    <Box component='span' sx={{ mr: 2 }}>Size: intensity</Box>
+                                    <Box component='span' sx={{ color: GRACE_COLOUR, fontWeight: 600 }}>Ringed</Box>
+                                    : grace figure
                                 </Typography>
                             </>
                         )}
@@ -228,14 +210,13 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                     {!editable && (
                         <Typography variant='body2' color='text.secondary'>
                             {existingTransformer
-                                ? `Clustered as the reconstruction stylized its ornaments: frame within ${tickTolerance} ${unit}, intensity within ${intensityTolerance}, gradient within ${gradientTolerance}.`
-                                : 'The reconstruction does not stylize its ornaments. The colours are what the default tolerances would make of them.'}
+                                ? `Stylized: frame within ${tickTolerance} ${unit}, intensity within ${intensityTolerance}, gradient within ${gradientTolerance}`
+                                : 'Not stylized: clustered at the default tolerances'}
                         </Typography>
                     )}
                     {editable && <>
                         <Tolerance
                             label='Frame'
-                            note='frame.offset and frameLength'
                             unit={unit}
                             value={tickTolerance}
                             onChange={setTickTolerance}
@@ -246,7 +227,6 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         />
                         <Tolerance
                             label='Intensity'
-                            note='temporalSpread intensity'
                             value={intensityTolerance}
                             onChange={setIntensityTolerance}
                             disabled={existingTransformer !== undefined}
@@ -256,7 +236,6 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         />
                         <Tolerance
                             label='Gradient'
-                            note='dynamicsGradient ends, within a frame cluster'
                             value={gradientTolerance}
                             onChange={setGradientTolerance}
                             disabled={existingTransformer !== undefined}
@@ -266,8 +245,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         />
                         {existingTransformer && (
                             <Typography variant='body2' color='text.secondary'>
-                                Held at the tolerances Stylize Ornaments was called with, which
-                                are what wrote these definitions. Remove Style to try others.
+                                Remove Style to change the tolerances.
                             </Typography>
                         )}
                     </>}

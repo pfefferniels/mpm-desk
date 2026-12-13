@@ -46,9 +46,7 @@ export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => 
                     disabled={failed}
                 />
                 <Typography variant="caption" color="text.secondary" sx={{ mt: -0.5 }}>
-                    {whole
-                        ? `whole performance · ${clock(durationMs)}`
-                        : `${clock(range[0])} – ${clock(range[1])}`}
+                    {clock(range[0])} – {clock(range[1])}
                 </Typography>
             </Stack>
 
@@ -56,21 +54,15 @@ export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => 
                 <IconButton
                     size="small"
                     onClick={() => setRange([0, durationMs])}
-                    title="Play the whole performance again"
+                    title="Whole performance"
                 >
                     <SettingsBackupRestore fontSize="small" />
                 </IconButton>
             )}
 
-            {samples.loading && (
-                <Typography variant="caption" color="text.secondary">
-                    Loading piano samples · {samples.loaded} of {samples.total}
-                </Typography>
-            )}
-
             {samples.failed && (
                 <Typography variant="body2" color="error">
-                    The piano samples could not be loaded
+                    Piano samples could not be loaded
                 </Typography>
             )}
         </Stack>

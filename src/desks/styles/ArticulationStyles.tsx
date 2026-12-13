@@ -126,13 +126,10 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
         [mpm]
     )
 
-    // One sentence per case and mode. Fitting is the editor's remedy and no answer to a reader of
-    // the viewer, and no remedy at all for an absolute duration, which a fit wrote on purpose.
+    // An absolute duration replaces the notated one rather than scaling it, so it is no ratio.
     const emptyNote = articulations.length > 0
-        ? 'Every articulation here has an absolute duration, which replaces the notated one rather than scaling it, so none is drawn. Look in another scope'
-        : editable
-            ? 'No articulation here. Fit articulations first, or look in another scope'
-            : 'The reconstruction articulates nothing in this scope. Look in another'
+        ? 'Every articulation here has an absolute duration'
+        : 'No articulation in this scope'
 
     return (
         <div>
@@ -142,10 +139,10 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
                         primary
                         label='Stylize Articulations'
                         tooltip={written
-                            ? 'The chain already holds a Stylize Articulations call'
+                            ? 'Already stylized'
                             : canStylize
-                                ? 'Cluster the articulations and define one style per cluster'
-                                : 'Nothing in the document can share a def. Fit articulations first'}
+                                ? ''
+                                : 'No articulations to stylize'}
                         disabled={written !== undefined || !canStylize}
                         onClick={transformArticulations}
                     >
@@ -154,9 +151,7 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<DeleteOutline />}
                         label='Remove Style'
-                        tooltip={written
-                            ? 'Drop the shared defs and leave the articulations as fitted'
-                            : 'The articulations are not stylized yet'}
+                        tooltip={written ? '' : 'Not stylized'}
                         disabled={!written}
                         onClick={() => { if (written) removeCall(written.id) }}
                     >
@@ -168,8 +163,8 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
             {!editable && (
                 <Typography variant='body2' color='text.secondary' sx={{ width: 600, py: 1 }}>
                     {written
-                        ? `Clustered as the reconstruction stylized its articulations: volume within ${volumeTolerance}, duration within ${relativeDurationTolerance}.`
-                        : 'The reconstruction does not stylize its articulations. The colours are what the default tolerances would make of them.'}
+                        ? `Stylized: volume within ${volumeTolerance}, duration within ${relativeDurationTolerance}`
+                        : 'Not stylized: clustered at the default tolerances'}
                 </Typography>
             )}
 
@@ -202,15 +197,14 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
             </Stack>}
             {editable && written && (
                 <Typography variant='body2' color='text.secondary' sx={{ width: 600 }}>
-                    Held at the tolerances Stylize Articulations was called with, which are what
-                    wrote these defs. Remove Style to try others.
+                    Remove Style to change the tolerances.
                 </Typography>
             )}
 
             {drawn.length === 0
                 ? (
-                    <Typography color='text.secondary' sx={{ width: 600, py: 4 }}>
-                        {`${emptyNote} — this plot shows the scope the bar is set to.`}
+                    <Typography data-empty color='text.secondary' sx={{ width: 600, py: 4 }}>
+                        {emptyNote}
                     </Typography>
                 )
                 : (
@@ -222,13 +216,11 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
                             width={600}
                             height={400}
                         />
-                        <Typography variant='caption' color='text.secondary' sx={{ display: 'block', width: 600 }}>
-                            One point per articulation, at the ratios it renders with; one its def
-                            leaves unstated is 1. Colour: the def it shares, grey for one left
-                            alone — alone at these tolerances, or on a def that does not state both
-                            ratios, which a shared def has to.
-                            {absolute > 0 && ` Not drawn: ${absolute} with an absolute duration, which replaces the notated one rather than scaling it.`}
-                        </Typography>
+                        {absolute > 0 && (
+                            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', width: 600 }}>
+                                {`Not drawn: ${absolute} with an absolute duration`}
+                            </Typography>
+                        )}
                     </>
                 )}
         </div>

@@ -172,7 +172,9 @@ interface Extent {
 export type Mark =
     | ({ kind: 'brace' } & Extent)
     | ({ kind: 'hull'; rects: Rect[] } & Extent)
-    | ({ kind: 'arrow'; from: Point; to: Point; apex: number } & Extent);
+    | ({ kind: 'arrow'; from: Point; to: Point; apex: number } & Extent)
+    // Words about the whole piece, written where the reader clicked: they draw no mark.
+    | ({ kind: 'pin' } & Extent);
 
 interface MarkOptions {
     notes: readonly PlacedNote[];
@@ -241,16 +243,16 @@ export const BADGE = 20;
 /** A remark as it is written on the roll: on one line, and not all of a long one. */
 export const shown = (text: string): string => (text.length > 64 ? `${text.slice(0, 62)}…` : text.replace(/\s+/g, ' '));
 
+/** What follows the words of a remark about the whole piece: it goes on past where it is written. */
+export const ONWARD = ' →';
+
 /** The badge after a remark's words: where the expert asks back, and where something went wrong. */
 export const badgeOf = (remark: Pick<RollRemark, 'state'>): '?' | '!' | null =>
     remark.state === 'question' ? '?' : remark.state === 'trouble' ? '!' : null;
 
-/** How wide a remark is written, badge included. */
-export const widthOfWords = (measure: (text: string) => number, remark: Pick<RollRemark, 'text' | 'state'>): number =>
-    measure(shown(remark.text)) + (badgeOf(remark) ? BADGE : 0);
-
-/** The top of a row of what is written over the roll. */
-export const rowY = (row: number): number => 3 + row * LANE;
+/** How wide a remark is written, the arrow after one about the whole piece and the badge included. */
+export const widthOfWords = (measure: (text: string) => number, remark: Pick<RollRemark, 'text' | 'state' | 'about'>): number =>
+    measure(shown(remark.text) + (remark.about.kind === 'piece' ? ONWARD : '')) + (badgeOf(remark) ? BADGE : 0);
 
 /** What has been put over the notes so far: a mark with its words. */
 interface Taken {
@@ -300,9 +302,14 @@ const clearOf = (taken: readonly Taken[], xa: number, xb: number, y: number, roo
  * caller puts the shortest stretches first, whose marks belong nearest the notes.
  *
  * @param marks `width` is how wide its words are; a mark without words is seated and takes no room
+ * @param held what stands where it stands before any of them is seated, and is kept clear of
  */
-export const placeOver = (marks: readonly { mark: Mark; width: number | null }[], { top, left, right }: Bounds): Spot[] => {
-    const taken: Taken[] = [];
+export const placeOver = (
+    marks: readonly { mark: Mark; width: number | null }[],
+    { top, left, right }: Bounds,
+    held: readonly Taken[] = [],
+): Spot[] => {
+    const taken: Taken[] = [...held];
     return marks.map(({ mark, width }) => {
         const rise = mark.kind === 'brace' ? BRACE : 0;
         const y = clearOf(taken, mark.xa, mark.xb, mark.y, rise + 24, top);
@@ -314,16 +321,19 @@ export const placeOver = (marks: readonly { mark: Mark; width: number | null }[]
     });
 };
 
-/** The path of a mark where it came to sit. */
+/** The path of a mark where it came to sit; none for words written about the whole piece. */
 export const markPath = (mark: Mark, spot: Pick<Spot, 'y'>): string =>
     mark.kind === 'brace'
         ? bracePath(mark.xa, mark.xb, spot.y)
         : mark.kind === 'arrow'
           ? arrowPath(mark.from, mark.to, mark.apex)
-          : hullPath(mark.rects);
+          : mark.kind === 'hull'
+            ? hullPath(mark.rects)
+            : '';
 
 /**
- * Lays the remarks about the whole piece out in rows along the top, in the order they were made.
+ * Lays out remarks about the whole piece that were written at no place one after another, in
+ * rows, in the order they were made.
  *
  * @param widths of each remark's words, badge included
  * @returns where each begins and in which row, and how many rows that takes
@@ -383,19 +393,43 @@ export interface Seated<T> {
     path: string;
 }
 
+/** Words about the whole piece where they were written: their left end and their middle, and how wide they are. */
+export interface Pinned<T> {
+    item: T;
+    x: number;
+    y: number;
+    width: number;
+}
+
+/** Words written at a place, seated where they were written: they are not moved for anything. */
+const pinnedAt = <T>({ item, x, y, width }: Pinned<T>): Seated<T> => ({
+    item,
+    mark: { kind: 'pin', xa: x, xb: x + width, y },
+    spot: { xa: x, xb: x + width, y, point: y, words: { x, y } },
+    path: '',
+});
+
 /**
  * Every mark in the roll with its place.
  *
- * The shortest stretches are seated first, so their marks go nearest the notes; whatever has no
- * words, the selection being described, goes last and takes the place the others leave.
+ * What was written about the whole piece stands where it was written, and comes first. Of the
+ * rest, the shortest stretches are seated first, so their marks go nearest the notes, and all of
+ * them keep clear of those words; whatever has no words, the selection being described, goes last
+ * and takes the place the others leave.
  */
-export const seatAll = <T>(written: readonly Written<T>[], options: MarkOptions, bounds: Bounds): Seated<T>[] => {
+export const seatAll = <T>(
+    written: readonly Written<T>[],
+    options: MarkOptions,
+    bounds: Bounds,
+    pinned: readonly Pinned<T>[] = [],
+): Seated<T>[] => {
     const marked = written
         .flatMap(({ item, about, width }) => {
             const mark = markOf(about, options);
             return mark ? [{ item, mark, width, length: about.to - about.from }] : [];
         })
         .sort((a, b) => Number(a.width === null) - Number(b.width === null) || a.length - b.length);
-    const spots = placeOver(marked, bounds);
-    return marked.map(({ item, mark }, i) => ({ item, mark, spot: spots[i], path: markPath(mark, spots[i]) }));
+    const held = pinned.map(({ x, y, width }) => ({ xa: x - 4, xb: x + width + 4, top: y - LANE / 2, bottom: y + LANE / 2 }));
+    const spots = placeOver(marked, bounds, held);
+    return [...pinned.map(pinnedAt), ...marked.map(({ item, mark }, i) => ({ item, mark, spot: spots[i], path: markPath(mark, spots[i]) }))];
 };

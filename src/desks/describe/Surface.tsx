@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Box, Slider, Typography } from '@mui/material';
+import { Box, LinearProgress, Typography } from '@mui/material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
-import { ToolGroup, ToolLabel } from '../../components/toolbar/ToolGroup';
+import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useEditable } from '../../hooks/Editing';
@@ -20,9 +20,8 @@ import type { DescribePlayback } from './playback';
 import { RemarkCard } from './RemarkCard';
 import { DescribeRoll, type DescribeRollProps } from './roll/DescribeRoll';
 import { xOf } from './roll/geometry';
-import { shown } from './roll/shapes';
 import { aboutOf, endOf, notesOf as notesAbout, wholePiece } from './roll/strokes';
-import type { About, RemarkState, RollRemark, RollView } from './roll/types';
+import type { About, RemarkState, RollRemark, RollView, WrittenAt } from './roll/types';
 import type { DescribeServices } from './services';
 import { passes, sidesOf } from './sides';
 import type { Remarks } from './useRemarks';
@@ -112,7 +111,8 @@ interface DescribeSurfaceProps {
  * to know MPM. The roll shows the notes as the MPM so far renders them, each over its shadow, the
  * same note as it was played. A stroke or a click says what a remark is about, the pen says it,
  * and an expert turns it into steps of the fitting chain; the document is run again, and the
- * notes go to where it now has them.
+ * notes go to where it now has them. A click on the paper where nothing is begins a remark about
+ * the whole piece, which is written there and stays there.
  *
  * ## What is whose
  *
@@ -140,15 +140,18 @@ interface DescribeSurfaceProps {
  */
 export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, services }: DescribeSurfaceProps) => {
     const editable = useEditable();
-    const { focusCall } = useCallSelection();
+    const { focusCall, activeCallIds } = useCallSelection();
     const { alignment, run, remarks, places, asked } = told;
 
     // -----------------------------------------------------------------------------------------
     // The roll
     // -----------------------------------------------------------------------------------------
 
-    /** What is in hand, and what has been written of it so far. */
-    const [draft, setDraft] = useState<{ about: About; text: string } | null>(null);
+    /**
+     * What is in hand, and what has been written of it so far; for a remark about the whole piece,
+     * where on the roll it is written, once the roll has said.
+     */
+    const [draft, setDraft] = useState<{ about: About; at?: WrittenAt; text: string } | null>(null);
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
     const [hovered, setHovered] = useState<string | null>(null);
@@ -185,6 +188,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                     text: remark.text,
                     about: places.get(remark.id) ?? wholePiece(end),
                     state: stateOf(remark, run, asked.get(remark.id)),
+                    at: remark.at,
                 })),
         [remarks, onRoll, places, end, run, asked],
     );
@@ -225,35 +229,41 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     };
 
     const stroke = (about: About, additive: boolean) => {
-        if (about.kind === 'piece') {
-            close();
-            setDraft({ about, text: draft?.text ?? '' });
-        } else if (additive) take(about.notes, about.kind, true);
+        if (additive && about.kind !== 'piece') take(about.notes, about.kind, true);
         else {
             close();
             setDraft({ about, text: draft?.text ?? '' });
         }
     };
 
-    /** A click on nothing: what is called up is put away, what is in hand let go, and the line set there. */
-    const seek = (ms: number) => {
+    /**
+     * A click on the paper where nothing is. What is called up is put away; else what is in hand
+     * let go, though what has been written of it is kept and is now about the whole piece, written
+     * there. With nothing in hand, a remark about the whole piece is begun there. The line stays
+     * where it is: it is the ruler's to set.
+     */
+    const blank = (at: WrittenAt) => {
         if (called !== null) {
             close();
             return;
         }
-        if (draft && draft.text.trim() !== '') {
-            // What has been written is kept, and is now about the whole piece.
-            setDraft({ about: wholePiece(end), text: draft.text });
+        if (!editable) return;
+        if (draft) {
+            setDraft(draft.text.trim() === '' ? null : { about: wholePiece(end), at, text: draft.text });
             return;
         }
-        setDraft(null);
-        playback.seek(ms);
+        setDraft({ about: wholePiece(end), at, text: '' });
     };
+
+    /** A remark about the whole piece begun at no place, as by typing, is written where the roll puts it. */
+    const place = (at: WrittenAt) =>
+        setDraft((held) => (held && held.about.kind === 'piece' && !held.at ? { ...held, at } : held));
+
 
     const describe = () => {
         const text = draft?.text.trim() ?? '';
         if (!draft || text === '') return;
-        told.make(text, draft.about);
+        told.make(text, draft.about, draft.at);
         setDraft(null);
     };
 
@@ -303,7 +313,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         HEARINGS.map(({ hearing, label }) => ({
             key: hearing,
             label,
-            detail: 'From the line',
             ...(!run && { unavailable: 'Laying out the roll…' }),
             sounding: sounding && playback.hearing === hearing,
             pending: playback.pending && playback.hearing === hearing,
@@ -326,6 +335,16 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             if (called !== null) close();
             else setDraft(null);
         },
+        [called, open, hovered, playback],
+    );
+    // Backspace deletes the remark called up, as it deletes selected calls elsewhere; with calls
+    // selected it is theirs (`EditorHotkeys`), so that one press never takes both.
+    useHotkeys(
+        ['backspace', 'delete'],
+        () => {
+            if (called !== null) remove(called);
+        },
+        { enabled: editable && called !== null && activeCallIds.size === 0, preventDefault: true },
         [called, open, hovered, playback],
     );
 
@@ -356,30 +375,11 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     // What is said under the roll
     // -----------------------------------------------------------------------------------------
 
-    const read = [...asked].find(([, entry]) => entry.turn === 'asking')?.[0];
-    const waiting = [...asked].filter(([, entry]) => entry.turn === 'waiting').length;
-    /** A remark that waits for the reader's word on what it would take the place of. */
-    const undecided = [...asked].find(([, entry]) => entry.displacing !== null)?.[0];
-    const textOf = (id: string | null | undefined) => shown(remarks.find((remark) => remark.id === id)?.text ?? '');
-    const status = !alignment
-        ? 'No score is open.'
-        : told.problem !== null
-          ? told.problem
-          : !run
-            ? 'Laying out the roll…'
-            : playback.pending
-              ? 'Fetching the piano…'
-              : playback.brought !== null && places.has(playback.brought)
-                ? `Bringing out “${textOf(playback.brought)}” ×${playback.strength.toFixed(1)}`
-                : read !== undefined
-                  ? `Reading “${textOf(read)}”…${waiting > 0 ? ` ${String(waiting)} more waiting` : ''}`
-                  : undecided !== undefined && places.has(undecided)
-                    ? `“${textOf(undecided)}” would replace what was drawn by hand.`
-                    : run.problems.length > 0
-                      ? run.problems.join(' ')
-                      : remarks.length === 0 && editable && !draft
-                        ? 'Drag over a passage, click a note, or type.'
-                        : '';
+    // Only what goes wrong is put in words. What the desk is busy with shows where it happens: a
+    // remark being read pulses on the roll, one brought out is lit, one waiting for a word wears
+    // its question, and the piano loading turns the app bar's Play into a ring.
+    const status = !alignment ? 'No score is open.' : (told.problem ?? (run ? run.problems.join(' ') : ''));
+    const laying = Boolean(alignment) && told.problem === null && !run;
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
@@ -390,28 +390,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
-                {/* What is heard, and Play, are the app bar's: see the options offered above. */}
-                <ToolGroup label="Hear">
-                    <ToolLabel>bring out</ToolLabel>
-                    <Slider
-                        size="small"
-                        min={1}
-                        max={1.9}
-                        step={0.1}
-                        value={playback.strength}
-                        onChange={(_, strength) => playback.setStrength(strength as number)}
-                        // While it moves the notes go where the rendering now has them; let go,
-                        // the remark it acts on is played again, to hear what was set.
-                        onChangeCommitted={() => {
-                            const acted = playback.brought ?? called;
-                            if (acted !== null) playback.bring(acted);
-                        }}
-                        valueLabelDisplay="auto"
-                        valueLabelFormat={(strength) => `×${strength.toFixed(1)}`}
-                        aria-label="Bring out"
-                        sx={{ width: 72, mx: 0.5 }}
-                    />
-                </ToolGroup>
+                {/* What is heard, and Play, are the app bar's: see the options offered above. How
+                    strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
                 </ToolGroup>
@@ -423,6 +403,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             </DeskToolbar>
 
             <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
+                {laying && <LinearProgress aria-label="Laying out the roll" sx={{ height: 2 }} />}
                 {run && ground && (
                     <LiveRoll
                         line={playback.line}
@@ -431,6 +412,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         {...ground}
                         remarks={rollRemarks}
                         draft={editable ? (draft?.about ?? null) : null}
+                        draftAt={editable ? (draft?.at ?? null) : null}
                         lit={lit}
                         evidence={evidence}
                         view={VIEW}
@@ -439,12 +421,15 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         onStroke={stroke}
                         onRemark={callUp}
                         onHover={hover}
-                        onSeek={seek}
+                        // The ruler sets the line, and nothing else; what is called up or in hand stays.
+                        onSeek={playback.seek}
+                        onBlank={blank}
+                        onPlace={place}
                         pen={
                             editable && draft ? (
                                 <Pen
                                     value={draft.text}
-                                    onChange={(text) => setDraft({ about: draft.about, text })}
+                                    onChange={(text) => setDraft((held) => held && { ...held, text })}
                                     placeholder={askedFor(draft.about, bars ?? [])}
                                     onSend={describe}
                                     onDrop={() => setDraft(null)}
@@ -472,6 +457,10 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     onReplace={() => told.replace(openRemark.id)}
                                     onKeep={() => told.keep(openRemark.id)}
                                     onOpenCall={focusCall}
+                                    strength={playback.strength}
+                                    onStrength={playback.setStrength}
+                                    // Let go, the remark is played again, to hear what was set.
+                                    onStrengthSet={() => playback.bring(openRemark.id)}
                                 />
                             ) : undefined
                         }
@@ -479,23 +468,25 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                 )}
             </Box>
 
-            <Typography
-                data-status
-                variant="caption"
-                color={told.problem !== null ? 'error' : 'text.secondary'}
-                sx={{
-                    flex: '0 0 auto',
-                    px: 1.5,
-                    py: 0.5,
-                    borderTop: 1,
-                    borderColor: 'divider',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                }}
-            >
-                {status === '' ? ' ' : status}
-            </Typography>
+            {status !== '' && (
+                <Typography
+                    data-status
+                    variant="caption"
+                    color={told.problem !== null ? 'error' : 'text.secondary'}
+                    sx={{
+                        flex: '0 0 auto',
+                        px: 1.5,
+                        py: 0.5,
+                        borderTop: 1,
+                        borderColor: 'divider',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                    }}
+                >
+                    {status}
+                </Typography>
+            )}
         </Box>
     );
 };

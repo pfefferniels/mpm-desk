@@ -3,6 +3,7 @@ import { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
 import { MouseEventHandler, SVGProps, useState } from "react"
+import { useHotkeys } from "react-hotkeys-hook"
 import { asMIDI } from "../../utils/utils"
 import { ArticulationProperty, InsertArticulation, MakeDefaultArticulation } from "../../fitting/transformers/articulation/index"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
@@ -14,19 +15,18 @@ import { UnitDialog } from "./UnitDialog"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { useCallSelection } from "../../hooks/CallSelection"
+import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
-import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { Add, Clear } from "@mui/icons-material"
 import { ArticulationOverlay } from "./ArticulationOverlay"
 import { barThickness } from "./barThickness"
 import { articulationRowsOf, SIGNATURE_Y } from "./rows"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchGutter } from "../pitch/PitchGutter"
-import { SpelledToggle } from "../pitch/SpelledToggle"
 import { accidentalSize } from "../pitch/smufl"
 import { useTheme } from "@mui/material/styles"
 
@@ -144,7 +144,7 @@ const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, sel
                     fill="black"
                 >
                     {note.date}
-                    {velocityOff !== undefined && ` · velocity ${velocityOff > 0 ? '+' : ''}${velocityOff}`}
+                    {velocityOff !== undefined && `, velocity ${velocityOff > 0 ? '+' : ''}${velocityOff}`}
                 </text>
             )}
         </g>
@@ -163,7 +163,7 @@ export type UnitWithDef = {
  *
  * The notes stand on the Desk's rows, as on the describe desk's roll (`./rows.ts`): by their
  * spelling, a row to each staff position from the lowest note in scope to the highest, the name of
- * every C beside them and a line under it; or key by key, as the toolbar says.
+ * every C beside them and a line under it.
  *
  * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a written
  * articulation marks the notes of its unit in the evidence colour (`../evidence.ts`).
@@ -175,11 +175,12 @@ export type UnitWithDef = {
  */
 export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: ScopedTransformerViewProps<InsertArticulation | MakeDefaultArticulation>) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
+    const { forElement } = useCallMenu()
     const editable = useEditable()
     const [currentUnit, setCurrentUnit] = useState<UnitWithDef>()
     const [unitDialogOpen, setUnitDialogOpen] = useState(false)
-    const [spelled, setSpelled] = useState(true)
     const { palette } = useTheme()
+    useHotkeys('escape', () => setCurrentUnit(undefined), { enabled: currentUnit !== undefined })
 
     const scrollContainerRef = useScrollRegistration('articulation-desk', 'symbolic');
 
@@ -208,7 +209,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const artics = performedInstructions(mpm, 'articulation', part)
 
     const allNotes = msm.in(part).notes()
-    const placed = articulationRowsOf(msm.allNotes, allNotes, spelled)
+    const placed = articulationRowsOf(msm.allNotes, allNotes)
     const signSize = accidentalSize(placed.rows.rowHeight)
 
     const articulatedNotes = []
@@ -232,6 +233,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                     selected={currentUnit?.notes.includes(note) || false}
                     evidence={activeEvidence.has(note['xml:id'])}
                     fill={active ? 'red' : effectiveArtic ? 'orange' : 'gray'}
+                    onContextMenu={forElement(effectiveArtic?.id)}
                     onClick={(e) => {
                         if (effectiveArtic) {
                             if (effectiveArtic.id) setActiveElement(effectiveArtic.id)
@@ -274,17 +276,18 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const overlays = artics.map((artic, index) => {
         const def = getDefinition(mpm, 'articulationDef', artic.nameRef)
         return (
-            <ArticulationOverlay
-                key={`overlay_${artic.id ?? `${artic.date}_${index}`}`}
-                instruction={artic}
-                def={def ?? undefined}
-                notes={allNotes}
-                residual={residual}
-                stretchX={stretchX}
-                yOf={placed.yOf}
-                active={artic.id !== undefined && activeElements.includes(artic.id)}
-                onClick={() => artic.id && setActiveElement(artic.id)}
-            />
+            <g key={`overlay_${artic.id ?? `${artic.date}_${index}`}`} onContextMenu={forElement(artic.id)}>
+                <ArticulationOverlay
+                    instruction={artic}
+                    def={def ?? undefined}
+                    notes={allNotes}
+                    residual={residual}
+                    stretchX={stretchX}
+                    yOf={placed.yOf}
+                    active={artic.id !== undefined && activeElements.includes(artic.id)}
+                    onClick={() => artic.id && setActiveElement(artic.id)}
+                />
+            </g>
         )
     })
 
@@ -305,31 +308,16 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                             primary
                             icon={<Add fontSize='small' />}
                             label='Insert'
-                            tooltip={currentUnit
-                                ? 'Name this unit and write an articulation for its notes'
-                                : 'Click a note on the plot to start a unit first'}
+                            tooltip={currentUnit ? '' : 'Click a note first'}
                             disabled={!currentUnit}
                             onClick={() => setUnitDialogOpen(true)}
                         >
                             Insert
                         </ToolbarButton>
-                        {/*
-                            The note count, not `currentUnit.name`. The name looks like the identifier
-                            to reach for and is not one: a unit is born with `name: v4()` and only ever
-                            gets a readable name inside `UnitDialog`, whose result goes straight to
-                            `insert` and then clears the unit — so the name this bar could ever show is
-                            a raw UUID, every time. What the user is actually building by clicking is
-                            the set of notes, so that is what the readout counts.
-                        */}
-                        <ToolStatus width={112}>
-                            {currentUnit ? `${currentUnit.notes.length} notes` : 'no unit'}
-                        </ToolStatus>
                         <ToolbarButton
                             icon={<Clear fontSize='small' />}
                             label='Clear Unit'
-                            tooltip={currentUnit
-                                ? 'Drop the unit and start selecting again'
-                                : 'No unit to clear'}
+                            tooltip={currentUnit ? '' : 'No unit to clear'}
                             disabled={!currentUnit}
                             onClick={() => setCurrentUnit(undefined)}
                         >
@@ -340,16 +328,13 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         <ToolbarButton
                             icon={<Add fontSize='small' />}
                             label='Insert Default'
-                            tooltip='Write the part-wide default articulation, which needs no selection'
+                            tooltip=''
                             onClick={makeDefault}
                         >
                             Insert Default
                         </ToolbarButton>
                     </ToolGroup>
                 </>)}
-                <ToolGroup label='Roll'>
-                    <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                </ToolGroup>
             </DeskToolbar>
 
             {/* The names of the octaves have a column of their own beside the scroller, as on the

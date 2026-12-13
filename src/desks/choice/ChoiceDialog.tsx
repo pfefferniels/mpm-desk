@@ -18,7 +18,6 @@ import {
 } from "@mui/material"
 import type { AlignedPedal } from "../../fitting/alignment"
 import type { ChoiceAspect } from "../../fitting/transformers/choice/MakeChoice"
-import type { Plot } from "../PlotSwitch"
 
 type PedalType = AlignedPedal['type']
 
@@ -31,14 +30,12 @@ export interface Chosen {
 }
 
 interface ChoiceDialogProps {
-    /** The plot in front: what a choice made from it takes. */
-    plot: Plot
     /** Where the choice is: `3 notes`, `ticks 720–1440`, `the whole piece`. */
     about: string
     /** Whether it covers the whole piece, where a choice of the timing takes the pedalling too. */
     whole: boolean
-    /** Of the timing roll, what the click that scoped it was on: a note's timing, or a press. */
-    take: 'timing' | 'pedalling'
+    /** What to start on, by what the click that scoped it was on: a note's timing, or a press. */
+    take: ChoiceAspect
     /** The pedals the scope names, to start the dialog on. */
     pedals: readonly PedalType[]
     /** The pedals the readings use, which are what a choice of the pedalling can decide. */
@@ -51,15 +48,14 @@ interface ChoiceDialogProps {
 }
 
 /**
- * Which reading to take, and on the timing roll, whether its timing or its pedalling.
+ * Which reading to take, and what of it: its velocity, its timing or its pedalling.
  *
- * The plot in front says what is taken: the velocity plot makes a choice of the velocity, the roll
- * a choice of the timing or of the pedalling. The roll asks which, starting from what was clicked,
- * a note or a press, since the stretch a note scopes can as well be the stretch whose una corda is
- * wanted. Mounted afresh for each choice, so it opens on the scope rather than on the last one.
+ * The roll shows all three, so the dialog asks which, starting from what was clicked: the timing
+ * of a note, or the pedalling of a press, since the stretch a note scopes can as well be the
+ * stretch whose una corda is wanted. Mounted afresh for each choice, so it opens on the scope
+ * rather than on the last one.
  */
 export const ChoiceDialog = ({
-    plot,
     about,
     whole,
     take: initialTake,
@@ -72,40 +68,30 @@ export const ChoiceDialog = ({
     onChoose,
 }: ChoiceDialogProps) => {
     const [prefer, setPrefer] = useState('')
-    const [take, setTake] = useState(initialTake)
+    const [aspect, setAspect] = useState(initialTake)
     const [pedals, setPedals] = useState<PedalType[]>(
         lanes.filter(lane => initialPedals.length === 0 || initialPedals.includes(lane)),
     )
-    const aspect: ChoiceAspect = plot === 'velocity' ? 'velocity' : take
     const ready = prefer !== '' && (aspect !== 'pedalling' || pedals.length > 0)
 
-    const note =
-        aspect === 'velocity'
-            ? 'Every reading of the notes stays until a choice of the timing takes one, which then plays at this velocity.'
-            : aspect === 'timing'
-              ? whole
-                  ? 'Takes the pedalling of the reading too, wherever no choice of the pedalling has taken it.'
-                  : 'Keeps the reading’s notes and drops the others. The pedalling is left to its own choice.'
-              : 'Takes the reading’s presses over the stretch, and drops another reading’s there.'
 
     return (
         <Dialog open onClose={onClose}>
             <DialogTitle>Make Choice</DialogTitle>
             <DialogContent>
                 <Stack spacing={2} sx={{ pt: 1, minWidth: 360 }}>
-                    {plot === 'timing' && (
-                        <ToggleButtonGroup
-                            value={take}
-                            exclusive
-                            size='small'
-                            onChange={(_, next: 'timing' | 'pedalling' | null) => {
-                                if (next) setTake(next)
-                            }}
-                        >
-                            <ToggleButton value='timing'>Timing</ToggleButton>
-                            <ToggleButton value='pedalling' disabled={lanes.length === 0}>Pedalling</ToggleButton>
-                        </ToggleButtonGroup>
-                    )}
+                    <ToggleButtonGroup
+                        value={aspect}
+                        exclusive
+                        size='small'
+                        onChange={(_, next: ChoiceAspect | null) => {
+                            if (next) setAspect(next)
+                        }}
+                    >
+                        <ToggleButton value='velocity'>Velocity</ToggleButton>
+                        <ToggleButton value='timing'>Timing</ToggleButton>
+                        <ToggleButton value='pedalling' disabled={lanes.length === 0}>Pedalling</ToggleButton>
+                    </ToggleButtonGroup>
 
                     <Box>{`For ${about}, take the ${aspect} from:`}</Box>
                     <FormControl fullWidth>
@@ -146,7 +132,9 @@ export const ChoiceDialog = ({
                         </Box>
                     )}
 
-                    <Typography variant='caption' color='text.secondary'>{note}</Typography>
+                    {aspect === 'timing' && whole && (
+                        <Typography variant='caption' color='text.secondary'>Takes the pedalling too.</Typography>
+                    )}
                 </Stack>
             </DialogContent>
             <DialogActions>

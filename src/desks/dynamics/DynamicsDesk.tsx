@@ -1,4 +1,5 @@
 import { type JSX, useEffect, useMemo, useState } from "react";
+import { useHotkeys } from "react-hotkeys-hook";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { usePiano } from "../../performance/piano";
 import { useNotes } from "../../hooks/NotesProvider";
@@ -14,6 +15,7 @@ import { VerticalScale } from "./VerticalScale";
 import { evidenceDates, extractDynamicsSegments } from "./segments";
 import { useSymbolicZoom } from "../../hooks/ZoomProvider";
 import { useCallSelection } from "../../hooks/CallSelection";
+import { useCallMenu } from "../../components/CallMenu";
 import { useEditable } from "../../hooks/Editing";
 import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
@@ -69,6 +71,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
     InsertDynamics
 >) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
+    const { forElement } = useCallMenu();
     const editable = useEditable()
     const [datePlayed, setDatePlayed] = useState<number>()
     const [currentGuideDate, setCurrentGuideDate] = useState<number>()
@@ -223,6 +226,13 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
         setDragTo(undefined)
     }
 
+    // Escape lets go of the curve being drawn and of the guide the arrows nudge.
+    useHotkeys('escape', () => {
+        cancelDrag()
+        setCurrentGuideDate(undefined)
+    }, { enabled: dragFrom !== undefined || currentGuideDate !== undefined })
+    useHotkeys('g', () => setMode(mode === 'insert' ? 'guide' : 'insert'), { enabled: editable }, [mode])
+
     const handlePlay = (from: number, to?: number) => {
         let notes =
             slice(from, to).map(n => {
@@ -323,8 +333,8 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
     // Keyed by date where there is no id to key by: no two `<dynamics>` of one map share a date.
     const curves = instructions.map(i => {
         return (
+            <g key={i.id ?? `dynamics_${i.date}`} onContextMenu={forElement(i.id)}>
             <CurveSegment
-                key={i.id ?? `dynamics_${i.date}`}
                 active={i.id !== undefined && activeElements.includes(i.id)}
                 instruction={i}
                 stretchX={stretchX}
@@ -333,6 +343,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
                     if (i.id !== undefined) setActiveElement(i.id)
                 }}
             />
+            </g>
         )
     })
 
@@ -398,9 +409,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Guides'
-                        tooltip={guides.size === 0
-                            ? 'No guides to clear'
-                            : `Discard the ${guides.size} ${guides.size === 1 ? 'guide' : 'guides'}`}
+                        tooltip={guides.size === 0 ? 'No guides' : ''}
                         disabled={guides.size === 0}
                         onClick={() => {
                             setGuides(new Map())

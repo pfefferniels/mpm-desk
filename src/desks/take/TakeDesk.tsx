@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Alert, Box, Button, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, LinearProgress, Stack, Tooltip, Typography } from '@mui/material';
 import { Close, FiberManualRecord, FolderOpen, Stop } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolField } from '../../components/toolbar/ToolField';
@@ -188,7 +188,12 @@ export const TakeDesk = () => {
     const [fields, setFields] = useState<Fields>(FIELDS);
     const [pulse, setPulse] = useState(720);
     const [take, setTake] = useState<OnDesk | null>(null);
+    /** What has to be said in words: what went wrong, or came to nothing. */
     const [status, setStatus] = useState('');
+    /** How far the analysis of the take on the desk has got, by its rounds, once it has said. */
+    const [analysed, setAnalysed] = useState<number>();
+    /** Waiting for the piano before something can sound. */
+    const [loadingPiano, setLoadingPiano] = useState(false);
     /** What the desk sounds: the bars, the bars recorded over, or the take or its copy over them. */
     const [sounding, setSounding] = useState<'listening' | 'recording' | 'take' | 'copy' | null>(null);
     const [withRoll, setWithRoll] = useState(true);
@@ -248,7 +253,8 @@ export const TakeDesk = () => {
                 setFields(up.fields);
                 setPulse(selected.pulse);
                 setAsking(null);
-                setStatus('Reading the take …');
+                setStatus('');
+                setAnalysed(undefined);
             } else {
                 setStatus(`The voice of the take over ${barsOf(selected.section)} is not in the project.`);
             }
@@ -288,10 +294,7 @@ export const TakeDesk = () => {
                 if (response.key !== on?.key) return;
                 switch (response.type) {
                     case 'round':
-                        setStatus(
-                            `Analysing: round ${String(response.pass + 1)} of ${String(response.passes + 1)}, ` +
-                                `${response.misfit.level.toFixed(1)} dB off in level`,
-                        );
+                        setAnalysed((response.pass + 1) / (response.passes + 1));
                         return;
                     case 'unknown':
                         inverted.current.delete(response.key);
@@ -348,10 +351,14 @@ export const TakeDesk = () => {
         silenceDesk();
         setSounding(kind);
         audio
-            .play({ ...playing, ended: () => setSounding(null) }, () => setStatus('Loading the piano …'))
+            .play({ ...playing, ended: () => setSounding(null) }, () => setLoadingPiano(true))
             .then(
-                () => setStatus(''),
+                () => {
+                    setLoadingPiano(false);
+                    setStatus('');
+                },
                 (error: unknown) => {
+                    setLoadingPiano(false);
                     setSounding(null);
                     setStatus(messageOf(error));
                 },
@@ -378,11 +385,15 @@ export const TakeDesk = () => {
             const recorded = await audio.record(
                 { from, to, piano: notesIn(from, to) },
                 {
-                    loading: () => setStatus('Loading the piano …'),
-                    started: () => setStatus('Recording: hum along, and tap the beat on any key. Esc stops.'),
+                    loading: () => setLoadingPiano(true),
+                    started: () => {
+                        setLoadingPiano(false);
+                        setStatus('');
+                    },
                 },
             );
             setSounding(null);
+            setLoadingPiano(false);
             if (!recorded) {
                 setStatus('Nothing was recorded.');
                 return;
@@ -398,9 +409,11 @@ export const TakeDesk = () => {
                 result: null,
                 ...(tapLead !== undefined && { tapLead }),
             });
-            setStatus('Analysing the take …');
+            setStatus('');
+            setAnalysed(undefined);
         } catch (error) {
             setSounding(null);
+            setLoadingPiano(false);
             setStatus(messageOf(error));
         }
     };
@@ -439,7 +452,8 @@ export const TakeDesk = () => {
             result: null,
             ...(tapLead !== undefined && { tapLead }),
         });
-        setStatus('Analysing the take …');
+        setStatus('');
+            setAnalysed(undefined);
     };
 
     const standing = take?.result ? standingIn(calls, take.timing.section, take.held ? take.key : undefined) : null;
@@ -501,8 +515,7 @@ export const TakeDesk = () => {
     // recording over them, and a take's voice over them, or the model's copy of it. Recording is
     // not among them: it is what the desk is for, and has its own button and its own Stop.
     const recording = sounding === 'recording';
-    const reading = !take ? 'Record a take, or open one, first' : !take.result ? 'The take is being read' : undefined;
-    const underVoice = withRoll ? ', with the roll under it' : '';
+    const reading = !take ? 'Record or open a take first' : !take.result ? 'The take is being read' : undefined;
     useTransportOptions([
         {
             key: 'bars',
@@ -518,7 +531,6 @@ export const TakeDesk = () => {
         {
             key: 'take',
             label: 'The take',
-            detail: `The voice over the bars${underVoice}`,
             ...((recording || reading) && { unavailable: recording ? 'Stop the recording first' : reading }),
             sounding: sounding === 'take',
             play: () => hear(false),
@@ -527,7 +539,6 @@ export const TakeDesk = () => {
         {
             key: 'copy',
             label: "The model's copy",
-            detail: `The model's copy of the voice over the bars${underVoice}`,
             ...((recording || reading) && { unavailable: recording ? 'Stop the recording first' : reading }),
             sounding: sounding === 'copy',
             play: () => hear(true),
@@ -547,6 +558,7 @@ export const TakeDesk = () => {
                 <ToolGroup label='Bars'>
                     <ToolField label='from' type='number' width={64} value={fields.first} onChange={setField('first')} />
                     <ToolField label='to' type='number' width={64} value={fields.last} onChange={setField('last')} />
+                    {roll && <ToolLabel>of {String(bars)}</ToolLabel>}
                 </ToolGroup>
                 <ToolGroup label='Tapping'>
                     {PULSES.map(({ ticks, name }) => (
@@ -567,11 +579,7 @@ export const TakeDesk = () => {
                     <ToolbarButton
                         primary
                         icon={<FiberManualRecord />}
-                        tooltip={
-                            chosen
-                                ? 'Play the bars and record: hum the leading voice, tap the beat on any key. Use headphones'
-                                : 'Choose bars the roll has first'
-                        }
+                        tooltip={chosen ? 'Hum the leading voice, tap the beat. Use headphones' : 'Choose bars the roll has first'}
                         label='Record'
                         disabled={!chosen || !idle}
                         onClick={() => void record()}
@@ -587,7 +595,7 @@ export const TakeDesk = () => {
                     />
                     <ToolbarButton
                         icon={<FolderOpen />}
-                        tooltip='Open a take saved by the prototype: its .wav and its .json'
+                        tooltip='Open a take (.wav and .json)'
                         label='Open a take'
                         disabled={!roll || !idle}
                         onClick={() => opener.current?.click()}
@@ -595,13 +603,7 @@ export const TakeDesk = () => {
                 </ToolGroup>
                 <ToolGroup>
                     <ToolbarButton
-                        tooltip={
-                            take?.result
-                                ? take.held
-                                    ? 'Write the calls the take is read as now in place of those it was read as'
-                                    : 'Put the take into the document, with the calls it is read as'
-                                : 'Record a take first'
-                        }
+                        tooltip={take?.result ? '' : 'Record a take first'}
                         label={take?.held ? 'Write its calls anew' : 'Write into the document'}
                         disabled={!take?.result || asking !== null}
                         onClick={askToWrite}
@@ -624,20 +626,21 @@ export const TakeDesk = () => {
                 }}
             />
 
-            {problem ? (
-                <Alert severity='info'>{problem}</Alert>
+            {problem && <Alert severity='info'>{problem}</Alert>}
+
+            {/* Words for what went wrong; a bar for what is under way, the analysis by its rounds. */}
+            {!status && (busy || loadingPiano) ? (
+                <LinearProgress
+                    variant={busy && analysed !== undefined ? 'determinate' : 'indeterminate'}
+                    value={(analysed ?? 0) * 100}
+                    aria-label={busy ? 'Analysing the take' : 'Loading the piano'}
+                    sx={{ my: 1 }}
+                />
             ) : (
-                <Typography variant='body2' sx={{ maxWidth: '72ch', mb: 1 }}>
-                    Choose a few bars of the roll and listen to them. Then record: while they play, hum the leading
-                    voice and tap the beat on any key. Pitch does not matter; what counts is where the voice swells,
-                    turns and breathes. Use headphones, so that the microphone hears only you. The roll has{' '}
-                    {String(bars)} bars.
+                <Typography role='status' variant='body2' color='error' sx={{ minHeight: '1.5em', mb: 1 }}>
+                    {status}
                 </Typography>
             )}
-
-            <Typography role='status' variant='body2' color='error' sx={{ minHeight: '1.5em', mb: 1 }}>
-                {status || (busy ? 'Analysing the take …' : '')}
-            </Typography>
 
             {asking && take && (
                 <Alert
@@ -657,11 +660,9 @@ export const TakeDesk = () => {
                         </Stack>
                     }
                 >
-                    {String(asking.within.length)} {asking.within.length === 1 ? 'call' : 'calls'} of the other desks
-                    stand inside {barsOf(take.timing.section)}. Replaced, the take's calls take their place; kept, they
-                    stand beside them, and where they say the same thing the chain decides which is heard.
-                    {asking.across.length > 0 &&
-                        ` ${String(asking.across.length)} more reach into the bars from outside them and stay either way.`}
+                    {String(asking.within.length)} {asking.within.length === 1 ? 'call' : 'calls'} of other desks in{' '}
+                    {barsOf(take.timing.section)}.
+                    {asking.across.length > 0 && ` ${String(asking.across.length)} more reach in from outside and stay.`}
                 </Alert>
             )}
 
@@ -669,7 +670,7 @@ export const TakeDesk = () => {
                 <Stack direction='row' alignItems='center' useFlexGap flexWrap='wrap' spacing={2} sx={{ mb: 1 }}>
                     <Stack direction='row' alignItems='center' spacing={1}>
                         <ToolLabel>Hear</ToolLabel>
-                        <ToolbarToggle tooltip='Play the roll under the voice' selected={withRoll} onChange={setWithRoll}>
+                        <ToolbarToggle tooltip='With the roll' selected={withRoll} onChange={setWithRoll}>
                             with the roll
                         </ToolbarToggle>
                     </Stack>
@@ -699,10 +700,11 @@ export const TakeDesk = () => {
                         {takes.map((held) => {
                             const has = sounds.has(held.sound);
                             const count = standingOf(calls, held).length;
-                            const label = `${barsOf(held.section)}${held.date ? ` · ${dateOf(held.date)}` : ''} · ${String(count)} ${count === 1 ? 'call' : 'calls'}`;
+                            // Set apart by space alone: the date holds commas of its own.
+                            const label = [barsOf(held.section), dateOf(held.date), `${String(count)} ${count === 1 ? 'call' : 'calls'}`].filter(Boolean);
                             return (
                                 <Stack key={held.id} direction='row' alignItems='center'>
-                                    <Tooltip title={has ? 'Call it up: its voice is read anew' : 'Its voice is not in the project'}>
+                                    <Tooltip title={has ? '' : 'Its voice is not in the project'}>
                                         <span>
                                             <Button
                                                 size='small'
@@ -711,11 +713,15 @@ export const TakeDesk = () => {
                                                 disabled={!has || !idle}
                                                 onClick={() => callUp(held)}
                                             >
-                                                {label}
+                                                <Box component='span' sx={{ display: 'inline-flex', columnGap: 1 }}>
+                                                    {label.map((part) => (
+                                                        <span key={part}>{part}</span>
+                                                    ))}
+                                                </Box>
                                             </Button>
                                         </span>
                                     </Tooltip>
-                                    <Tooltip title='Take it out, with its calls'>
+                                    <Tooltip title='Remove, with its calls'>
                                         <IconButton size='small' aria-label={`Remove the take over ${barsOf(held.section)}`} onClick={() => remove(held.id)}>
                                             <Close fontSize='small' />
                                         </IconButton>
@@ -743,16 +749,6 @@ export const TakeDesk = () => {
                     {report(take.result)}
                 </Box>
             )}
-
-            <Typography variant='body2' color='text.secondary' sx={{ maxWidth: '72ch', mt: 2 }}>
-                How it works: VocalTractLab sings the take over and over, adjusting its lung pressure, vocal folds
-                and lips each round until its copy matches the recording. Where the modelled effort grows, turns or
-                pauses for breath, one tempo and one dynamics call ends and the next begins; the effort also gives
-                the dynamics between the notes. The taps place the beat where no note sounds and within spread
-                chords. Everything else is fitted to the roll, and what the tempo and the dynamics leave is read as
-                rubato and accents. Written into the document, these are calls of the tempo, dynamics, rubato,
-                accentuation and arpeggiation desks, and can be edited there.
-            </Typography>
         </Box>
     );
 };

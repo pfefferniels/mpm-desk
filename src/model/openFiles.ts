@@ -47,7 +47,7 @@ export function planOpen<F extends { name: string }>(
     const unknown = files.filter((file) => kindOf(file.name) === undefined);
     if (unknown.length > 0)
         return {
-            problem: `Cannot open ${unknown.map((file) => file.name).join(', ')} — expected a .zip, .mei, .xml, .json or .mid.`,
+            problem: `Cannot open ${unknown.map((file) => file.name).join(', ')}. Open a .zip, .mei, .xml, .json or .mid file.`,
         };
 
     const of = (kind: Kind) => files.filter((file) => kindOf(file.name) === kind);

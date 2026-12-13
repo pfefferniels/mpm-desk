@@ -5,7 +5,7 @@ import { ScrollSyncProvider } from '../../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../../hooks/ZoomProvider';
 import { theme } from '../../../theme';
 import { DescribeRoll, type DescribeRollProps } from './DescribeRoll';
-import { RULER } from './geometry';
+import { RULER, TOP } from './geometry';
 import type { About, RollNote, RollRemark, Sounded } from './types';
 
 /**
@@ -300,14 +300,35 @@ describe('DescribeRoll draws the notes', () => {
 });
 
 describe('DescribeRoll writes the remarks', () => {
-    it('writes what is said of the whole piece over the roll, and the rest on it', () => {
-        const { one } = mount();
+    it('writes what is said of the whole piece on the roll as well, with an arrow after it, and no mark', () => {
+        const { one, all } = mount();
         for (const { text } of remarks) expect(screen.getByText(text)).toBeInTheDocument();
-        expect(screen.getByText('arpeggio throughout').closest('[data-layer="lanes"]')).not.toBeNull();
+        expect(screen.getByText('arpeggio throughout').closest('[data-said="all"]')).not.toBeNull();
         expect(screen.getByText('steady here').closest('[data-said="passage"]')).not.toBeNull();
-        expect(screen.getByText('steady here').closest('[data-layer="lanes"]')).toBeNull();
+        expect(all('[data-layer="lanes"]')).toHaveLength(0);
         expect(one('[data-remark="all"]').getAttribute('data-kind')).toBe('piece');
         expect(one('[data-remark="passage"]').getAttribute('data-kind')).toBe('span');
+        // It goes on past where it is written; nothing else does.
+        expect(one('[data-words="all"] [data-onward]').textContent).toBe(' →');
+        expect(all('[data-onward]')).toHaveLength(1);
+        expect(all('[data-remark="all"] [data-mark]')).toHaveLength(0);
+    });
+
+    it('writes what is said of the whole piece where it was written, and keeps it there', () => {
+        const at = { date: 2160, step: 30 };
+        const { wordsOf, one, boxOf } = mount({ remarks: [remark('there', 'from here on', whole), { ...remark('here', 'broader', whole), at }] });
+        // At the beat it was written at, four seconds in (its ground reaching a little before the
+        // words), and on the row it was written on: E4, five under the C5 that `a` is, two under `b`.
+        const here = wordsOf('here');
+        expect(here.x + 4).toBe(400);
+        const [a, b] = [boxOf('[data-note="a"]'), boxOf('[data-note="b"]')];
+        expect(here.cy).toBeCloseTo(a.cy + (5 * (a.cy - b.cy)) / 2, 6);
+        // Its words are kept to their own width: they do not follow the window along the roll.
+        const stretch = one<HTMLElement>('[data-said="here"]').style;
+        expect(Number.parseFloat(stretch.width)).toBeCloseTo(here.w, 6);
+        // One written at no place is written where the piece begins, under the ruler.
+        expect(wordsOf('there').x + 4).toBe(100);
+        expect(wordsOf('there').cy).toBe(TOP + 14);
     });
 
     it('holds a passage in a brace, a set of notes in a hull, and draws an arrow from note to note', () => {
@@ -329,7 +350,7 @@ describe('DescribeRoll writes the remarks', () => {
 
     it('writes the words of a mark over it, and no two in the same place', () => {
         const { wordsOf, one } = mount();
-        const grounds = ['passage', 'set', 'line'].map(wordsOf);
+        const grounds = ['all', 'passage', 'set', 'line'].map(wordsOf);
         for (const [i, a] of grounds.entries()) {
             for (const b of grounds.slice(i + 1)) {
                 expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false);
@@ -352,14 +373,14 @@ describe('DescribeRoll writes the remarks', () => {
         ];
         const { one, all } = mount({ remarks: states });
         // A badge where the expert asks back, and where something went wrong.
-        expect(one('[data-remark="asked"]').textContent).toBe('what do you mean?');
-        expect(one('[data-remark="wrong"]').textContent).toBe('cannot be done!');
-        expect(one('[data-remark="wrong"] circle').getAttribute('fill')).toBe(theme.palette.error.main);
-        expect(all('[data-remark="fine"] circle')).toHaveLength(0);
+        expect(one('[data-words="asked"]').textContent).toBe('what do you mean →?');
+        expect(one('[data-words="wrong"]').textContent).toBe('cannot be done →!');
+        expect(one('[data-words="wrong"] circle').getAttribute('fill')).toBe(theme.palette.error.main);
+        expect(all('[data-words="fine"] circle')).toHaveLength(0);
         // Struck through and pale when it is set aside.
         expect(screen.getByText('set aside').getAttribute('fill')).toBe(theme.palette.text.disabled);
-        expect(all('[data-remark="aside"] line')).toHaveLength(1);
-        expect(all('[data-remark="fine"] line')).toHaveLength(0);
+        expect(all('[data-words="aside"] line')).toHaveLength(1);
+        expect(all('[data-words="fine"] line')).toHaveLength(0);
         // Pulsing while it waits, its mark drawn all the same.
         expect(screen.getByText('being read')).toHaveClass('describe-roll-pending');
         expect(screen.getByText('as it should be')).not.toHaveClass('describe-roll-pending');
@@ -375,7 +396,7 @@ describe('DescribeRoll writes the remarks', () => {
 
     it('writes a long remark on one line and not all of it', () => {
         mount({ remarks: [remark('long', `one\ntwo ${'x'.repeat(80)}`, whole)] });
-        expect(screen.getByText(/^one two x+…$/).textContent).toHaveLength(63);
+        expect(screen.getByText(/^one two x+…$/).firstChild?.textContent).toHaveLength(63);
     });
 
     it('lights a remark: its words underlined, its notes left standing and the rest taken back', () => {
@@ -405,10 +426,9 @@ describe('DescribeRoll writes the remarks', () => {
         expect(one('[data-remark="all"]').getAttribute('data-lit')).toBe('true');
     });
 
-    it('holds the popover at the words of the lit remark, on the roll or over it', () => {
+    it('holds the popover at the words of the lit remark, whatever it is about', () => {
         const onRoll = mount({ lit: 'set', popover: <p>what came of it</p> });
         expect(onRoll.one('[data-held="popover"]').textContent).toBe('what came of it');
-        expect(onRoll.one('[data-held="popover"]').closest('[data-layer="lanes"]')).toBeNull();
         const over = mount({ lit: 'all', popover: <p>of the whole piece</p> });
         expect(over.all('[data-held="popover"]')).toHaveLength(1);
         expect(screen.getByText('of the whole piece')).toBeInTheDocument();
@@ -447,17 +467,33 @@ describe('DescribeRoll draws what is being described', () => {
     it('holds the pen at the selection', () => {
         const { one, all } = mount({ draft: passage, pen: <input aria-label="Your remark" /> });
         expect(screen.getByLabelText('Your remark').closest('[data-held="pen"]')).not.toBeNull();
-        expect(one('[data-held="pen"]').closest('[data-layer="lanes"]')).toBeNull();
+        expect(one('[data-held="pen"]').getAttribute('data-held')).toBe('pen');
         expect(all('[data-held="pen"]')).toHaveLength(1);
     });
 
-    it('holds the pen on the line that waits over the roll when the remark is about the whole piece', () => {
-        const { all } = mount({ draft: whole, pen: <input aria-label="Your remark" /> });
+    it('holds the pen where a remark about the whole piece is being written', () => {
+        const { all } = mount({ draft: whole, draftAt: { date: 2160, step: 30 }, pen: <input aria-label="Your remark" /> });
         expect(all('[data-held="pen"]')).toHaveLength(1);
         expect(all('[data-draft]')).toHaveLength(0);
         expect(all('[data-dim]')).toHaveLength(0);
-        // The line stops asking to be written on once it is being written on.
-        expect(screen.queryByText(/write here about the whole piece/)).toBeNull();
+    });
+
+    it('gives a remark about the whole piece begun at no place the first free line at the left of the view', () => {
+        const onPlace = vi.fn();
+        const { all } = mount({ draft: whole, onPlace, pen: <input aria-label="Your remark" /> });
+        // Where the piece begins, the window being at the start of the roll, and under the ruler,
+        // where nothing about the whole piece is written yet but `arpeggio throughout`.
+        expect(onPlace).toHaveBeenCalledTimes(1);
+        const [{ date, step }] = onPlace.mock.calls[0] as [{ date: number; step: number }];
+        expect(date).toBe(0);
+        const placed = mount({ remarks: [{ ...remark('new', 'written', whole), at: { date, step } }] });
+        expect(placed.wordsOf('new').cy).toBeCloseTo(TOP + 14 + 22, 0);
+        // Until it has a place its pen has none either.
+        expect(all('[data-held="pen"]')).toHaveLength(0);
+        // And a reader who may not write is given none.
+        const viewer = vi.fn();
+        mount({ draft: whole, onPlace: viewer, editable: false });
+        expect(viewer).not.toHaveBeenCalled();
     });
 
     it('lets a lit remark, not the selection, say which notes stand out', () => {
@@ -471,7 +507,7 @@ describe('DescribeRoll draws what is being described', () => {
 });
 
 describe('DescribeRoll reports gestures', () => {
-    const handlers = () => ({ onPick: vi.fn(), onStroke: vi.fn(), onRemark: vi.fn(), onHover: vi.fn(), onSeek: vi.fn() });
+    const handlers = () => ({ onPick: vi.fn(), onStroke: vi.fn(), onRemark: vi.fn(), onHover: vi.fn(), onSeek: vi.fn(), onBlank: vi.fn() });
     /** Paper with nothing on it: after the last note, between the staves. */
     const nowhere = { x: 800, y: 300 };
 
@@ -577,12 +613,21 @@ describe('DescribeRoll reports gestures', () => {
         for (const handler of Object.values(on)) expect(handler).not.toHaveBeenCalled();
     });
 
-    it('reports a click on nothing as a place to play from', () => {
+    it('reports a click on nothing as a place to write about the whole piece, and never as a place to play from', () => {
         const on = handlers();
         const { pointer } = mount(on);
         pointer.click(nowhere.x, nowhere.y);
-        expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(8000);
+        expect(on.onBlank).toHaveBeenCalledTimes(1);
+        const [at] = on.onBlank.mock.calls[0] as [{ date: number; step: number }];
+        // Eight seconds in is the eighth beat after the first, at a beat a second.
+        expect(at.date).toBe(5040);
+        // The line is the ruler's to set.
+        expect(on.onSeek).not.toHaveBeenCalled();
         expect(on.onPick).not.toHaveBeenCalled();
+        // What is written there is written where the click was.
+        const { wordsOf } = mount({ remarks: [{ ...remark('there', 'from here on', whole), at }] });
+        expect(wordsOf('there').x + 4).toBeCloseTo(nowhere.x, 6);
+        expect(wordsOf('there').cy).toBeCloseTo(nowhere.y, 0);
     });
 
     it('seeks from the ruler, and takes any stroke along it for a passage', () => {
@@ -590,6 +635,7 @@ describe('DescribeRoll reports gestures', () => {
         const { pointer, boxOf } = mount(on);
         pointer.click(150, 5);
         expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(1500);
+        expect(on.onBlank).not.toHaveBeenCalled();
         // Down the roll from the ruler, over where `a` is: still a passage, and no pick.
         const a = boxOf('[data-note="a"]');
         pointer.drag({ x: a.x - 10, y: 5 }, { x: a.x + 20, y: a.cy });
@@ -619,11 +665,12 @@ describe('DescribeRoll reports gestures', () => {
         expect(on.onSeek).not.toHaveBeenCalled();
     });
 
-    it('reports a click on a remark about the whole piece', () => {
+    it('reports a click on a remark about the whole piece, and not as a click on nothing', () => {
         const on = handlers();
         mount(on);
         fireEvent.click(screen.getByText('arpeggio throughout'));
         expect(on.onRemark).toHaveBeenCalledExactlyOnceWith('all');
+        expect(on.onBlank).not.toHaveBeenCalled();
     });
 
     it('reports the remark the pointer comes to rest on, once, and when it leaves', () => {
@@ -640,10 +687,10 @@ describe('DescribeRoll reports gestures', () => {
         fireEvent.pointerEnter(one('[data-words="line"]'));
         fireEvent.pointerLeave(one('[data-words="line"]'));
         expect(on.onHover.mock.calls).toEqual([['passage'], [null], ['line'], [null]]);
-        // Off the roll and on to what is written over it, and away.
+        // Off the roll and on to what is said of the whole piece, and away.
         fireEvent.pointerLeave(roll());
-        fireEvent.pointerMove(screen.getByText('arpeggio throughout'), { clientX: 20, clientY: 10 });
-        fireEvent.pointerLeave(one('[data-layer="lanes"]'));
+        fireEvent.pointerEnter(one('[data-words="all"]'));
+        fireEvent.pointerLeave(one('[data-words="all"]'));
         expect(on.onHover.mock.calls).toEqual([['passage'], [null], ['line'], [null], ['all'], [null]]);
     });
 
@@ -688,20 +735,6 @@ describe('DescribeRoll reports gestures', () => {
         expect(viewer.one('[data-pitch]').textContent).toBe('F♯3');
     });
 
-    it('reports a click on the line that waits over the roll as a remark about the whole piece', () => {
-        const on = handlers();
-        const { one } = mount(on);
-        expect(screen.getByText('write here about the whole piece…')).toBeInTheDocument();
-        fireEvent.click(one('[data-prompt] rect'));
-        expect(on.onStroke).toHaveBeenCalledExactlyOnceWith({ kind: 'piece', from: 0, to: 5760, notes: [] }, false);
-        expect(on.onRemark).not.toHaveBeenCalled();
-    });
-
-    it('says more on that line while nothing has been said yet', () => {
-        mount({ remarks: [] });
-        expect(screen.getByText(/write here about the whole piece, or drag across the notes/)).toBeInTheDocument();
-    });
-
     it('lets a finger tap but not draw, since a finger scrolls the roll', () => {
         const on = handlers();
         const { boxOf, pointer } = mount(on);
@@ -734,7 +767,7 @@ describe('DescribeRoll reports gestures', () => {
 });
 
 describe('DescribeRoll in the viewer', () => {
-    const handlers = () => ({ onPick: vi.fn(), onStroke: vi.fn(), onRemark: vi.fn(), onHover: vi.fn(), onSeek: vi.fn() });
+    const handlers = () => ({ onPick: vi.fn(), onStroke: vi.fn(), onRemark: vi.fn(), onHover: vi.fn(), onSeek: vi.fn(), onBlank: vi.fn() });
 
     it('draws the same roll', () => {
         const { all } = mount({ editable: false });
@@ -757,7 +790,7 @@ describe('DescribeRoll in the viewer', () => {
         expect(on.onPick).not.toHaveBeenCalled();
     });
 
-    it('still calls up a remark, says which one the pointer is on, and seeks', () => {
+    it('still calls up a remark, says which one the pointer is on, and seeks from the ruler', () => {
         const on = handlers();
         const { pointer, boxOf, one } = mount({ ...on, editable: false });
         fireEvent.pointerEnter(one('[data-words="passage"]'));
@@ -767,13 +800,12 @@ describe('DescribeRoll in the viewer', () => {
         pointer.click(band.cx, band.cy, undefined, one('[data-remark="passage"] rect'));
         expect(on.onHover).toHaveBeenCalledExactlyOnceWith('passage');
         expect(on.onRemark.mock.calls).toEqual([['passage'], ['all'], ['passage']]);
-        pointer.click(800, 300);
+        pointer.click(800, 5);
         expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(8000);
-    });
-
-    it('keeps no line waiting to be written on', () => {
-        const { all } = mount({ editable: false });
-        expect(all('[data-prompt]')).toHaveLength(0);
-        expect(screen.queryByText(/write here/)).toBeNull();
+        // A click on nothing is reported as one, and does not set the line: the desk puts away
+        // what is called up, and begins no remark for a reader who may not write.
+        pointer.click(800, 300);
+        expect(on.onBlank).toHaveBeenCalledTimes(1);
+        expect(on.onSeek).toHaveBeenCalledTimes(1);
     });
 });

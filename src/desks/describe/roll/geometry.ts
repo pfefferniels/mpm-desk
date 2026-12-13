@@ -1,4 +1,4 @@
-import { clamp, notationOf as notationOfPitched, rowOf, rowsOf, writtenOf, yOf, type Notation, type Reach, type Rows } from '../../pitch/rows';
+import { clamp, notationOf as notationOfPitched, rowsOf, writtenOf, yOf, type Notation, type Reach, type Rows } from '../../pitch/rows';
 import { accidentalOf } from '../../pitch/staff';
 import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './types';
 
@@ -10,8 +10,8 @@ import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './type
  * `ScrollSyncProvider` multiplies by. Down, it is a ruler, then room for what is written over the
  * notes, then the notes on their rows, then the pedals.
  *
- * The rows are the Desk's (`../../pitch/rows.ts`): a row is one staff position, where the notes are
- * drawn by their spelling, or one key, where they are drawn key by key.
+ * The rows are the Desk's (`../../pitch/rows.ts`): a row is one staff position, the notes being
+ * drawn by their spelling.
  */
 
 /** The ruler along the top: bar numbers, and the line under what has a described tempo. */
@@ -65,7 +65,7 @@ interface FrameOptions {
 export const frameOf = ({ height, pedalRows, reach }: FrameOptions): Frame => {
     const top = TOP;
     const bottom = height - 8 - pedalRows * (PEDAL + PEDAL_GAP);
-    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, spelled: true, reach, most: STAFF_STEP });
+    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, reach, most: STAFF_STEP });
     return {
         ...rows,
         top,
@@ -84,6 +84,12 @@ export const pedalRowsOf = ({ played, rendered }: RollPedals): { kind: PedalKind
             { kind: 'soft', label: 'u.c.' },
         ] as const
     ).filter(({ kind }) => played.some((press) => press.kind === kind) || rendered.some((move) => move.kind === kind));
+
+/**
+ * The staff position at a height of the roll, as a fraction where it falls between two rows: the
+ * inverse of `yOf`, and like it reaching past the rows above and below.
+ */
+export const stepAt = (frame: Frame, y: number): number => frame.high + 0.5 - (y - frame.first) / frame.rowHeight;
 
 /** The top of a pedal row, counted from the first under the notes. */
 export const pedalY = (frame: Frame, row: number): number => frame.bottom + 6 + row * (PEDAL + PEDAL_GAP);
@@ -134,9 +140,16 @@ export const TALLEST = 2.5;
  *
  * `gain` stretches the rise: at 2 a note at the loudest is twice as many units above the level.
  */
-export const tall = (frame: Frame, { level }: LoudnessScale, gain: number, velocity: number): number => {
+export const tall = (frame: Frame, scale: LoudnessScale, gain: number, velocity: number): number =>
+    frame.unit * tallness(scale, gain, velocity);
+
+/**
+ * How tall a note of this velocity is drawn, in units of a note at the recording's level — see
+ * {@link tall}. Apart from the frame, for a roll that lays out its rows otherwise, as Base Text's.
+ */
+export const tallness = ({ level }: LoudnessScale, gain: number, velocity: number): number => {
     const rise = Math.log2(Math.max(velocity, 1) / level) / Math.log2(Math.max(LOUDEST / level, 1.01));
-    return frame.unit * clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
+    return clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
 };
 
 /** Opacity of a note: the louder, the more solid. */
@@ -176,6 +189,13 @@ export const clockOf = (beats: readonly { date: number; ms: number }[]): ((date:
     const dates = beats.map((beat) => beat.date);
     const ms = beats.map((beat) => beat.ms);
     return (date) => along(dates, ms, date);
+};
+
+/** Where a moment of the recording falls in the score, as the beats place it: the inverse of `clockOf`. */
+export const datingOf = (beats: readonly { date: number; ms: number }[]): ((ms: number) => number) => {
+    const dates = beats.map((beat) => beat.date);
+    const ms = beats.map((beat) => beat.ms);
+    return (moment) => along(ms, dates, moment);
 };
 
 /** The last moment anything on the roll reaches. */
@@ -315,7 +335,7 @@ export const placeNotes = (notes: readonly RollNote[], notation: Notation, drawi
     const { signature } = notation;
     return notes.map((note) => {
         const place = writtenOf(notation, note);
-        const row = rowOf(frame, place);
+        const row = place.step;
         const now = rectOf(note.rendered, row, drawing);
         const was = rectOf(note.played, row, drawing);
         return {

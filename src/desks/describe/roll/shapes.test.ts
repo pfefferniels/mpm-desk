@@ -9,6 +9,7 @@ import {
     hullPath,
     LANE,
     lanesOf,
+    ONWARD,
     markOf,
     markPath,
     measurer,
@@ -16,6 +17,7 @@ import {
     seatAll,
     shown,
     softLine,
+    widthOfWords,
     type Mark,
     type Point,
 } from './shapes';
@@ -469,6 +471,10 @@ describe('markPath', () => {
         expect(markPath(mark, { y: 150 })).toBe(bracePath(100, 300, 150));
     });
 
+    it('draws nothing for words written about the whole piece', () => {
+        expect(markPath({ kind: 'pin', xa: 100, xb: 180, y: 50 }, { y: 50 })).toBe('');
+    });
+
     it('leaves a hull and an arrow on their notes, wherever their words went', () => {
         const rects = [{ x: 100, y: 100, w: 50, h: 10 }];
         expect(markPath({ kind: 'hull', rects, xa: 86, xb: 164, y: 85 }, { y: 20 })).toBe(hullPath(rects));
@@ -504,10 +510,37 @@ describe('seatAll', () => {
     it('leaves out what has no place on the roll', () => {
         expect(seatAll([written[2], written[4]], options(), bounds)).toEqual([]);
     });
+
+    it('seats words about the whole piece where they were written, first, and keeps the others off them', () => {
+        const alone = seatAll(written, options(), bounds);
+        const long = alone.find((seat) => seat.item === 'long')!;
+        // Written just where the long brace's words would go.
+        const pin = { item: 'pinned', x: long.spot.words!.x, y: long.spot.words!.y, width: 80 };
+        const seated = seatAll(written, options(), bounds, [pin]);
+        expect(seated.map((seat) => seat.item)).toEqual(['pinned', 'short', 'long', 'draft']);
+        expect(seated[0]).toEqual({
+            item: 'pinned',
+            mark: { kind: 'pin', xa: pin.x, xb: pin.x + 80, y: pin.y },
+            spot: { xa: pin.x, xb: pin.x + 80, y: pin.y, point: pin.y, words: { x: pin.x, y: pin.y } },
+            path: '',
+        });
+        // The brace goes over them rather than under them.
+        expect(seated[2].spot.words!.y).toBeLessThanOrEqual(pin.y - LANE);
+    });
+});
+
+describe('widthOfWords', () => {
+    const measure = (text: string) => text.length * 10;
+
+    it('takes in the arrow after what is said of the whole piece, and a badge', () => {
+        expect(widthOfWords(measure, { text: 'steady', state: 'done', about: about('span', 0, 720) })).toBe(60);
+        expect(widthOfWords(measure, { text: 'steady', state: 'done', about: about('piece', 0, 720) })).toBe(60 + ONWARD.length * 10);
+        expect(widthOfWords(measure, { text: 'steady', state: 'question', about: about('piece', 0, 720) })).toBe(60 + ONWARD.length * 10 + 20);
+    });
 });
 
 describe('lanesOf', () => {
-    it('writes the remarks about the whole piece one after another', () => {
+    it('writes the remarks about the whole piece written at no place one after another', () => {
         expect(lanesOf([100, 50], 8, 600)).toEqual({
             places: [
                 { x: 8, row: 0 },

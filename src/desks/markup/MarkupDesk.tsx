@@ -7,7 +7,7 @@ import {
     useState,
     type CSSProperties,
 } from 'react';
-import { Box, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { Download } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
@@ -16,9 +16,7 @@ import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import { ToolStatus } from '../../components/toolbar/ToolStatus';
 import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
 import { useCallSelection } from '../../hooks/CallSelection';
-import { useEditable } from '../../hooks/Editing';
 import { useWorkDocument } from '../../hooks/WorkDocument';
-import { publishedUrl } from '../../model/published';
 import { renderPerformance } from '../../utils/espressivo';
 import { documentSlug, downloadAsFile } from '../../utils/utils';
 import { indexMarkup } from './markupIndex';
@@ -27,11 +25,6 @@ import type { ViewProps } from '../TransformerViewProps';
 
 /** Which of the two documents is on screen. */
 type Pane = 'MPM' | 'MSM';
-
-/** Only where the pane is not the document the desk is named for. */
-const CAPTIONS: Partial<Record<Pane, string>> = {
-    MSM: 'The score with the recording laid on it: velocities and millisecond onsets as measured. Not the score-only document the MIDI render is given, which states no timing of its own.',
-};
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
@@ -120,7 +113,7 @@ const Row = memo(({ line, text, type, id, active, wrap, onOpen }: RowProps) => {
             data-line={line}
             {...(id !== undefined && {
                 'data-id': id,
-                title: `${id}\nOpen the desk that wrote this`,
+                title: id,
             })}
             {...(active && { 'data-active': '' })}
             onClick={id === undefined ? undefined : () => onOpen(id)}
@@ -150,7 +143,7 @@ Row.displayName = 'Row';
  * `primary`.
  *
  * The viewer has no Save. There the markup is where welte225.org publishes it, beside the other
- * three files, and the button's tooltip says so instead.
+ * three files.
  *
  * ## No find field
  *
@@ -167,8 +160,6 @@ Row.displayName = 'Row';
 export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
     const { metadata } = useWorkDocument();
     const { activeElements, callForElement, focusCall } = useCallSelection();
-    const editable = useEditable();
-
     const [pane, setPane] = useState<Pane>('MPM');
     const [wrap, setWrap] = useState(false);
     const [exported, setExported] = useState<'' | 'saved' | 'failed'>('');
@@ -182,7 +173,6 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
         [pane, performanceXml, msm],
     );
     const doc = useMemo(() => indexMarkup(source), [source]);
-    const caption = CAPTIONS[pane];
 
     const activeLines = useMemo(() => {
         const set = new Set<number>();
@@ -279,7 +269,6 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                         checked={wrap}
                         onChange={setWrap}
                         label='Wrap'
-                        tooltip='Break long lines instead of scrolling sideways'
                     />
                 </ToolGroup>
 
@@ -288,19 +277,15 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                         primary
                         icon={<Download fontSize='small' />}
                         label='Download MIDI'
-                        tooltip={`Render the performance to a MIDI file and save it. The markup itself is ${
-                            editable
-                                ? 'already in the archive Save writes'
-                                : `published at ${publishedUrl('performance')}`
-                        }.`}
+                        tooltip=''
                         onClick={downloadMidi}
                     >
                         Download MIDI
                     </ToolbarButton>
                     {/* A failed export has to say so, or it looks exactly like a successful
-                        one. */}
-                    <ToolStatus width={52} tone={exported === 'failed' ? 'warning' : 'default'}>
-                        {exported}
+                        one; a successful one the browser's download says already. */}
+                    <ToolStatus width={52} tone='warning'>
+                        {exported === 'failed' ? 'failed' : ''}
                     </ToolStatus>
                 </ToolGroup>
 
@@ -324,22 +309,6 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                     height: `calc(100dvh - ${APP_BAR_HEIGHT}px)`,
                 }}
             >
-                {caption !== undefined && (
-                    <Typography
-                        variant='caption'
-                        color='text.secondary'
-                        sx={{
-                            flexShrink: 0,
-                            px: 2,
-                            py: 0.75,
-                            borderBottom: 1,
-                            borderColor: 'divider',
-                        }}
-                    >
-                        {caption}
-                    </Typography>
-                )}
-
                 <Box
                     ref={viewRef}
                     sx={{

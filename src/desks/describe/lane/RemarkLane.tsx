@@ -185,7 +185,7 @@ const sameSet = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.l
 /** Has the expert made calls of it: then the describe desk is where it is changed. */
 const answered = (remark: Remark) => remark.steps.length > 0;
 
-const ANSWERED = 'The expert made calls of this remark: change it on the Describe desk';
+const ANSWERED = 'Change this remark on the Describe desk';
 
 interface RemarkLaneProps {
     /** The remark in hand, by id, and how it is taken up and let go. */
@@ -319,8 +319,8 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
     const show = (text: string, canUndo: boolean) => setToast((last) => ({ text, undo: canUndo, n: (last?.n ?? 0) + 1 }));
 
     const besides = (effects: Effects) => [
-        ...[...effects.moved.keys()].map((id) => `taken from “${remarks.find((remark) => remark.id === id)?.text ?? '?'}”`),
-        ...(effects.now ? [`now ${placeOf(effects.now, bars)}`] : []),
+        ...[...effects.moved.keys()].map((id) => `Taken from “${remarks.find((remark) => remark.id === id)?.text ?? '?'}”`),
+        ...(effects.now ? [`Now ${placeOf(effects.now, bars)}`] : []),
     ];
 
     /** Take a remark in hand: its calls are selected, unless something else is. */
@@ -337,7 +337,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         // Drawn nowhere: it is where the calls it is said of are.
         const edit = saidOf(migrated(calls), remarkCall(id, text, null, new Date().toISOString()), selection);
         replaceCalls(edit.remove, edit.add);
-        show([`Said of ${placeOf(place, bars)}`, ...besides(effects)].join(' · '), true);
+        show([`Said of ${placeOf(place, bars)}`, ...besides(effects)].join('. '), true);
         setInHand(id);
     };
 
@@ -348,7 +348,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         if (effects.fresh.length === 0) return;
         const edit = pointed(migrated(calls), id, { add: effects.fresh });
         replaceCalls(edit.remove, edit.add);
-        show([`Added ${counted(effects.fresh)} to “${target.text}”`, ...besides(effects)].join(' · '), true);
+        show([`Added ${counted(effects.fresh)} to “${target.text}”`, ...besides(effects)].join('. '), true);
         setInHand(id);
     };
 
@@ -372,7 +372,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         const edit = removed(migrated(calls), target.id);
         replaceCalls(edit.remove, edit.add);
         setInHand(null);
-        show(`Deleted “${target.text}” · its calls stay`, true);
+        show(`Deleted “${target.text}” but not its calls`, true);
     };
 
     const merge = (a: string, b: string) => {
@@ -382,7 +382,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
         setInHand(done.into);
         const [into] = remarksOf(done.edit.add.filter((call) => call.id === done.into));
         const place = into ? placeOfRemark(into, reaches, ground) : WHOLE_PIECE;
-        show(`Merged into one remark over ${placeOf(place, bars)} · Enter to reword it`, true);
+        show(`Merged into one remark over ${placeOf(place, bars)}`, true);
     };
 
     // ---- the pen ----
@@ -762,7 +762,7 @@ export const RemarkLane = ({ inHand, setInHand, desk, outcomes, alignment, tickT
                                         sx={{ px: 1.5, py: 0.5, fontFamily: WORDS_FAMILY, fontSize: 18 }}
                                     />
                                     {pen.mode === 'edit' && hand && (
-                                        <Tooltip title="Delete the remark; its calls stay">
+                                        <Tooltip title="Delete the remark">
                                             <IconButton
                                                 size="small"
                                                 aria-label="Delete the remark"

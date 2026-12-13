@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gutterOf, heightOf, nameOf, notationOf, octavesOf, pitchedOf, rowOf, rowsOf, writtenOf, yOf } from './rows';
+import { gutterOf, heightOf, nameOf, notationOf, octavesOf, pitchedOf, rowsOf, writtenOf, yOf } from './rows';
 
 /** Two hands that meet on middle C: C4 to A5, and F2 to C4, as the score spells them. */
 const piece = [
@@ -11,29 +11,26 @@ const piece = [
 const { reach } = notationOf(piece);
 
 describe('the rows of a roll', () => {
-    it('gives a row to every staff position the notes reach, by spelling, and to every key, key by key', () => {
-        expect(rowsOf({ top: 0, room: 400, spelled: true, reach })).toMatchObject({ low: 17, high: 40 });
-        expect(rowsOf({ top: 0, room: 400, spelled: false, reach })).toMatchObject({ low: 41, high: 81 });
-        // Some six rows in ten: a note three times as tall in the same height, for this piece.
-        expect(heightOf(reach, true, 1) / heightOf(reach, false, 1)).toBeCloseTo(24 / 41, 10);
+    it('gives a row to every staff position the notes reach', () => {
+        expect(rowsOf({ top: 0, room: 400, reach })).toMatchObject({ low: 17, high: 40 });
+        expect(heightOf(reach, 1)).toBe(24);
     });
 
     it('shares the room out among the rows, as tall as `most` allows, and what is left above and below', () => {
-        const rows = rowsOf({ top: 30, room: 480, spelled: true, reach, most: 12 });
+        const rows = rowsOf({ top: 30, room: 480, reach, most: 12 });
         expect(rows.rowHeight).toBe(12);
         expect(rows.pad).toBe((480 - 24 * 12) / 2);
         expect(yOf(rows, rows.high) - rows.rowHeight / 2).toBe(30 + rows.pad);
         expect(yOf(rows, rows.low) + rows.rowHeight / 2).toBeCloseTo(30 + 480 - rows.pad, 10);
         // Too little room, and the rows keep to `least` and run past it.
-        expect(rowsOf({ top: 0, room: 24, spelled: true, reach, least: 3 })).toMatchObject({ rowHeight: 3, pad: 0 });
+        expect(rowsOf({ top: 0, room: 24, reach, least: 3 })).toMatchObject({ rowHeight: 3, pad: 0 });
     });
 
-    it('puts a C sharp on the row of its C by spelling, and on the row over it key by key', () => {
+    it('puts a C sharp on the row of its C', () => {
         const notation = notationOf([...piece, { id: 'sharp', pitch: 61, letter: 'c', alter: 1 }]);
         const sharp = writtenOf(notation, { id: 'sharp', pitch: 61 });
         const c = writtenOf(notation, { id: 't-low', pitch: 60 });
-        expect(rowOf({ spelled: true }, sharp)).toBe(rowOf({ spelled: true }, c));
-        expect(rowOf({ spelled: false }, sharp)).toBe(rowOf({ spelled: false }, c) + 1);
+        expect(sharp.step).toBe(c.step);
     });
 
     it('spells a note it was never told of in the key', () => {
@@ -45,7 +42,7 @@ describe('the rows of a roll', () => {
     });
 
     it('names every C it runs a line under', () => {
-        expect(octavesOf(rowsOf({ top: 0, room: 400, spelled: true, reach })).map(({ name }) => name)).toEqual(['C3', 'C4', 'C5']);
+        expect(octavesOf(rowsOf({ top: 0, room: 400, reach })).map(({ name }) => name)).toEqual(['C3', 'C4', 'C5']);
     });
 });
 
@@ -61,13 +58,13 @@ describe('a note of the alignment', () => {
 });
 
 describe('the gutter beside a roll', () => {
-    it('is wide enough for the name of a C, and by spelling for the key signature as well', () => {
+    it('is wide enough for the name of a C, and for the key signature as well', () => {
         const sharps = notationOf(
             ['f', 'c', 'g', 'd', 'a', 'e', 'b'].map((letter, i) => ({ id: letter, pitch: [66, 61, 68, 63, 70, 65, 72][i]!, letter, alter: 1 })),
         ).signature;
         expect(sharps.size).toBe(7);
-        expect(gutterOf(false, sharps)).toBe(34);
-        expect(gutterOf(true, sharps)).toBeGreaterThan(34);
+        expect(gutterOf(new Map())).toBe(34);
+        expect(gutterOf(sharps)).toBeGreaterThan(34);
     });
 });
 

@@ -267,7 +267,7 @@ describe('the remark lane', () => {
         const [remark] = remarksOf(document_);
         expect(remark).toMatchObject({ id: 'r-1', pointsTo: ['tempo-1', 'tempo-2'], about: null });
         expect(stretchOf('r-1')).toEqual({ from: 0, to: 2160 });
-        expect(await screen.findByText(/^Added 1 tempo to “slower” · now/)).toBeTruthy();
+        expect(await screen.findByText(/^Added 1 tempo to “slower”\. Now/)).toBeTruthy();
     });
 
     it('offers no ends to drag: a remark is where its calls are', async () => {

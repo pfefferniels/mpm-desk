@@ -16,8 +16,8 @@ export interface Correction {
     call: Call;
     /** Which plot it is drawn on, and so in which list it stands. */
     plot: Plot;
-    /** What it does: `+5 velocity`, `−30 ms onset`, `Expand velocity 35 → 20, 54 → 46`. */
-    what: string;
+    /** What it does to what: `+5 velocity on 3 notes`, `Expand velocity 35 → 20, 54 → 46 on every note`. */
+    said: string;
     /**
      * The same, where the plot already says which property: `+5`, `−30 ms`, `35 → 20, 54 → 46`.
      * What the velocity plot writes on a correction's mark.
@@ -36,6 +36,12 @@ export interface Correction {
      */
     edit?: 'points' | 'change';
 }
+
+/** A correction in words, with the scope it was made on: `-6 velocity on 1 note in Part 2`. */
+export const saidOf = ({ said, scope }: Correction) => `${said}${scope ? ` in ${scope}` : ''}`;
+
+/** What editing a correction does, as a button or menu entry says it. */
+export const editLabel = (edit: 'points' | 'change') => (edit === 'points' ? 'Edit points' : 'Edit amount');
 
 const signed = (n: number) => `${n > 0 ? '+' : ''}${String(n)}`;
 
@@ -59,17 +65,21 @@ const reaches = (scope: Scope, part: Scope) =>
 const describeCorrection = (call: Call, part: Scope): Correction | undefined => {
     if (isCallOf('CorrectPedal')(call)) {
         const options = call.options;
-        const said = (what: string, about: string): Correction => ({
+        const correction = (what: string, about: string, said: string): Correction => ({
             call,
             plot: 'timing',
-            what,
+            said,
             amount: what,
             about,
         });
-        if ('remove' in options) return said('Remove a press', `pedal ${options.pedal}`);
-        if ('onsetMs' in options && typeof options.onsetMs === 'number')
-            return said(`Add a ${String(options.type)} press`, `at ${(options.onsetMs / 1000).toFixed(2)} s`);
-        return said('Redraw a pedal line', `pedal ${options.pedal}`);
+        const pedal = `pedal ${options.pedal}`;
+        if ('remove' in options) return correction('Remove a press', pedal, `Remove ${pedal}`);
+        if ('onsetMs' in options && typeof options.onsetMs === 'number') {
+            const what = `Add a ${String(options.type)} press`;
+            const at = `at ${(options.onsetMs / 1000).toFixed(2)} s`;
+            return correction(what, at, `${what} ${at}`);
+        }
+        return correction('Redraw a pedal line', pedal, `Redraw ${pedal}`);
     }
 
     if (!isCallOf('Modify')(call)) return undefined;
@@ -91,7 +101,7 @@ const describeCorrection = (call: Call, part: Scope): Correction | undefined => 
     return {
         call,
         plot: options.aspect === 'velocity' ? 'velocity' : 'timing',
-        what,
+        said: `${what} on ${about}`,
         amount,
         about,
         ...(scope !== part && { scope: scopeName(scope) }),

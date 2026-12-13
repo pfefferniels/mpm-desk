@@ -18,12 +18,12 @@ import { AGREED, AGREED_EDGE, struck } from './plot';
 
 /** The fills of a note's bars on the timing roll: one per reading, or one for all of them. */
 const fills = (container: HTMLElement, id: string) =>
-    [...container.querySelectorAll(`svg[data-plot="timing"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
+    [...container.querySelectorAll(`svg[data-plot="roll"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
 
 /**
- * What the desk holds after a click, read off the toolbar's own scope readout.
+ * What the desk holds after a click, read off the Make Choice dialog.
  *
- * The selection is component state and the readout is the only place it is said out loud, which
+ * The selection is component state and the dialog is the only place it is said out loud, which
  * makes it the honest thing to assert: it is what the user is told the choice will cover, and it
  * is built from the same `from`/`to` the call carries.
  */
@@ -178,12 +178,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         </EditingContext>,
     );
 
-    /**
-     * A note is drawn once per reading, so the first bar or dot carrying the id is as good as any:
-     * a bar on the timing roll, a dot on the velocity plot.
-     */
+    /** A note is drawn once per reading, or once for all of them, so the first bar carrying the id is as good as any. */
     const click = (id: string, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) => {
-        const mark = container.querySelector(`rect[data-id="${id}"], circle[data-id="${id}"]`);
+        const mark = container.querySelector(`rect[data-id="${id}"]`);
         if (!mark) throw new Error(`no note ${id} on the plot`);
         fireEvent.click(mark, modifiers);
     };
@@ -196,22 +193,27 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 
     /**
-     * In the toolbar, as the marks over the plot name notes too; and beside Make Choice, as the
-     * transport says what it plays in the same words.
+     * What Make Choice is for, as its dialog names it: `1 note`, or `sustain, ticks 720–1440`
+     * where it is a stretch of the pedalling. The roll marks it; the dialog is where it is said.
      */
-    const SCOPE = /notes?$|ticks \d|^whole piece$/;
-    const readouts = () => within(bar).queryAllByText(SCOPE).filter((found) => !found.closest('[aria-label="Hear"]'));
     const scope = () => {
-        const [only, ...more] = readouts();
-        if (!only || more.length > 0) throw new Error(`${String(readouts().length)} scope readouts in the toolbar`);
-        return only.textContent;
+        fireEvent.click(within(bar).getByRole('button', { name: 'Make Choice' }));
+        const dialog = screen.getByRole('dialog');
+        const [, about, aspect] = /For (.+), take the (\w+) from:/.exec(dialog.textContent ?? '') ?? [];
+        const pedals = within(dialog)
+            .queryAllByRole('checkbox')
+            .filter((box) => (box as HTMLInputElement).checked)
+            .map((box) => box.closest('label')?.textContent?.replace(/ pedal$/, '') ?? '');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        if (aspect !== 'pedalling') return about;
+        return `${pedals.length === 1 ? pedals[0] : 'pedals'}, ${about}`;
     };
-    const readout = () => readouts()[0] ?? null;
+    /** Whether the roll marks anything as the scope. */
+    const scoped = () => container.querySelector('[data-selected]') !== null;
 
-    const showPlot = (name: 'Velocity' | 'Timing') => fireEvent.click(within(bar).getByRole('button', { name }));
 
-    /** Make Choice, taking the reading named, and on the timing roll what the dialog is set to. */
-    const makeChoice = (reading: string, take?: 'Timing' | 'Pedalling') => {
+    /** Make Choice, taking the reading named, and what of it the dialog is set to. */
+    const makeChoice = (reading: string, take?: 'Velocity' | 'Timing' | 'Pedalling') => {
         fireEvent.click(within(bar).getByRole('button', { name: 'Make Choice' }));
         const dialog = within(screen.getByRole('dialog'));
         if (take) fireEvent.click(dialog.getByRole('button', { name: take }));
@@ -261,9 +263,6 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         return button as HTMLButtonElement;
     };
 
-    /** The dots drawn on the velocity plot, as `note/reading`, and those marked as taken. */
-    const dots = (selector = 'circle[data-source]') => bars(selector);
-
     return {
         container,
         bar,
@@ -271,10 +270,8 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         click,
         press,
         scope,
-        readout,
-        showPlot,
+        scoped,
         makeChoice,
-        dots,
         addTransformer,
         setActiveCallIds,
         onRemoveCalls,
@@ -328,19 +325,19 @@ describe('where a note is drawn down the roll', () => {
         // The roll is as tall as the box it is drawn in, which a page lays out and jsdom does not.
         const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
         try {
-            const { container, bar } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
+            const { container } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
 
             // The readings of the C differ: a bar each, one under the other.
             const [first, second] = spans(container, 'a');
             expect(first!.bottom).toBeLessThanOrEqual(second!.top);
             expect(first!.bottom - first!.top).toBeGreaterThan(4);
 
-            // Those of the C sharp agree: one bar, thinner than either of the C's, through the middle
-            // of the row the C's two stand about, with its sharp.
+            // Those of the C sharp agree in time: one bar, through the middle of the row the C's two
+            // stand about, with its sharp, and as tall as the first reading's C, struck as loud.
             const [sharp, ...more] = spans(container, 'b');
             expect(more).toEqual([]);
             expect(middle([sharp!])).toBeCloseTo(middle([first!, second!]), 6);
-            expect(sharp!.bottom - sharp!.top).toBeLessThan(first!.bottom - first!.top);
+            expect(sharp!.bottom - sharp!.top).toBeCloseTo(first!.bottom - first!.top, 6);
             // E a third, two rows, over the C.
             expect(container.querySelector('[data-accidental="b"]')?.textContent).toBe('\ue262');
             expect(container.querySelector('[data-accidental="a"]')).toBeNull();
@@ -351,11 +348,6 @@ describe('where a note is drawn down the roll', () => {
             expect(Math.max(...spans(container, 'c').map((span) => span.bottom))).toBeLessThan(first!.top);
             expect(Math.abs(octave('C4') - middle(spans(container, 'a')))).toBeLessThan(1);
             expect(Math.abs(octave('C5') - middle(spans(container, 'd')))).toBeLessThan(1);
-
-            // Key by key, the C sharp has a row of its own over the C, and no sharp.
-            fireEvent.click(within(bar).getByRole('button', { name: 'Notes by their spelling' }));
-            expect(middle(spans(container, 'b'))).toBeLessThan(Math.min(...spans(container, 'a').map((span) => span.top)));
-            expect(container.querySelector('[data-accidental]')).toBeNull();
         } finally {
             tall.mockRestore();
         }
@@ -420,10 +412,10 @@ describe('marking out what a choice covers', () => {
 
 describe('in the viewer', () => {
     it('makes no choice, and a click on a note scopes nothing', () => {
-        const { click, readout, addTransformer } = mount({ editable: false });
+        const { click, scoped, addTransformer } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Make Choice' })).toBeNull();
-        expect(readout()).toBeNull();
+        expect(scoped()).toBe(false);
 
         click('b');
 
@@ -508,8 +500,8 @@ describe('every reading, and what the chain took of each', () => {
         expect(bars()).toHaveLength(8);
         expect(taken()).toEqual([]);
         expect(choiceMarks()).toEqual([]);
-        // In the editor the empty lane says how a choice is made.
-        expect(container.querySelector('[data-choices]')?.textContent).toContain('Make Choice');
+        // In the editor the empty lane says there is none.
+        expect(container.querySelector('[data-choices]')?.textContent).toBe('No choice yet');
     });
 
     it('marks no lane of choices in the viewer where there is none', () => {
@@ -530,8 +522,8 @@ describe('every reading, and what the chain took of each', () => {
             'aria-label',
             'rec1, preferred for velocity, timing and pedalling over the whole piece',
         );
-        // The roll's label names what of the reading it takes that the roll shows.
-        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1 · timing, pedalling');
+        // The label over the roll names what of the reading it takes.
+        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1: velocity, timing and pedalling');
     });
 
     it('says a narrower choice by its range, and takes the reading there alone', () => {
@@ -550,21 +542,18 @@ describe('every reading, and what the chain took of each', () => {
         expect(taken()).toEqual(['d/rec2']);
     });
 
-    it('marks what a split choice takes from each reading on the plot that shows it', () => {
-        const { taken, choiceMarks, choiceMark, showPlot } = mount({
+    it('marks what a split choice takes from each reading, a mark to each', () => {
+        const { taken, choiceMarks, choiceMark } = mount({
             choices: [{ velocity: 'rec2', timing: 'rec1', pedalling: 'rec1' }],
         });
 
-        expect(choiceMarks()).toEqual(['choice/rec1']);
+        expect(choiceMarks()).toEqual(['choice/rec2', 'choice/rec1']);
         expect(choiceMark('choice', 'rec1').getAttribute('aria-label')).toBe(
             'rec1, preferred for timing and pedalling over the whole piece',
         );
+        expect(choiceMark('choice', 'rec2').getAttribute('aria-label')).toBe('rec2, preferred for velocity over the whole piece');
         // The row kept is the timing reading's, carrying the other's velocity.
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
-
-        showPlot('Velocity');
-        expect(choiceMarks()).toEqual(['choice/rec2']);
-        expect(choiceMark('choice', 'rec2').getAttribute('aria-label')).toBe('rec2, preferred for velocity over the whole piece');
     });
 
     /**
@@ -630,87 +619,79 @@ describe('every reading, and what the chain took of each', () => {
 });
 
 /**
- * Two plots, as on the corrections desk: the velocity on the score's time, where every reading of a
- * note stands at its date and the readings differ only in height, and the timing on the
- * recording's, with the pedalling beneath. The plot a choice is made from says what it takes.
+ * One roll for the velocity, the timing and the pedalling: each bar as tall as its reading strikes
+ * the note loud, and beside the bars, by how many steps a reading strikes it louder or softer than
+ * the others, the fainter the fewer.
  */
-describe('a plot for the velocity and one for the timing', () => {
-    it('opens on the timing, and draws a dot per reading of each note on the velocity plot', () => {
-        const { container, showPlot, dots } = mount();
+describe('how loud each reading strikes a note', () => {
+    /** What is written beside a note's bars, as `reading figure`, and how strongly. */
+    const figures = (container: HTMLElement, id: string) =>
+        [...container.querySelectorAll(`text[data-figure="${id}"]`)].map((text) => ({
+            written: `${text.getAttribute('data-source') ?? ''} ${text.textContent ?? ''}`,
+            opacity: Number(text.getAttribute('opacity')),
+        }));
+    const heights = (container: HTMLElement, id: string) =>
+        [...container.querySelectorAll(`svg[data-plot="roll"] rect[data-id="${id}"]`)].map((bar) => Number(bar.getAttribute('height')));
 
-        expect(container.querySelector('svg[data-plot="timing"]')).not.toBeNull();
-        showPlot('Velocity');
-        expect(container.querySelector('svg[data-plot="velocity"]')).not.toBeNull();
-        expect(dots()).toHaveLength(8);
-        // At the note's date, not where either reading struck it: the two dots of a note stand
-        // side by side at one place, a few pixels apart, and differ in height.
-        const [first, second] = [...container.querySelectorAll('circle[data-id="b"]')];
-        expect(Math.abs(Number(first?.getAttribute('cx')) - Number(second?.getAttribute('cx')))).toBeLessThan(10);
-        expect(first?.getAttribute('cy')).not.toBe(second?.getAttribute('cy'));
+    it('draws each bar as tall as its reading strikes the note loud', () => {
+        const { container } = mount({ moved: { 'a/rec2': { onset: 100 } }, velocities: { 'b/rec2': 64 } });
+
+        // rec2 strikes the A louder than rec1 does.
+        const [soft, loud] = heights(container, 'a');
+        expect(loud).toBeGreaterThan(soft!);
+        // The one bar of B as tall as either reading's, which strike it alike.
+        expect(heights(container, 'b')).toEqual([soft]);
     });
 
-    it('joins the readings of a note dot to dot, wherever each stands', () => {
-        const { container, showPlot } = mount();
+    it('writes beside a note how many steps louder or softer a reading strikes it, the fainter the fewer', () => {
+        const { container } = mount({ velocities: { 'b/rec2': 65, 'c/rec2': 64 } });
 
-        showPlot('Velocity');
-        // `rec1` stands left of `rec2` and is the softer: the left dot is the lower one, so a line
-        // with one dot's x and the other's y at each end would cross between them, touching neither.
-        const centres = [...container.querySelectorAll('g[data-note="b"] circle[data-source]')]
-            .map((dot) => `${dot.getAttribute('cx') ?? ''},${dot.getAttribute('cy') ?? ''}`);
-        const line = container.querySelector('g[data-note="b"] polyline');
-        expect(line?.getAttribute('points')?.split(' ').toSorted()).toEqual(centres.toSorted());
+        expect(figures(container, 'a')).toEqual([{ written: 'rec2 +16', opacity: 1 }]);
+        expect(figures(container, 'b')).toEqual([{ written: 'rec2 +1', opacity: 0.15 }]);
+        // Nothing where they strike it alike.
+        expect(figures(container, 'c')).toEqual([]);
+        // In the reading's colour, on the one grey bar.
+        expect(container.querySelector('text[data-figure="b"]')).toHaveAttribute('fill', '#3cb44b');
     });
 
-    it('marks the velocity taken on the one plot and the timing taken on the other', () => {
-        const { showPlot, dots, taken, choiceMarks } = mount({
-            choices: [{ prefer: 'rec2', aspect: 'velocity' }, { prefer: 'rec1', aspect: 'timing' }],
-        });
+    it('says of the one bar for all how loud each reading strikes the note', () => {
+        const { container } = mount({ velocities: { 'b/rec2': 64 } });
 
-        expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
-        expect(choiceMarks()).toEqual(['choice2/rec1']);
-        showPlot('Velocity');
-        expect(dots('circle[data-taken]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(choiceMarks()).toEqual(['choice/rec2']);
+        expect(container.querySelector('rect[data-id="a"] title')?.textContent).toBe('rec1 and rec2, alike in time, velocity 64 in rec1, 80 in rec2 (+16)');
+        expect(container.querySelector('rect[data-id="b"] title')?.textContent).toBe('rec1 and rec2, alike, velocity 64');
     });
 
-    it('leaves every reading’s timing standing after a choice of the velocity alone', () => {
-        const { taken, showPlot, dots } = mount({ choices: [{ prefer: 'rec2', aspect: 'velocity' }] });
+    it('counts from the reading whose velocity was taken, and strikes the velocity of the one set aside', () => {
+        const { container, taken } = mount({ choices: [{ prefer: 'rec2', aspect: 'velocity' }], moved: { 'd/rec2': { onset: 100 } } });
 
+        expect(figures(container, 'a')).toEqual([{ written: 'rec1 −16', opacity: 1 }]);
+        // In no brackets: once a velocity is taken, every figure is of a reading set aside.
+        expect(container.querySelector('[data-bracketed]')).toBeNull();
+        // The timing still counted from the first reading, none having been taken.
+        expect(container.querySelector('rect[data-id="d"][data-source="rec1"] title')?.textContent).toBe(
+            `rec1, ${struck('velocity 64 (−16)')}`,
+        );
+        expect(container.querySelector('rect[data-id="d"][data-source="rec2"] title')?.textContent).toBe(
+            'rec2, onset +100 ms, length ±0 ms, velocity 80',
+        );
+        // And leaves every reading's timing standing.
         expect(taken()).toEqual([]);
-        showPlot('Velocity');
-        expect(dots('circle[data-taken]')).toHaveLength(4);
     });
 
-    it('opens on the velocity where the choice selected is one of the velocity', () => {
-        const { container } = mount({
-            editable: false,
-            choices: [{ prefer: 'rec2', aspect: 'velocity' }],
-            selected: { ids: ['choice'], outcomes: [] },
-        });
+    it('counts from the reading whose timing was taken while no velocity has been', () => {
+        const { container } = mount({ choices: [{ prefer: 'rec2', aspect: 'timing' }, { prefer: 'rec1', aspect: 'velocity' }] });
 
-        expect(container.querySelector('svg[data-plot="velocity"]')).not.toBeNull();
-    });
-
-    it('scopes a choice from a dot as from a bar, and keeps it across the switch', () => {
-        const { click, scope, showPlot, container } = mount();
-
-        showPlot('Velocity');
-        click('b');
-        click('c', { shiftKey: true });
-        expect(scope()).toBe('ticks 720–1440');
-        showPlot('Timing');
-        expect(scope()).toBe('ticks 720–1440');
-        expect([...container.querySelectorAll('g[data-selected]')].map((g) => g.getAttribute('data-note'))).toEqual(['b', 'c']);
+        // The timing of rec2, and the velocity of rec1, so that rec2's is the one written.
+        expect(figures(container, 'a')).toEqual([{ written: 'rec2 +16', opacity: 1 }]);
     });
 });
 
 describe('the choice the dialog makes', () => {
-    it('takes the velocity of what was clicked on the velocity plot', () => {
-        const { click, showPlot, makeChoice } = mount();
+    it('takes the velocity of what was clicked, where the dialog is switched to it', () => {
+        const { click, makeChoice } = mount();
 
-        showPlot('Velocity');
         click('b');
-        expect(makeChoice('rec2')).toEqual({ scope: 'global', noteIDs: ['b'], prefer: 'rec2', aspect: 'velocity' });
+        expect(makeChoice('rec2', 'Velocity')).toEqual({ scope: 'global', noteIDs: ['b'], prefer: 'rec2', aspect: 'velocity' });
     });
 
     it('takes the timing of the whole piece where nothing is clicked on the roll', () => {
@@ -798,12 +779,12 @@ describe('the pedalling, press by press', () => {
     });
 
     it('lets the viewer read the presses but scope nothing with them', () => {
-        const { container, readout } = mount({ editable: false, pedals: lanes() });
+        const { container, scoped } = mount({ editable: false, pedals: lanes() });
 
         const bar = container.querySelector('rect[data-press="p1"][data-source="rec1"]');
         expect(bar?.querySelector('title')?.textContent).toBe('rec1, sustain pedal');
         fireEvent.click(bar!);
-        expect(readout()).toBeNull();
+        expect(scoped()).toBe(false);
     });
 });
 
@@ -826,7 +807,7 @@ describe('what a choice set aside, in brackets', () => {
         });
 
         expect(bars('rect[data-set-aside]')).toEqual(['a/rec2', 'b/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="timing"] [data-bracketed]')).toHaveLength(2);
+        expect(container.querySelectorAll('svg[data-plot="roll"] [data-bracketed]')).toHaveLength(2);
         // One bar for both readings sets neither aside.
         expect(container.querySelector('g[data-note="c"] [data-bracketed]')).toBeNull();
         expect(container.querySelector('rect[data-set-aside]')?.getAttribute('stroke-dasharray')).toBe('none');
@@ -834,9 +815,10 @@ describe('what a choice set aside, in brackets', () => {
         const strokeOf = (id: string) =>
             container.querySelector(`g[data-note="${id}"] [data-bracketed]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
-        expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}`);
-        // The reading taken is the one not struck, and says nothing more.
-        expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1');
+        // The velocity with it, since a choice for the piece takes the velocity of the reading too.
+        expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}, ${struck('velocity 80 (+16)')}`);
+        // The reading taken is the one not struck, and says nothing more than how loud it is.
+        expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1, velocity 64');
     });
 
     it('sets the brace clear of the bracket before the earliest bar', () => {
@@ -891,24 +873,11 @@ describe('what a choice set aside, in brackets', () => {
     });
 
     it('brackets nothing while the readings still stand', () => {
-        const { container, bars, showPlot } = mount();
+        const { container, bars } = mount({ moved: { 'b/rec2': { onset: 30 } } });
 
         expect(bars('rect[data-set-aside]')).toEqual([]);
-        showPlot('Velocity');
         expect(container.querySelector('[data-bracketed]')).toBeNull();
-        expect(tooltip(container, 'circle', 'b', 'rec2')).toBe('rec2, velocity 80');
-    });
-
-    it('brackets the dots of a reading whose velocity was set aside', () => {
-        const { container, dots, showPlot } = mount({ choices: [{ prefer: 'rec1', aspect: 'velocity' }] });
-
-        showPlot('Velocity');
-        expect(dots('circle[data-set-aside]')).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
-        expect(container.querySelectorAll('svg[data-plot="velocity"] [data-bracketed]')).toHaveLength(4);
-        // Filled as any other, rather than hollow: the brackets are what say it.
-        expect(container.querySelector('circle[data-set-aside]')?.getAttribute('fill')).not.toBe('white');
-        expect(tooltip(container, 'circle', 'b', 'rec2')).toBe(`rec2, ${struck('velocity 80 (+16)')}`);
-        expect(tooltip(container, 'circle', 'b', 'rec1')).toBe('rec1, velocity 64');
+        expect(tooltip(container, 'rect', 'b', 'rec2')).toBe('rec2, onset +30 ms, length ±0 ms, velocity 80 (+16)');
     });
 
     it('brackets each press set aside, and no other', () => {
@@ -1018,7 +987,9 @@ describe('what differs between the readings', () => {
     it('says of the one bar which readings it stands for, and marks which was taken', () => {
         const { container, taken } = mount({ choices: [{ prefer: 'rec2', aspect: 'timing' }] });
 
-        expect(container.querySelector('rect[data-id="a"] title')?.textContent).toBe('rec1 and rec2, alike');
+        expect(container.querySelector('rect[data-id="a"] title')?.textContent).toBe(
+            `rec1 and rec2, alike in time, velocity ${struck('64 in rec1 (−16)')}, 80 in rec2`,
+        );
         expect(taken()).toEqual(['a/rec2', 'b/rec2', 'c/rec2', 'd/rec2']);
     });
 
@@ -1038,10 +1009,10 @@ describe('what differs between the readings', () => {
         const { container } = mount({ moved });
 
         expect(container.querySelector('rect[data-id="d"][data-source="rec2"] title')?.textContent).toBe(
-            'rec2, onset +100 ms, length ±0 ms',
+            'rec2, onset +100 ms, length ±0 ms, velocity 80 (+16)',
         );
         expect(container.querySelector('rect[data-id="a"][data-source="rec2"] title')?.textContent).toBe(
-            'rec2, onset ±0 ms, length +60 ms',
+            'rec2, onset ±0 ms, length +60 ms, velocity 80 (+16)',
         );
     });
 
@@ -1049,18 +1020,14 @@ describe('what differs between the readings', () => {
         const { container } = mount({ moved, choices: [{ prefer: 'rec2', aspect: 'timing' }] });
 
         expect(container.querySelector('rect[data-id="d"][data-source="rec1"] title')?.textContent).toBe(
-            `rec1, ${struck('onset −100 ms, length ±0 ms')}`,
+            `rec1, ${struck('onset −100 ms, length ±0 ms')}, ${struck('velocity 64 (−16)')}`,
         );
     });
 
-    it('draws the bars of a note the readings differ on tall and braced, and the one bar of a note they agree on thin', () => {
+    it('braces the bars of a note the readings differ on, as tall as they are', () => {
         const { container } = mount({ moved });
-        const heights = (id: string) =>
-            [...container.querySelectorAll(`svg[data-plot="timing"] rect[data-id="${id}"]`)].map((bar) => Number(bar.getAttribute('height')));
 
-        const [agreed] = heights('b');
-        expect(heights('d')).toHaveLength(2);
-        for (const height of heights('d')) expect(height).toBeGreaterThan(2 * agreed!);
+        expect(container.querySelectorAll('svg[data-plot="roll"] rect[data-id="d"]')).toHaveLength(2);
         // The brace is as tall as the bars it holds.
         const brace = container.querySelector('g[data-note="d"] path[data-brace]')?.getAttribute('d') ?? '';
         const ys = [...brace.matchAll(/M [\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
@@ -1068,7 +1035,7 @@ describe('what differs between the readings', () => {
         expect(Math.min(...ys)).toBeCloseTo(Math.min(...bars), 6);
     });
 
-    it('takes a click anywhere on the row of the one bar, thin as it is', () => {
+    it('takes a click anywhere on the row of the one bar, however soft and so thin it is', () => {
         const { container, scope } = mount({ moved });
 
         const row = container.querySelector('g[data-note="b"] rect[fill="transparent"]');
@@ -1145,7 +1112,7 @@ describe('what differs between the readings', () => {
     it('goes from one place to the next, and round again', () => {
         const { container, bar } = mount({ moved });
         const toolbar = within(bar);
-        const roll = container.querySelector('svg[data-plot="timing"]')!.parentElement!;
+        const roll = container.querySelector('svg[data-plot="roll"]')!.parentElement!;
         const next = () => fireEvent.click(toolbar.getByRole('button', { name: 'Next difference' }));
         const at = () => container.querySelector('rect[data-at]')?.getAttribute('data-place');
 
@@ -1165,69 +1132,21 @@ describe('what differs between the readings', () => {
         expect(at()).toBe('1');
     });
 
+    it('goes there on ] and back on [', () => {
+        const { container } = mount({ moved });
+        const at = () => container.querySelector('rect[data-at]')?.getAttribute('data-place');
+
+        fireEvent.keyDown(document, { key: ']', code: 'BracketRight' });
+        fireEvent.keyDown(document, { key: ']', code: 'BracketRight' });
+        expect(at()).toBe('1');
+        fireEvent.keyDown(document, { key: '[', code: 'BracketLeft' });
+        expect(at()).toBe('0');
+    });
+
     it('has nowhere to go where the readings agree throughout', () => {
         const { container, bar } = mount();
 
         expect(within(bar).getByRole('button', { name: 'Next difference' })).toBeDisabled();
         expect(container.querySelectorAll('rect[data-place]')).toHaveLength(0);
-    });
-});
-
-/**
- * The velocity plot drawn as the roll is: grey where every reading strikes a note at one velocity,
- * and in the readings' colours where they do not, so that the colours are where there is something
- * to choose.
- */
-describe('the velocities the readings strike alike', () => {
-    /** The fills of a note's dots on the velocity plot: one per reading, or one for all of them. */
-    const dotFills = (container: HTMLElement, id: string) =>
-        [...container.querySelectorAll(`svg[data-plot="velocity"] circle[data-id="${id}"]`)].map((dot) => dot.getAttribute('fill'));
-
-    it('draws a note every reading strikes at one velocity as one grey dot, and one they differ on a dot each in colour', () => {
-        const { container, showPlot, dots } = mount({ velocities: { 'b/rec2': 64 } });
-
-        showPlot('Velocity');
-        expect(dotFills(container, 'b')).toEqual([AGREED]);
-        expect(container.querySelector('circle[data-id="b"]')).toHaveAttribute('data-readings', 'rec1 rec2');
-        expect(container.querySelector('circle[data-id="b"] title')?.textContent).toBe('rec1 and rec2, alike, velocity 64');
-        // Nothing to join.
-        expect(container.querySelector('g[data-note="b"] polyline')).toBeNull();
-        expect(dotFills(container, 'c')).toEqual(['#e6194B', '#3cb44b']);
-        expect([...container.querySelectorAll('svg[data-plot="velocity"] g[data-differs]')].map((g) => g.getAttribute('data-note'))).toEqual(['a', 'c', 'd']);
-        // Every reading still drawn, the one dot standing for both.
-        expect(dots('circle[data-source], circle[data-readings]')).toHaveLength(8);
-    });
-
-    it('takes a velocity one step apart for a difference', () => {
-        const { container, showPlot } = mount({ velocities: { 'b/rec2': 65 } });
-
-        showPlot('Velocity');
-        expect(dotFills(container, 'b')).toEqual(['#e6194B', '#3cb44b']);
-    });
-
-    it('marks which reading the one dot was taken from, edged no more than the grey around it', () => {
-        const { container, showPlot } = mount({ velocities: { 'b/rec2': 64 }, choices: [{ prefer: 'rec2', aspect: 'velocity' }] });
-
-        showPlot('Velocity');
-        const dot = container.querySelector('circle[data-id="b"]');
-        expect(dot).toHaveAttribute('data-taken', 'rec2');
-        expect(dot).toHaveAttribute('stroke', AGREED);
-        expect(container.querySelector('g[data-note="b"] [data-bracketed]')).toBeNull();
-        // Where they differ, the one taken is edged in black and the other bracketed.
-        expect(container.querySelector('circle[data-id="c"][data-source="rec2"]')).toHaveAttribute('stroke', 'black');
-        expect(container.querySelector('g[data-note="c"] [data-bracketed]')).not.toBeNull();
-    });
-
-    it('keeps a dot for each reading where they strike the note alike from different symbols, grey until hovered', () => {
-        const { container, showPlot } = mount({
-            editable: false,
-            velocities: { 'b/rec2': 64 },
-            symbols: { 'b/rec1': 'https://example.org/symbol_b1', 'b/rec2': 'https://example.org/symbol_b2' },
-        });
-
-        showPlot('Velocity');
-        expect(dotFills(container, 'b')).toEqual([AGREED, AGREED]);
-        fireEvent.mouseEnter(container.querySelector('svg[data-plot="velocity"] g[data-note="b"]')!);
-        expect(dotFills(container, 'b')).toEqual(['#e6194B', '#3cb44b']);
     });
 });

@@ -69,7 +69,7 @@ export const PressBox = ({ pedal, line, y, stretchX, evidence = false, picked = 
                 onMouseLeave={onPick ? () => setHovered(false) : undefined}
                 onClick={onPick ? () => onPick(pedal) : undefined}
             >
-                <title>{`${onPick ? 'pick ' : ''}${pedal.type} @${String(Math.round(from))}`}</title>
+                <title>{`${pedal.type} @${String(Math.round(from))}`}</title>
             </rect>
         </g>
     )

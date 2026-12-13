@@ -93,7 +93,7 @@ export const AccentuationDialog = ({ open, onClose, cell, scaleTolerance: initia
                     </div>
 
                     <div>
-                        <Typography gutterBottom>Loop Tolerance (max. scale difference)</Typography>
+                        <Typography gutterBottom>Loop Tolerance</Typography>
                         <Slider
                             value={scaleTolerance}
                             onChange={(_, value) => setScaleTolerance(value as number)}

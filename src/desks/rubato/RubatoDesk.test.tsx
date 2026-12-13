@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Alignment, type AlignedNote } from '../../fitting/alignment';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -219,6 +219,17 @@ describe('marking a frame', () => {
         expect(insertButton()).toBeDisabled();
         expect(document.querySelector('g.pendingFrame line')?.getAttribute('x1'))
             .toBe(String(at(1440)));
+    });
+
+    it('lets go of the frame on Escape', () => {
+        mount();
+
+        pointAt(at(400), 'click');
+        pointAt(at(1120), 'click');
+        fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
+
+        expect(document.querySelector('g.pendingFrame')).toBeNull();
+        expect(insertButton()).toBeDisabled();
     });
 });
 

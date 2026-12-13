@@ -15,6 +15,7 @@ import type { Scope } from "../TransformerViewProps"
 import { useEditable } from "../../hooks/Editing"
 import { useFollowBack } from "../../hooks/FollowBack"
 import { EVIDENCE_COLOUR } from "../evidence"
+import { useCallMenu } from "../../components/CallMenu"
 
 export type SkylineMode = 'split' | 'draw' | undefined
 
@@ -71,6 +72,7 @@ const noEvidence: ReadonlySet<number> = new Set()
  */
 export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLine, tickToSeconds, stretchX, stretchY, mode, onSplit, onToggleSplitMode, onPlaySegment, onStopSegment, activeElements, onActivateElement, committedTempos, silentOnsets, msm, onPlayTempo, onStopTempo, committedTempoMidis, evidenceDates = noEvidence }: SkylineProps) {
   const editable = useEditable()
+  const { forElement } = useCallMenu()
   const { follow } = useFollowBack()
   const [, setHoveredKey] = useState<string>()
   const [drawStart, setDrawStart] = useState<{ x: number, y: number }>()
@@ -337,17 +339,18 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
           const id = t.id
 
           return (
-            <TempoLine
-              key={`tempo_${i}`}
-              tempo={t}
-              startTime={startTime || 0}
-              stretchX={stretchX}
-              stretchY={stretchY}
-              active={id !== undefined && activeElements?.includes(id)}
-              onClick={onActivateElement && id !== undefined ? () => onActivateElement(id) : undefined}
-              onMouseEnter={onPlayTempo ? () => onPlayTempo(committedTempoMidis[i]) : undefined}
-              onMouseLeave={onStopTempo}
-            />
+            <g key={`tempo_${i}`} onContextMenu={forElement(id)}>
+              <TempoLine
+                tempo={t}
+                startTime={startTime || 0}
+                stretchX={stretchX}
+                stretchY={stretchY}
+                active={id !== undefined && activeElements?.includes(id)}
+                onClick={onActivateElement && id !== undefined ? () => onActivateElement(id) : undefined}
+                onMouseEnter={onPlayTempo ? () => onPlayTempo(committedTempoMidis[i]) : undefined}
+                onMouseLeave={onStopTempo}
+              />
+            </g>
           )
         })}
       </g>
