@@ -54,8 +54,7 @@ export interface DocumentFacts {
      *
      * A count of notes rather than of the rows they are spread over, so it says the same thing
      * whether the document holds two takes or three. Notes only: a pedal on several readings
-     * arrives with notes on several readings, and mixing the two kinds into one number would make
-     * the message it appears in unsayable.
+     * arrives with notes on several readings.
      */
     unchosen: number;
 }
@@ -249,7 +248,7 @@ const allOf =
  * The voices desk is the one gated over a surface that is not blank; its entry says why.
  */
 const needsRecording: Prerequisite = ({ aligned }) =>
-    aligned > 0 ? undefined : 'No recording is aligned yet. Align one first.';
+    aligned > 0 ? undefined : 'Align a recording first.';
 
 /**
  * The two desks whose subject is where the recording falls on the *tick* grid.
@@ -263,7 +262,7 @@ const needsRecording: Prerequisite = ({ aligned }) =>
  * and still measures, and its unit dialog disables the other three meanwhile.
  */
 const needsTempo: Prerequisite = ({ tempos }) =>
-    tempos > 0 ? undefined : 'No tempo yet. Draw one on the tempo desk first.';
+    tempos > 0 ? undefined : 'Draw a tempo first.';
 
 /**
  * Every desk that fits *from* the recording wants to know which recording it is fitting.
@@ -282,9 +281,7 @@ const needsTempo: Prerequisite = ({ tempos }) =>
  * corrections desk edits the recording itself.
  */
 const needsChoice: Prerequisite = ({ unchosen }) =>
-    unchosen === 0
-        ? undefined
-        : `${unchosen} notes are still on more than one reading. Choose a base text first.`;
+    unchosen === 0 ? undefined : 'Choose a base text first.';
 
 /**
  * Which desk edits which aspect of the performance.
@@ -315,17 +312,7 @@ export const correspondingDesks: DeskEntry[] = [
         ),
         group: 'document',
         help: {
-            summary:
-                'Title and author, set as a title page, over a count of what the document holds.',
-            actions: [
-                {
-                    gesture: 'Click a line',
-                    does: 'edit it in place. Leaving the field commits',
-                    edits: true,
-                },
-                { gesture: 'Enter', does: 'commit and leave the field', edits: true },
-                { gesture: 'Esc', does: 'discard the edit', edits: true },
-            ],
+            summary: 'Title and author, and what the document holds.',
         },
     },
     // Beside metadata, in the document's own group: which MEI voice goes into which MSM part is a
@@ -337,34 +324,10 @@ export const correspondingDesks: DeskEntry[] = [
         desk: lazy(() => import('./voices/VoicesDesk').then((m) => ({ default: m.VoicesDesk }))),
         group: 'document',
         help: {
-            summary:
-                'Which MEI voice goes into which MSM part: the engraved score coloured by part, ' +
-                'with the parts listed beside it.',
+            summary: 'Which voice goes into which part.',
             actions: [
-                { gesture: 'Click a notehead', does: 'select that note', edits: true },
-                {
-                    gesture: '⌘-click a notehead',
-                    does: 'add it to the selection, or drop it',
-                    edits: true,
-                },
-                { gesture: 'Hover a part', does: 'fade every other part in the score' },
-                { gesture: 'Click a part', does: 'select it alone', edits: true },
-                {
-                    gesture: '⌘-click a part',
-                    does: 'add it. Two or more allow Combine',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a voice chip',
-                    does: 'pick that voice whole, for Move to…',
-                    edits: true,
-                },
-                { gesture: 'Esc', does: 'drop the notes, the voice and the parts', edits: true },
-                {
-                    gesture: 'Enter, Esc in a name field',
-                    does: 'commit, revert the rename',
-                    edits: true,
-                },
+                { gesture: '⌘-click a notehead', does: 'add it to the selection, or drop it', edits: true },
+                { gesture: '⌘-click a part', does: 'add it to the selection, to Combine', edits: true },
             ],
         },
         // No hold-out: this desk plots no residual. It draws the score verovio engraves, coloured
@@ -398,24 +361,10 @@ export const correspondingDesks: DeskEntry[] = [
         group: 'general',
         editOnly: true,
         help: {
-            summary:
-                'The score as it was played. A recording added here is put note against note ' +
-                'with the score at once, and what was played differently is written into it: ' +
-                'added notes green, notes left out red, changed notes violet. Each place can be ' +
-                'heard where it is decided, and whatever is changed here goes into the score ' +
-                'by itself.',
+            summary: 'The score as it was played.',
             actions: [
-                {
-                    gesture: 'Click a coloured note',
-                    does: 'open its bar, and write it another way: as notes, as grace notes or as an ornament sign',
-                },
-                {
-                    gesture: '← →, + −',
-                    does: 'move the note along the bar; make it longer or shorter',
-                },
-                { gesture: 'Click elsewhere in the score', does: 'close it' },
-                { gesture: 'Space, or ▶', does: 'play the recording, as far as the range slider reaches' },
-                { gesture: 'Drag the range slider', does: 'narrow what Play plays of the recording' },
+                { gesture: 'Click a coloured note', does: 'write it another way' },
+                { gesture: '← →, + −', does: 'move the open note; make it longer or shorter' },
             ],
         },
     },
@@ -426,84 +375,20 @@ export const correspondingDesks: DeskEntry[] = [
         transformerName: 'MakeChoice',
         group: 'general',
         help: {
-            summary:
-                'Every reading side by side: their velocities on one plot, their timing and ' +
-                'pedalling on a roll. A reading is taken for one of the three at a time, for the ' +
-                'piece or for a narrower scope, and the plot in front says which. The choices ' +
-                'made are the marks over the plot, in the colour of the reading each prefers. On ' +
-                'either plot a note is in the colours of its readings only where they differ, and ' +
-                'grey where they agree.',
+            summary: 'Every reading side by side, to take one from.',
             actions: [
-                { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
-                {
-                    gesture: 'Click a choice over the plot',
-                    does: 'select it, and mark the notes it was made for; ⌘-click adds it, a second click lets it go',
-                },
-                { gesture: '✕ on a selected choice', does: 'take it back', edits: true },
-                {
-                    gesture: '‹ ›',
-                    does: 'go to the places on the roll where the readings differ',
-                },
-                { gesture: 'Click a note', does: 'scope the choice to it', edits: true },
-                {
-                    gesture: 'Click a press',
-                    does: 'scope a choice of the pedalling to the stretch it is held over',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a reading',
-                    does: 'open the symbol of the roll that sounds it',
-                    viewOnly: true,
-                },
-                {
-                    gesture: '⌘-click a note',
-                    does: 'add it, where a note scope is already standing',
-                    edits: true,
-                },
-                {
-                    gesture: 'Shift-click a later note or press',
-                    does: 'reach from the scope to it',
-                    edits: true,
-                },
-                { gesture: 'Make Choice', does: 'take a reading for what is scoped, or for the whole piece where nothing is', edits: true },
-                {
-                    gesture: 'Space, or ▶',
-                    does: 'play the bars of the scope, or the whole piece, as the choices take it or as the reading chosen beside ▶ has it; Space stops whatever plays',
-                },
-                {
-                    gesture: 'The menu beside ▶',
-                    does: 'play the passage as the base text or a reading has it, or turn to it from where the music is',
-                },
-                {
-                    gesture: '▶ beside a reading',
-                    does: 'play the passage as that reading recorded it, or turn to it from where the music is',
-                },
-                { gesture: '1–9', does: 'turn to the reading of that number, or after the last to the base text' },
-                { gesture: 'Loop', does: 'play the passage over and over, to switch readings while it repeats' },
+                { gesture: '⌘-click a choice', does: 'add it to the selection' },
+                { gesture: 'Shift-click a later note or press', does: 'reach the scope to it', edits: true },
+                { gesture: 'Click a reading', does: 'open the roll symbol that sounds it', viewOnly: true },
+                { gesture: '1–9', does: 'turn to that reading; after the last, to the base text' },
             ],
             key: [
-                {
-                    mark: 'A mark over the plot',
-                    means: 'a choice: the reading it prefers, by its colour, for what, and over the stretch it is as wide as',
-                },
-                {
-                    mark: 'One thin grey bar',
-                    means: `every reading times the note, or makes the press in the pedal lanes, alike, within ${String(AGREE_MS)} ms where it begins and ends`,
-                },
-                {
-                    mark: 'Braced bars, in colour',
-                    means: 'the readings time the note or make the press differently: a bar for each, whose tooltip says how far it begins and lasts apart from the reading taken, or else the first; a reading that does not press there leaves its place empty',
-                },
-                {
-                    mark: 'The taller lines at the ends of a bar',
-                    means: 'where its reading strikes and releases the note, or puts the pedal down and lifts it, to read down the braced bars which is first',
-                },
-                { mark: 'Grey band', means: 'a place where the readings differ, which ‹ › go to' },
-                { mark: 'Solid bar', means: 'the reading whose timing or pedalling was taken' },
-                { mark: 'Dashed edge', means: 'no reading of the note or the press has been taken yet' },
-                { mark: 'In round brackets, pale', means: 'a reading a choice set aside, whose tooltip is struck through' },
-                { mark: 'A dot edged in black', means: 'on the velocity plot, the reading whose velocity was taken' },
-                { mark: 'A line between dots', means: 'joins the readings of one note on the velocity plot' },
+                { mark: 'Thin grey bar', means: `the readings agree, within ${AGREE_MS} ms` },
+                { mark: 'Braced bars', means: 'the readings differ' },
+                { mark: 'Solid', means: 'the reading taken' },
+                { mark: 'Dashed edge', means: 'no reading taken yet' },
+                { mark: 'Pale, in brackets', means: 'set aside by a choice' },
+                { mark: 'Dot edged in black', means: 'the velocity taken' },
             ],
         },
         // A choice needs something to choose between. With one take every preference the dialog
@@ -514,8 +399,8 @@ export const correspondingDesks: DeskEntry[] = [
             readings > 1
                 ? undefined
                 : readings === 1
-                  ? 'The score has one recording, so there is no other reading to prefer.'
-                  : 'No recording has been aligned into the score yet.',
+                  ? 'Align a second recording first.'
+                  : 'Align a recording first.',
     },
     // Beside Base Text: these two edit the *recording* rather than the performance, the one
     // distinction the menu's groups can make that the aspect names cannot.
@@ -531,79 +416,18 @@ export const correspondingDesks: DeskEntry[] = [
         ),
         group: 'general',
         help: {
-            summary:
-                'What the roll scan read wrong. A correction edits the recording itself, so it ' +
-                'writes no instruction; a drag is a draft until Apply.',
+            summary: 'What the roll scan read wrong. A drag is a draft until Apply.',
             actions: [
-                { gesture: 'Press a note or pedal', does: 'select it', edits: true },
-                { gesture: '⌘-press', does: 'add it to the selection, or drop it', edits: true },
-                { gesture: 'Shift-press', does: 'reach from the selection to it', edits: true },
-                {
-                    gesture: 'Drag up or down',
-                    does: 'shift velocity by whole steps, on the Velocity plot',
-                    edits: true,
-                },
-                {
-                    gesture: 'Drag sideways',
-                    does: 'shift the onset, on the Timing plot. Near the right edge, the release',
-                    edits: true,
-                },
-                {
-                    gesture: 'Drag a handle',
-                    does: 'move that vertex of the pedal line',
-                    edits: true,
-                },
-                {
-                    gesture: 'Drag a flat run',
-                    does: 'raise or lower the hold, both ends together',
-                    edits: true,
-                },
-                {
-                    gesture: '⌥-press the line',
-                    does: 'add a vertex there, and drag it',
-                    edits: true,
-                },
-                { gesture: '⇧⌥-press a handle', does: 'drop that vertex', edits: true },
+                { gesture: '⌘-press', does: 'add to the selection, or drop', edits: true },
+                { gesture: 'Shift-press', does: 'reach the selection to it', edits: true },
+                { gesture: 'Drag near a note’s right edge', does: 'move its release', edits: true },
+                { gesture: '⌥-press a pedal line', does: 'add a vertex', edits: true },
+                { gesture: '⇧⌥-press a handle', does: 'drop the vertex', edits: true },
                 { gesture: '⇧⌥-press a pedal', does: 'drop the press', edits: true },
-                { gesture: '⌥-press an empty lane', does: 'add a press there', edits: true },
-                { gesture: 'Hover a dot', does: 'sound the chord there, on the Velocity plot' },
-                {
-                    gesture: 'Rest on a dot of several notes',
-                    does: 'open it into its notes by name, each to press and drag on its own; its “all” slot is the whole dot',
-                },
-                {
-                    gesture: 'Expand…',
-                    does: 'map a range of recorded values onto another, for the selection or, with none, for everything',
-                    edits: true,
-                },
-                {
-                    gesture: 'Esc',
-                    does: 'drop the selection and the drawn correction',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a correction in the list',
-                    does: 'select it and ring what it changed',
-                },
-                {
-                    gesture: 'Edit… beside a correction',
-                    does: 'change its amount, or the points of an expansion',
-                    edits: true,
-                },
-                {
-                    gesture: 'Delete, or ✕ beside a correction',
-                    does: 'take the selected correction back',
-                    edits: true,
-                },
-                {
-                    gesture: 'Space, or ▶',
-                    does: 'play the bars of the selection, or of the line being drawn, or the whole piece',
-                },
-                {
-                    gesture: 'The menu beside ▶, or 1–3',
-                    does: 'hear the roll as scanned, as corrected, or with the drag not yet applied, from where the music is',
-                },
-                { gesture: 'Loop', does: 'play the passage over and over, to switch while it repeats' },
+                { gesture: '⌥-press an empty lane', does: 'add a press', edits: true },
+                { gesture: 'Rest on a dot of several notes', does: 'open it into its notes' },
+                { gesture: 'Delete', does: 'take back the selected correction', edits: true },
+                { gesture: '1–3', does: 'hear the roll as scanned, as corrected, or as drafted' },
             ],
         },
         // No hold-out: like the dynamics desk, this one plots the recording raw. There is nothing
@@ -634,64 +458,14 @@ export const correspondingDesks: DeskEntry[] = [
         group: 'description',
         editOnly: true,
         help: {
-            summary:
-                'The recording as a piano roll, its notes by their spelling: every note as the MPM so far ' +
-                'renders it, over a gray shadow where it was played. What is said of it is ' +
-                'written on the roll in words, and an expert turns each remark into calls of ' +
-                'the other desks.',
+            summary: 'The recording described in words. An expert turns each remark into calls.',
             actions: [
-                {
-                    gesture: 'Drag along the roll',
-                    does: 'hold a passage in a brace, to say something of it',
-                    edits: true,
-                },
-                { gesture: 'Drag down the roll', does: 'box some of its notes', edits: true },
-                {
-                    gesture: 'Drag from one note to another',
-                    does: 'draw an arrow: where the playing is going',
-                    edits: true,
-                },
-                { gesture: 'Click a note', does: 'take it in hand', edits: true },
-                {
-                    gesture: 'Shift-click a note',
-                    does: 'add it to what is in hand, or let it go',
-                    edits: true,
-                },
-                {
-                    gesture: 'Type',
-                    does: 'write the remark. With nothing in hand it is about the whole piece',
-                    edits: true,
-                },
-                { gesture: 'Enter', does: 'say the remark, and have it turned into steps', edits: true },
-                { gesture: 'Esc', does: 'drop what is being written, or put a remark away' },
-                {
-                    gesture: 'Click a remark',
-                    does: 'call it up: who answered, what each step became, and a link to every call',
-                },
-                {
-                    gesture: 'Replace, or Keep',
-                    does:
-                        'say what becomes of what was drawn by hand where a remark would take ' +
-                        'its place. Kept, the remark stands behind it',
-                    edits: true,
-                },
-                {
-                    gesture: 'Rest on a remark',
-                    does: 'hear its passage with what it wrote brought out and the rest held back',
-                },
-                {
-                    gesture: 'all / base text / interpretation',
-                    does:
-                        'show every remark, or only those on which reading is taken and what the roll ' +
-                        'read wrong, or only those on what the pianist made of it',
-                },
-                { gesture: 'Click nothing, or the ruler', does: 'set the line to play from' },
-                { gesture: 'Space, or ▶', does: 'play the roll from the line, or stop' },
-                { gesture: 'The menu beside ▶', does: 'hear the roll as played, or as the MPM renders it, from where the music is' },
-                {
-                    gesture: 'Hover the match',
-                    does: 'open the one figure into the four it is made of',
-                },
+                { gesture: 'Drag along the roll', does: 'bracket a passage', edits: true },
+                { gesture: 'Drag down the roll', does: 'box some notes', edits: true },
+                { gesture: 'Drag from note to note', does: 'draw an arrow', edits: true },
+                { gesture: 'Shift-click a note', does: 'add it to what is in hand, or let it go', edits: true },
+                { gesture: 'Type', does: 'start a remark', edits: true },
+                { gesture: 'Rest on a remark', does: 'hear what it wrote brought out' },
             ],
         },
         // The roll is the recording, and a remark is fitted to it: with the readings still side
@@ -716,38 +490,9 @@ export const correspondingDesks: DeskEntry[] = [
         group: 'description',
         editOnly: true,
         help: {
-            summary:
-                'A few bars of the recording, hummed and tapped along with. VocalTractLab reads the ' +
-                'voice back as breathing, effort and lips; where the effort grows, turns or breathes ' +
-                'one tempo and one dynamics call ends and the next begins, the taps place the beat, ' +
-                'and what the roll does within the beats is read as rubato and accents.',
+            summary: 'A few bars hummed and tapped along with, read as tempo and dynamics.',
             actions: [
-                {
-                    gesture: 'Space, or ▶',
-                    does: "hear the bars chosen with the bar before them, or the take, or the model's copy of it, as chosen beside ▶",
-                },
-                {
-                    gesture: 'Record',
-                    does: 'play the bars and record the microphone: hum the leading voice, tap the beat on any key. Use headphones',
-                },
-                { gesture: 'Esc', does: 'stop playing, or recording' },
-                {
-                    gesture: 'Change a setting',
-                    does: 'read the take again, without inverting the voice again',
-                },
-                {
-                    gesture: 'Write into the document',
-                    does: 'put the take in, with the calls it was read as; or, where it is in already, its calls anew',
-                    edits: true,
-                },
-                {
-                    gesture: 'Replace, or Keep',
-                    does: 'say what becomes of the calls made by hand inside the bars',
-                    edits: true,
-                },
-                { gesture: 'Click a take', does: 'call it up again, its voice read anew' },
-                { gesture: 'Remove', does: 'take a take out, with its calls', edits: true },
-                { gesture: 'Open a take', does: 'read a take saved by the prototype: its .wav and its .json' },
+                { gesture: 'Record', does: 'hum the leading voice, tap the beat on any key' },
             ],
         },
         // The roll is the recording as played: one reading of it, aligned.
@@ -768,41 +513,8 @@ export const correspondingDesks: DeskEntry[] = [
         aspect: 'arpeggiation',
         group: 'timing',
         help: {
-            summary:
-                "Each chord's measured onset spread as a block, and each grace figure from " +
-                'its first grace note to its principal in a colour of its own, over the local ' +
-                'tempo variance, with the spreads already written in a strip below.',
+            summary: 'Each chord’s spread and each grace figure.',
             actions: [
-                {
-                    gesture: 'Hover a chord or a grace figure',
-                    does: 'sound it, and read its frame in ms; a figure also names its grace notes',
-                },
-                { gesture: 'Click a chord', does: 'select it for Insert', edits: true },
-                {
-                    gesture: 'Click a grace figure',
-                    does: 'select it for Insert, which writes it on its principal',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a grace figure that is written',
-                    does: 'select the call that wrote it',
-                },
-                {
-                    gesture: 'Insert Default',
-                    does: "spread every chord in the scope whose roll is longer than the dialog's "
-                        + 'Duration Threshold, in ms',
-                    edits: true,
-                },
-                {
-                    gesture: 'Insert All',
-                    does: 'write every grace figure in the scope as an ornament on its principal',
-                    edits: true,
-                },
-                {
-                    gesture: 'Hover a written spread',
-                    does: 'audition the roll or the figure as that ornament specifies it',
-                },
-                { gesture: 'Click a written spread', does: 'select the call that wrote it' },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -823,25 +535,10 @@ export const correspondingDesks: DeskEntry[] = [
         aspect: 'arpeggiation',
         group: 'timing',
         help: {
-            summary:
-                "The recorded velocities over time: a hull joining each chord's softest and " +
-                "loudest note to the next chord's, with the gradients already written over it.",
+            summary: 'Each chord’s softest to loudest note, with the gradients over them.',
             actions: [
-                {
-                    gesture: 'Hover a chord',
-                    does: 'sound it. A handle follows the pointer up and down',
-                },
-                {
-                    gesture: 'Click the handle',
-                    does: 'write a ramp with its zero at that height',
-                    edits: true,
-                },
-                {
-                    gesture: "Click the chord's line",
-                    does: 'write a ramp over the measured extremes',
-                    edits: true,
-                },
-                { gesture: 'Click a written gradient', does: 'select the call that wrote it' },
+                { gesture: 'Click the handle', does: 'ramp from that height', edits: true },
+                { gesture: 'Click the chord’s line', does: 'ramp over the measured extremes', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -859,16 +556,7 @@ export const correspondingDesks: DeskEntry[] = [
         displayName: 'Styles',
         group: 'timing',
         help: {
-            summary:
-                'One point per fitted ornament, frame offset against frame length as the fitters ' +
-                'measured them, coloured by the definition the clustering puts it in.',
-            actions: [
-                {
-                    gesture: 'Drag a tolerance',
-                    does: 're-cluster the preview. Nothing is written until Stylize Ornaments',
-                    edits: true,
-                },
-            ],
+            summary: 'The fitted ornaments, clustered into shared definitions.',
         },
         plotsInput: true,
     },
@@ -878,47 +566,16 @@ export const correspondingDesks: DeskEntry[] = [
         aspect: 'tempo',
         group: 'timing',
         help: {
-            summary:
-                "The recording's tempo as a skyline of boxes against seconds, with the tempo " +
-                'curves already in the document drawn over it.',
+            summary: 'The recording’s tempo, with the tempo curves over it.',
             actions: [
-                { gesture: 'Hover a box', does: 'sound the passage it covers' },
-                { gesture: 'Click a box', does: 'select it alone', edits: true },
-                {
-                    gesture: 'Click a box',
-                    does: 'open Base Text at the notes it begins with, to follow them back to the roll',
-                    viewOnly: true,
-                },
                 { gesture: 'Shift-click a box', does: 'add it to the selection', edits: true },
                 { gesture: 'Shift+Alt-click a box', does: 'remove it', edits: true },
-                {
-                    gesture: 'Drag in Draw mode',
-                    does: 'draw a curve. The whole stroke is fitted, so its shape sets the bend',
-                    edits: true,
-                },
-                {
-                    gesture: "Drag from a curve's end",
-                    does: "continue it at that curve's beat length",
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a box in Split mode',
-                    does: 'split it in the middle of its tick range',
-                    edits: true,
-                },
-                {
-                    gesture: 'Hover a written curve',
-                    does: 'hear the passage re-timed by it, over a click',
-                },
-                { gesture: 'Click a written curve', does: 'select the call that wrote it' },
-                { gesture: 'Esc', does: 'deselect, and cancel the stroke in hand', edits: true },
+                { gesture: 'Drag in Draw mode', does: 'draw a curve; its shape sets the bend', edits: true },
+                { gesture: 'Drag from a curve’s end', does: 'continue it', edits: true },
+                { gesture: 'Click a box', does: 'open Base Text at its notes', viewOnly: true },
                 { gesture: 'c', does: 'combine the selected boxes', edits: true },
-                { gesture: 's', does: 'toggle Split mode', edits: true },
-                {
-                    gesture: 'Backspace',
-                    does: 'delete the selected boxes, else remove the selected call',
-                    edits: true,
-                },
+                { gesture: 's', does: 'Split mode', edits: true },
+                { gesture: 'Backspace', does: 'delete the selected boxes, else the selected call', edits: true },
             ],
         },
         writes: ['tempo'],
@@ -932,27 +589,9 @@ export const correspondingDesks: DeskEntry[] = [
         aspect: 'rubato',
         group: 'timing',
         help: {
-            summary:
-                'Every chord hooked from its score date to where the recording put it, with ' +
-                'rubato held out of the fit, so the displacement drawn is what a rubato would ' +
-                'have to account for.',
+            summary: 'Each chord from its score date to where it was played.',
             actions: [
-                { gesture: 'Hover the row', does: 'sound the nearest date, and read its tick' },
-                {
-                    gesture: 'Click twice',
-                    does: 'mark a frame between the two dates, either order',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click again',
-                    does: 'start a new frame, discarding the last',
-                    edits: true,
-                },
-                { gesture: 'Click the frame', does: 'audition the passage it covers', edits: true },
-                {
-                    gesture: 'Click a written rubato',
-                    does: 'hear its frame warped, and select the call that wrote it',
-                },
+                { gesture: 'Click twice', does: 'mark a frame', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -969,38 +608,14 @@ export const correspondingDesks: DeskEntry[] = [
         ),
         group: 'dynamics',
         help: {
-            summary:
-                'One dot per recorded velocity per chord, with the fitted dynamics curves over ' +
-                'them and a grey ghost where a velocity was corrected by hand. A curve is fitted ' +
-                'between two anchors: a chord onset, or a guide pencilled in on the ' +
-                'grid where the recording sounds nothing.',
+            summary: 'The recorded velocities, with the dynamics curves over them.',
             actions: [
-                { gesture: 'Hover a dot', does: 'sound the chord there' },
-                { gesture: 'Click a dot', does: 'play from that date to the end' },
-                {
-                    gesture: 'Drag across the plot',
-                    does: 'fit a curve between two anchors, in Insert mode',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click a dot in Guide mode',
-                    does: 'pencil in a guide there',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click the plot in Guide mode',
-                    does: 'pencil one in on the grid, over a rest or inside a held note',
-                    edits: true,
-                },
-                { gesture: 'Click a guide', does: 'pick it for ↑ ↓', edits: true },
-                { gesture: '↑ ↓', does: 'nudge the guide last picked by one', edits: true },
+                { gesture: 'Click a dot', does: 'play from there' },
+                { gesture: 'Drag across the plot', does: 'fit a curve between two anchors', edits: true },
+                { gesture: 'Click in Guide mode', does: 'pencil in a guide', edits: true },
+                { gesture: '↑ ↓', does: 'nudge the guide last picked', edits: true },
                 { gesture: 'Shift+Alt-click a guide', does: 'remove it', edits: true },
-                { gesture: 'Click a curve', does: 'select the call that wrote it' },
-                {
-                    gesture: 'Backspace',
-                    does: 'remove the selected call, closer and all',
-                    edits: true,
-                },
+                { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
         writes: ['dynamics'],
@@ -1017,34 +632,12 @@ export const correspondingDesks: DeskEntry[] = [
         aspect: 'accentuation',
         group: 'dynamics',
         help: {
-            summary:
-                'The velocity residual, recorded minus what the MPM already renders, one dot per ' +
-                'chord, with the accentuation patterns written over it.',
+            summary: 'The velocity residual per chord, with the accentuation patterns over it.',
             actions: [
-                { gesture: 'Hover a dot', does: 'sound the chord there' },
-                {
-                    gesture: 'Click the plot',
-                    does: 'start a candidate range at the nearest dot',
-                    edits: true,
-                },
-                {
-                    gesture: 'Move the pointer',
-                    does: 'draw the range out to the dot under it',
-                    edits: true,
-                },
-                { gesture: 'Click again', does: 'close the range there', edits: true },
-                {
-                    gesture: 'Shift-click',
-                    does: "move the candidate's nearer end to that dot",
-                    edits: true,
-                },
-                { gesture: 'Esc, Shift+Alt-click the candidate', does: 'clear it', edits: true },
-                { gesture: 'Click a pattern', does: 'select the call that wrote it' },
-                {
-                    gesture: 'Shift-click a pattern',
-                    does: 'add it to the merge selection',
-                    edits: true,
-                },
+                { gesture: 'Click, then click again', does: 'mark a candidate range', edits: true },
+                { gesture: 'Shift-click', does: 'move the candidate’s nearer end there', edits: true },
+                { gesture: 'Shift+Alt-click the candidate', does: 'clear it', edits: true },
+                { gesture: 'Shift-click a pattern', does: 'add it to the merge', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -1065,21 +658,9 @@ export const correspondingDesks: DeskEntry[] = [
         displayName: 'Articulation',
         group: 'dynamics',
         help: {
-            summary:
-                'Recorded release against notated release, one bar per note: pitch on the ' +
-                'vertical, bar thickness by velocity residual, the notated release a dashed tick.',
+            summary: 'Recorded against notated release, one bar per note.',
             actions: [
-                { gesture: 'Hover a note', does: 'sound it' },
-                { gesture: 'Click a note', does: 'start a unit with it', edits: true },
-                {
-                    gesture: 'Shift-click a note',
-                    does: 'add it to the unit, or drop it',
-                    edits: true,
-                },
-                {
-                    gesture: 'Click an articulated note',
-                    does: 'select the call that wrote it. Such a note joins no unit',
-                },
+                { gesture: 'Shift-click a note', does: 'add it to the unit, or drop it', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -1097,18 +678,7 @@ export const correspondingDesks: DeskEntry[] = [
         ),
         group: 'dynamics',
         help: {
-            summary:
-                'One point per articulation in scope, relative duration against relative volume ' +
-                'as it renders, coloured by cluster. Both axes are ratios against the notated ' +
-                'value, so 1 is a place on each; an absolute duration is none, and is counted ' +
-                'rather than drawn.',
-            actions: [
-                {
-                    gesture: 'Drag a tolerance',
-                    does: 're-cluster the preview. Nothing is written until Stylize Articulations',
-                    edits: true,
-                },
-            ],
+            summary: 'The articulations, clustered into shared definitions.',
         },
         plotsInput: true,
     },
@@ -1119,17 +689,9 @@ export const correspondingDesks: DeskEntry[] = [
         desk: lazy(() => import('./pedal/PedalDesk').then((m) => ({ default: m.PedalDesk }))),
         group: 'pedalling',
         help: {
-            summary:
-                'The line each recorded press drew, on the tick grid, sustain over soft, with ' +
-                'the movements already written below, one lane per controller.',
+            summary: 'Each recorded press, with the movements written below.',
             actions: [
-                {
-                    gesture: 'Click a press',
-                    does: 'write its line as movements, each traversal fitted as one',
-                    edits: true,
-                },
-                { gesture: 'Hover a chord line', does: 'sound the chord' },
-                { gesture: 'Click a movement', does: 'select the call that wrote it' },
+                { gesture: 'Click a press', does: 'write it as movements', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],
         },
@@ -1146,14 +708,9 @@ export const correspondingDesks: DeskEntry[] = [
         desk: lazy(() => import('./markup/MarkupDesk').then((m) => ({ default: m.MarkupDesk }))),
         group: 'markup',
         help: {
-            summary:
-                'The document as text: the MPM every other desk has been writing, and the MSM it ' +
-                'was fitted against. There is no find field; the browser already has one.',
+            summary: 'The MPM and the MSM as text.',
             actions: [
-                {
-                    gesture: 'Click a line in the MPM',
-                    does: 'open the desk that wrote that element, where a call claims it',
-                },
+                { gesture: 'Click a line in the MPM', does: 'open the desk that wrote it' },
             ],
         },
     },
