@@ -26,7 +26,6 @@ import { barThickness } from "./barThickness"
 import { articulationRowsOf, SIGNATURE_Y } from "./rows"
 import { Accidental, Octaves } from "../pitch/marks"
 import { PitchGutter } from "../pitch/PitchGutter"
-import { SpelledToggle } from "../pitch/SpelledToggle"
 import { accidentalSize } from "../pitch/smufl"
 import { useTheme } from "@mui/material/styles"
 
@@ -163,7 +162,7 @@ export type UnitWithDef = {
  *
  * The notes stand on the Desk's rows, as on the describe desk's roll (`./rows.ts`): by their
  * spelling, a row to each staff position from the lowest note in scope to the highest, the name of
- * every C beside them and a line under it; or key by key, as the toolbar says.
+ * every C beside them and a line under it.
  *
  * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a written
  * articulation marks the notes of its unit in the evidence colour (`../evidence.ts`).
@@ -178,7 +177,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const editable = useEditable()
     const [currentUnit, setCurrentUnit] = useState<UnitWithDef>()
     const [unitDialogOpen, setUnitDialogOpen] = useState(false)
-    const [spelled, setSpelled] = useState(true)
     const { palette } = useTheme()
 
     const scrollContainerRef = useScrollRegistration('articulation-desk', 'symbolic');
@@ -208,7 +206,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const artics = performedInstructions(mpm, 'articulation', part)
 
     const allNotes = msm.in(part).notes()
-    const placed = articulationRowsOf(msm.allNotes, allNotes, spelled)
+    const placed = articulationRowsOf(msm.allNotes, allNotes)
     const signSize = accidentalSize(placed.rows.rowHeight)
 
     const articulatedNotes = []
@@ -343,9 +341,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                         </ToolbarButton>
                     </ToolGroup>
                 </>)}
-                <ToolGroup label='Roll'>
-                    <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                </ToolGroup>
             </DeskToolbar>
 
             {/* The names of the octaves have a column of their own beside the scroller, as on the

@@ -1,4 +1,4 @@
-import { clamp, notationOf as notationOfPitched, rowOf, rowsOf, writtenOf, yOf, type Notation, type Reach, type Rows } from '../../pitch/rows';
+import { clamp, notationOf as notationOfPitched, rowsOf, writtenOf, yOf, type Notation, type Reach, type Rows } from '../../pitch/rows';
 import { accidentalOf } from '../../pitch/staff';
 import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './types';
 
@@ -10,8 +10,8 @@ import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './type
  * `ScrollSyncProvider` multiplies by. Down, it is a ruler, then room for what is written over the
  * notes, then the notes on their rows, then the pedals.
  *
- * The rows are the Desk's (`../../pitch/rows.ts`): a row is one staff position, where the notes are
- * drawn by their spelling, or one key, where they are drawn key by key.
+ * The rows are the Desk's (`../../pitch/rows.ts`): a row is one staff position, the notes being
+ * drawn by their spelling.
  */
 
 /** The ruler along the top: bar numbers, and the line under what has a described tempo. */
@@ -65,7 +65,7 @@ interface FrameOptions {
 export const frameOf = ({ height, pedalRows, reach }: FrameOptions): Frame => {
     const top = TOP;
     const bottom = height - 8 - pedalRows * (PEDAL + PEDAL_GAP);
-    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, spelled: true, reach, most: STAFF_STEP });
+    const rows = rowsOf({ top: top + HEAD, room: bottom - top - HEAD, reach, most: STAFF_STEP });
     return {
         ...rows,
         top,
@@ -322,7 +322,7 @@ export const placeNotes = (notes: readonly RollNote[], notation: Notation, drawi
     const { signature } = notation;
     return notes.map((note) => {
         const place = writtenOf(notation, note);
-        const row = rowOf(frame, place);
+        const row = place.step;
         const now = rectOf(note.rendered, row, drawing);
         const was = rectOf(note.played, row, drawing);
         return {

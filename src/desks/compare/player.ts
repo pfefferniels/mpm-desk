@@ -5,12 +5,10 @@
  * both have, as the app bar's transport glues in another rendering when the exaggeration moves, so
  * what is sounding is neither damped nor struck again and the passage carries on from where it was
  * in the score. That holds across two clocks: the versions are joined at a note, never at a time.
- * With the loop on, the passage starts again when it is over, and a difference can be listened for
- * as often as it takes, switching back and forth.
  *
- * What plays is held while it plays. A passage selected meanwhile is played from the next turn of
- * the loop; a selection given up meanwhile leaves the loop where it is, so that applying a
- * correction, which gives up the selection, does not send the loop off to the whole piece.
+ * What plays is held while it plays: a passage selected or given up meanwhile is played from the
+ * next press of play, so that applying a correction, which gives up the selection, does not send
+ * what plays off to the whole piece.
  *
  * Where the version heard changes under it — a correction drafted by a drag, a fit that comes back —
  * its new notes are glued in the same way, so a drag is heard as it is made.
@@ -26,7 +24,7 @@ import { whenSamplesArrive, type Piano } from '../../performance/piano';
 import { indexNoteIds, pickAnchor } from '../../utils/anchor';
 import { fileOf, stretchOf, type Passage, type Version } from './versions';
 
-/** How long the transport runs on after the last release, and between two turns of the loop. */
+/** How long the transport runs on after the last release. */
 const TAIL_MS = 600;
 /**
  * How far the piano's transport is ahead of what is heard: it reports how far it has dispatched,
@@ -60,7 +58,6 @@ export interface CompareShown {
     readonly pending: boolean;
     /** The version heard, or to be heard; null where none can be. */
     readonly heard: string | null;
-    readonly looping: boolean;
     /** The passage that is playing, which can be another than the one selected; see above. */
     readonly playingPassage: Passage | null;
 }
@@ -71,7 +68,6 @@ export interface CompareControls {
     stop: () => void;
     /** Hears this version from now on: at once, where it plays; from the next press of play else. */
     hear: (key: string) => void;
-    setLooping: (looping: boolean) => void;
 }
 
 /** What the piano is playing. */
@@ -100,7 +96,6 @@ export const createComparePlayer = (): ComparePlayer => {
         playing: false,
         pending: false,
         heard: null,
-        looping: false,
         playingPassage: null,
     };
     const watching = new Set<() => void>();
@@ -199,12 +194,6 @@ export const createComparePlayer = (): ComparePlayer => {
         show({ pending: true });
     };
 
-    /** The next turn of the loop: the passage selected now, or the one played where none is. */
-    const again = () => {
-        held = input.passage ?? held;
-        fly();
-    };
-
     function follow() {
         if (!flight || !piano) return;
         if (piano.getSchedule() !== flight.schedule) {
@@ -212,11 +201,8 @@ export const createComparePlayer = (): ComparePlayer => {
             return;
         }
         if (position(flight) >= flight.endFileMs + TAIL_MS) {
-            if (shown.looping) again();
-            else {
-                piano.stop();
-                land();
-            }
+            piano.stop();
+            land();
             return;
         }
         frame = requestAnimationFrame(follow);
@@ -224,8 +210,8 @@ export const createComparePlayer = (): ComparePlayer => {
 
     /**
      * Hands the piano the version heard from the next note it shares with what plays, without
-     * stopping it. Past the last such note what plays is left to play out, and the next turn of
-     * the loop is in the version heard.
+     * stopping it. Past the last such note what plays is left to play out, and the next press of
+     * play is in the version heard.
      */
     const glue = () => {
         clearTimeout(reglue);
@@ -269,7 +255,6 @@ export const createComparePlayer = (): ComparePlayer => {
             // A press waiting for the samples plays it when they come: `fly` reads `heard` then.
             if (flight) glue();
         },
-        setLooping: (looping) => show({ looping }),
     };
 
     return {

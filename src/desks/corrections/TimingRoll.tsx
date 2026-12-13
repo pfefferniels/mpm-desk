@@ -38,7 +38,7 @@ import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { Accidental, Octaves } from '../pitch/marks';
 import { PitchLabels } from '../pitch/PitchGutter';
-import { gutterOf, notationOf, pitchedOf, reachOf, rowOf, rowsOf, writtenOf, yOf } from '../pitch/rows';
+import { gutterOf, notationOf, pitchedOf, reachOf, rowsOf, writtenOf, yOf } from '../pitch/rows';
 import { accidentalSize } from '../pitch/smufl';
 import { accidentalOf } from '../pitch/staff';
 
@@ -71,8 +71,6 @@ interface TimingRollProps {
     editable?: boolean;
     /** What the selected calls corrected, by note or pedal id — see `../evidence.ts`. */
     evidence?: ReadonlySet<string>;
-    /** By their spelling, a row to each staff position, or key by key: see `../pitch/rows.ts`. */
-    spelled?: boolean;
 }
 
 /** The notes' share of the height: the room for the key signature, and the rows under it. */
@@ -173,7 +171,7 @@ const withPreview = (
  *
  * **The notes stand on the Desk's rows**, as on the describe desk's roll (`../pitch/rows.ts`): by
  * their spelling, a row to each staff position from the lowest note in scope to the highest, the
- * name of every C beside them and a line under it; or key by key. Every note is as tall as its row
+ * name of every C beside them and a line under it. Every note is as tall as its row
  * allows, whatever its velocity: it is what is taken hold of, and its velocity is corrected on the
  * other plot.
  */
@@ -191,7 +189,6 @@ export const TimingRoll = ({
     lineGhosts,
     editable = true,
     evidence,
-    spelled = true,
 }: TimingRollProps) => {
     const stretchX = usePhysicalZoom();
     const svgRef = useRef<SVGSVGElement>(null);
@@ -213,13 +210,12 @@ export const TimingRoll = ({
     const rows = rowsOf({
         top: HEAD,
         room: ROLL_HEIGHT - HEAD,
-        spelled,
         reach: reachOf(notes.map(writtenNote)),
         most: MOST,
     });
     const noteHeight = Math.max(2, rows.rowHeight - NOTE_GAP);
     const signSize = accidentalSize(rows.rowHeight);
-    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(spelled, notation.signature));
+    const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(notation.signature));
 
     const lineDraft = preview?.aspect === 'line' ? preview : undefined;
     const presses = useMemo(
@@ -431,14 +427,14 @@ export const TimingRoll = ({
         const x = onsetSeconds(note) * stretchX + dx;
         const rectWidth = Math.max(1, soundedSeconds(note) * stretchX + dw);
         const written = writtenNote(note);
-        const middle = yOf(rows, rowOf(rows, written));
+        const middle = yOf(rows, written.step);
         const y = middle - noteHeight / 2;
         const isSelected = selected.has(id);
         const isEvidence = evidence?.has(id) ?? false;
 
         marks.push(...ghostFor(id, x, x + rectWidth, middle));
 
-        const alter = spelled ? accidentalOf(written, notation.signature) : null;
+        const alter = accidentalOf(written, notation.signature);
         if (alter !== null)
             signs.push(
                 <Accidental

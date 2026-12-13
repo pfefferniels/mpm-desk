@@ -17,7 +17,6 @@ import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import { ToolbarButton } from '../../components/toolbar/ToolbarButton';
 import { PlotSwitch, type Plot } from '../PlotSwitch';
 import { usePlotInFront } from '../usePlotInFront';
-import { SpelledToggle } from '../pitch/SpelledToggle';
 import { selectorWords } from '../selection';
 import { coveredBy, useEventSelection } from './useEventSelection';
 import { useCorrectionDeltas } from './useCorrectionDeltas';
@@ -37,7 +36,6 @@ import type { Call } from '../../model/Work';
 import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { withDraft } from './lineDraft';
 import { drafted, type Unfitted } from './drafted';
-import { HearTools } from '../compare/HearTools';
 import { useHearOptions } from '../compare/useHearOptions';
 import { light, PLAYING_STYLE, quoted } from '../compare/light';
 import { useComparePlayback } from '../compare/useComparePlayback';
@@ -175,8 +173,7 @@ const unheard = (alignment: Alignment): string | undefined => {
  * of what is selected, or the whole piece, can be played as the roll read it (`chosen`), as the
  * corrections left it, and with the correction being drafted, which is heard before it is
  * applied, and changes as the drag does. A change of version while it plays goes on from the same
- * place in the score (`../compare`), and the loop plays it over for as long as it takes to hear the
- * difference. A line being drawn is played over the bars of its press.
+ * place in the score (`../compare`). A line being drawn is played over the bars of its press.
  *
  * ## In the viewer
  *
@@ -202,8 +199,6 @@ export const CorrectionsDesk = ({
 
     // Which plot is in front, and so which of the recording's properties is being corrected.
     const [plot, setPlot] = usePlotInFront(plotOf, 'velocity');
-    // How the timing roll draws its notes: kept here, so that it outlasts a turn on the velocity plot.
-    const [spelled, setSpelled] = useState(true);
     const [draft, setDraft] = useState<Draft>();
     const [pending, setPending] = useState<Pending>();
     const [expanding, setExpanding] = useState(false);
@@ -479,13 +474,6 @@ export const CorrectionsDesk = ({
                     }}
                 />
 
-                <HearTools playback={playback} />
-
-                {plot === 'timing' && (
-                    <ToolGroup label="Roll">
-                        <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                    </ToolGroup>
-                )}
 
                 {editable && (
                     <ToolGroup>
@@ -601,7 +589,6 @@ export const CorrectionsDesk = ({
                     lineGhosts={lineGhosts}
                     editable={editable}
                     evidence={activeEvidence}
-                    spelled={spelled}
                 />
             )}
             </Box>

@@ -443,15 +443,6 @@ describe('the timing roll', () => {
         expect(element('[data-accidental="c-sharp"]').textContent).toBe('');
         expect(document.querySelector('[data-accidental="c"]')).toBeNull();
         expect(Math.abs(Number(element('[data-octave="C4"]').getAttribute('y')) - c.middle)).toBeLessThan(1);
-
-        // Key by key, the C sharp is a row over its C, and needs no sharp to be told from it.
-        act(() => {
-            screen.getByRole('button', { name: 'Notes by their spelling' }).click();
-        });
-        const [keyC, keySharp, keyE] = [box('c'), box('c-sharp'), box('e')];
-        expect(keyC.middle - keySharp.middle).toBeCloseTo(keyC.height + 1.5, 6);
-        expect(keyC.middle - keyE.middle).toBeCloseTo(4 * (keyC.height + 1.5), 6);
-        expect(document.querySelector('[data-accidental]')).toBeNull();
     });
 
     /** The corners of one pedal line, as numbers. */
@@ -1347,12 +1338,11 @@ describe('hearing the correction', () => {
         expect(plays()).toHaveAccessibleName('What plays: Corrected, tick 0');
     });
 
-    it('has no Play of its own, only the loop', () => {
+    it('has no Play of its own, nor a loop: what plays is the app bar’s', () => {
         mount();
 
-        const hear = within(screen.getByRole('group', { name: 'Hear' }));
-        expect(hear.queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
-        expect(hear.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Hear' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Loop' })).toBeNull();
     });
 
     it('can be listened to in the viewer', () => {

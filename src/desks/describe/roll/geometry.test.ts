@@ -27,7 +27,7 @@ import {
     type Drawing,
     type Frame,
 } from './geometry';
-import { octavesOf, reachOf, rowOf, yOf } from '../../pitch/rows';
+import { octavesOf, reachOf, yOf } from '../../pitch/rows';
 import { accidentalBaseline, accidentalSize } from '../../pitch/smufl';
 import type { RollNote, Sounded } from './types';
 
@@ -94,11 +94,10 @@ describe('reachOf', () => {
     it('reaches from the lowest staff position written on to the highest', () => {
         const { reach } = notationOf(piece, []);
         expect(reach.steps).toEqual([17, 40]);
-        expect(reach.keys).toEqual([41, 81]);
     });
 
     it('stands on middle C where nothing is written', () => {
-        expect(reachOf([])).toEqual({ keys: [60, 60], steps: [28, 28] });
+        expect(reachOf([])).toEqual({ steps: [28, 28] });
     });
 });
 
@@ -123,11 +122,10 @@ describe('frameOf, by spelling', () => {
     });
 
     it('draws a key in one place, whichever hand plays it', () => {
-        const frame = frameFor(piece, 800);
         const { written } = notationOf(piece, []);
         // Both are middle C.
-        expect(rowOf(frame, written.get('t-low')!)).toBe(28);
-        expect(rowOf(frame, written.get('b-high')!)).toBe(28);
+        expect(written.get('t-low')!.step).toBe(28);
+        expect(written.get('b-high')!.step).toBe(28);
     });
 
     it('keeps every step the same height, with no break between the staves', () => {

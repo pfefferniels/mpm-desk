@@ -1,5 +1,5 @@
 import { Accidental, KeySignature, OctaveNames } from '../../pitch/marks';
-import { clamp, crisp, rowOf, yOf, type Notation } from '../../pitch/rows';
+import { clamp, crisp, yOf, type Notation } from '../../pitch/rows';
 import { accidentalSize } from '../../pitch/smufl';
 import { accidentalOf, type Signature } from '../../pitch/staff';
 import { PEDAL, pedalY, RULER, TOP, xOf, type BarLine, type Frame, type PlacedNote } from './geometry';
@@ -200,7 +200,7 @@ export const Graces = ({ graces, notation, frame, pxPerSecond, dimmed }: GracesP
                 const place = notation.written.get(grace.id);
                 if (!place) return null;
                 const x = xOf(grace.ms, pxPerSecond);
-                const y = yOf(frame, rowOf(frame, place));
+                const y = yOf(frame, place.step);
                 const accidental = accidentalOf(place, notation.signature);
                 return (
                     <g key={grace.id}>

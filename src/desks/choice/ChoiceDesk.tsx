@@ -11,7 +11,6 @@ import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolStatus } from "../../components/toolbar/ToolStatus"
 import { rangeCovering } from "../dateRange"
 import { selectNotes, selectorWords } from "../selection"
-import { SpelledToggle } from "../pitch/SpelledToggle"
 import { useEditable } from "../../hooks/Editing"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useScoreDocument } from "../../hooks/ScoreDocument"
@@ -29,7 +28,6 @@ import { ReadingsLegend } from "./ReadingsLegend"
 import { useRestOfWindow } from "./measure"
 import { ReadingsRoll } from "./ReadingsRoll"
 import { ChoiceDialog, type Chosen } from "./ChoiceDialog"
-import { HearTools } from "../compare/HearTools"
 import { useHearOptions } from "../compare/useHearOptions"
 import { light, PLAYING_STYLE, quoted } from "../compare/light"
 import { useComparePlayback } from "../compare/useComparePlayback"
@@ -100,8 +98,8 @@ const BASE_TEXT = 'base text'
  * that what has been put together can be heard against what it was put together from. What
  * sounds is lit in the reading heard.
  *
- * In the viewer the readings are only shown: nothing is chosen, so the bar is empty but for the
- * transport and the drawing of the roll, and a click on a note scopes nothing. It opens the symbol
+ * In the viewer the readings are only shown: nothing is chosen, so the bar has only the way through
+ * the places where the readings differ, and a click on a note scopes nothing. It opens the symbol
  * of the roll the reading performs instead, where the transcription names one. A choice is
  * selected from its mark; the notes it chose for are marked. A note clicked on another desk of the viewer opens this one scrolled to it and marked.
  */
@@ -118,8 +116,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     const takenVelocity = useMemo(() => takenVelocities(recorded, msm), [recorded, msm])
     const presses = useMemo(() => pressStates(recorded, msm), [recorded, msm])
 
-    // How the roll draws its notes: by spelling, or key by key.
-    const [spelled, setSpelled] = useState(true)
 
     const [scope, setScope] = useState<Scope>()
     const [choosing, setChoosing] = useState(false)
@@ -314,14 +310,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     return (
         <>
             <DeskToolbar>
-                {/* What plays is the app bar's, the base text and each reading; each reading is
-                    heard from its line in the legend as well. */}
-                <HearTools playback={playback} />
-
-                <ToolGroup label='Roll'>
-                    <SpelledToggle spelled={spelled} onChange={setSpelled} />
-                </ToolGroup>
-
                 {/*
                     `Make Choice` is the primary and is deliberately *not* disabled when nothing is
                     selected: a choice with no scope is the documented way to take a reading for the
@@ -364,7 +352,6 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                     pressStates={presses}
                     selectedPresses={selectedPresses}
                     onPress={editable ? onPress : undefined}
-                    spelled={spelled}
                 />
             </Box>
 
