@@ -427,22 +427,22 @@ export const correspondingDesks: DeskEntry[] = [
         group: 'general',
         help: {
             summary:
-                'Every reading side by side: their velocities on one plot, their timing and ' +
-                'pedalling on a roll. A reading is taken for one of the three at a time, for the ' +
-                'piece or for a narrower scope, and the plot in front says which. The choices ' +
-                'made are the marks over the plot, in the colour of the reading each prefers. On ' +
-                'either plot a note is in the colours of its readings only where they differ, and ' +
-                'grey where they agree.',
+                'Every reading on one roll: where it strikes and releases each note, each bar as ' +
+                'tall as the note is loud, and the pedalling beneath. A note is in the colours of ' +
+                'its readings only where they differ in time, and grey where they agree; beside ' +
+                'it, by how many steps a reading strikes it louder or softer, the fainter the ' +
+                'fewer. A reading is taken for the velocity, the timing or the pedalling, for the ' +
+                'piece or for a narrower scope. The choices made are the marks over the roll, in ' +
+                'the colour of the reading each prefers.',
             actions: [
-                { gesture: 'Velocity / Timing', does: 'switch between the two plots' },
                 {
-                    gesture: 'Click a choice over the plot',
+                    gesture: 'Click a choice over the roll',
                     does: 'select it, and mark the notes it was made for; ⌘-click adds it, a second click lets it go',
                 },
                 { gesture: '✕ on a selected choice', does: 'take it back', edits: true },
                 {
                     gesture: '‹ ›',
-                    does: 'go to the places on the roll where the readings differ',
+                    does: 'go to the places where the readings differ in time',
                 },
                 { gesture: 'Click a note', does: 'scope the choice to it', edits: true },
                 {
@@ -465,7 +465,11 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'reach from the scope to it',
                     edits: true,
                 },
-                { gesture: 'Make Choice', does: 'take a reading for what is scoped, or for the whole piece where nothing is', edits: true },
+                {
+                    gesture: 'Make Choice',
+                    does: 'take the velocity, the timing or the pedalling of a reading for what is scoped, or for the whole piece where nothing is',
+                    edits: true,
+                },
                 {
                     gesture: 'Space, or ▶',
                     does: 'play the bars of the scope, or the whole piece, as the choices take it or as the reading chosen beside ▶ has it; Space stops whatever plays',
