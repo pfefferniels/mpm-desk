@@ -139,9 +139,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                         primary
                         icon={<Add />}
                         label='Insert'
-                        tooltip={!frame?.length
-                            ? 'Mark a frame on the plot first — click a start date, then an end'
-                            : 'Write a rubato over the marked frame'}
+                        tooltip={!frame?.length ? 'Mark a frame first' : ''}
                         disabled={!frame?.length}
                         onClick={handleInsertRubato}
                     >
@@ -164,9 +162,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<Merge />}
                         label='Combine'
-                        tooltip={allRubatos.length <= 1
-                            ? 'Needs two or more rubatos to combine'
-                            : 'Merge adjacent rubatos of similar intensity and compression'}
+                        tooltip={allRubatos.length <= 1 ? 'Needs two or more rubatos' : 'Merges similar neighbours'}
                         disabled={allRubatos.length <= 1}
                         onClick={handleCombine}
                     >
@@ -175,9 +171,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Frame'
-                        tooltip={!frame
-                            ? 'No frame marked'
-                            : 'Discard the marked frame'}
+                        tooltip={!frame ? 'No frame marked' : ''}
                         disabled={!frame}
                         onClick={() => setFrame(undefined)}
                     >

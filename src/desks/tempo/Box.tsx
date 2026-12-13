@@ -187,7 +187,7 @@ export const Box = (props: BoxProps) => {
           }
         }}
       >
-        {onFollow && <title>Open Base Text at the notes struck here</title>}
+        {onFollow && <title>Open in Base Text</title>}
       </polygon>
     </g>
   )

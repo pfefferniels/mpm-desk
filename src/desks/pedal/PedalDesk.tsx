@@ -171,11 +171,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                     <ToolbarButton
                         icon={<Check />}
                         label='Apply'
-                        tooltip={!draft
-                            ? 'Pick a press in Guide mode to guide it'
-                            : draft.guides.size < 2
-                              ? 'A curve needs two guides at least'
-                              : `Write the ${draft.pedal.type} press through its ${String(draft.guides.size)} guides`}
+                        tooltip={!draft ? 'Pick a press in Guide mode' : draft.guides.size < 2 ? 'Needs two guides' : ''}
                         disabled={!draft || draft.guides.size < 2}
                         onClick={apply}
                     >
@@ -184,9 +180,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                     <ToolbarButton
                         icon={<Clear />}
                         label='Clear Guides'
-                        tooltip={!draft || draft.guides.size === 0
-                            ? 'No guides to clear'
-                            : `Discard the ${String(draft.guides.size)} guides of the ${draft.pedal.type} press`}
+                        tooltip={!draft || draft.guides.size === 0 ? 'No guides' : ''}
                         disabled={!draft || draft.guides.size === 0}
                         onClick={() => setDraft(draft && { ...draft, guides: new Map() })}
                     >

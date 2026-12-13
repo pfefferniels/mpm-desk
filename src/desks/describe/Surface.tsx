@@ -303,7 +303,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         HEARINGS.map(({ hearing, label }) => ({
             key: hearing,
             label,
-            detail: 'From the line',
             ...(!run && { unavailable: 'Laying out the roll…' }),
             sounding: sounding && playback.hearing === hearing,
             pending: playback.pending && playback.hearing === hearing,
@@ -375,11 +374,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                   ? `Reading “${textOf(read)}”…${waiting > 0 ? ` ${String(waiting)} more waiting` : ''}`
                   : undecided !== undefined && places.has(undecided)
                     ? `“${textOf(undecided)}” would replace what was drawn by hand.`
-                    : run.problems.length > 0
-                      ? run.problems.join(' ')
-                      : remarks.length === 0 && editable && !draft
-                        ? 'Drag over a passage, click a note, or type.'
-                        : '';
+                    : run.problems.join(' ');
 
     const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
