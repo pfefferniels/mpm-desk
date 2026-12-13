@@ -6,7 +6,7 @@ import { onsetSeconds, pedalOnsetSeconds, releaseSeconds, soundedSeconds, wasSou
  * down alike.
  *
  * Takes of one roll agree to the millisecond nearly everywhere, the rest being rounding: of the
- * 450 notes of WM 225 the two takes put 448 within a millisecond of each other. On the roll, at the
+ * 450 notes of WM 225 the two takes put 442 within a millisecond of each other. On the roll, at the
  * zoom it opens at, a few milliseconds is a fraction of a pixel, and to the ear it is nothing.
  */
 export const AGREE_MS = 5
@@ -80,7 +80,7 @@ export const noteDifference = (
  *
  * Exactly the same, with no tolerance such as the timing's {@link AGREE_MS}: the readings give a
  * velocity in whole steps, so there is no rounding to allow for, and two a step apart differ. Of
- * the 450 notes of WM 225 the two takes strike 166 alike, and most of the rest a step to three
+ * the 450 notes of WM 225 the two takes strike 158 alike, and most of the rest a step to three
  * apart.
  *
  * @param rows the note's rows, one per reading

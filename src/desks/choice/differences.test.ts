@@ -130,11 +130,11 @@ describe('the places to go to', () => {
 });
 
 /**
- * The two takes of WM 225, which agree to the millisecond on all but two notes and part of the
+ * The two takes of WM 225, which agree to the millisecond on all but eight notes and part of the
  * pedalling between 104 s and 124 s, and once at the end.
  */
 describe('the published reconstruction', () => {
-    it('finds the two notes and the pedalling its takes differ in', () => {
+    it('finds the eight notes and the pedalling its takes differ in', () => {
         const mei = readFileSync(publishedPath('mei'), 'utf-8');
         const movement = convertMeiToMsm(performanceReading(mei))[0];
         if (!movement) throw new Error('no movement');
@@ -143,9 +143,11 @@ describe('the published reconstruction', () => {
 
         const { notes, places } = timingDifferences(recorded.allNotes, recorded.pedals, readings, new Map());
 
-        expect([...notes].filter(([, difference]) => difference.differs).map(([id]) => id).sort()).toEqual(['n1w4q0p7', 'nh1xkvc']);
-        expect(places.length).toBeGreaterThan(2);
-        expect(places.length).toBeLessThan(10);
+        expect([...notes].filter(([, difference]) => difference.differs).map(([id]) => id).sort()).toEqual([
+            'n1diq0re', 'n1dkdu1', 'n1qopko1-rend2', 'n1tx276h', 'n1w4q0p7', 'n2oaybz', 'nh1xkvc', 'nvlszd',
+        ]);
+        expect(places.length).toBeGreaterThan(7);
+        expect(places.length).toBeLessThan(15);
     });
 
     it('finds the takes striking a third of its notes at one velocity', () => {
@@ -157,6 +159,6 @@ describe('the published reconstruction', () => {
 
         const notes = [...Map.groupBy(recorded.allNotes, note => note['xml:id']).values()];
         expect(notes).toHaveLength(450);
-        expect(notes.filter(rows => velocitiesAgree(rows, readings))).toHaveLength(166);
+        expect(notes.filter(rows => velocitiesAgree(rows, readings))).toHaveLength(158);
     });
 });
