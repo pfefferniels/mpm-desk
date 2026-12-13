@@ -193,7 +193,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         );
     const rollBox = () => page.locator('[data-layer="roll"]').boundingBox();
 
-    const status = () => page.locator('[data-status]').textContent();
+    // The line under the roll is there only when something is wrong.
+    const status = async () => ((await page.locator('[data-status]').count()) ? page.locator('[data-status]').textContent() : '');
     const states = () => page.$$eval('[data-layer="remarks"] [data-remark], [data-layer="lanes"] [data-remark]', (els) => els.map((e) => [e.getAttribute('data-remark'), e.getAttribute('data-state')]));
 
     /** Waits until no remark is being read by the expert. */
@@ -208,7 +209,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             const st = await states();
             const pending = st.filter(([, state]) => state === 'pending').length;
             if (s !== last) { console.log('   status:', s); last = s; }
-            if (pending === 0 && !/^Reading|Laying out/.test(s ?? '')) break;
+            const laying = await page.locator('[aria-label="Laying out the roll"]').count();
+            if (pending === 0 && laying === 0) break;
             if (Date.now() - begun > 15 * 60 * 1000) { console.log('   gave up waiting'); break; }
         }
         mode = 'live';
@@ -234,7 +236,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const db = await describeItem.boundingBox();
     await click(db.x + db.width / 2, db.y + db.height / 2);
     await page.waitForSelector('[data-describe-roll]', { timeout: 60000 });
-    await page.waitForFunction(() => !/Laying out/.test(document.querySelector('[data-status]')?.textContent ?? ''), null, { timeout: 120000 });
+    // Laying out the roll shows as a thin progress bar.
+    await page.waitForFunction(() => !document.querySelector('[aria-label="Laying out the roll"]') && document.querySelector('[data-layer="notes"] [data-note]'), null, { timeout: 120000 });
     mark('describe'); // the video starts here
     await sleep(800);
 
@@ -267,8 +270,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             return { min: Math.min(...xs), max: Math.max(...xs) };
         };
         if (remark.kind === 'piece') {
-            // With nothing in hand, what is typed is about the whole piece.
-            await moveTo(roll.x + 520, roll.y + 160, 600);
+            // A click on empty paper begins a remark about the whole piece, written where it was.
+            await click(onsetX(0).min + 30, roll.y + 30, { ms: 600 });
             await sleep(300);
             await type(remark.text);
         } else if (remark.kind === 'span') {
