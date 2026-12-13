@@ -1,6 +1,6 @@
 """
 Cuts a recorded run into a video: what the reader does plays in real time, the stretches in which
-the expert is thinking are sped up, with a badge saying how much and how long it really took.
+the expert is being waited for are sped up, with a badge saying how much.
 
     python3 tools/demo/assemble.py <demo dir>/run <out.mp4> [--target 7] [--from <seconds>]
 
@@ -91,26 +91,14 @@ filters = ['fps=30', 'scale=1920:1080:flags=lanczos']
 for i, ((a, b, label), s) in enumerate(zip(waits, speeds)):
     oa, ob = out_time(a), out_time(b)
     text_file = f'{run}/badge{i}.txt'
-    # The real time the expert has been thinking, counted up as the sped-up stretch plays.
-    real = f'(t-{oa:.3f})*{s}'
-    open(text_file, 'w').write(
-        f'» ×{s}   The expert is thinking — '
-        f'%{{eif:trunc({real}/60):d}}:%{{eif:mod(trunc({real}),60):d:2}}'
-    )
+    open(text_file, 'w').write(f'speed {s}×')
     filters.append(
-        f"drawtext=fontfile={FONT_BOLD}:textfile={text_file}:expansion=normal:fontsize=34:fontcolor=white:"
+        f"drawtext=fontfile={FONT_BOLD}:textfile={text_file}:fontsize=34:fontcolor=white:"
         f"box=1:boxcolor=0x1f2a6b@0.88:boxborderw=18:x=(w-text_w)/2:y=h-text_h-110:"
         f"enable='between(t,{oa:.3f},{ob:.3f})'"
     )
     print(f'wait {i}: "{label}" {b - a:.0f}s real -> {(ob - oa):.1f}s at x{s}  [{oa:.1f}-{ob:.1f}]')
 
-# A title over the first seconds.
-title = f'{run}/title.txt'
-open(title, 'w').write('MPM Desk · Describe desk — Schumann, Träumerei (Welte-Mignon 225, Grünfeld)')
-filters.append(
-    f"drawtext=fontfile={FONT}:textfile={title}:fontsize=34:fontcolor=white:box=1:boxcolor=0x111111@0.78:"
-    f"boxborderw=18:x=(w-text_w)/2:y=h-text_h-110:enable='between(t,0.3,4.3)':alpha='min(1,min((t-0.3)/0.4,(4.3-t)/0.4))'"
-)
 filters.append('format=yuv420p')
 
 cmd = [

@@ -37,7 +37,9 @@ const mark = (kind, more = {}) => {
 
 /** The remarks, as in the reader's screenshot: Träumerei, upbeat and bars 1–2. */
 const REMARKS = [
-    { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo' },
+    // Its answer times the whole roll anew, so the expert is waited for before going on; the
+    // other remarks are made one after the other while it reads them, and waited for at the end.
+    { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo', settle: true },
     { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
     // The chord on beat 3 of bar 1: c, f, a, c′.
     { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'Arpeggio vor dem Schlag' },
@@ -286,7 +288,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Pinch the opening open with two fingers, from the default zoom to about 2.6 times it.
     const upbeat = (await notesNow()).find((n) => n.id === 'npk4lw6');
     await pinch(upbeat.x + 40, (await rollBox()).y + 300, 70, 182, 550);
-    await sleep(900);
+    await sleep(300);
+    // And back to the very start, so that bar 1 stays in view once the tempo is fitted.
+    for (let i = 0; i < 12; i++) {
+        await page.mouse.wheel(-40, 0);
+        await sleep(25);
+    }
+    await sleep(600);
     mark('ready', { zoom: await page.locator('[aria-label="Zoom"]').getAttribute('aria-valuenow') });
 
     const roll = await rollBox();
@@ -324,8 +332,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             await type(remark.text);
         } else if (remark.kind === 'notes') {
             // The first clicked, the others added with Shift.
+            // Where each note is now: an answer arriving meanwhile may have moved it.
             for (const [i, id] of remark.notes.entries()) {
-                const n = byId.get(id);
+                const n = (await notesNow()).find((m) => m.id === id);
                 await click(n.x + 10, n.y, { shift: i > 0, ms: i > 0 ? 450 : 600 });
             }
             await sleep(300);
@@ -335,12 +344,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         await sleep(500);
         await page.keyboard.press('Enter');
         await sleep(150);
-        await moveTo(roll.x + 1010, roll.y + 490, 350);
-        await sleep(800);
-        if (EXPERT) await settle(remark.text);
-        else await sleep(1500);
-        // Move the pointer out of the way, then let the roll be looked at.
-        await sleep(2500);
+        if (remark.settle || made === Math.min(ONLY, REMARKS.length)) {
+            // Move the pointer out of the way, wait for the expert, then let the roll be looked at.
+            await moveTo(roll.x + 1010, roll.y + 490, 350);
+            await sleep(800);
+            if (EXPERT) await settle(remark.settle ? remark.text : 'the rest');
+            else await sleep(1500);
+            await sleep(2500);
+        } else {
+            await sleep(700);
+        }
     }
 
     // What two of the remarks became: their cards, called up one after the other.
