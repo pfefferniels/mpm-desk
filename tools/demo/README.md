@@ -10,6 +10,9 @@ npm run dev                                         # the editor at http://local
 python3 tools/demo/prepare.py demo                  # WM 225 from welte225.org, base text only
 EXPERT_KEY=… node tools/demo/record.cjs demo --expert
 python3 tools/demo/assemble.py demo/run demo/describe-desk.mp4
+# the GIF in the main README; near-white snapped to white, or the palette has no pure white
+W="if(gte(val\,248)\,255\,val)"
+ffmpeg -i demo/describe-desk.mp4 -vf "fps=10,scale=960:-1:flags=lanczos,format=rgb24,lutrgb=r='$W':g='$W':b='$W',split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" docs/describe-desk.gif
 ```
 
 Without `--expert` nothing is asked: a dry run of the gestures. Needs Playwright with Chromium,
