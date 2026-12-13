@@ -483,7 +483,6 @@ export const correspondingDesks: DeskEntry[] = [
                     does: 'play the passage as that reading recorded it, or turn to it from where the music is',
                 },
                 { gesture: '1–9', does: 'turn to the reading of that number, or after the last to the base text' },
-                { gesture: 'Loop', does: 'play the passage over and over, to switch readings while it repeats' },
             ],
             key: [
                 {
@@ -607,7 +606,6 @@ export const correspondingDesks: DeskEntry[] = [
                     gesture: 'The menu beside ▶, or 1–3',
                     does: 'hear the roll as scanned, as corrected, or with the drag not yet applied, from where the music is',
                 },
-                { gesture: 'Loop', does: 'play the passage over and over, to switch while it repeats' },
             ],
         },
         // No hold-out: like the dynamics desk, this one plots the recording raw. There is nothing

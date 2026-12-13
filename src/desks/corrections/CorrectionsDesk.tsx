@@ -36,7 +36,6 @@ import type { Call } from '../../model/Work';
 import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { withDraft } from './lineDraft';
 import { drafted, type Unfitted } from './drafted';
-import { HearTools } from '../compare/HearTools';
 import { useHearOptions } from '../compare/useHearOptions';
 import { light, PLAYING_STYLE, quoted } from '../compare/light';
 import { useComparePlayback } from '../compare/useComparePlayback';
@@ -181,8 +180,7 @@ const unheard = (alignment: Alignment): string | undefined => {
  * of what is selected, or the whole piece, can be played as the roll read it (`chosen`), as the
  * corrections left it, and with the correction being drafted, which is heard before it is
  * applied, and changes as the drag does. A change of version while it plays goes on from the same
- * place in the score (`../compare`), and the loop plays it over for as long as it takes to hear the
- * difference. A line being drawn is played over the bars of its press.
+ * place in the score (`../compare`). A line being drawn is played over the bars of its press.
  *
  * ## In the viewer
  *
@@ -486,8 +484,6 @@ export const CorrectionsDesk = ({
                         setPlot(next);
                     }}
                 />
-
-                <HearTools playback={playback} />
 
 
                 {editable && (

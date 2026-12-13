@@ -1339,12 +1339,11 @@ describe('hearing the correction', () => {
         expect(plays()).toHaveAccessibleName('What plays: Corrected, tick 0');
     });
 
-    it('has no Play of its own, only the loop', () => {
+    it('has no Play of its own, nor a loop: what plays is the app bar’s', () => {
         mount();
 
-        const hear = within(screen.getByRole('group', { name: 'Hear' }));
-        expect(hear.queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
-        expect(hear.getByRole('button', { name: 'Loop' })).toBeInTheDocument();
+        expect(screen.queryByRole('group', { name: 'Hear' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Loop' })).toBeNull();
     });
 
     it('can be listened to in the viewer', () => {
