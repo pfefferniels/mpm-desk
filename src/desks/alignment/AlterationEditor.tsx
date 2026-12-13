@@ -385,9 +385,7 @@ export const AlterationEditor = ({
                         {movable && <Box sx={{ width: 12 }} />}
                         <Tool
                             name={
-                                divergence.kind === "added"
-                                    ? "It is a written note: click which"
-                                    : "It was played: click which note"
+                                divergence.kind === "added" ? "Match a written note" : "Match a played note"
                             }
                             active={matching}
                             onClick={() => {

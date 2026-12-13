@@ -450,7 +450,7 @@ describe('the grace figures it plots', () => {
         expect(lost?.hasAttribute('data-unstruck')).toBe(true);
         expect(lost?.querySelector('rect')).toBeNull();
         expect(lost?.querySelector('line')?.getAttribute('stroke-dasharray')).toBeTruthy();
-        expect(lost?.querySelector('title')?.textContent).toMatch(/does not strike/);
+        expect(lost?.querySelector('title')?.textContent).toMatch(/principal not struck/);
         dispose();
     });
 

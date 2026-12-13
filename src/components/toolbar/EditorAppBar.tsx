@@ -396,7 +396,8 @@ export const EditorAppBar = ({
                     <>
                         <ToolbarButton
                             icon={<UploadFile fontSize="small" />}
-                            tooltip={`Open a ZIP, or an MEI with its work JSON (${shortcut('O')})`}
+                            label="Open"
+                            tooltip={`Open (${shortcut('O')})`}
                             onClick={onOpen}
                         >
                             Open
@@ -405,13 +406,7 @@ export const EditorAppBar = ({
                             primary
                             icon={<Save fontSize="small" />}
                             label="Save"
-                            tooltip={
-                                canSave
-                                    ? dirty
-                                        ? `Save — unsaved changes (${shortcut('S')})`
-                                        : `Save (${shortcut('S')})`
-                                    : 'Nothing to save yet'
-                            }
+                            tooltip={canSave ? `Save (${shortcut('S')})` : 'Nothing to save yet'}
                             disabled={!canSave}
                             onClick={onSave}
                         />

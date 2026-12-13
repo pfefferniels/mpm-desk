@@ -105,7 +105,7 @@ interface PlaybackProviderProps {
 }
 
 /** Why the MPM cannot be played where it has nothing in it. */
-const NOTHING_TO_PLAY = 'Nothing to play yet — the chain has written no instructions';
+const NOTHING_TO_PLAY = 'Nothing to play yet';
 
 /**
  * The document's own option on the app bar's transport: the MPM, which is there whatever desk is
@@ -118,7 +118,6 @@ const OfferThePerformance = ({ canPlay }: { canPlay: boolean }) => {
             {
                 key: 'mpm',
                 label: 'The MPM',
-                detail: 'The whole piece, as the performance renders it',
                 ...(!canPlay && { unavailable: NOTHING_TO_PLAY }),
                 sounding: isPlaying || isPending,
                 pending: isPending && !isPlaying,

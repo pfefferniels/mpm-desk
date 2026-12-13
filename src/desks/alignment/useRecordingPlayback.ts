@@ -212,10 +212,8 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
 export const recordingOption = (playback: Playback): TransportOption => ({
     key: "recording",
     label: "The recording",
-    detail: playback.whole
-        ? `The whole performance · ${clock(playback.durationMs)}`
-        : `${clock(playback.range[0])} – ${clock(playback.range[1])}`,
-    ...(playback.durationMs === 0 && { unavailable: "There is no recording aligned with the score yet" }),
+    detail: `${clock(playback.range[0])} – ${clock(playback.range[1])}`,
+    ...(playback.durationMs === 0 && { unavailable: "No recording aligned yet" }),
     sounding: playback.playing || playback.pending,
     pending: playback.pending && !playback.playing,
     play: playback.play,

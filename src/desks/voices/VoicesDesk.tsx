@@ -318,11 +318,7 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
                         <ToolField label="Bars" type="number" width={64} value={fromBar} onChange={setFromBar} />
                         <ToolField label="to" type="number" width={64} value={toBar} onChange={setToBar} />
                         <ToolbarButton
-                            tooltip={
-                                sourceVoice && fromBar && toBar
-                                    ? 'Select that voice over those bars'
-                                    : 'Pick a voice and a range of bars first'
-                            }
+                            tooltip={sourceVoice && fromBar && toBar ? '' : 'Pick a voice and bars first'}
                             label="Select range"
                             disabled={!sourceVoice || !fromBar || !toBar}
                             onClick={selectRange}
@@ -339,13 +335,7 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
                         <Box ref={setMoveButton} sx={{ display: 'inline-flex', minWidth: 148 }}>
                         <ToolbarButton
                             primary
-                            tooltip={
-                                pickedVoice
-                                    ? 'Move that whole voice into another part'
-                                    : selection
-                                      ? 'Move the selected notes into another part'
-                                      : 'Pick a voice in the list, or select notes in the score'
-                            }
+                            tooltip={pickedVoice || selection ? '' : 'Pick a voice or select notes first'}
                             label={moveLabel}
                             disabled={!selection && !pickedVoice}
                             onClick={() => {
@@ -356,11 +346,7 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
                         </ToolbarButton>
                         </Box>
                         <ToolbarButton
-                            tooltip={
-                                selectedParts.size > 1
-                                    ? 'Fold the selected parts into the first of them'
-                                    : 'Select two or more parts in the list on the left'
-                            }
+                            tooltip={selectedParts.size > 1 ? 'Into the first selected part' : 'Select two parts or more'}
                             label="Combine"
                             disabled={selectedParts.size < 2}
                             onClick={combine}
@@ -368,7 +354,7 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
                             Combine
                         </ToolbarButton>
                         <ToolbarButton
-                            tooltip={selection ? 'Clear the selection (Esc)' : 'Nothing is selected'}
+                            tooltip={selection ? 'Esc' : 'Nothing selected'}
                             label="Clear"
                             disabled={!selection && !pickedVoice && selectedParts.size === 0}
                             onClick={clear}

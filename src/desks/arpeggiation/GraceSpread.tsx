@@ -51,7 +51,7 @@ export const GraceSpread = ({ figure, notes, onClick, selected = false, evidence
     if (figure.strike === undefined) {
         return (
             <g className='graceFigure' data-group={figure.group} data-unstruck=''>
-                <title>{`${describeFigure(figure)}: the recording does not strike the note these lead to`}</title>
+                <title>{`${describeFigure(figure)}: principal not struck`}</title>
                 {notes.map(note => (
                     <line
                         key={`graceNote_${rowId(note)}`}
