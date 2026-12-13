@@ -49,7 +49,7 @@ export const Pen = ({ value, onChange, placeholder, onSend, onDrop }: PenProps) 
                     background: 'none',
                     color: 'text.primary',
                     minWidth: 0,
-                    '&::placeholder': { color: 'text.disabled', fontStyle: 'italic' },
+                    '&::placeholder': { color: 'text.disabled' },
                 },
             }}
         >
