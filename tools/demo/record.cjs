@@ -35,18 +35,18 @@ const mark = (kind, more = {}) => {
     console.log(`[${e.t.toFixed(1)}s] ${kind}`, Object.keys(more).length ? JSON.stringify(more) : '');
 };
 
-/** The remarks, as in the reader's screenshot: Träumerei, upbeat and bars 1–2. */
+/** The remarks, after the reader's screenshot, in English: Träumerei, upbeat and bars 1–2. */
 const REMARKS = [
     // Its answer times the whole roll anew, so the expert is waited for before going on; the
     // other remarks are made one after the other while it reads them, and waited for at the end.
-    { kind: 'piece', text: 'auf Halbtakte gleichmäßiges Tempo', settle: true },
-    { kind: 'span', from: 4320, to: 5760, text: 'Arpeggio mit spätem Melodieton' },
+    { kind: 'piece', text: 'steady tempo in half bars', settle: true },
+    { kind: 'span', from: 4320, to: 5760, text: 'arpeggio with a late melody note' },
     // The chord on beat 3 of bar 1: c, f, a, c′.
-    { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'Arpeggio vor dem Schlag' },
-    { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'f und c′ früh wegnehmen' },
+    { kind: 'notes', notes: ['n1ubfgy0', 'n1obi0t8', 'n1yas34a', 'nd80ywu'], text: 'arpeggio before the beat' },
+    { kind: 'notes', notes: ['n1obi0t8', 'nd80ywu'], text: 'release f and c′ early' },
     // The line rises from the e′ to the long f″ on the downbeat of bar 2 (velocity 36 to 75).
     { kind: 'span', from: 2520, to: 5760, text: 'cresc.' },
-    { kind: 'span', from: 2520, to: 4320, text: 'leichtes überlegato' },
+    { kind: 'span', from: 2520, to: 4320, text: 'slight overlegato' },
 ];
 
 /** Onsets of the notes of the opening, from the roll (see _demo_notes.ts). */
@@ -356,7 +356,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
 
     // What two of the remarks became: their cards, called up one after the other.
-    for (const text of ['auf Halbtakte', 'Arpeggio mit spätem']) {
+    for (const text of ['steady tempo', 'late melody note']) {
         const words = page.locator('[data-words], [data-layer="lanes"] [data-remark]').filter({ hasText: text }).first();
         const box = await words.boundingBox().catch(() => null);
         if (!box) continue;
