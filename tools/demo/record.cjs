@@ -338,9 +338,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             // Where each note is now: an answer arriving meanwhile may have moved it.
             for (const [i, id] of remark.notes.entries()) {
                 const n = (await notesNow()).find((m) => m.id === id);
-                await click(n.x + 10, n.y, { shift: i > 0, ms: i > 0 ? 450 : 600 });
+                // The pen opened by the first click may lie over the next note: click where it does not.
+                const pen = i > 0 ? await page.locator('[data-pen]').boundingBox().catch(() => null) : null;
+                const covered = (x) => pen && x >= pen.x - 4 && x <= pen.x + pen.width + 4 && n.y >= pen.y - 4 && n.y <= pen.y + pen.height + 4;
+                const x = [n.x + 10, n.x + n.w - 12, n.x + n.w / 2].find((at) => !covered(at)) ?? n.x + n.w - 12;
+                await click(x, n.y, { shift: i > 0, ms: i > 0 ? 450 : 600 });
             }
             await sleep(300);
+            console.log('   selected:', await page.locator('[data-pen] input, [data-pen] textarea').first().getAttribute('placeholder').catch(() => '?'));
             await type(remark.text);
         }
         console.log('   writing:', await status());
