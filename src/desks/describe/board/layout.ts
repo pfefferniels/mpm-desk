@@ -12,7 +12,8 @@ import { placeOfRemark, spansOfCalls, type Ground, type Reach } from '../place';
  * badges, and so often wider than its stretch.
  *
  * Top to bottom: the loose badges, in as many rows as they need; then the boxes. Left to right:
- * a gutter for the remarks on the whole piece, then the bars, at the desk's scale.
+ * a gutter for making a new remark and for the remarks on the whole piece, then the bars, at the
+ * desk's scale.
  */
 
 export const BADGE_WIDTH = 84;
@@ -29,6 +30,8 @@ const GAP = 6;
 const NARROWEST = 2 * BADGE_WIDTH + BADGE_GAP + 2 * PAD;
 /** Left of the bars, where the remarks on the whole piece are. */
 export const GUTTER = NARROWEST + 2 * GAP;
+/** The place in the gutter, over those remarks, where calls are dropped to make a new remark. */
+const NEW_HEIGHT = 44;
 
 /** A badge in a box, from the box's top left. */
 export interface Badge {
@@ -58,6 +61,8 @@ interface Loose {
 }
 
 interface BoardLayout {
+    /** Where calls are dropped to make a new remark, from the board's top left. */
+    fresh: { x: number; y: number; width: number; height: number };
     loose: Loose[];
     /** How tall the loose badges are, together: where the boxes start. */
     looseHeight: number;
@@ -74,6 +79,8 @@ interface LayoutInput {
     ground: Ground;
     /** From ticks to the board's pixels, the gutter included. */
     x: (tick: number) => number;
+    /** Which of the calls no remark speaks of are drawn, loose; every one where omitted. */
+    free?: (call: Call) => boolean;
 }
 
 const ROW = BADGE_HEIGHT + BADGE_GAP;
@@ -101,7 +108,7 @@ const settle = (placed: readonly BoardBox[], x: number, width: number, height: n
     return tops.find((top) => beside.every((box) => top + height + GAP <= box.y || box.y + box.height + GAP <= top)) ?? 0;
 };
 
-export const layOut = ({ remarks, calls, reaches, ground, x }: LayoutInput): BoardLayout => {
+export const layOut = ({ remarks, calls, reaches, ground, x, free: shown = () => true }: LayoutInput): BoardLayout => {
     const held = new Set(calls.map((call) => call.id));
     const madeByHand = byHand(calls);
     const from = (id: string) => reaches.get(id)?.from ?? Infinity;
@@ -111,7 +118,7 @@ export const layOut = ({ remarks, calls, reaches, ground, x }: LayoutInput): Boa
     // a timeline, and is left out.
     const pointed = new Set(remarks.flatMap((remark) => remark.pointsTo));
     const free = spansOfCalls(
-        madeByHand.map((call) => call.id).filter((id) => !pointed.has(id)),
+        madeByHand.filter((call) => !pointed.has(call.id) && shown(call)).map((call) => call.id),
         reaches,
         ground,
     ).sort((a, b) => a.from - b.from);
@@ -149,8 +156,8 @@ export const layOut = ({ remarks, calls, reaches, ground, x }: LayoutInput): Boa
     };
 
     const boxes: BoardBox[] = [];
-    // On the whole piece: one under the other in the gutter.
-    let gutterTop = 0;
+    // On the whole piece: one under the other in the gutter, under where a new remark is made.
+    let gutterTop = NEW_HEIGHT + GAP;
     for (const each of drawn.filter(({ at }) => at === null)) {
         const box = boxOf(each, GAP, NARROWEST, null);
         boxes.push({ ...box, y: gutterTop });
@@ -171,6 +178,7 @@ export const layOut = ({ remarks, calls, reaches, ground, x }: LayoutInput): Boa
 
     const shifted = boxes.map((box) => ({ ...box, y: box.y + looseHeight + GAP }));
     return {
+        fresh: { x: GAP, y: looseHeight + GAP, width: NARROWEST, height: NEW_HEIGHT },
         loose,
         looseHeight,
         boxes: shifted,

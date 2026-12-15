@@ -363,7 +363,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
         const [key, setKey] = useState(expertKey);
         const told = useRemarks(services, key);
         const playback = useScriptedPlayback(piano, { run: told.run, places: told.places, client: services.session.client });
-        return <DescribeSurface told={told} playback={playback} expertKey={key} onExpertKey={setKey} services={services} />;
+        return <DescribeSurface told={told} playback={playback} expertKey={key} onExpertKey={setKey} services={services} startOn="roll" />;
     };
 
     const Registered = () => (
@@ -1654,6 +1654,8 @@ describe('the describe desk outlasts being closed', () => {
 describe('the describe desk as the Desk opens it', () => {
     it('is the same desk, with the reader\'s own key from this browser and the Desk\'s piano', async () => {
         const desk = mount({ registered: true });
+        // It opens on the board; what follows is said on the roll.
+        fireEvent.click(await within(desk.bar).findByRole('button', { name: 'Roll' }));
         await drawn();
 
         // No key is kept in this browser yet. It is given on the toolbar, and kept here.

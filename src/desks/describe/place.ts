@@ -102,9 +102,3 @@ export const drawnAt = (
     ground: Ground,
 ): DescribedPlace => (remark.about && remark.about.kind !== 'piece' ? remark.about : placeOfRemark(remark, reaches, ground));
 
-/** Where each remark is, by its id. */
-export const placesOf = (
-    remarks: readonly Remark[],
-    reaches: ReadonlyMap<string, Reach>,
-    ground: Ground,
-): Map<string, DescribedPlace> => new Map(remarks.map((remark) => [remark.id, placeOfRemark(remark, reaches, ground)]));

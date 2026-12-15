@@ -51,19 +51,6 @@ const Row = ({ reason, children }: { reason?: string; children: ReactElement }) 
 const Unmet = () => <InfoOutlined sx={{ fontSize: 16, flexShrink: 0 }} />;
 
 /**
- * The dot at the end of a row whose desk holds calls the remark in hand points to: where to go
- * to see what it is said of. In grey, as the lane draws the remark in hand.
- */
-const Marked = () => (
-    <Tooltip title="The remark in hand points to calls here" placement="left">
-        <span
-            aria-label="The remark in hand points to calls here"
-            style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', opacity: 0.6, flexShrink: 0, marginLeft: 8 }}
-        />
-    </Tooltip>
-);
-
-/**
  * A row of the list, at the height a 14px label needs and no more.
  *
  * 32px is the floor rather than a snug fit: `dense` puts the label's own box at 28, which is under
@@ -122,15 +109,12 @@ interface AspectSelectProps {
     setSelectedDesk: (desk: string) => void;
     /** What the desks answer `unavailable` against — see `DeskSwitch.tsx`. */
     documentFacts: DocumentFacts;
-    /** The desks, by name, that hold calls the remark in hand points to. */
-    marked?: ReadonlySet<string>;
 }
 
 export const AspectSelect: React.FC<AspectSelectProps> = ({
     selectedDesk,
     setSelectedDesk,
     documentFacts,
-    marked,
 }) => {
     const [toExpand, setToExpand] = useState<string>();
 
@@ -245,7 +229,6 @@ export const AspectSelect: React.FC<AspectSelectProps> = ({
                                                 }
                                             >
                                                 <ListItemText>{label}</ListItemText>
-                                                {marked?.has(label) && <Marked />}
                                                 {reason !== undefined && <Unmet />}
                                             </ListItemButton>
                                         </Row>
@@ -258,9 +241,6 @@ export const AspectSelect: React.FC<AspectSelectProps> = ({
                                             }}
                                         >
                                             <ListItemText>{aspect}</ListItemText>
-                                            {desks.some(({ displayName }) => displayName !== undefined && marked?.has(displayName)) && (
-                                                <Marked />
-                                            )}
                                             {aspect === toExpand ? (
                                                 <ExpandLess fontSize="small" />
                                             ) : (
@@ -290,7 +270,6 @@ export const AspectSelect: React.FC<AspectSelectProps> = ({
                                                                 }
                                                             >
                                                                 <ListItemText>{displayName}</ListItemText>
-                                                                {marked?.has(displayName) && <Marked />}
                                                                 {childReason !== undefined && <Unmet />}
                                                             </ListItemButton>
                                                         </Row>

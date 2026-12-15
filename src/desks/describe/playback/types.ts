@@ -37,10 +37,11 @@ export interface DescribePlayback {
     /**
      * Plays a remark's passage, with what it takes around it to hear what the remark says, as the
      * MPM renders the plain score: what the remark wrote, and what the calls made by hand it points
-     * to wrote, brought out, everything else held back. Null stops and puts every note back.
+     * to wrote, brought out, everything else held back. Given the id of a call, made by hand or by
+     * a remark's step, plays that call alone so. Null stops and puts every note back.
      */
     bring: (remark: string | null) => void;
-    /** The remark brought out now. */
+    /** The remark, or the call, brought out now. */
     readonly brought: string | null;
     /** How strongly, from 1 (as written) to 1.9. */
     readonly strength: number;
