@@ -30,8 +30,8 @@ import { heardAt, tickAt, type Timed } from './now';
  * own, made again on every run, and are not moved.
  *
  * Each box plays its remark alone (`DescribePlayback.bring`): its passage, with what it and the
- * calls in it wrote brought out and every other dimension held back. Resting on a badge plays its
- * call alone so.
+ * calls in it wrote brought out and every other instruction held back to nothing. Resting on a
+ * badge plays its call alone so.
  *
  * The remarks on the base text, which reading is taken and what the roll read wrong, can be left
  * out (`showText`), with the calls of that side no remark speaks of.
