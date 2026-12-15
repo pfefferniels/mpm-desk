@@ -365,7 +365,7 @@ describe('bringing a remark out', () => {
         expect(playback.current.moved).toBeNull();
         expect(asks.map(({ ids, factor, attenuation }) => ({ ids, factor, attenuation }))).toEqual([
             { ids: [], factor: 1, attenuation: 1 },
-            { ids: ['tempo_2880'], factor: 1.5, attenuation: 0.35 },
+            { ids: ['tempo_2880'], factor: 1.5, attenuation: 0 },
         ]);
         expect(rig.played).toHaveLength(0);
     });
@@ -620,7 +620,7 @@ describe('moving the strength', () => {
         expect(playback.current.moved!.get('r5')!.ms).toBe(2750);
         await answer();
 
-        expect(asks.at(-1)).toMatchObject({ ids: ['tempo_2880'], factor: 1.9, attenuation: 0.35 });
+        expect(asks.at(-1)).toMatchObject({ ids: ['tempo_2880'], factor: 1.9, attenuation: 0 });
         expect(playback.current.moved!.get('r5')!.ms).toBeCloseTo(2950, 6);
         expect(playback.current.playing).toBe(false);
         expect(rig.played).toHaveLength(1);

@@ -17,7 +17,7 @@ import { aRun, performed, places } from './fixture';
 import { lay, renderingOf, type Rendering } from './laying';
 import { wroteOf } from './passage';
 
-const DAMPED = 0.35;
+const SILENCED = 0;
 
 describe('a rendering carried onto the roll', () => {
     const run = aRun();
@@ -204,11 +204,11 @@ describe('a remark of the published transcription, laid on its roll', () => {
     });
 
     it('moves nothing at strength 1 where what the remark wrote is all there is to hold back', () => {
-        expect(Math.max(...apart(described, laid(described, 1, DAMPED)))).toBeLessThan(1e-6);
+        expect(Math.max(...apart(described, laid(described, 1, SILENCED)))).toBeLessThan(1e-6);
     });
 
     it('moves the notes of a tempo brought out, from the first chord played, which stays', () => {
-        const rendering = laid(described, 1.9, DAMPED);
+        const rendering = laid(described, 1.9, SILENCED);
         const moved = rendering.moved!;
         const shown = described.roll.notes.filter((note) => moved.has(note.id));
         const still = shown.filter((note) => Math.abs(moved.get(note.id)!.ms - note.mpm.ms) < 1e-6);
@@ -230,7 +230,7 @@ describe('a remark of the published transcription, laid on its roll', () => {
     });
 
     it('moves the two bars and nothing else of the piece', () => {
-        const { moved, heard } = laid(described, 1.9, DAMPED);
+        const { moved, heard } = laid(described, 1.9, SILENCED);
         const dates = described.roll.notes
             .filter((note) => moved!.has(note.id))
             .map((note) => note.date);
@@ -241,9 +241,9 @@ describe('a remark of the published transcription, laid on its roll', () => {
     });
 
     it('moves the same notes at every strength', () => {
-        const weakest = [...laid(described, 1, DAMPED).moved!.keys()];
+        const weakest = [...laid(described, 1, SILENCED).moved!.keys()];
         for (const factor of [1.3, 1.6, 1.9]) {
-            expect([...laid(described, factor, DAMPED).moved!.keys()]).toEqual(weakest);
+            expect([...laid(described, factor, SILENCED).moved!.keys()]).toEqual(weakest);
         }
     });
 });

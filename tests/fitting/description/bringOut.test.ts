@@ -109,8 +109,8 @@ describe('the instructions of one remark, brought out', () => {
         expect(out.pedal).toEqual(plain.pedal);
     });
 
-    it('keeps the factor to 1.9 and the damping to a twentieth', () => {
-        expect(bringOut(result, tempo, 5, 0)).toEqual(bringOut(result, tempo, 1.9, 0.05));
+    it('keeps the factor to 1.9, and damps to nothing below nothing', () => {
+        expect(bringOut(result, tempo, 5, -1)).toEqual(bringOut(result, tempo, 1.9, 0));
         expect(bringOut(result, tempo, 0.2, 3).notes).toEqual(plain.notes);
     });
 

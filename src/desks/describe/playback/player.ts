@@ -24,8 +24,11 @@ import { renderingOf, type Rendering } from './laying';
 import { wroteOf, type Wrote } from './passage';
 import type { DescribePlayback, Hearing, PlaybackInput } from './types';
 
-/** How much the instructions a remark did not write are damped while its own are brought out. */
-const DAMPED = 0.35;
+/**
+ * How much the instructions a remark did not write are kept while its own are brought out: none,
+ * as on welte225.org. The remark is heard in the spotlight, everything else as if not written.
+ */
+const SILENCED = 0;
 const [WEAKEST, STRONGEST] = [1, 1.9];
 
 /** How long the transport runs on after the last sound of the roll. */
@@ -298,7 +301,7 @@ export const createPlayer = (): Player => {
                 ? null
                 : await Promise.all([
                       plainly(run, now),
-                      now.client.bringOut(run, wrote.elements, shown.strength, DAMPED),
+                      now.client.bringOut(run, wrote.elements, shown.strength, SILENCED),
                   ]).then(
                       ([plain, out]) => ({ plain, out }),
                       // A rendering that could not be made: the passage is played as it stands.

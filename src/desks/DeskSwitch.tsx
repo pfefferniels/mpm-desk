@@ -475,6 +475,7 @@ export const correspondingDesks: DeskEntry[] = [
                 { gesture: 'Board: drop calls on “new remark”', does: 'say something new of them', edits: true },
                 { gesture: 'Board: double-click a remark’s words', does: 'change them', edits: true },
                 { gesture: 'Board: rest on a call', does: 'hear it alone' },
+                { gesture: 'Board: click a box, then Play', does: 'hear that remark alone, everything else held back' },
             ],
         },
         // The roll is the recording, and a remark is fitted to it: with the readings still side
