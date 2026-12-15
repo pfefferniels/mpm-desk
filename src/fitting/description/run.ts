@@ -150,9 +150,9 @@ export interface DescriptionRun {
     /** Per `Describe` call of the document, in document order; a new remark on trial comes last. */
     remarks: RemarkReport[];
     /**
-     * Where each call made by hand that a remark points to acted, by its id, in ticks: a remark
-     * said of them is where they are. `to` is null where the call names a date, the whole null
-     * where it names no place; a call that did not run is not here.
+     * Where each call made by hand acted, by its id, in ticks: a remark said of some is where they
+     * are. `to` is null where the call names a date, the whole null where it names no place; a
+     * call that did not run, or that a remark on trial took the place of, is not here.
      */
     reaches: Record<string, { from: number; to: number | null } | null>;
     /** Problems that belong to no step. */
@@ -224,13 +224,6 @@ const read = (calls: readonly Call[], trial: DescribeRunOptions['trial']) => {
             ),
     );
     const byHand = calls.filter((call) => call.name !== DESCRIBE && !owned.has(call.id));
-    const pointed = new Set(
-        calls
-            .filter((call) => call.name === DESCRIBE)
-            .flatMap((call): unknown[] =>
-                Array.isArray(call.options['pointsTo']) ? call.options['pointsTo'] : [],
-            ),
-    );
 
     if (trial) {
         const tried = remarks.find((remark) => remark.id === trial.remark);
@@ -240,7 +233,6 @@ const read = (calls: readonly Call[], trial: DescribeRunOptions['trial']) => {
     return {
         remarks: remarks.map((remark) => ({ ...remark, steps: revived(remark.steps) })),
         byHand,
-        pointed,
     };
 };
 
@@ -382,7 +374,7 @@ const resolve = (
     idle: ReadonlyMap<string, Idle>,
 ): { run: DescriptionRun; undone: Map<string, Idle> } => {
     clearResidualCache();
-    const { remarks, byHand, pointed } = read(calls, trial);
+    const { remarks, byHand } = read(calls, trial);
     const reports = new Map(
         remarks.map((remark) => [
             remark.id,
@@ -702,10 +694,12 @@ const resolve = (
         report.evidence = [...new Set(report.evidence)];
     }
 
-    // Where the calls made by hand that remarks point to acted: those remarks are there.
+    // Where the calls made by hand acted: a remark that points to some is where they are, and
+    // the board lays out every one of them there, in a remark or not.
+    const handMade = new Set(kept.map((call) => call.id));
     const reaches: DescriptionRun['reaches'] = {};
     for (const transformer of ran) {
-        if (pointed.has(transformer.id)) {
+        if (handMade.has(transformer.id)) {
             reaches[transformer.id] = silently(() => reachOf(transformer, piece, residual));
         }
     }
