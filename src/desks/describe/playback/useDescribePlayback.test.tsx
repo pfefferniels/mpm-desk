@@ -542,6 +542,37 @@ describe('bringing a remark out', () => {
     });
 });
 
+describe('bringing out calls made by hand', () => {
+    /** A dynamics curve drawn by hand over the second half of the first bar. */
+    const drawn = (reach: DescriptionRun['reaches'][string] = { from: 1440, to: 2880 }): DescriptionRun => ({
+        ...aRun(),
+        reaches: { drawn: reach },
+        wrote: { drawn: { elements: ['dynamics_1440'], written: ['<dynamics date="1440" xml:id="dynamics_1440"/>'], evidence: [] } },
+    });
+
+    it('brings out with a remark what the calls it points to wrote', () => {
+        const { playback } = mount({ run: drawn(), pointsTo: new Map([['tempo', ['drawn']]]) });
+        act(() => playback.current.bring('tempo'));
+        expect(asks.at(-1)?.ids).toEqual(['tempo_2880', 'dynamics_1440']);
+    });
+
+    it('plays one call alone, over where it acted', async () => {
+        const { playback } = mount({ run: drawn() });
+        act(() => playback.current.bring('drawn'));
+        expect(playback.current.brought).toBe('drawn');
+        expect(asks.at(-1)?.ids).toEqual(['dynamics_1440']);
+        await answer();
+        samplesArrive();
+        expect(rig.played).toHaveLength(1);
+    });
+
+    it('lets go of a call that names no place', () => {
+        const { playback } = mount({ run: drawn(null) });
+        act(() => playback.current.bring('drawn'));
+        expect(playback.current.brought).toBeNull();
+    });
+});
+
 describe('a remark that wrote nothing', () => {
     it('plays its passage as the MPM has it, and moves no note', async () => {
         const { playback } = mount();

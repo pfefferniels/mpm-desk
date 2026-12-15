@@ -30,6 +30,7 @@ const calls: Call[] = [
 ];
 
 const reaches = new Map<string, Reach>([
+    ['choice-2', { from: 1440, to: 2880 }],
     ['tempo-1', { from: 0, to: 1440 }],
     ['tempo-2', { from: 1440, to: 2880 }],
     ['tempo-3', { from: 2880, to: 4320 }],
@@ -54,8 +55,11 @@ const Probe = () => {
 /** The desk's playback, as far as the board reaches it. */
 const heard = { bring: vi.fn<(id: string | null) => void>(), brought: null as string | null, playing: false, pending: false };
 
-const Editor = () => {
-    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance: calls }));
+const reword = vi.fn<(id: string, text: string) => void>();
+const say = vi.fn<(text: string, ids: readonly string[]) => void>();
+
+const Editor = ({ showText = true, provenance = calls }: { showText?: boolean; provenance?: Call[] }) => {
+    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance }));
     const [active, setActive] = useState(new Set<string>());
     return (
         <ZoomContext value={ZOOM}>
@@ -77,6 +81,9 @@ const Editor = () => {
                         editable
                         onOpen={() => {}}
                         playback={heard}
+                        onReword={reword}
+                        onSay={say}
+                        showText={showText}
                     />
                 </CallSelectionProvider>
             </WorkDocumentProvider>
@@ -87,6 +94,7 @@ const Editor = () => {
 const badge = (id: string) => document.querySelector<HTMLElement>(`[data-badge="${id}"]`)!;
 const box = (id: string) => document.querySelector<HTMLElement>(`[data-remark-box="${id}"]`)!;
 const board = () => document.querySelector<HTMLElement>('[data-board]')!;
+const fresh = () => document.querySelector<HTMLElement>('[data-new-remark]')!;
 
 const transfer = () => ({ setData: () => {}, effectAllowed: '' });
 
@@ -144,10 +152,113 @@ describe('the board', () => {
         Object.assign(heard, { brought: null, playing: false });
     });
 
+    it('changes a remark’s words where they are, with a double click on them', async () => {
+        render(<Editor />);
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        const pen = screen.getByRole('textbox', { name: 'The remark' });
+        fireEvent.change(pen, { target: { value: '  much slower ' } });
+        await act(async () => fireEvent.keyDown(pen, { key: 'Enter' }));
+        await act(async () => fireEvent.blur(pen));
+        expect(reword).toHaveBeenCalledTimes(1);
+        expect(reword).toHaveBeenLastCalledWith('r-1', 'much slower');
+        expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('leaves the words as they were on Escape, or where nothing was changed', async () => {
+        reword.mockClear();
+        render(<Editor />);
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        let pen = screen.getByRole('textbox', { name: 'The remark' });
+        fireEvent.change(pen, { target: { value: 'faster' } });
+        await act(async () => fireEvent.keyDown(pen, { key: 'Escape' }));
+        await act(async () => fireEvent.blur(pen));
+        expect(screen.queryByRole('textbox')).toBeNull();
+
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        pen = screen.getByRole('textbox', { name: 'The remark' });
+        await act(async () => fireEvent.blur(pen));
+        expect(reword).not.toHaveBeenCalled();
+    });
+
+    it('plays a call alone when the pointer rests on its badge, and lets it go when it leaves', async () => {
+        vi.useFakeTimers();
+        try {
+            heard.bring.mockClear();
+            render(<Editor />);
+            fireEvent.pointerEnter(badge('tempo-3'));
+            act(() => vi.advanceTimersByTime(300));
+            fireEvent.pointerLeave(badge('tempo-3'));
+            act(() => vi.advanceTimersByTime(1000));
+            // Passed over, not rested on: nothing.
+            expect(heard.bring).not.toHaveBeenCalled();
+
+            fireEvent.pointerEnter(badge('tempo-3'));
+            act(() => vi.advanceTimersByTime(500));
+            expect(heard.bring).toHaveBeenLastCalledWith('tempo-3');
+            heard.brought = 'tempo-3';
+            fireEvent.pointerLeave(badge('tempo-3'));
+            act(() => vi.advanceTimersByTime(300));
+            expect(heard.bring).toHaveBeenLastCalledWith(null);
+        } finally {
+            heard.brought = null;
+            vi.useRealTimers();
+        }
+    });
+
+    it('leaves out the remarks on the base text, and its loose calls, where they are not shown', async () => {
+        const text: Call[] = [
+            ...calls,
+            { id: 'choice-1', name: 'MakeChoice', options: { from: 0, to: 1440 } },
+            { id: 'choice-2', name: 'MakeChoice', options: { from: 1440, to: 2880 } },
+            said('r-3', 'the second take is cleaner', ['choice-1']),
+        ];
+        render(<Editor provenance={text} />);
+        expect(await screen.findByText('the second take is cleaner')).toBeTruthy();
+        expect(document.querySelector('[data-badge="choice-2"]')).not.toBeNull();
+        cleanup();
+
+        render(<Editor provenance={text} showText={false} />);
+        await screen.findByText('slower');
+        expect(screen.queryByText('the second take is cleaner')).toBeNull();
+        expect(document.querySelector('[data-badge="choice-2"]')).toBeNull();
+        // A remark nothing has come of yet stays, on either side.
+        expect(screen.getByText('pressing on')).toBeTruthy();
+    });
+
     it('drags every call selected with the one dragged', async () => {
         render(<Editor />);
         await act(async () => fireEvent.click(box('r-1')));
         await drag(badge('tempo-1'), box('r-2'));
-        expect(pointing()).toEqual({ 'r-1': [], 'r-2': ['tempo-1', 'tempo-2'] });
+        // "slower" had nothing else to speak of, and is gone.
+        expect(pointing()).toEqual({ 'r-2': ['tempo-1', 'tempo-2'] });
+        expect(document.querySelector('[data-remark-box="r-1"]')).toBeNull();
+    });
+
+    it('makes a new remark of the calls dropped where one is made, with the words written there', async () => {
+        say.mockClear();
+        render(<Editor />);
+        await drag(badge('tempo-3'), fresh());
+        const words = screen.getByRole('textbox', { name: 'A new remark' });
+        await act(async () => fireEvent.change(words, { target: { value: ' rushing ' } }));
+        await act(async () => fireEvent.keyDown(words, { key: 'Enter' }));
+        expect(say).toHaveBeenCalledExactlyOnceWith('rushing', ['tempo-3']);
+        expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('makes a new remark of the calls selected when the place for one is clicked, and none on Escape', async () => {
+        say.mockClear();
+        render(<Editor />);
+        await act(async () => fireEvent.click(badge('tempo-1')));
+        await act(async () => fireEvent.click(badge('tempo-3'), { shiftKey: true }));
+        await act(async () => fireEvent.click(fresh()));
+        expect(screen.getByText('of 2 calls')).toBeTruthy();
+        const words = screen.getByRole('textbox', { name: 'A new remark' });
+        await act(async () => fireEvent.change(words, { target: { value: 'held back' } }));
+        await act(async () => fireEvent.keyDown(words, { key: 'Escape' }));
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(say).not.toHaveBeenCalled();
+        await act(async () => fireEvent.click(fresh()));
+        await act(async () => fireEvent.keyDown(screen.getByRole('textbox', { name: 'A new remark' }), { key: 'Enter' }));
+        expect(say).not.toHaveBeenCalled();
     });
 });

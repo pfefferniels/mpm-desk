@@ -113,7 +113,7 @@ export const VelocityPlot = ({
 
     const { play, stop } = usePiano();
     const { slice } = useNotes();
-    const scrollContainerRef = useScrollRegistration('corrections-desk', 'symbolic', MARGIN);
+    const scrollContainerRef = useScrollRegistration('corrections-desk', 'symbolic');
 
     const segments = useMemo(() => extractDynamicsSegments(msm, part), [msm, part]);
 

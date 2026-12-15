@@ -13,7 +13,7 @@ import type { Remark } from './document';
  * of it and the calls made by hand it points to. So nothing is asked of the reader when a remark
  * is made, and a remark whose steps change sides goes with them.
  */
-export type Side = 'text' | 'interpretation';
+type Side = 'text' | 'interpretation';
 
 /**
  * The calls that settle the base text: a reading taken, and a correction to the recording, of a

@@ -23,6 +23,7 @@ import {
     replaced,
     resolved,
     reworded,
+    saidOf,
     type Remark,
 } from './document';
 import type { RemarkInWords } from './expert';
@@ -75,6 +76,11 @@ export interface Remarks {
      * on the roll it was written, if it was written at a place.
      */
     make: (text: string, about: DescribedPlace, at?: WrittenAt | null) => void;
+    /**
+     * Record a remark said of calls made by hand, pointing to them and taking them from any other
+     * remark that did. It is about what was drawn, and is not asked of the expert.
+     */
+    sayOf: (text: string, ids: readonly string[]) => void;
     /** Say a remark anew: what it became goes, and it is asked again. */
     reword: (id: string, text: string) => void;
     /** Take a remark out, with everything it became. */
@@ -287,9 +293,13 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
             replaceCalls(edit.remove, edit.add);
             if (canAsk) toAsk.current.add(id);
         },
+        sayOf: (text, ids) => {
+            const edit = saidOf(migrated(calls), remarkCall(services.newId(), text, null, services.now()), ids);
+            replaceCalls(edit.remove, edit.add);
+        },
         reword: (id, text) => {
             const edit = reworded(migrated(calls), id, { text, date: services.now() });
-            // A remark said of calls made by hand, from any desk (`RemarkLane`), is about what was
+            // A remark said of calls made by hand (on the board) is about what was
             // drawn there and is not the expert's to turn into calls: it is not asked anew.
             const pointing = remarks.find((remark) => remark.id === id)?.pointsTo.length ?? 0;
             asking.forget(id);

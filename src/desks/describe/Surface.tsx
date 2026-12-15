@@ -3,6 +3,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, LinearProgress, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { DeskSettings, DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
+import { ToolCheckbox } from '../../components/toolbar/ToolCheckbox';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
 import type { DescriptionRun } from '../../fitting/description/client';
 import { useCallSelection } from '../../hooks/CallSelection';
@@ -103,6 +104,8 @@ interface DescribeSurfaceProps {
     expertKey: string | null;
     onExpertKey: (key: string | null) => void;
     services: Pick<DescribeServices, 'leftIn' | 'expertModel'>;
+    /** Which view the desk opens on: the board, unless said otherwise. */
+    startOn?: 'roll' | 'board';
 }
 
 /**
@@ -136,15 +139,17 @@ interface DescribeSurfaceProps {
  *
  * ## The board
  *
- * In place of the roll, the remarks as boxes on the bars, each holding the calls it speaks of, and
- * the calls no remark speaks of loose above them; a call is dragged from one to another (`Board`).
+ * What the desk opens on: in place of the roll, the remarks as boxes on the bars, each holding the
+ * calls it speaks of, and the calls no remark speaks of loose above them; a call is dragged from
+ * one to another (`Board`), or dropped where a new remark is made of them. The remarks on the base
+ * text can be left out of it.
  *
  * ## In the viewer
  *
  * The roll, the remarks and the hearing: a remark can be called up to read what it became, and
  * rested on to hear it brought out. Nothing is written or asked.
  */
-export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, services }: DescribeSurfaceProps) => {
+export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, services, startOn = 'board' }: DescribeSurfaceProps) => {
     const editable = useEditable();
     const { focusCall, activeCallIds } = useCallSelection();
     const { alignment, run, remarks, places, asked } = told;
@@ -161,7 +166,9 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
     /** The roll, or the board: the remarks as boxes holding the calls they speak of (`Board`). */
-    const [view, setView] = useState<'roll' | 'board'>('roll');
+    const [view, setView] = useState<'roll' | 'board'>(startOn);
+    /** Whether the board shows the remarks on the base text: corrections, and the readings taken. */
+    const [showText, setShowText] = useState(true);
     const [hovered, setHovered] = useState<string | null>(null);
 
     const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
@@ -415,6 +422,16 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         <ToggleButton value="board">Board</ToggleButton>
                     </ToggleButtonGroup>
                 </ToolGroup>
+                {view === 'board' && (
+                    <ToolGroup>
+                        <ToolCheckbox
+                            checked={showText}
+                            onChange={setShowText}
+                            label="Base text"
+                            tooltip="The remarks on corrections and on the readings taken"
+                        />
+                    </ToolGroup>
+                )}
                 {/* What is heard, and Play, are the app bar's: see the options offered above. How
                     strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
@@ -442,6 +459,9 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                             setView('roll');
                         }}
                         playback={playback}
+                        onReword={(id, text) => told.reword(id, text)}
+                        onSay={(text, ids) => told.sayOf(text, ids)}
+                        showText={showText}
                     />
                 )}
                 {run && ground && view === 'roll' && (

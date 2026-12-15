@@ -281,7 +281,7 @@ export const removed = (calls: readonly Call[], id: string): Edit =>
  * merging is for.
  *
  * None of this writes a place: a remark said of calls is where they are, and adding calls to it
- * or taking them out moves it.
+ * or taking them out moves it. One left with none goes (`without`).
  */
 
 /** A remark's call with its pointers and the place it was drawn over as given; the rest as it stands. */
@@ -295,10 +295,17 @@ const withPointers = (remark: Call, pointsTo: readonly string[], about?: Describ
     };
 };
 
-/** A remark's call without the pointers to these calls; itself where it pointed to none of them. */
-const without = (remark: Call, taken: ReadonlySet<string>): Call => {
+/**
+ * A remark with what it owns, without the pointers to these calls: as it stands where it pointed
+ * to none of them; and gone, with what it owns, where it was said of calls and of nothing else
+ * and has none left to speak of: no steps of its own, and drawn nowhere.
+ */
+const without = (remark: Call, owned: readonly Call[], taken: ReadonlySet<string>): Call[] => {
     const pointsTo = idsIn(remark.options['pointsTo']);
-    return pointsTo.some((id) => taken.has(id)) ? withPointers(remark, pointsTo.filter((id) => !taken.has(id))) : remark;
+    if (!pointsTo.some((id) => taken.has(id))) return [remark, ...owned];
+    const kept = pointsTo.filter((id) => !taken.has(id));
+    const bare = kept.length === 0 && stepsOf(remark.options['steps']).length === 0 && placeOf(remark.options['about']) === null;
+    return bare ? [] : [withPointers(remark, kept), ...owned];
 };
 
 /**
@@ -307,24 +314,16 @@ const without = (remark: Call, taken: ReadonlySet<string>): Call => {
  */
 export const saidOf = (calls: readonly Call[], remark: Call, ids: readonly string[]): Edit => {
     const taken = new Set(ids);
-    const { remove, add } = standing(calls, (held, owned) => [without(held, taken), ...owned]);
+    const { remove, add } = standing(calls, (held, owned) => without(held, owned, taken));
     return { remove, add: [...add, withPointers(remark, ids)] };
 };
 
-/**
- * Calls made by hand added to one remark, or taken out of it: what it is given is taken from any
- * other remark that pointed to it.
- */
-export const pointed = (
-    calls: readonly Call[],
-    id: string,
-    change: { add?: readonly string[]; take?: readonly string[] },
-): Edit => {
-    const added = new Set(change.add ?? []);
-    const taken = new Set(change.take ?? []);
+/** Calls made by hand added to one remark: taken from any other remark that pointed to them. */
+export const pointed = (calls: readonly Call[], id: string, ids: readonly string[]): Edit => {
+    const added = new Set(ids);
     return standing(calls, (remark, owned) => {
-        if (remark.id !== id) return [without(remark, added), ...owned];
-        const kept = idsIn(remark.options['pointsTo']).filter((each) => !taken.has(each) && !added.has(each));
+        if (remark.id !== id) return without(remark, owned, added);
+        const kept = idsIn(remark.options['pointsTo']).filter((each) => !added.has(each));
         return [withPointers(remark, [...kept, ...added]), ...owned];
     });
 };
@@ -332,52 +331,5 @@ export const pointed = (
 /** Calls made by hand taken out of whichever remark pointed to them: no remark speaks of them now. */
 export const released = (calls: readonly Call[], ids: readonly string[]): Edit => {
     const taken = new Set(ids);
-    return standing(calls, (remark, owned) => [without(remark, taken), ...owned]);
+    return standing(calls, (remark, owned) => without(remark, owned, taken));
 };
-
-/**
- * Where some remarks were drawn, as one: the place itself where only one was, the passage that
- * covers them where several were; null where none was drawn.
- */
-const covering = (drawn: readonly (DescribedPlace | null)[]): DescribedPlace | null => {
-    const places = drawn.filter((place): place is DescribedPlace => place !== null);
-    if (places.length <= 1) return places[0] ?? null;
-    if (places.some((place) => place.kind === 'piece')) return { kind: 'piece', from: 0, to: 0, notes: [] };
-    return {
-        kind: 'span',
-        from: Math.min(...places.map((place) => place.from)),
-        to: Math.max(...places.map((place) => place.to)),
-        notes: [],
-    };
-};
-
-/**
- * Two remarks made one: the one earlier in the document stays, with the words of both, what both
- * point to, and where they were drawn, if either was (`covering`); the other goes. Only remarks
- * nothing was made of are merged, since steps answer the words they were made for.
- *
- * @returns the edit, and the id of the remark that stays; none where either has steps.
- */
-export const merged = (calls: readonly Call[], a: string, b: string): { edit: Edit; into: string } | null => {
-    const remarks = remarksOf(calls);
-    const first = remarks.findIndex((remark) => remark.id === a || remark.id === b);
-    const keep = remarks[first];
-    const gone = remarks.find((remark, index) => index > first && (remark.id === a || remark.id === b));
-    if (!keep || !gone || a === b || keep.steps.length > 0 || gone.steps.length > 0) return null;
-    const about = covering([keep.about, gone.about]);
-    const text = [keep.text, gone.text].filter((words) => words.trim() !== '').join('; ');
-    const pointsTo = [...new Set([...keep.pointsTo, ...gone.pointsTo])];
-    const edit = standing(calls, (remark, owned) => {
-        if (remark.id === gone.id) return [];
-        if (remark.id !== keep.id) return [remark, ...owned];
-        const kept = withPointers(remark, pointsTo, about ?? undefined);
-        return [{ ...kept, options: { ...kept.options, text } }, ...owned];
-    });
-    return { edit, into: keep.id };
-};
-
-/** One remark's words changed and nothing else: for a remark nothing was made of. */
-export const retold = (calls: readonly Call[], id: string, text: string): Edit =>
-    standing(calls, (remark, owned) =>
-        remark.id === id ? [{ ...remark, options: { ...remark.options, text } }, ...owned] : [remark, ...owned],
-    );

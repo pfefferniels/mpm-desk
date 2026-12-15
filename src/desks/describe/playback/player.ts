@@ -18,8 +18,10 @@ import { midiFileOf } from '../../../performance/buildMidiFile';
 import { whenSamplesArrive, type Piano } from '../../../performance/piano';
 import { indexNoteIds, pickAnchor } from '../../../utils/anchor';
 import { endOf, heardOf, type Heard } from './hearing';
+import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
+import { groundOf, nextOnset } from '../place';
 import { renderingOf, type Rendering } from './laying';
-import { wroteOf } from './passage';
+import { wroteOf, type Wrote } from './passage';
 import type { DescribePlayback, Hearing, PlaybackInput } from './types';
 
 /** How much the instructions a remark did not write are damped while its own are brought out. */
@@ -38,6 +40,31 @@ const NEARLY_OVER_MS = 200;
 const AHEAD_MS = 100;
 /** How far past what is dispatched other notes are glued in: anything later has not been sent. */
 const SEAM_S = 0.02;
+
+/**
+ * What there is to bring out for an id, and where: a remark, with what it and the calls made by
+ * hand it points to wrote, over its place; or a call alone, over where it acted. A call made by
+ * hand is what it wrote; one a remark's step made is that step. Null where the run knows no such
+ * thing, or a call names no place.
+ */
+const subjectOf = (now: PlaybackInput, run: DescriptionRun, id: string): { place: DescribedPlace; wrote: Wrote } | null => {
+    const remark = run.remarks.find((report) => report.id === id);
+    if (remark) {
+        const place = now.places.get(id);
+        const pointed = (now.pointsTo?.get(id) ?? []).flatMap((each) => run.wrote[each] ?? []);
+        return place ? { place, wrote: wroteOf(remark, pointed) } : null;
+    }
+    const byHand = run.wrote[id] as (typeof run.wrote)[string] | undefined;
+    const step = byHand ? undefined : run.remarks.flatMap((report) => report.steps).find((each) => each.calls.includes(id));
+    const written = byHand ?? step;
+    const reach = byHand ? run.reaches[id] : step?.range;
+    if (!written || !reach) return null;
+    const to = reach.to !== null && reach.to > reach.from ? reach.to : nextOnset(groundOf(run.roll.notes), reach.from);
+    return {
+        place: { kind: 'span', from: reach.from, to, notes: [] },
+        wrote: wroteOf({ id, concrete: [], steps: [] }, [written]),
+    };
+};
 
 type Shown = Pick<
     DescribePlayback,
@@ -259,14 +286,13 @@ export const createPlayer = (): Player => {
         return asItStands.rendering;
     };
 
-    /** The remark brought out, rendered against the run as it is now; null with nothing to play. */
+    /** The remark or call brought out, rendered against the run as it is now; null with nothing to play. */
     const make = async (): Promise<Rendering | null> => {
         const now = input;
-        const remark = now?.run?.remarks.find((report) => report.id === shown.brought);
-        const place = remark && now?.places.get(remark.id);
-        if (!now?.run || !remark || !place) return null;
+        const subject = now?.run && shown.brought !== null ? subjectOf(now, now.run, shown.brought) : null;
+        if (!now?.run || !subject) return null;
         const { run } = now;
-        const wrote = wroteOf(remark, (now.pointsTo?.get(remark.id) ?? []).flatMap((id) => run.wrote[id] ?? []));
+        const { place, wrote } = subject;
         const brought =
             wrote.elements.length === 0
                 ? null
@@ -311,8 +337,7 @@ export const createPlayer = (): Player => {
         }
     };
 
-    const known = (id: string) =>
-        Boolean(input?.run?.remarks.some((remark) => remark.id === id) && input.places.has(id));
+    const known = (id: string) => Boolean(input?.run && subjectOf(input, input.run, id));
 
     const controls: Controls = {
         setHearing: (hearing: Hearing) => {
