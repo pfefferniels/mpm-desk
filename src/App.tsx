@@ -978,6 +978,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
         mpm,
         found,
         chosen,
+        corrected,
         residual,
         performanceXml: result.mpm,
         secondary,
