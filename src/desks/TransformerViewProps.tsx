@@ -63,6 +63,15 @@ export interface ViewProps {
     chosen?: Alignment | null;
 
     /**
+     * The recording as the corrections left it, before any fitter wrote back into it: the
+     * velocities `InsertDynamicsGradient` was handed, which it reduces a rolled chord's notes to
+     * one standard of once its ramp is written, and the onsets `InsertTemporalSpread` collapses.
+     *
+     * Absent where nothing has been fitted, as for a desk mounted on its own.
+     */
+    corrected?: Alignment | null;
+
+    /**
      * What the MPM does not yet explain, with this desk's own dimension held out.
      *
      * Derived once per fit and shared, because deriving one renders the whole document: deriving

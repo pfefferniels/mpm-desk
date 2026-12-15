@@ -17,7 +17,7 @@ import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
 import { createMpm } from '../../fitting/instructions/index';
-import type { Scope } from '../../fitting/instructions/index';
+import type { Mpm, Scope } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import { publishedPath } from '../../test/published';
 import { DynamicsGradientDesk } from './DynamicsGradientDesk';
@@ -45,13 +45,19 @@ interface RenderOptions {
     selected?: { ids: string[]; outcomes: CallOutcome[] };
     /** The score the desk plots, the shipped transcription on one reading unless given. */
     score?: Alignment;
+    /** The recording as the corrections left it, where the chain has written back into `score`. */
+    corrected?: Alignment;
+    /** The performance the chain wrote, empty unless given. */
+    mpm?: Mpm;
 }
 
-const renderDesk = (part: Scope, { editable = true, selected, score = msm }: RenderOptions = {}) => {
+const renderDesk = (
+    part: Scope,
+    { editable = true, selected, score = msm, corrected, mpm = createMpm() }: RenderOptions = {},
+) => {
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
-    const mpm = createMpm();
     const addTransformer = vi.fn<(transformer: InsertDynamicsGradient) => void>();
     const { unmount } = render(
         <EditingContext value={editable}>
@@ -77,6 +83,7 @@ const renderDesk = (part: Scope, { editable = true, selected, score = msm }: Ren
                                 <DynamicsGradientDesk
                                     part={part}
                                     msm={score}
+                                    corrected={corrected}
                                     mpm={mpm}
                                     residual={deriveResidual(score, mpm)}
                                     performanceXml=""
@@ -291,5 +298,42 @@ describe('what a selected call was fitted to', () => {
         expect(marked.map((group) => group.getAttribute('data-evidence'))).toEqual([String(date)]);
         expect(marked[0]!.querySelectorAll('circle')).toHaveLength(notes.length);
         desk.dispose();
+    });
+});
+
+describe('a chord a ramp has been written for', () => {
+    it('still shows the velocities the ramp was fitted to', () => {
+        const [date] = [...msm.in('global').chords()].find(
+            ([, chord]) =>
+                chord.length > 1 &&
+                chord.every(wasSounded) &&
+                new Set(chord.map((note) => note.velocity)).size > 1,
+        )!;
+
+        // The chain as the editor runs it: the call writes into a copy of the recording.
+        const fitted = msm.deepClone();
+        const mpm = createMpm();
+        new InsertDynamicsGradient({
+            scope: 'global',
+            date,
+            gradient: { from: -1, to: 0 },
+            sortVelocities: false,
+        }).run(fitted, mpm);
+        const left = fitted.in('global').chords().get(date)!;
+        expect(new Set(left.map((note) => note.velocity)).size).toBe(1);
+
+        // The chord as it was drawn before the call, its handle's line.
+        const before = renderDesk('global');
+        const line = document.querySelector(`svg g[data-date="${String(date)}"] line`)!;
+        const at = (element: Element) =>
+            ['x1', 'x2', 'y1', 'y2'].map((name) => element.getAttribute(name));
+        const recorded = at(line);
+        before.dispose();
+        expect(recorded[2]).not.toBe(recorded[3]);
+
+        const after = renderDesk('global', { score: fitted, corrected: msm, mpm });
+        expect(document.querySelector(`svg g[data-date="${String(date)}"]`)).toBeNull();
+        expect(at(document.querySelector(`[data-recorded="${String(date)}"]`)!)).toEqual(recorded);
+        after.dispose();
     });
 });

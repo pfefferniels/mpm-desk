@@ -204,7 +204,7 @@ const Evidence = ({ chords, evidence, getY }: {
         ))
 }
 
-const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) => void }) => {
+const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) => number }) => {
     const stretchX = usePhysicalZoom()
 
     return Array
@@ -234,16 +234,46 @@ const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) =
         })
 }
 
+/**
+ * A chord's softest and loudest note as the call found them, under the ramp written for it. Once
+ * the ramp is written the chain leaves every note of the chord at one standard velocity, and this
+ * is where the velocities it was fitted to are still to be seen. Takes no pointer, so the ramp
+ * over it can still be selected.
+ */
+const Recorded = ({ date, notes, getY }: { date: number, notes: AlignedNote[], getY: (velocity: number) => number }) => {
+    const stretchX = usePhysicalZoom()
+    const { softest, loudest } = getDynamicsExtremes(notes)
+
+    return (
+        <line
+            data-recorded={date}
+            x1={softest.onset * stretchX}
+            x2={loudest.onset * stretchX}
+            y1={getY(softest.vel)}
+            y2={getY(loudest.vel)}
+            stroke="black"
+            strokeOpacity={0.35}
+            strokeWidth={2}
+            pointerEvents="none"
+        />
+    )
+}
+
 type GradientInstructionProps = {
     notes: AlignedNote[]
+    /** The velocity the chain left the chord's notes at, see `rampSpan`. */
+    standard: number
     ornament: Instruction<'ornament'>
     getY: (velocity: number) => number
     active: boolean
     onClick: () => void
 }
 
-/** The velocities a written ramp is drawn between, and the chord's standard on it. */
-const rampSpan = (notes: AlignedNote[], ornament: Instruction<'ornament'>) => {
+/**
+ * The velocities a written ramp is drawn between, around the chord's standard: the one velocity
+ * the chain leaves every note of the chord at once the ramp explains the rest.
+ */
+const rampSpan = (standard: number, ornament: Instruction<'ornament'>) => {
     // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on the
     // `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient` parks
     // them on the element until `StylizeOrnamentation` moves them into a real def, and that
@@ -254,9 +284,6 @@ const rampSpan = (notes: AlignedNote[], ornament: Instruction<'ornament'>) => {
     // Absent, `@scale` is 0.0 by the spec, and the ramp is as flat as the renderer plays it.
     const scale = ornament.scale ?? 0
 
-    // Post-transformation, all notes share the same "standard" velocity
-    const standard = notes[0].velocity
-
     return {
         standard,
         lowVel: standard + Math.min(from, to) * scale,
@@ -264,11 +291,11 @@ const rampSpan = (notes: AlignedNote[], ornament: Instruction<'ornament'>) => {
     }
 }
 
-const GradientInstruction = ({ notes, ornament, getY, active, onClick }: GradientInstructionProps) => {
+const GradientInstruction = ({ notes, standard, ornament, getY, active, onClick }: GradientInstructionProps) => {
     const [hovered, setHovered] = useState(false)
     const stretchX = usePhysicalZoom()
 
-    const { standard, lowVel, highVel } = rampSpan(notes, ornament)
+    const { lowVel, highVel } = rampSpan(standard, ornament)
     const avgOnset = notes.reduce((sum, n) => sum + onsetSeconds(n), 0) / notes.length
 
     const x = avgOnset * stretchX
@@ -302,21 +329,31 @@ const GradientInstruction = ({ notes, ornament, getY, active, onClick }: Gradien
 /**
  * How loud each note of a rolled chord was against the others, with the ramps written for them.
  *
+ * The chords are drawn as the call found them, from `corrected`: over what the chain left, a chord
+ * with a ramp shows its notes at one velocity, and the spread the ramp was fitted to is gone. Only
+ * a ramp's standard is read off what the chain left, that being where it puts it.
+ *
  * In the viewer the plot is only read: a chord sounds as the pointer passes, a written ramp
  * selects the call that wrote it, and the notes of the chord that call was fitted to are marked.
  * The handles a ramp is chosen with and the whole bar — the defaults, the sorting the next call
  * would be written with, the count of ramps still waiting for a style — are the editor's.
  */
-export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertDynamicsGradient>) => {
+export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertDynamicsGradient>) => {
     const editable = useEditable()
     const [sortVelocities, setSortVelocities] = useState(true)
     const stretchX = usePhysicalZoom()
     // The axis spans the whole recording, so the plot keeps its width across the picker.
-    const physicalEnd = Math.max(...msm.allNotes.map(releaseSeconds))
+    const recording = corrected ?? msm
+    const physicalEnd = Math.max(...recording.allNotes.map(releaseSeconds))
     const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
     const { forElement } = useCallMenu()
 
-    const scoped = msm.in(part)
+    // What every chord is drawn from, and what a click hands the transformer: the recording as
+    // `InsertDynamicsGradient` itself measures it, `in(scope).chords()` before it has run.
+    const scoped = recording.in(part)
+    // What the chain left, read only for the standard a written ramp puts its chord at.
+    const fitted = msm.in(part).chords()
+    const standardAt = (date: number, notes: AlignedNote[]) => (fitted.get(date) ?? notes)[0].velocity
 
     // Scoped, and it has to be: `transformDefault` writes one default per part, so a lookup by
     // name alone reports part 1's default while part 2 is on screen — which left `Insert Default`
@@ -384,7 +421,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
         ...Array.from(scoped.chords()).flatMap(([date, notes]) => {
             const gradient = getMPMGradient(date)
             if (!gradient) return []
-            const { lowVel, highVel } = rampSpan(notes, gradient)
+            const { lowVel, highVel } = rampSpan(standardAt(date, notes), gradient)
             return [lowVel, highVel]
         }),
     ], height)
@@ -468,8 +505,10 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                                 if (mpmGradient) {
                                     return (
                                         <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.id)}>
+                                            <Recorded date={date} notes={notes} getY={getY} />
                                             <GradientInstruction
                                                 notes={notes}
+                                                standard={standardAt(date, notes)}
                                                 ornament={mpmGradient}
                                                 getY={getY}
                                                 active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
