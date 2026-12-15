@@ -22,13 +22,12 @@ export const keyOf = (
     id: string,
     pitch: number,
     { ms, msEnd, velocity }: Sounded,
-    gain = 1,
 ): PlayableNote => ({
     id,
     pitch,
     onsetMs: ms,
     offsetMs: msEnd,
-    velocity: Math.min(127, Math.max(1, Math.round(velocity * gain))),
+    velocity: Math.min(127, Math.max(1, Math.round(velocity))),
 });
 
 /**

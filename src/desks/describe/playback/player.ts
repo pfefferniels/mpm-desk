@@ -62,7 +62,7 @@ const subjectOf = (now: PlaybackInput, run: DescriptionRun, id: string): { place
     const to = reach.to !== null && reach.to > reach.from ? reach.to : nextOnset(groundOf(run.roll.notes), reach.from);
     return {
         place: { kind: 'span', from: reach.from, to, notes: [] },
-        wrote: wroteOf({ id, concrete: [], steps: [] }, [written]),
+        wrote: wroteOf({ steps: [] }, [written]),
     };
 };
 
@@ -305,7 +305,7 @@ export const createPlayer = (): Player => {
                       () => null,
                   );
         const from = parked >= endOf(run.roll) - NEARLY_OVER_MS ? 0 : parked;
-        return renderingOf(run.roll, place, wrote, from, brought);
+        return renderingOf(run.roll, place, from, brought);
     };
 
     /**

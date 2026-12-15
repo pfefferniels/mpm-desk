@@ -161,7 +161,7 @@ describe('a remark of the published transcription, brought out', () => {
     const own = (run: DescriptionRun) =>
         run.roll.notes.filter((note) => note.date >= FROM && note.date < TO);
 
-    it('is struck where the roll shows it and as loud, with what it takes around it, and then is still', async () => {
+    it('is struck where the roll shows it and as loud, its own notes alone, and then is still', async () => {
         const playback = mount(described);
         act(() => playback.current.bring('r1'));
         await settled();
@@ -175,8 +175,8 @@ describe('a remark of the published transcription, brought out', () => {
         for (const note of own(described)) {
             expect(keys.get(note.id)!.velocity).toBe(Math.round(moved!.get(note.id)!.velocity));
         }
-        // More than the two bars: what came before to measure against, and what comes after.
-        expect(keys.size).toBeGreaterThan(own(described).length + 2);
+        // The two bars, and nothing before or after them.
+        expect([...keys.keys()].sort()).toEqual(own(described).map((note) => note.id).sort());
 
         runTo(30);
         expect(sent('keyDown')).toBe(keys.size);
