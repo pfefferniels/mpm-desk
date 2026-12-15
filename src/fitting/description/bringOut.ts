@@ -19,6 +19,9 @@ export interface BroughtOut {
     spared: string[];
 }
 
+/** Held back to nothing: espressivo damps a dimension by a share of it, and a share of none it refuses. */
+const NOTHING = 1e-6;
+
 /** `mpm` with the dimensions of the instructions `ids` exaggerated and every other one damped. */
 const emphasize = (mpm: string, ids: readonly string[], factor: number, attenuation: number) => {
     const plain = { mpm, spared: [] as string[] };
@@ -27,7 +30,7 @@ const emphasize = (mpm: string, ids: readonly string[], factor: number, attenuat
     try {
         const { mpm: damped, spared } = spotlightMpm(mpm, {
             ids: present,
-            attenuation: clamp(attenuation, 0.05, 1),
+            attenuation: clamp(attenuation, NOTHING, 1),
         });
         // Beyond 1.9 an ornament can end a note before it begins. The shape of a transition is left
         // as it is: exaggerated, a late ritardando is squeezed into its last chord.
@@ -44,7 +47,7 @@ const emphasize = (mpm: string, ids: readonly string[], factor: number, attenuat
 
 /**
  * The rendering of a run with the instructions `ids` exaggerated by `factor` (1 to 1.9) and every
- * other dimension damped to `attenuation` (0.05 to 1). Ids the MPM does not hold are passed over.
+ * other dimension damped to `attenuation` (0, nothing of it, to 1). Ids the MPM does not hold are passed over.
  *
  * @param run the `mpm` and the `score` of the `DescriptionRun` the instructions belong to.
  */

@@ -52,8 +52,35 @@ const Probe = () => {
     return null;
 };
 
+/** Where the line is, as a store the board follows. */
+const line = (() => {
+    let ms = 0;
+    const listeners = new Set<() => void>();
+    return {
+        subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+        read: () => ms,
+        put: (at: number) => {
+            ms = at;
+            for (const listener of listeners) listener();
+        },
+    };
+})();
+
 /** The desk's playback, as far as the board reaches it. */
-const heard = { bring: vi.fn<(id: string | null) => void>(), brought: null as string | null, playing: false, pending: false };
+const heard = {
+    bring: vi.fn<(id: string | null) => void>(),
+    brought: null as string | null,
+    playing: false,
+    pending: false,
+    line,
+    moved: null,
+};
+/** The roll's notes, a millisecond to the tick. */
+const clock = notes.map((note, n) => ({ id: `n${String(n)}`, date: note.date, mpm: { ms: note.date } }));
+const choose = vi.fn<(id: string | null) => void>();
 
 const reword = vi.fn<(id: string, text: string) => void>();
 const say = vi.fn<(text: string, ids: readonly string[]) => void>();
@@ -61,6 +88,7 @@ const say = vi.fn<(text: string, ids: readonly string[]) => void>();
 const Editor = ({ showText = true, provenance = calls }: { showText?: boolean; provenance?: Call[] }) => {
     const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance }));
     const [active, setActive] = useState(new Set<string>());
+    const [chosen, setChosen] = useState<string | null>(null);
     return (
         <ZoomContext value={ZOOM}>
             <WorkDocumentProvider history={history} dispatch={dispatch}>
@@ -81,6 +109,12 @@ const Editor = ({ showText = true, provenance = calls }: { showText?: boolean; p
                         editable
                         onOpen={() => {}}
                         playback={heard}
+                        clock={clock}
+                        chosen={chosen}
+                        onChoose={(id) => {
+                            choose(id);
+                            setChosen(id);
+                        }}
                         onReword={reword}
                         onSay={say}
                         showText={showText}
@@ -260,5 +294,37 @@ describe('the board', () => {
         await act(async () => fireEvent.click(fresh()));
         await act(async () => fireEvent.keyDown(screen.getByRole('textbox', { name: 'A new remark' }), { key: 'Enter' }));
         expect(say).not.toHaveBeenCalled();
+    });
+
+    it('chooses the remark whose box is clicked, for Play to play, and none on a click on the board', async () => {
+        choose.mockClear();
+        render(<Editor />);
+        await act(async () => fireEvent.click(box('r-1')));
+        expect(choose).toHaveBeenLastCalledWith('r-1');
+        expect(box('r-1').getAttribute('aria-current')).toBe('true');
+        expect(box('r-2').getAttribute('aria-current')).toBeNull();
+        await act(async () => fireEvent.click(board()));
+        expect(choose).toHaveBeenLastCalledWith(null);
+        expect(box('r-1').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('lights the calls of the remark playing that are heard where the line is', async () => {
+        heard.brought = 'r-1';
+        heard.playing = true;
+        try {
+            render(<Editor />);
+            const lit = () => [...document.querySelectorAll('[data-heard]')].map((each) => each.getAttribute('data-badge'));
+            act(() => line.put(100));
+            expect(lit()).toEqual(['tempo-1']);
+            act(() => line.put(1500));
+            expect(lit()).toEqual(['tempo-2']);
+            // Not the calls of another remark, nor the loose ones.
+            act(() => line.put(3000));
+            expect(lit()).toEqual([]);
+        } finally {
+            heard.brought = null;
+            heard.playing = false;
+            line.put(0);
+        }
     });
 });

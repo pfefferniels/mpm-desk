@@ -35,8 +35,8 @@ export interface DescribePlayback {
     /** Puts the line at `ms` of the recording. Playing goes on from there. */
     seek: (ms: number) => void;
     /**
-     * Plays a remark's passage, with what it takes around it to hear what the remark says, as the
-     * MPM renders the plain score: what the remark wrote, and what the calls made by hand it points
+     * Plays a remark's passage, its own notes and nothing around them, as the MPM renders the
+     * plain score: what the remark wrote, and what the calls made by hand it points
      * to wrote, brought out, everything else held back. Given the id of a call, made by hand or by
      * a remark's step, plays that call alone so. Null stops and puts every note back.
      */

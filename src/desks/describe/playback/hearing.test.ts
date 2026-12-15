@@ -137,10 +137,8 @@ describe('the presses of a pedal, from its moves', () => {
 describe('a key', () => {
     const sound = { ms: 10, msEnd: 20, velocity: 60 };
 
-    it('is struck at a share of its loudness, in whole velocities', () => {
+    it('is struck at its loudness, in whole velocities', () => {
         expect(keyOf('a', 60, sound).velocity).toBe(60);
-        expect(keyOf('a', 60, sound, 0.55).velocity).toBe(33);
-        expect(keyOf('a', 60, sound, 0.7 * 0.55).velocity).toBe(23);
     });
 
     it('is neither silent nor louder than a piano can be struck', () => {

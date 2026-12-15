@@ -156,10 +156,10 @@ export interface DescriptionRun {
      */
     reaches: Record<string, { from: number; to: number | null } | null>;
     /**
-     * What each call made by hand wrote into the MPM, by its id, as a step's report says it of a
-     * step: to bring out a remark said of such calls, as a remark's own steps are.
+     * The MPM elements each call made by hand wrote, by its id: to bring out a remark said of such
+     * calls, as a remark's own steps are.
      */
-    wrote: Record<string, Pick<StepReport, 'elements' | 'written' | 'evidence'>>;
+    wrote: Record<string, Pick<StepReport, 'elements'>>;
     /** Problems that belong to no step. */
     problems: string[];
 }
@@ -707,18 +707,7 @@ const resolve = (
     for (const transformer of ran) {
         if (handMade.has(transformer.id)) {
             reaches[transformer.id] = silently(() => reachOf(transformer, piece, residual));
-            const elements = [...new Set(transformer.created)].filter((id) => tags.has(id));
-            wrote[transformer.id] = {
-                elements,
-                written: elements.map((id) => tags.get(id) ?? ''),
-                evidence: silently(() => {
-                    try {
-                        return [...new Set(transformer.evidence(piece, residual))];
-                    } catch {
-                        return [];
-                    }
-                }),
-            };
+            wrote[transformer.id] = { elements: [...new Set(transformer.created)].filter((id) => tags.has(id)) };
         }
     }
 

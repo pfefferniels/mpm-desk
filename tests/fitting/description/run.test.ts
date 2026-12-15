@@ -685,8 +685,7 @@ describe('a remark in the document', () => {
         expect(byHand.reaches['drawn']).toEqual({ from: bar(10), to: bar(11) });
         expect(Object.keys(said.reaches)).not.toContain('r1');
         // What they wrote, to be brought out with the remark that speaks of them.
-        expect(said.wrote['drawn'].elements).toHaveLength(1);
-        expect(said.wrote['drawn'].written[0]).toMatch(/^<tempo [^>]*bpm="200"/);
+        expect(said.wrote['drawn'].elements).toEqual([expect.stringMatching(/^tempo/)]);
     });
 
     it('names the calls after the remark, the step and their place in it, the same from run to run', () => {

@@ -144,6 +144,10 @@ interface DescribeSurfaceProps {
  * one to another (`Board`), or dropped where a new remark is made of them. The remarks on the base
  * text can be left out of it.
  *
+ * A remark is chosen with a click on its box, or by calling it up on the roll; Play then plays its
+ * passage alone, its own instructions brought out and every other held back to nothing, and the
+ * board lights the calls heard where the line is.
+ *
  * ## In the viewer
  *
  * The roll, the remarks and the hearing: a remark can be called up to read what it became, and
@@ -321,8 +325,9 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
 
     // The roll, as played and as the MPM renders it, on the app bar's transport: Play and Space
     // play it from the line while this desk is open, and the menu turns from one hearing to the
-    // other where it plays. While a remark is brought out, it is that passage that sounds, and
-    // playing the roll lets the remark go first.
+    // other where it plays. With a remark chosen, Play plays that remark's passage instead. While
+    // a remark is brought out, it is that passage that sounds, and playing the roll lets the
+    // remark go first.
     const sounding = playback.playing || playback.pending;
     useTransportOptions(
         HEARINGS.map(({ hearing, label }) => ({
@@ -334,6 +339,12 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             preferred: playback.hearing === hearing,
             play: () => {
                 playback.setHearing(hearing);
+                // A remark chosen is what plays: its passage, what it says in the spotlight and
+                // everything else held back to nothing.
+                if (open !== null && places.has(open)) {
+                    playback.bring(open);
+                    return;
+                }
                 if (sounding && playback.brought === null) return;
                 playback.stop();
                 playback.toggle();
@@ -401,7 +412,17 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
 
     const openRemark = called === null ? undefined : remarks.find((remark) => remark.id === called);
-    const reaches = useMemo(() => new Map(Object.entries(run?.reaches ?? {})), [run]);
+    /** Where each call acted: one made by hand as the run read it, one of a remark's steps where that step did. */
+    const reaches = useMemo(
+        () =>
+            new Map([
+                ...(run?.remarks ?? []).flatMap((report) =>
+                    report.steps.flatMap((step) => step.calls.map((id) => [id, step.range] as const)),
+                ),
+                ...Object.entries(run?.reaches ?? {}),
+            ]),
+        [run],
+    );
     const keyField = <KeyField held={expertKey} onChange={onExpertKey} model={services.expertModel} />;
 
     return (
@@ -459,6 +480,9 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                             setView('roll');
                         }}
                         playback={playback}
+                        clock={run.roll.notes}
+                        chosen={open}
+                        onChoose={setOpen}
                         onReword={(id, text) => told.reword(id, text)}
                         onSay={(text, ids) => told.sayOf(text, ids)}
                         showText={showText}

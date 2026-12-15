@@ -352,7 +352,7 @@ describe('a press made while the samples are still coming', () => {
 
         samplesArrive();
         expect(playback.current).toMatchObject({ playing: true, pending: false });
-        expect(keys(rig.played[0])[0]).toBe('40 62 60');
+        expect(keys(rig.played[0])[0]).toBe('40 64 60');
     });
 });
 
@@ -365,37 +365,27 @@ describe('bringing a remark out', () => {
         expect(playback.current.moved).toBeNull();
         expect(asks.map(({ ids, factor, attenuation }) => ({ ids, factor, attenuation }))).toEqual([
             { ids: [], factor: 1, attenuation: 1 },
-            { ids: ['tempo_2880'], factor: 1.5, attenuation: 0.35 },
+            { ids: ['tempo_2880'], factor: 1.5, attenuation: 0 },
         ]);
         expect(rig.played).toHaveLength(0);
     });
 
-    it('moves the notes to where that rendering has them, and plays its passage with what it takes around it', async () => {
+    it('moves the notes to where that rendering has them, and plays its passage alone', async () => {
         const { playback } = mount();
         act(() => playback.current.bring('tempo'));
         await answer();
 
-        // Half as slow again from the first chord that is played, which stays.
+        // Half as slow again from its first chord, which stays.
         const { moved } = playback.current;
-        expect(moved!.get('r2')).toEqual({ ms: 1000, msEnd: 1675, velocity: 60 });
-        expect(moved!.get('r4')).toEqual({ ms: 2500, msEnd: 3175, velocity: 60 });
-        // Only what is struck in the passage: not what came before it, nor the note held into it.
-        expect([...moved!.keys()]).toEqual(['r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'l1']);
+        expect(moved!.get('r4')).toEqual({ ms: 2000, msEnd: 2675, velocity: 60 });
+        expect(moved!.get('r5')).toEqual({ ms: 2750, msEnd: 3425, velocity: 60 });
+        // Only its own notes: nothing before or after them, nor the note held into them.
+        expect([...moved!.keys()]).toEqual(['r4', 'r5', 'l1']);
 
         expect(playback.current.playing).toBe(true);
         expect(rig.played).toHaveLength(1);
-        // From 40 ms before that chord; the whole note held under it is struck with it, softer.
-        expect(keys(rig.played[0])).toEqual([
-            '40 62 60',
-            '40 36 42',
-            '790 63 60',
-            '1540 64 60',
-            '1540 43 60',
-            '2290 65 60',
-            '3040 66 60',
-            '3790 67 60',
-        ]);
-        expect(pedal(rig.played[0])).toEqual(['0 127', '790 0']);
+        // From 40 ms before that chord.
+        expect(keys(rig.played[0])).toEqual(['40 64 60', '40 43 60', '790 65 60']);
     });
 
     it('shows the line where the passage is, and puts it back where it was parked', async () => {
@@ -404,12 +394,12 @@ describe('bringing a remark out', () => {
         act(() => playback.current.bring('tempo'));
         await answer();
         runTo(1);
-        expect(playback.current.line.read()).toBe(1860);
+        expect(playback.current.line.read()).toBe(2860);
 
-        // The passage ends at 5750 ms of the recording, 4790 ms into what the piano was handed.
-        runTo(4.88);
+        // The passage ends at 5225 ms of the recording, 3265 ms into what the piano was handed.
+        runTo(3.35);
         expect(playback.current.playing).toBe(true);
-        runTo(4.9);
+        runTo(3.38);
         expect(playback.current.playing).toBe(false);
         expect(rig.transport.state).toBe('stopped');
         expect(playback.current.line.read()).toBe(300);
@@ -547,7 +537,7 @@ describe('bringing out calls made by hand', () => {
     const drawn = (reach: DescriptionRun['reaches'][string] = { from: 1440, to: 2880 }): DescriptionRun => ({
         ...aRun(),
         reaches: { drawn: reach },
-        wrote: { drawn: { elements: ['dynamics_1440'], written: ['<dynamics date="1440" xml:id="dynamics_1440"/>'], evidence: [] } },
+        wrote: { drawn: { elements: ['dynamics_1440'] } },
     });
 
     it('brings out with a remark what the calls it points to wrote', () => {
@@ -581,8 +571,8 @@ describe('a remark that wrote nothing', () => {
 
         expect(asks).toHaveLength(0);
         expect(playback.current).toMatchObject({ playing: true, brought: 'quiet', moved: null });
-        // The left hand held back under the single note the remark is about.
-        expect(keys(rig.played[0])).toEqual(['40 61 60', '40 36 23', '540 62 60', '1040 63 60']);
+        // The single note the remark is about, and nothing else.
+        expect(keys(rig.played[0])).toEqual(['40 62 60']);
     });
 
     it('puts the notes of the remark before it back', async () => {
@@ -606,8 +596,7 @@ describe('a remark that wrote nothing', () => {
         });
 
         expect(playback.current).toMatchObject({ playing: true, brought: 'tempo', moved: null });
-        expect(keys(rig.played[0])[0]).toBe('40 62 60');
-        expect(keys(rig.played[0])[2]).toBe('540 63 60');
+        expect(keys(rig.played[0])).toEqual(['40 64 60', '40 43 60', '540 65 60']);
     });
 });
 
@@ -628,11 +617,11 @@ describe('moving the strength', () => {
         runTo(5);
         act(() => playback.current.setStrength(1.9));
         expect(playback.current.strength).toBe(1.9);
-        expect(playback.current.moved!.get('r4')!.ms).toBe(2500);
+        expect(playback.current.moved!.get('r5')!.ms).toBe(2750);
         await answer();
 
-        expect(asks.at(-1)).toMatchObject({ ids: ['tempo_2880'], factor: 1.9, attenuation: 0.35 });
-        expect(playback.current.moved!.get('r4')!.ms).toBeCloseTo(2900, 6);
+        expect(asks.at(-1)).toMatchObject({ ids: ['tempo_2880'], factor: 1.9, attenuation: 0 });
+        expect(playback.current.moved!.get('r5')!.ms).toBeCloseTo(2950, 6);
         expect(playback.current.playing).toBe(false);
         expect(rig.played).toHaveLength(1);
     });
@@ -654,7 +643,7 @@ describe('moving the strength', () => {
         expect(asks.map((ask) => ask.factor)).toEqual([1, 1.5, 1.2, 1.9]);
 
         await answer();
-        expect(playback.current.moved!.get('r4')!.ms).toBeCloseTo(2900, 6);
+        expect(playback.current.moved!.get('r5')!.ms).toBeCloseTo(2950, 6);
         expect(asks).toHaveLength(4);
     });
 
@@ -682,54 +671,54 @@ describe('moving the strength', () => {
 
         expect(playback.current).toMatchObject({ playing: true, brought: 'quiet', moved: null });
         expect(rig.played).toHaveLength(1);
-        expect(keys(rig.played[0])[0]).toBe('40 61 60');
+        expect(keys(rig.played[0])).toEqual(['40 62 60']);
     });
 
     it('keeps the passage playing, glued at the next note to where the new rendering has it', async () => {
         const { playback } = mount();
         act(() => playback.current.bring('tempo'));
         await answer();
-        runTo(1);
-        expect(playback.current.line.read()).toBe(1860);
+        runTo(0.5);
+        expect(playback.current.line.read()).toBe(2360);
         act(() => playback.current.setStrength(1.9));
         await answer();
 
         expect(rig.played).toHaveLength(1);
-        expect(rig.splices).toEqual([{ at: 1.54, released: [], attacked: [] }]);
+        expect(rig.splices).toEqual([{ at: 0.79, released: [], attacked: [] }]);
         expect(playback.current.playing).toBe(true);
 
-        // The second bar comes when it was due, 1.54 s into what the piano was handed, and the
-        // line is from then on where the new rendering has it: at 2900 ms of the recording, not
-        // 2500. What follows comes at the new rendering's pace.
-        runTo(1.5);
-        expect(playback.current.line.read()).toBe(2760);
+        // The second chord comes when it was due, 0.79 s into what the piano was handed, and the
+        // line is from then on where the new rendering has it: at 2950 ms of the recording, not
+        // 2750.
+        runTo(0.75);
+        expect(playback.current.line.read()).toBe(2810);
         runTo(2.5);
-        expect(struckAfter(1)).toEqual(['1.54 64', '1.54 43', '2.49 65']);
-        expect(rig.heard).toEqual(['r2', 'l0', 'r3', 'r4', 'l1', 'r5']);
+        expect(struckAfter(0.5)).toEqual(['0.79 65']);
+        expect(rig.heard).toEqual(['r4', 'l1', 'r5']);
     });
 
     it('lets the passage play out where no note is left to glue at', async () => {
         const { playback } = mount();
         act(() => playback.current.bring('tempo'));
         await answer();
-        runTo(4);
+        runTo(2);
         act(() => playback.current.setStrength(1.9));
         await answer();
 
         expect(rig.splices).toHaveLength(0);
         expect(playback.current.playing).toBe(true);
-        expect(playback.current.moved!.get('r4')!.ms).toBeCloseTo(2900, 6);
+        expect(playback.current.moved!.get('r5')!.ms).toBeCloseTo(2950, 6);
         runTo(5);
         expect(playback.current.playing).toBe(false);
     });
 });
 
 describe('the document being edited', () => {
-    /** The run after an edit: the right hand's fourth note comes 200 ms later. */
-    const edited = (): DescriptionRun => {
+    /** The run after an edit: a note, the right hand's fourth unless said, comes 200 ms later. */
+    const edited = (later = 'r3'): DescriptionRun => {
         const run = aRun();
         const notes = run.roll.notes.map((note) =>
-            note.id === 'r3' ? { ...note, mpm: { ...note.mpm, ms: note.mpm.ms + 200 } } : note,
+            note.id === later ? { ...note, mpm: { ...note.mpm, ms: note.mpm.ms + 200 } } : note,
         );
         return { ...run, roll: { ...run.roll, notes } };
     };
@@ -741,7 +730,7 @@ describe('the document being edited', () => {
         const before = playback.current.moved;
         runTo(5);
 
-        const next = edited();
+        const next = edited('r5');
         set({ run: next });
         expect(playback.current.moved).toBe(before);
         expect(asks.slice(2).map((ask) => [ask.run === next, ask.ids.length])).toEqual([
@@ -752,7 +741,7 @@ describe('the document being edited', () => {
         await answer();
         expect(playback.current.brought).toBe('tempo');
         expect(playback.current.moved).not.toBe(before);
-        expect(playback.current.moved!.get('r3')!.ms).toBe(2050);
+        expect(playback.current.moved!.get('r5')!.ms).toBe(3050);
         expect(rig.played).toHaveLength(1);
     });
 

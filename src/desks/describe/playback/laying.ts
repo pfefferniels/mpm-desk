@@ -20,7 +20,7 @@
 import type { BroughtOut, Roll, RollNote, Sounded } from '../../../fitting/description/client';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { pedalled, pressesOf, struck, type Heard } from './hearing';
-import { freshOf, playedFor, playedFrom, soundsOf, timesOf, type Wrote } from './passage';
+import { playedFor, playedFrom, soundsOf, timesOf } from './passage';
 
 type Performed = BroughtOut['notes'][number];
 
@@ -79,7 +79,7 @@ export interface Rendering {
 }
 
 /**
- * A remark's passage, with as much around it as it takes to hear what the remark says.
+ * A remark's passage: its own notes, and nothing around them.
  *
  * @param line where a remark on the whole piece is played from, in ms of the recording.
  * @param brought the MPM rendered as it stands and with the remark's instructions brought out,
@@ -89,19 +89,17 @@ export interface Rendering {
 export const renderingOf = (
     roll: Roll,
     place: DescribedPlace,
-    wrote: Wrote,
     line: number,
     brought: { plain: BroughtOut; out: BroughtOut } | null,
 ): Rendering | null => {
     const whole = place.kind === 'piece';
-    const chosen = whole ? playedFrom(roll, line) : playedFor(roll, place, wrote);
-    if (!chosen) return null;
+    const fresh = whole ? playedFrom(roll, line) : playedFor(roll, place);
+    if (!fresh) return null;
     const laid = brought && lay(roll.notes, brought.plain.notes, brought.out.notes);
     const carried = (note: RollNote) => laid?.notes.get(note.id) ?? note.mpm;
 
     // The first chord that is played stays where the roll has it; everything else is as far from
     // it as the rendering has it.
-    const fresh = freshOf(roll.notes, chosen);
     const first = Math.min(...fresh.map((note) => note.date));
     const opening = fresh.filter((note) => note.date === first);
     const shift =
@@ -112,17 +110,13 @@ export const renderingOf = (
         if (!at) return note.mpm;
         return { ms: at.ms + shift, msEnd: at.msEnd + shift, velocity: at.velocity };
     };
-    const { from, until } = timesOf(
-        fresh.map(soundOf),
-        fresh.filter((note) => chosen.own.has(note.id)).map(soundOf),
-    );
+    const { from, until } = timesOf(fresh.map(soundOf));
     return {
-        // A note held over into the stretch began before it, and stays where it began.
         moved: laid
             ? new Map((whole ? roll.notes : fresh).map((note) => [note.id, soundOf(note)]))
             : null,
         heard: {
-            notes: struck(soundsOf(roll.notes, soundOf, chosen)),
+            notes: struck(soundsOf(fresh, soundOf)),
             pedals:
                 laid && brought
                     ? pressesOf(
