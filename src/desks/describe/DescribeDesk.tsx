@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { createDescriptionClient } from '../../fitting/description/client';
 import { usePlayback } from '../../hooks/PlaybackProvider';
 import { createSession } from './asking';
@@ -40,6 +41,7 @@ export const DescribeDesk = () => {
     // The app bar plays the document's MPM on the same piano. It is stopped before the roll
     // plays, so that it does not stop the piano under the roll when it believes its own run over.
     const { stop: silence } = usePlayback();
-    const playback = useDescribePlayback({ run: told.run, places: told.places, client: services.session.client, silence });
+    const pointsTo = useMemo(() => new Map(told.remarks.map((remark) => [remark.id, remark.pointsTo])), [told.remarks]);
+    const playback = useDescribePlayback({ run: told.run, places: told.places, pointsTo, client: services.session.client, silence });
     return <DescribeSurface told={told} playback={playback} expertKey={expertKey} onExpertKey={setExpertKey} services={services} />;
 };

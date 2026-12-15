@@ -191,6 +191,7 @@ const scriptedClient = () => {
             },
             remarks: reports,
             reaches,
+            wrote: {},
             problems: [],
         };
     };

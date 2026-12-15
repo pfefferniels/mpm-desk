@@ -155,6 +155,11 @@ export interface DescriptionRun {
      * call that did not run, or that a remark on trial took the place of, is not here.
      */
     reaches: Record<string, { from: number; to: number | null } | null>;
+    /**
+     * What each call made by hand wrote into the MPM, by its id, as a step's report says it of a
+     * step: to bring out a remark said of such calls, as a remark's own steps are.
+     */
+    wrote: Record<string, Pick<StepReport, 'elements' | 'written' | 'evidence'>>;
     /** Problems that belong to no step. */
     problems: string[];
 }
@@ -698,9 +703,22 @@ const resolve = (
     // the board lays out every one of them there, in a remark or not.
     const handMade = new Set(kept.map((call) => call.id));
     const reaches: DescriptionRun['reaches'] = {};
+    const wrote: DescriptionRun['wrote'] = {};
     for (const transformer of ran) {
         if (handMade.has(transformer.id)) {
             reaches[transformer.id] = silently(() => reachOf(transformer, piece, residual));
+            const elements = [...new Set(transformer.created)].filter((id) => tags.has(id));
+            wrote[transformer.id] = {
+                elements,
+                written: elements.map((id) => tags.get(id) ?? ''),
+                evidence: silently(() => {
+                    try {
+                        return [...new Set(transformer.evidence(piece, residual))];
+                    } catch {
+                        return [];
+                    }
+                }),
+            };
         }
     }
 
@@ -730,6 +748,7 @@ const resolve = (
                 }),
         })),
         reaches,
+        wrote,
         problems,
     };
     return { run, undone };

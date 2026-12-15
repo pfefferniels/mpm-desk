@@ -441,6 +441,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                             setOpen(id);
                             setView('roll');
                         }}
+                        playback={playback}
                     />
                 )}
                 {run && ground && view === 'roll' && (

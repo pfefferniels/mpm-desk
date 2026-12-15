@@ -1,4 +1,5 @@
-import { Box, Typography } from '@mui/material';
+import { PlayArrow, Stop } from '@mui/icons-material';
+import { Box, IconButton, Typography } from '@mui/material';
 import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
 import type { Call } from '../../../model/Work';
 import { useCallSelection } from '../../../hooks/CallSelection';
@@ -6,6 +7,7 @@ import { useSymbolicZoom } from '../../../hooks/ZoomProvider';
 import { useWorkDocument } from '../../../hooks/WorkDocument';
 import { deskOfCall } from '../../transformerAliases';
 import { byHand, migrated, pointed, released, type Remark } from '../document';
+import type { DescribePlayback } from '../playback';
 import { groundOf, type Reach } from '../place';
 import { WORDS_FAMILY } from '../roll/tones';
 import { BADGE_HEIGHT, BADGE_WIDTH, GUTTER, layOut, type BoardBox } from './layout';
@@ -21,6 +23,9 @@ import { BADGE_HEIGHT, BADGE_WIDTH, GUTTER, layOut, type BoardBox } from './layo
  *
  * The calls the expert made of a remark's words are in its box too, dashed: they are the remark's
  * own, made again on every run, and are not moved.
+ *
+ * Each box plays its remark alone (`DescribePlayback.bring`): its passage, with what it and the
+ * calls in it wrote brought out and every other dimension held back.
  */
 
 const RULER = 20;
@@ -53,9 +58,11 @@ interface BoardProps {
     editable: boolean;
     /** Call a remark up, on the roll. */
     onOpen: (id: string) => void;
+    /** Hearing a remark alone: what it and the calls it points to wrote brought out. */
+    playback: Pick<DescribePlayback, 'bring' | 'brought' | 'playing' | 'pending'>;
 }
 
-export const Board = ({ remarks, reaches, notes, bars, editable, onOpen }: BoardProps) => {
+export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playback }: BoardProps) => {
     const { calls, replaceCalls } = useWorkDocument();
     const { activeCallIds, setActiveCallIds, toggleActiveCall, focusCall } = useCallSelection();
     const zoom = useSymbolicZoom();
@@ -189,6 +196,8 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen }: Board
         const remark = remarks.find((each) => each.id === placed.id);
         if (!remark) return null;
         const on = target === placed.id;
+        const sounding = playback.brought === placed.id && (playback.playing || playback.pending);
+        const heard = playback.brought === placed.id;
         return (
             <Box
                 key={placed.id}
@@ -209,7 +218,7 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen }: Board
                     height: placed.height,
                     boxSizing: 'border-box',
                     border: 1,
-                    borderColor: on ? 'primary.main' : 'divider',
+                    borderColor: on || heard ? 'primary.main' : 'divider',
                     borderRadius: 1,
                     bgcolor: on ? 'action.hover' : 'background.paper',
                     boxShadow: on ? 2 : 0,
@@ -229,22 +238,36 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen }: Board
                         }}
                     />
                 )}
-                <Typography
-                    component="div"
-                    sx={{
-                        px: '6px',
-                        pt: '4px',
-                        fontFamily: WORDS_FAMILY,
-                        fontSize: 14,
-                        lineHeight: '16px',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        fontStyle: remark.steps.length > 0 ? 'italic' : undefined,
-                    }}
-                >
-                    {remark.text}
-                </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '2px', pl: '2px', pr: '6px', pt: '3px' }}>
+                    <IconButton
+                        aria-label={sounding ? `Stop “${remark.text}”` : `Hear “${remark.text}” alone`}
+                        title={sounding ? 'Stop' : 'Hear it alone: what it says brought out, everything else held back'}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            playback.bring(sounding ? null : placed.id);
+                        }}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                        sx={{ p: 0, width: 16, height: 16, color: heard ? 'primary.main' : 'text.secondary' }}
+                    >
+                        {sounding ? <Stop sx={{ fontSize: 14 }} /> : <PlayArrow sx={{ fontSize: 16 }} />}
+                    </IconButton>
+                    <Typography
+                        component="div"
+                        sx={{
+                            flex: 1,
+                            minWidth: 0,
+                            fontFamily: WORDS_FAMILY,
+                            fontSize: 14,
+                            lineHeight: '16px',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            fontStyle: remark.steps.length > 0 ? 'italic' : undefined,
+                        }}
+                    >
+                        {remark.text}
+                    </Typography>
+                </Box>
                 {placed.badges.map(({ id, owned, x: left, y: top }) => badge(byId.get(id), id, owned, left, top))}
             </Box>
         );

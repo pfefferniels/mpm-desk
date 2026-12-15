@@ -265,8 +265,8 @@ export const createPlayer = (): Player => {
         const remark = now?.run?.remarks.find((report) => report.id === shown.brought);
         const place = remark && now?.places.get(remark.id);
         if (!now?.run || !remark || !place) return null;
-        const wrote = wroteOf(remark);
         const { run } = now;
+        const wrote = wroteOf(remark, (now.pointsTo?.get(remark.id) ?? []).flatMap((id) => run.wrote[id] ?? []));
         const brought =
             wrote.elements.length === 0
                 ? null

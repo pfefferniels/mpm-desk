@@ -56,6 +56,7 @@ const RUN: DescriptionRun = {
     },
     remarks: [],
     reaches: {},
+    wrote: {},
     problems: [],
 };
 

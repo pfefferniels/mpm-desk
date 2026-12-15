@@ -101,6 +101,7 @@ export const aRun = (): DescriptionRun => ({
         remark('whole', [step(['<dynamics date="0" volume="60" xml:id="dynamics_0" />'])]),
     ],
     reaches: {},
+    wrote: {},
     problems: [],
 });
 

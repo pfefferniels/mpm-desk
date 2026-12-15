@@ -2,7 +2,7 @@
  * Which notes are played for a remark, and how loud: its own, what it takes around them to hear
  * what it says, and what is still sounding where the playing begins.
  */
-import type { RemarkReport, Roll, RollNote, Sounded } from '../../../fitting/description/client';
+import type { RemarkReport, Roll, RollNote, Sounded, StepReport } from '../../../fitting/description/client';
 import { PULSES_PER_WHOLE } from '../../../fitting/ppq';
 import { bars } from '../../../fitting/timeSignature';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
@@ -48,17 +48,27 @@ export interface Wrote {
 const nameOf = (written: string | undefined, id: string): string =>
     /^<([\w.:-]+)/.exec(written ?? '')?.[1] ?? /^[A-Za-z]+/.exec(id)?.[0] ?? '';
 
-export const wroteOf = ({ steps }: RemarkReport): Wrote => {
+/**
+ * What a remark wrote: its steps, and the calls made by hand it points to, which it speaks of as
+ * its steps would.
+ *
+ * @param pointed what each of those calls wrote (`DescriptionRun.wrote`).
+ */
+export const wroteOf = (
+    { steps }: RemarkReport,
+    pointed: readonly Pick<StepReport, 'elements' | 'written' | 'evidence'>[] = [],
+): Wrote => {
     const about = new Set<Subject>();
     const touched: string[] = [];
-    for (const step of steps) {
+    const all = [...steps, ...pointed];
+    for (const step of all) {
         const subjects = step.elements.flatMap(
             (id, i) => SUBJECTS.get(nameOf(step.written[i], id)) ?? [],
         );
         for (const subject of subjects) about.add(subject);
         if (subjects.includes('touch')) touched.push(...step.evidence);
     }
-    return { elements: steps.flatMap((step) => step.elements), about, touched };
+    return { elements: [...new Set(all.flatMap((step) => step.elements))], about, touched };
 };
 
 /** The score of a run as the context rules read it. */
