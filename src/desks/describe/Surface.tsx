@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { Box, LinearProgress, Typography } from '@mui/material';
+import { Box, LinearProgress, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { DeskSettings, DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
@@ -12,6 +12,7 @@ import { useLatest } from '../../hooks/useLatest';
 import { useTransportOptions } from '../../hooks/Transport';
 import { groundOf, notesOf, spellingOf } from './adapter';
 import type { Asked } from './asking';
+import { Board } from './board/Board';
 import { byHand, type Remark } from './document';
 import { ExpertKey, KeyField } from './ExpertKey';
 import { Match } from './Match';
@@ -133,6 +134,11 @@ interface DescribeSurfaceProps {
  * taken and what the roll read wrong, or the interpretation. A remark nothing has come of yet is
  * on neither, and stays in view whichever is shown.
  *
+ * ## The board
+ *
+ * In place of the roll, the remarks as boxes on the bars, each holding the calls it speaks of, and
+ * the calls no remark speaks of loose above them; a call is dragged from one to another (`Board`).
+ *
  * ## In the viewer
  *
  * The roll, the remarks and the hearing: a remark can be called up to read what it became, and
@@ -154,6 +160,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const [draft, setDraft] = useState<{ about: About; at?: WrittenAt; text: string } | null>(null);
     /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
+    /** The roll, or the board: the remarks as boxes holding the calls they speak of (`Board`). */
+    const [view, setView] = useState<'roll' | 'board'>('roll');
     const [hovered, setHovered] = useState<string | null>(null);
 
     const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
@@ -348,13 +356,14 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         [called, open, hovered, playback],
     );
 
-    // With nothing in hand, what is typed is about the whole piece.
+    // With nothing in hand, what is typed is about the whole piece: on the roll, where the pen is.
     const begin = useLatest((typed: string) => {
         close();
         setDraft({ about: wholePiece(end), text: typed });
     });
+    const typing = editable && view === 'roll';
     useEffect(() => {
-        if (!editable) return;
+        if (!typing) return;
         const typed = (event: KeyboardEvent) => {
             if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
             if (event.key.length !== 1 || event.key === ' ') return;
@@ -369,7 +378,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         };
         document.addEventListener('keydown', typed);
         return () => document.removeEventListener('keydown', typed);
-    }, [editable, begin]);
+    }, [typing, begin]);
 
     // -----------------------------------------------------------------------------------------
     // What is said under the roll
@@ -385,11 +394,27 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
 
     const openRemark = called === null ? undefined : remarks.find((remark) => remark.id === called);
+    const reaches = useMemo(() => new Map(Object.entries(run?.reaches ?? {})), [run]);
     const keyField = <KeyField held={expertKey} onChange={onExpertKey} model={services.expertModel} />;
 
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
+                {/* An exclusive group answers a click on the pressed button with `null`: that
+                    click leaves the switch where it was. */}
+                <ToolGroup label="View">
+                    <ToggleButtonGroup
+                        value={view}
+                        exclusive
+                        size="small"
+                        onChange={(_, next: 'roll' | 'board' | null) => {
+                            if (next !== null) setView(next);
+                        }}
+                    >
+                        <ToggleButton value="roll">Roll</ToggleButton>
+                        <ToggleButton value="board">Board</ToggleButton>
+                    </ToggleButtonGroup>
+                </ToolGroup>
                 {/* What is heard, and Play, are the app bar's: see the options offered above. How
                     strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
@@ -404,7 +429,21 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
 
             <Box sx={{ flex: '1 1 auto', minHeight: 0 }}>
                 {laying && <LinearProgress aria-label="Laying out the roll" sx={{ height: 2 }} />}
-                {run && ground && (
+                {run && ground && alignment && view === 'board' && (
+                    <Board
+                        remarks={remarks}
+                        reaches={reaches}
+                        notes={alignment.allNotes}
+                        bars={ground.bars}
+                        editable={editable}
+                        onOpen={(id) => {
+                            setDraft(null);
+                            setOpen(id);
+                            setView('roll');
+                        }}
+                    />
+                )}
+                {run && ground && view === 'roll' && (
                     <LiveRoll
                         line={playback.line}
                         playing={playback.playing}

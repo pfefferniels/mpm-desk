@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
 import type { Call } from '../../model/Work';
-import { edited, merged, pointed, remarkCall, remarksOf, retold, saidOf } from './document';
+import { edited, merged, pointed, released, remarkCall, remarksOf, retold, saidOf } from './document';
 
 /**
  * Remarks made by hand from any desk: they point to calls made by hand, own none, and hold no
@@ -45,6 +45,12 @@ describe('pointing a remark to calls', () => {
         const remarks = after(pointed(document, 'r1', { take: ['t1'] }));
         expect(remarks[0].pointsTo).toEqual([]);
         expect(remarks[1].pointsTo).toEqual(['t2']);
+    });
+
+    it('lets calls go from whichever remarks pointed to them, and leaves the calls standing', () => {
+        const edit = released(document, ['t1', 't2', 't3']);
+        expect(after(edit).map((remark) => remark.pointsTo)).toEqual([[], []]);
+        expect(edit.remove).not.toContain('t1');
     });
 });
 

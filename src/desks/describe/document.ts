@@ -329,6 +329,12 @@ export const pointed = (
     });
 };
 
+/** Calls made by hand taken out of whichever remark pointed to them: no remark speaks of them now. */
+export const released = (calls: readonly Call[], ids: readonly string[]): Edit => {
+    const taken = new Set(ids);
+    return standing(calls, (remark, owned) => [without(remark, taken), ...owned]);
+};
+
 /**
  * Where some remarks were drawn, as one: the place itself where only one was, the passage that
  * covers them where several were; null where none was drawn.
