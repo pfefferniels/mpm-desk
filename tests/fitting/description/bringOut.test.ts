@@ -1,6 +1,6 @@
 /**
- * The instructions of one remark, brought out: a run's rendering with their dimensions of the
- * performance exaggerated and the rest damped, on that rendering's own clock.
+ * The instructions of one remark, brought out: a run's rendering with them exaggerated and every
+ * other instruction held back, on that rendering's own clock.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -159,5 +159,46 @@ describe('the instructions of one remark, brought out', () => {
         const other = bringOut(tried, tempo, 1.8, DAMPED);
         expect(other.spared).toEqual([]);
         expect(other.notes).not.toEqual(before.notes);
+    });
+
+    it('holds back another remark’s instruction of the same dimension: by instruction, not by dimension', () => {
+        // Two remarks, each a tempo over two bars of its own that it changes.
+        const [ELSEWHERE, ELSEWHERE_END] = [bar(8), bar(10)];
+        const two = run([
+            ...published.choice,
+            remark('r1', [step('FitTempo', { from: FROM, to: TO, shape: 'transition' })]),
+            remark('r2', [step('FitTempo', { from: ELSEWHERE, to: ELSEWHERE_END, shape: 'transition' })]),
+        ]);
+        const [first, second] = two.remarks.map((report) => report.steps[0]!.elements);
+        const dates = new Map(two.roll.notes.map((note) => [note.id, note.date]));
+        /** How far the pace varies over a stretch: the slowest ms per tick from chord to chord over the fastest. */
+        const varies = (rendering: BroughtOut, from: number, to: number) => {
+            const onsets = [
+                ...Map.groupBy(
+                    rendering.notes.filter((note) => {
+                        const date = dates.get(note.id);
+                        return date !== undefined && date >= from && date < to;
+                    }),
+                    (note) => dates.get(note.id)!,
+                ),
+            ]
+                .map(([date, chord]) => [date, Math.min(...chord.map((note) => note.ms))] as const)
+                .sort(([a], [b]) => a - b);
+            const paces = onsets.slice(1).map(([date, ms], i) => (ms - onsets[i]![1]) / (date - onsets[i]![0]));
+            return Math.max(...paces) / Math.min(...paces);
+        };
+        const asItStands = bringOut(two, [], 1, 1);
+        expect(varies(asItStands, FROM, TO)).toBeGreaterThan(1.05);
+        expect(varies(asItStands, ELSEWHERE, ELSEWHERE_END)).toBeGreaterThan(1.05);
+
+        const out = bringOut(two, first!, 1, 0);
+        expect(out.spared).toContain('tempo');
+        // The first remark's tempo as written; the second's, of the same dimension, one tempo.
+        expect(varies(out, FROM, TO)).toBeGreaterThan(1.05);
+        expect(varies(out, ELSEWHERE, ELSEWHERE_END)).toBeLessThan(1.01);
+        // And the other way round.
+        const other = bringOut(two, second!, 1, 0);
+        expect(varies(other, FROM, TO)).toBeLessThan(1.01);
+        expect(varies(other, ELSEWHERE, ELSEWHERE_END)).toBeGreaterThan(1.05);
     });
 });
