@@ -442,6 +442,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                             setView('roll');
                         }}
                         playback={playback}
+                        onReword={(id, text) => told.reword(id, text)}
                     />
                 )}
                 {run && ground && view === 'roll' && (

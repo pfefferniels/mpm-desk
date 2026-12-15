@@ -54,6 +54,8 @@ const Probe = () => {
 /** The desk's playback, as far as the board reaches it. */
 const heard = { bring: vi.fn<(id: string | null) => void>(), brought: null as string | null, playing: false, pending: false };
 
+const reword = vi.fn<(id: string, text: string) => void>();
+
 const Editor = () => {
     const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance: calls }));
     const [active, setActive] = useState(new Set<string>());
@@ -77,6 +79,7 @@ const Editor = () => {
                         editable
                         onOpen={() => {}}
                         playback={heard}
+                        onReword={reword}
                     />
                 </CallSelectionProvider>
             </WorkDocumentProvider>
@@ -142,6 +145,34 @@ describe('the board', () => {
         expect(heard.bring).toHaveBeenLastCalledWith(null);
         expect(screen.getByRole('button', { name: 'Hear “pressing on” alone' })).toBeTruthy();
         Object.assign(heard, { brought: null, playing: false });
+    });
+
+    it('changes a remark’s words where they are, with a double click on them', async () => {
+        render(<Editor />);
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        const pen = screen.getByRole('textbox', { name: 'The remark' });
+        fireEvent.change(pen, { target: { value: '  much slower ' } });
+        await act(async () => fireEvent.keyDown(pen, { key: 'Enter' }));
+        await act(async () => fireEvent.blur(pen));
+        expect(reword).toHaveBeenCalledTimes(1);
+        expect(reword).toHaveBeenLastCalledWith('r-1', 'much slower');
+        expect(screen.queryByRole('textbox')).toBeNull();
+    });
+
+    it('leaves the words as they were on Escape, or where nothing was changed', async () => {
+        reword.mockClear();
+        render(<Editor />);
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        let pen = screen.getByRole('textbox', { name: 'The remark' });
+        fireEvent.change(pen, { target: { value: 'faster' } });
+        await act(async () => fireEvent.keyDown(pen, { key: 'Escape' }));
+        await act(async () => fireEvent.blur(pen));
+        expect(screen.queryByRole('textbox')).toBeNull();
+
+        await act(async () => fireEvent.doubleClick(screen.getByText('slower')));
+        pen = screen.getByRole('textbox', { name: 'The remark' });
+        await act(async () => fireEvent.blur(pen));
+        expect(reword).not.toHaveBeenCalled();
     });
 
     it('drags every call selected with the one dragged', async () => {

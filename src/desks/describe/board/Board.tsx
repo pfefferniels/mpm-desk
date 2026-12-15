@@ -1,6 +1,6 @@
 import { PlayArrow, Stop } from '@mui/icons-material';
-import { Box, IconButton, Typography } from '@mui/material';
-import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
+import { Box, IconButton, InputBase, Typography } from '@mui/material';
+import { useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { Call } from '../../../model/Work';
 import { useCallSelection } from '../../../hooks/CallSelection';
 import { useSymbolicZoom } from '../../../hooks/ZoomProvider';
@@ -19,7 +19,9 @@ import { BADGE_HEIGHT, BADGE_WIDTH, GUTTER, layOut, type BoardBox } from './layo
  * A badge is dragged into a box to be said of that remark, taken from any other that spoke of it;
  * and out of every box, onto the board, to be loose again. A badge selected drags the selection
  * with it. A click selects a badge, Shift or Cmd adds it; a double click opens the call on its
- * desk. A click on a box selects the calls it speaks of; a double click calls it up on the roll.
+ * desk. A click on a box selects the calls it speaks of; a double click calls it up on the roll,
+ * and one on its words changes them there: Enter, or a click elsewhere, says them anew
+ * (`Remarks.reword`, so the calls the expert made of the old words go), and Escape leaves them.
  *
  * The calls the expert made of a remark's words are in its box too, dashed: they are the remark's
  * own, made again on every run, and are not moved.
@@ -60,9 +62,11 @@ interface BoardProps {
     onOpen: (id: string) => void;
     /** Hearing a remark alone: what it and the calls it points to wrote brought out. */
     playback: Pick<DescribePlayback, 'bring' | 'brought' | 'playing' | 'pending'>;
+    /** Say a remark anew; see `Remarks.reword`. */
+    onReword: (id: string, text: string) => void;
 }
 
-export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playback }: BoardProps) => {
+export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playback, onReword }: BoardProps) => {
     const { calls, replaceCalls } = useWorkDocument();
     const { activeCallIds, setActiveCallIds, toggleActiveCall, focusCall } = useCallSelection();
     const zoom = useSymbolicZoom();
@@ -79,6 +83,18 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playbac
     /** What is being dragged, and where it would land: a remark, or loose. */
     const [dragged, setDragged] = useState<readonly string[] | null>(null);
     const [target, setTarget] = useState<string | null>(null);
+    /** The remark whose words are being changed, and what they are so far. */
+    const [writing, setWriting] = useState<{ id: string; text: string } | null>(null);
+    /** Escape: the words are let go, and the blur that follows writes nothing. */
+    const dropped = useRef(false);
+
+    const write = () => {
+        const held = writing;
+        setWriting(null);
+        if (!held || dropped.current) return;
+        const text = held.text.trim();
+        if (text !== '' && text !== remarks.find((remark) => remark.id === held.id)?.text) onReword(held.id, text);
+    };
 
     const end = () => {
         setDragged(null);
@@ -209,7 +225,7 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playbac
                     setActiveCallIds(new Set(remark.pointsTo.filter((id) => madeByHand.has(id))));
                 }}
                 onDoubleClick={() => onOpen(placed.id)}
-                title={remark.text}
+                title={editable ? `${remark.text}\nDouble-click the words to change them` : remark.text}
                 sx={{
                     position: 'absolute',
                     left: placed.x,
@@ -251,22 +267,62 @@ export const Board = ({ remarks, reaches, notes, bars, editable, onOpen, playbac
                     >
                         {sounding ? <Stop sx={{ fontSize: 14 }} /> : <PlayArrow sx={{ fontSize: 16 }} />}
                     </IconButton>
-                    <Typography
-                        component="div"
-                        sx={{
-                            flex: 1,
-                            minWidth: 0,
-                            fontFamily: WORDS_FAMILY,
-                            fontSize: 14,
-                            lineHeight: '16px',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            fontStyle: remark.steps.length > 0 ? 'italic' : undefined,
-                        }}
-                    >
-                        {remark.text}
-                    </Typography>
+                    {writing?.id === placed.id ? (
+                        <InputBase
+                            autoFocus
+                            value={writing.text}
+                            onChange={(event) => setWriting({ id: placed.id, text: event.target.value })}
+                            onFocus={(event) => event.target.select()}
+                            onBlur={write}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                    event.preventDefault();
+                                    (event.target as HTMLElement).blur();
+                                } else if (event.key === 'Escape') {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    dropped.current = true;
+                                    (event.target as HTMLElement).blur();
+                                }
+                            }}
+                            onClick={(event) => event.stopPropagation()}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            inputProps={{ 'aria-label': 'The remark', spellCheck: false }}
+                            sx={{
+                                flex: 1,
+                                minWidth: 0,
+                                fontFamily: WORDS_FAMILY,
+                                fontSize: 14,
+                                lineHeight: '16px',
+                                '& input': { p: 0, height: 16 },
+                                boxShadow: (theme) => `0 1px 0 ${theme.palette.primary.main}`,
+                            }}
+                        />
+                    ) : (
+                        <Typography
+                            component="div"
+                            onDoubleClick={(event) => {
+                                if (!editable) return;
+                                event.stopPropagation();
+                                dropped.current = false;
+                                setWriting({ id: placed.id, text: remark.text });
+                            }}
+                            sx={{
+                                flex: 1,
+                                minWidth: 0,
+                                fontFamily: WORDS_FAMILY,
+                                fontSize: 14,
+                                lineHeight: '16px',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                fontStyle: remark.steps.length > 0 ? 'italic' : undefined,
+                                cursor: editable ? 'text' : undefined,
+                            }}
+                        >
+                            {remark.text}
+                        </Typography>
+                    )}
                 </Box>
                 {placed.badges.map(({ id, owned, x: left, y: top }) => badge(byId.get(id), id, owned, left, top))}
             </Box>
