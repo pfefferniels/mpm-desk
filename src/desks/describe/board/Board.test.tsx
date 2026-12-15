@@ -2,7 +2,7 @@
  * The board, mounted on the editor's own document: badges dragged into a box, from one box to
  * another, and out of every box.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useReducer, useState } from 'react';
 import { CallSelectionProvider } from '../../../hooks/CallSelection';
@@ -51,6 +51,9 @@ const Probe = () => {
     return null;
 };
 
+/** The desk's playback, as far as the board reaches it. */
+const heard = { bring: vi.fn<(id: string | null) => void>(), brought: null as string | null, playing: false, pending: false };
+
 const Editor = () => {
     const [history, dispatch] = useReducer(workHistoryReducer, initialHistory({ ...EMPTY_WORK, provenance: calls }));
     const [active, setActive] = useState(new Set<string>());
@@ -73,6 +76,7 @@ const Editor = () => {
                         bars={bars}
                         editable
                         onOpen={() => {}}
+                        playback={heard}
                     />
                 </CallSelectionProvider>
             </WorkDocumentProvider>
@@ -122,6 +126,22 @@ describe('the board', () => {
         await drag(badge('tempo-1'), board());
         expect(pointing()).toEqual({ 'r-1': ['tempo-2'], 'r-2': [] });
         expect(box('r-1').contains(badge('tempo-1'))).toBe(false);
+    });
+
+    it('plays a remark alone from its box, and stops it there while it sounds', async () => {
+        render(<Editor />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hear “slower” alone' })));
+        expect(heard.bring).toHaveBeenLastCalledWith('r-1');
+        // Not a click on the box: what it speaks of is not selected.
+        expect(badge('tempo-1').style.backgroundColor).toBe(badge('tempo-3').style.backgroundColor);
+        cleanup();
+
+        Object.assign(heard, { brought: 'r-1', playing: true });
+        render(<Editor />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stop “slower”' })));
+        expect(heard.bring).toHaveBeenLastCalledWith(null);
+        expect(screen.getByRole('button', { name: 'Hear “pressing on” alone' })).toBeTruthy();
+        Object.assign(heard, { brought: null, playing: false });
     });
 
     it('drags every call selected with the one dragged', async () => {

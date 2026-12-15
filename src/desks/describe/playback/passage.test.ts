@@ -66,6 +66,21 @@ describe('what a remark wrote', () => {
         expect(wroteOf(report).elements).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
     });
 
+    it('takes in what the calls made by hand it points to wrote, as if its steps had', () => {
+        const said = { id: 'r', concrete: [], steps: [] };
+        const pointed = [
+            step(['<tempo date="0" xml:id="t" />']),
+            step(['<articulation date="720" xml:id="a" />'], ['r1']),
+        ];
+        expect(wroteOf(said, pointed)).toEqual({
+            elements: ['t', 'a'],
+            about: new Set(['tempo', 'touch']),
+            touched: ['r1'],
+        });
+        // Its own steps first, and an element written twice once.
+        expect(wroteOf(run.remarks[0], [step(['<tempo date="0" xml:id="tempo_2880" />'])]).elements).toEqual(['tempo_2880']);
+    });
+
     it('takes an element since removed by its id, and the touched notes from the steps that wrote a touch', () => {
         const removed = { ...step([''], ['r1']), elements: ['dynamics_720'] };
         const touch = step(['<articulation date="1440" xml:id="art" />'], ['r2', 'r3']);

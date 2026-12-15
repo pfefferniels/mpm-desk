@@ -9,6 +9,11 @@ export interface PlaybackInput {
     run: DescriptionRun | null;
     /** Where each remark of the run was made, by the id of its `Describe` call. */
     places: ReadonlyMap<string, DescribedPlace>;
+    /**
+     * The calls made by hand each remark points to, by the id of its `Describe` call, as the
+     * document holds them now: brought out with the remark. None where it is left out.
+     */
+    pointsTo?: ReadonlyMap<string, readonly string[]>;
     client: DescriptionClient;
     /**
      * Stops whatever else plays on the Desk's one piano, the app bar's transport above all. Called
@@ -31,8 +36,8 @@ export interface DescribePlayback {
     seek: (ms: number) => void;
     /**
      * Plays a remark's passage, with what it takes around it to hear what the remark says, as the
-     * MPM renders the plain score: what the remark wrote brought out, everything else held back.
-     * Null stops and puts every note back.
+     * MPM renders the plain score: what the remark wrote, and what the calls made by hand it points
+     * to wrote, brought out, everything else held back. Null stops and puts every note back.
      */
     bring: (remark: string | null) => void;
     /** The remark brought out now. */
