@@ -215,6 +215,33 @@ describe('a cell that starts mid-cycle', () => {
     // is the sample at 1080, beat 1.5 the one at 360, beat 2 the one at 720, over a scale of 9.
     expect(accentuations.map(([, value]) => value)).toEqual([6 / 9, 3 / 9, 1]);
   });
+
+  test("with a neutral end, ramps to zero at the cell's end, not mid-cell", () => {
+    const { msm, mpm } = offsetFixture();
+
+    const transformer = new InsertMetricalAccentuation({
+      scope: 'global',
+      name: 'hemiola',
+      from: EIGHTH,
+      to: EIGHTH + 3 * EIGHTH,
+      beatLength: 0.125,
+      scaleTolerance: 0,
+      neutralEnd: true,
+    });
+    interface Transformable {
+      transform(msm: Alignment, mpm: Mpm): void;
+    }
+    (transformer as unknown as Transformable).transform(msm, mpm);
+
+    const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
+      (d) => d.getName() === 'hemiola',
+    )!;
+    const transitionsTo = def.getAllAccentuations().map((a) => a.key[3]);
+
+    // Beat 1 is sampled at 1080, the last tick of the cell before it closes, so it is the one
+    // that ramps to neutral. Beat 2 (at 720) sits mid-cell and ramps on to beat 1 as usual.
+    expect(transitionsTo).toEqual([0, 1, 6 / 9]);
+  });
 });
 
 describe('@scale, the running mean over the cells the pattern covers', () => {

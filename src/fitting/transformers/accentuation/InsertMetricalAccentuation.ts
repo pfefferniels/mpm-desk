@@ -172,6 +172,11 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
    * segment runs to `length + 1.0`, the same position as beat 1 of the next cycle. Where the cell
    * wraps, that closing sample measures some beat mid-pattern instead, and the wrap target is the
    * first accentuation of the cycle.
+   *
+   * `neutralEnd` belongs to the segment that ends at the cell's end, which is the one starting at
+   * the last sample in time, not the last in beat order. Where the cell starts on the cycle the
+   * two are the same; where it wraps, the last beat sits mid-cell, and ramping that one to zero
+   * put a dip to neutral in the middle of the pattern while its true end ramped on to the wrap.
    */
   private calculateAccentuations(
     velocities: Velocity[],
@@ -186,9 +191,10 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     if (first === undefined || closing === undefined) return [];
 
     const wrap = closing.beat === first.beat ? closing : first;
+    // In time order still: the sample just before the closing one.
+    const lastInTime = velocities[velocities.length - 2];
 
     return cycle.map((sample, index) => {
-      const last = index === cycle.length - 1;
       const next = cycle[index + 1] ?? wrap;
       const scaled = sample.avgVelocityChange / scale;
       return {
@@ -199,7 +205,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
         beat: sample.beat,
         value: scaled,
         transitionFrom: scaled,
-        transitionTo: last && neutralEnd ? 0 : next.avgVelocityChange / scale,
+        transitionTo: neutralEnd && sample === lastInTime ? 0 : next.avgVelocityChange / scale,
       };
     });
   }
