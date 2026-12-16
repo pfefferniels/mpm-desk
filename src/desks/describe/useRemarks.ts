@@ -16,7 +16,6 @@ import {
     displacedBy,
     edited,
     made,
-    migrated,
     remarkCall,
     remarksOf,
     removed,
@@ -289,16 +288,16 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         canAsk,
         make: (text, about, at) => {
             const id = services.newId();
-            const edit = made(migrated(calls), remarkCall(id, text, about, services.now(), at));
+            const edit = made(calls, remarkCall(id, text, about, services.now(), at));
             replaceCalls(edit.remove, edit.add);
             if (canAsk) toAsk.current.add(id);
         },
         sayOf: (text, ids) => {
-            const edit = saidOf(migrated(calls), remarkCall(services.newId(), text, null, services.now()), ids);
+            const edit = saidOf(calls, remarkCall(services.newId(), text, null, services.now()), ids);
             replaceCalls(edit.remove, edit.add);
         },
         reword: (id, text) => {
-            const edit = reworded(migrated(calls), id, { text, date: services.now() });
+            const edit = reworded(calls, id, { text, date: services.now() });
             // A remark said of calls made by hand (on the board) is about what was
             // drawn there and is not the expert's to turn into calls: it is not asked anew.
             const pointing = remarks.find((remark) => remark.id === id)?.pointsTo.length ?? 0;
@@ -307,7 +306,7 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
             if (canAsk && pointing === 0) toAsk.current.add(id);
         },
         remove: (id) => {
-            const edit = removed(migrated(calls), id);
+            const edit = removed(calls, id);
             asking.forget(id);
             replaceCalls(edit.remove, edit.add);
         },

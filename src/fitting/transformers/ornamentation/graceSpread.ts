@@ -64,8 +64,7 @@ export const graceEvidence = (msm: Alignment, scope: Scope, group?: string): str
  * nothing: the notes after it are where they were.
  *
  * It was a transformer of its own until November 2026, `InsertGraceNotes`, the only one named
- * after what it read in the score and not after what it wrote into the MPM. A call saved under
- * that name is read as the spread it is (`src/model/Work.ts`).
+ * after what it read in the score and not after what it wrote into the MPM.
  *
  * ## Where the figure is measured from
  *

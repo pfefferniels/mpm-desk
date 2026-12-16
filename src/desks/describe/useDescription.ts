@@ -4,7 +4,7 @@ import type { AlignmentData } from '../../fitting/fit.worker';
 import { useLatest } from '../../hooks/useLatest';
 import type { Call } from '../../model/Work';
 import type { Asked } from './asking';
-import { answered, migrated, runKey } from './document';
+import { answered, runKey } from './document';
 
 /** The calls that edit the recording by hand: what there is of a document with nothing described. */
 const GROUND = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
@@ -114,7 +114,7 @@ export const useDescription = ({ alignment, calls, asked, client, onRun, onTried
     const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
 
     const made = useMemo(() => {
-        let next = migrated(calls);
+        let next = calls;
         asked.forEach(({ answer, kept }, id) => {
             if (answer && kept) next = answered(next, id, answer);
         });

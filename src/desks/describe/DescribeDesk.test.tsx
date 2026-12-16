@@ -583,34 +583,6 @@ describe('the describe desk writes what a run came to', () => {
         expect(desk.calls().map((call) => call.id)).toEqual(['r']);
         expect(desk.held.history.future).toHaveLength(1);
     });
-
-    it('reads a remark the prototype saved, whose calls are its steps, and writes it as remarks are written now', async () => {
-        const legacy: Call[] = [
-            { id: 'old', name: 'Describe', options: { text: 'steady tempo on half bars', about: { kind: 'span', from: 0, to: 2880, notes: [] }, model: 'claude-opus-5-5', date: '2026-11-27T00:00:00.000Z', calls: ['old:0', 'old:1'] } },
-            { id: 'old:0', name: 'FitTempo', options: { scope: 'global', from: 0, to: 1440, beatLength: 0.25 } },
-            { id: 'old:1', name: 'InsertRubato', options: { scope: 'global', date: 0, length: 720 } },
-        ];
-        const desk = mount({ calls: legacy });
-        await drawn();
-        await waitFor(() => expect(desk.calls().map((call) => call.id)).toEqual(['old', 'old.0.0', 'old.1.0']));
-        // What it owned was passed over on the run; it was run by its steps, which are those calls.
-        const [, input] = desk.plainRuns()[0];
-        expect(input.find((call) => call.id === 'old')?.options['steps']).toEqual([
-            { name: 'FitTempo', options: legacy[1].options },
-            { name: 'InsertRubato', options: legacy[2].options },
-        ]);
-        expect(desk.remarks()[0].options).toMatchObject({
-            text: 'steady tempo on half bars',
-            model: 'claude-opus-5-5',
-            steps: [
-                { name: 'FitTempo', options: legacy[1].options },
-                { name: 'InsertRubato', options: legacy[2].options },
-            ],
-            calls: ['old.0.0', 'old.1.0'],
-        });
-        expect(desk.calls()[1]).toMatchObject({ name: 'InsertTempo' });
-        expect(desk.held.history.past).toHaveLength(1);
-    });
 });
 
 describe('the describe desk makes a remark', () => {

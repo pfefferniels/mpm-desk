@@ -93,97 +93,14 @@ function reviver(_: string, value: unknown) {
 }
 
 /**
- * What a work file saved before November 2026 carries and this one does not: the claims the
- * calls were grouped under, `segments` beside the provenance and a `segment` on each call.
- */
-interface LegacyWorkFile extends WorkFile {
-    segments?: unknown;
-    provenance: (Call & { segment?: unknown })[];
-}
-
-/**
- * Calls renamed since a file could have been saved: the name a call was saved under, and the one
- * it goes by now. `InsertDynamics` was `InsertDynamicsInstructions` until November 2026, and
- * `AlignSource` was `Align`. An expansion was an `Expand` until then as well, a transformer of
- * its own beside `Modify`, whose options are the ones a `Modify` now takes for one: the name is
- * all that changes. The lead of a grace figure was an `InsertGraceNotes`, beside the
- * `InsertTemporalSpread` that fits the roll of a chord and now fits both; its options carry over
- * but for one case, which {@link nameEveryGrace} writes out.
- *
- * A `Map` rather than an object literal, so that a call named after an `Object.prototype` member
- * cannot read back an inherited function as its new name.
- */
-const RENAMED: ReadonlyMap<string, string> = new Map([
-    ['InsertDynamicsInstructions', 'InsertDynamics'],
-    ['Align', 'AlignSource'],
-    ['Expand', 'Modify'],
-    ['InsertGraceNotes', 'InsertTemporalSpread'],
-]);
-
-/**
- * What an `InsertGraceNotes` call said by saying nothing: that it writes every grace figure of
- * its scope. It named one group or none, and none meant all of them. Under the name it goes by
- * now that cannot be left unsaid, a spread without a date being the default over the chords, so
- * it is written out as `graces: 'all'`.
- *
- * Asks for the call by the name it was saved under, so it has to run before the call is renamed.
- */
-function nameEveryGrace(call: Call): void {
-    if (call.name !== 'InsertGraceNotes') return;
-    if (typeof call.options['group'] === 'string') return;
-    // A `group` that is no name, a `null` say, means none as its absence does.
-    call.options = {
-        ...Object.fromEntries(Object.entries(call.options).filter(([key]) => key !== 'group')),
-        graces: 'all',
-    };
-}
-
-/**
- * The guides of an `InsertDynamics` call under the name a file saved before November 2026 gives
- * them, `phantomVelocities`, renamed in place, so that the option keeps its position and the next
- * save differs from the old file by the names alone. A call that already names its guides keeps
- * those.
- *
- * Asks for the call by its current name, so the call has to be renamed first.
- */
-function renameGuides(call: Call): void {
-    if (call.name !== 'InsertDynamics' || !('phantomVelocities' in call.options)) return;
-    if ('guides' in call.options) {
-        delete call.options['phantomVelocities'];
-        return;
-    }
-    call.options = Object.fromEntries(
-        Object.entries(call.options).map(([key, value]) => [
-            key === 'phantomVelocities' ? 'guides' : key,
-            value,
-        ]),
-    );
-}
-
-/**
  * Read a work file, reviving the `Map` and `Set` options a chain needs in order to run.
  *
  * Deliberately *not* validating beyond the shape: a file naming a transformer this build does
  * not have is a real case — it is what a reconstruction saved by a newer build looks like — and
  * it is the chain builder's business to report, not this function's to refuse.
- *
- * The claims an older file grouped its calls under are dropped on the way in, so that the next
- * save writes a file without them. Nothing reads them any more, and a field carried through
- * unread is one nobody can edit. A call saved under a transformer's former name is renamed, for
- * the same reason: past this point every transformer has one name, and the next save writes it.
- * Its guides are read under the name they have now, and a call that wrote every grace figure
- * says so.
  */
 export function parseWorkFile(json: string): WorkFile {
-    const work = JSON.parse(json, reviver) as LegacyWorkFile;
-    delete work.segments;
-    for (const call of work.provenance) {
-        delete call.segment;
-        nameEveryGrace(call);
-        call.name = RENAMED.get(call.name) ?? call.name;
-        renameGuides(call);
-    }
-    return work;
+    return JSON.parse(json, reviver) as WorkFile;
 }
 
 /** Write a work file, with the `Map` and `Set` options wrapped so they survive. */

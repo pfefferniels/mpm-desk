@@ -110,27 +110,6 @@ export const byHand = (calls: readonly Call[]): Call[] => {
 /** The remarks of a document, in its order. */
 export const remarksOf = (calls: readonly Call[]): Remark[] => calls.filter(isDescribe).map(remarkOf);
 
-/**
- * The document with the remarks of the prototype read as remarks are written now.
- *
- * DescribeIt saved a remark with the calls it had made and no steps. Such a remark resolves to
- * nothing, and what it owns is passed over on a run, so resolving it and writing the result back
- * would take its calls out of the document. Read here, they are its steps: what the prototype
- * wrote down as calls is what its expert had answered.
- */
-export const migrated = (calls: readonly Call[]): readonly Call[] => {
-    const byId = new Map(calls.map((call) => [call.id, call]));
-    let changed = false;
-    const read = calls.map((call) => {
-        if (!isDescribe(call) || stepsOf(call.options['steps']).length > 0) return call;
-        const owned = ownedBy(call).flatMap((id) => byId.get(id) ?? []);
-        if (owned.length === 0) return call;
-        changed = true;
-        return { ...call, options: { ...call.options, steps: owned.map(({ name, options }) => ({ name, options })) } };
-    });
-    return changed ? read : calls;
-};
-
 /** The document with an expert's answer in place of what one remark became, not yet resolved. */
 export const answered = (calls: readonly Call[], id: string, answer: { steps: readonly Step[]; model: string }): Call[] =>
     calls.map((call) =>

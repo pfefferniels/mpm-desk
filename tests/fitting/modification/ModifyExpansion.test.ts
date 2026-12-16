@@ -12,8 +12,7 @@ import { parseWorkFile, serializeWorkFile, type WorkFile } from '../../../src/mo
  * `change` shifts each by the same amount. Its subject is the scale the roll recorded on, so the
  * case on disk is a call with no selector at all.
  *
- * Until November 2026 an expansion was a transformer of its own, `Expand`, and these were its
- * tests; `Modify.test.ts` has the shifts.
+ * `Modify.test.ts` has the shifts.
  */
 
 const note = (id: string, over: Partial<AlignedNote> = {}): AlignedNote => ({
@@ -335,20 +334,5 @@ describe('its place in the chain', () => {
         const work = { provenance: [{ id: call.id, name: call.name, options: call.options }] };
         const [read] = parseWorkFile(serializeWorkFile(work as unknown as WorkFile)).provenance;
         expect(read.options).toEqual(roll);
-    });
-
-    test('a call saved as an Expand, when that was a transformer, runs as the same expansion', () => {
-        const older = { provenance: [{ id: 'older', name: 'Expand', options: roll }] };
-        const { transformers, unknown } = buildChain(
-            parseWorkFile(JSON.stringify(older)).provenance,
-        );
-        const read = transformers.find(({ id }) => id === 'older');
-
-        expect(unknown).toEqual([]);
-        expect(read).toBeInstanceOf(Modify);
-
-        const msm = new Alignment([note('floor', { velocity: 35 }), note('top', { velocity: 54 })]);
-        run(read as Modify, msm);
-        expect(velocities(msm)).toEqual([20, 46]);
     });
 });

@@ -7,7 +7,7 @@ import { useLatest } from '../../../hooks/useLatest';
 import { useSymbolicZoom } from '../../../hooks/ZoomProvider';
 import { useWorkDocument } from '../../../hooks/WorkDocument';
 import { deskOfCall } from '../../transformerAliases';
-import { byHand, migrated, pointed, released, type Remark } from '../document';
+import { byHand, pointed, released, type Remark } from '../document';
 import type { DescribePlayback } from '../playback';
 import { groundOf, type Reach } from '../place';
 import { passes, sidesOf, TEXT_CALLS } from '../sides';
@@ -251,12 +251,12 @@ export const Board = ({
         const remark = remarks.find((each) => each.id === id);
         const fresh = ids.filter((each) => !remark?.pointsTo.includes(each));
         if (!remark || fresh.length === 0) return;
-        const edit = pointed(migrated(calls), id, fresh);
+        const edit = pointed(calls, id, fresh);
         replaceCalls(edit.remove, edit.add);
     };
 
     const loose = (ids: readonly string[]) => {
-        const edit = released(migrated(calls), ids);
+        const edit = released(calls, ids);
         replaceCalls(edit.remove, edit.add);
     };
 
