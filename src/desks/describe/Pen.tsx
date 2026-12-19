@@ -12,10 +12,10 @@ interface PenProps {
     onDrop: () => void;
 }
 
-const type = { fontFamily: WORDS_FAMILY, fontSize: 17, lineHeight: 1.3 } as const;
+const type = { fontFamily: WORDS_FAMILY, fontSize: 14, lineHeight: 1.3 } as const;
 
 /**
- * Where a remark is written: one line on the roll, in the roll's own serif, as wide as what is
+ * Where a remark is written: one line on the roll, in the type of the roll's remarks, as wide as what is
  * written on it.
  *
  * Enter sends it, Esc drops it, Shift-Enter breaks the line. It takes the focus when it appears,
