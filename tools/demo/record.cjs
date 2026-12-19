@@ -281,6 +281,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const describeItem = page.getByText('Describe').first();
     const db = await describeItem.boundingBox();
     await click(db.x + db.width / 2, db.y + db.height / 2);
+    // The desk opens on its board; the demo is written on the roll.
+    await page.getByRole('button', { name: 'Roll', exact: true }).click({ timeout: 60000 });
     await page.waitForSelector('[data-describe-roll]', { timeout: 60000 });
     // Laying out the roll shows as a thin progress bar.
     await page.waitForFunction(() => !document.querySelector('[aria-label="Laying out the roll"]') && document.querySelector('[data-layer="notes"] [data-note]'), null, { timeout: 120000 });
