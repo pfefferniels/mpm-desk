@@ -117,7 +117,8 @@ Def: `<ornamentDef name [alignment]>` with optional `<dynamicsGradient transitio
 
 - `note.order` lists pool notes and the principal as slots (`[ #a #b ]` simultaneous; `|: .. :|` with `repetitions="r"` plays the group r + 1 times), laid out by the same spacing formula; the figure replaces the principal, which sounds at its own slot. `frame.offset = -L`, `frameLength = L`, principal last: graces lead in over L, principal on time. `frame.offset = 0`: principal late by L (grace on the beat).
 - `noteoff.shift` here: `"false"` all end at the principal's end; `"true"` each gets the principal's duration; `"monophonic"` each ends at the next, the last at the principal's end (MPM Desk's choice).
-- Tick or % frame: the generated notes are real notes at their own tick dates; in a global map they exist before stage 1, so dynamics, accentuation, rubato and tempo treat them like score notes. In a part's own map they appear at stage 5 with the principal's velocity, untouched by rubato. Ms frame: they stay on the principal's date with its velocity and are shifted at stage 7.
+- Tick or % frame: the generated notes are real notes at their own tick dates; in a global map they exist before stage 1, so rubato and tempo treat them like score notes, but they take the principal's velocity (dynamics and accentuation at the principal's date, espressivo after 0.13), as in a part's own map, where they appear at stage 5, untouched by rubato. Ms frame: they stay on the principal's date with its velocity and are shifted at stage 7.
+- Loudness: every generated note starts as loud as the principal, including what an arpeggio's gradient gave the principal; the ornament's own `dynamicsGradient` and `scale` then shape the figure. MPM Desk fits one per grace figure, from what the figure inherits to what the roll played (a tied principal ends on the tied grace note's velocity).
 
 ### 3.7 `<asynchrony date milliseconds.offset>` in asynchronyMap (implemented)
 

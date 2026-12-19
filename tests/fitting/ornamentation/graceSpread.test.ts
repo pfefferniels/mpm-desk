@@ -17,6 +17,7 @@ import {
   silentOrnaments,
 } from '../../../src/fitting/instructions/index';
 import {
+  InsertDynamicsGradient,
   InsertTemporalSpread,
   MakeChoice,
   StylizeOrnamentation,
@@ -310,6 +311,99 @@ describe('which groups a call writes', () => {
 
     callTransform(new MakeChoice({ prefer: 'y' }), unchosen, mpm);
     expect(unchosen.graces.map((g) => g['milliseconds.date'])).toEqual([1810]);
+  });
+});
+
+describe('how loud a figure is', () => {
+  /** The `@scale` and the gradient a figure was fitted, still parked on its element. */
+  const loudness = (mpm: Mpm, principal: string) => {
+    const { ornament } = figure(mpm, principal);
+    const { transitionFrom, transitionTo } = ornamentDraftOf(ornament.element);
+    return { scale: ornament.scale, from: transitionFrom, to: transitionTo };
+  };
+  const spreadGraces = (msm: Alignment, mpm: Mpm) =>
+    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm, mpm);
+  const loud = <T extends { velocity: number }>(row: T, velocity: number): T => ({ ...row, velocity });
+
+  // The renderer makes every grace note as loud as its principal, here 60. Played at 40, the
+  // figure ramps from 20 under that up to the principal, which was played as loud as it is.
+  test('ramps from the grace notes as played up to the principal', () => {
+    const mpm = createMpm();
+    spreadGraces(
+      alignment(
+        [note('p', 720, 72, 2000), note('bass', 720, 48, 2000)],
+        [grace('g1', 'gg', 'p', 0, 74, 1700), grace('g2', 'gg', 'p', 1, 76, 1850)],
+      ),
+      mpm,
+    );
+    expect(loudness(mpm, 'p')).toEqual({ scale: 20, from: -1, to: 0 });
+  });
+
+  test('has none where the grace notes were played as loud as their principal', () => {
+    const mpm = createMpm();
+    spreadGraces(
+      alignment([note('p', 720, 72, 2000)], [loud(grace('g1', 'gg', 'p', 0, 74, 1700), 60)]),
+      mpm,
+    );
+    expect(loudness(mpm, 'p')).toEqual({ scale: 0, from: undefined, to: undefined });
+  });
+
+  // The roll struck the principal first and 30 under the bass, which the roll's own gradient
+  // says and the chord's velocities, flattened to 70, no longer do. The grace note inherits the
+  // 40 the roll leaves its principal at, and was played 20 under that.
+  test('measures from what the roll leaves its principal at', () => {
+    const msm = alignment(
+      [loud(note('p', 720, 72, 1880), 40), loud(note('bass', 720, 48, 2000), 70)],
+      [loud(grace('g1', 'gg', 'p', 0, 74, 1700), 20)],
+    );
+    const mpm = createMpm();
+    callTransform(
+      new InsertDynamicsGradient({
+        scope: 'global',
+        crescendo: { from: -1, to: 0 },
+        decrescendo: { from: 0, to: -1 },
+        sortVelocities: false,
+      }),
+      msm,
+      mpm,
+    );
+    expect(msm.allNotes.map((n) => n.velocity)).toEqual([70, 70]);
+
+    spreadGraces(msm, mpm);
+    expect(loudness(mpm, 'p')).toEqual({ scale: 20, from: -1, to: 0 });
+  });
+
+  // A tied principal is in no roll: it is as loud as the chord's other notes, 60, and struck
+  // as the tied F at 50. The B♭ before it was played at 40.
+  test('ends a tied figure on the tied grace note', () => {
+    const mpm = createMpm();
+    spreadGraces(
+      alignment(
+        [note('d4', 720, 62, 2000)],
+        [
+          grace('bb', 'gg', 'f3', 0, 46, 1650),
+          loud(grace('f', 'gg', 'f3', 1, 53, 1760, { tied: true }), 50),
+        ],
+        [tiedPrincipal('f3', 720, 53)],
+      ),
+      mpm,
+    );
+    expect(loudness(mpm, 'f3')).toEqual({ scale: 20, from: -1, to: -0.5 });
+  });
+
+  test('keeps its gradient in the definition the chain gives it', () => {
+    const msm = alignment(
+      [note('p', 720, 72, 2000)],
+      [grace('g1', 'gg', 'p', 0, 74, 1700)],
+    );
+    const mpm = createMpm();
+    spreadGraces(msm, mpm);
+    callTransform(new StylizeOrnamentation(), msm, mpm);
+
+    const { ornament } = figure(mpm, 'p');
+    expect(ornament.scale).toBe(20);
+    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.getDynamicsGradient();
+    expect([gradient?.transitionFrom, gradient?.transitionTo]).toEqual([-1, 0]);
   });
 });
 

@@ -2,13 +2,15 @@ import { FrameDomain, NoteOffShift, OrnamentNote } from 'espressivo';
 import {
   Mpm,
   getInstructions,
+  ornamentDraftOf,
   requireElement,
   requireMap,
   setOrnamentDraft,
 } from '../../instructions/index';
 import type { Scope } from '../../instructions/index';
-import type { AlignedGrace, Alignment } from '../../alignment';
+import type { AlignedGrace, AlignedNote, Alignment } from '../../alignment';
 import { determineIntensity } from './intensity';
+import { sequenceOf } from './noteOrder';
 
 /** The `<ornament>` id a group's figure is written under, unique in the document. */
 const ornamentIdFor = (group: string, mpm: Mpm): string => {
@@ -20,6 +22,61 @@ const ornamentIdFor = (group: string, mpm: Mpm): string => {
 
 const mean = (values: readonly number[]): number =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
+
+/**
+ * The velocity a chord's roll adds to one of its notes, as espressivo ramps a v2 gradient: from
+ * `transition.from × @scale` at the first note of `@note.order` to `transition.to × @scale` at
+ * the last, or `transition.to × @scale` for a roll of one. Read off the gradient
+ * `InsertDynamicsGradient` parked on the roll's element, which is still a draft while the chain
+ * fits; nothing where the date has no roll, or the roll does not visit the note.
+ */
+const rollOffsetOf = (
+  mpm: Mpm,
+  scope: Scope,
+  note: AlignedNote,
+  atDate: readonly AlignedNote[],
+): number => {
+  const roll = getInstructions(mpm, 'ornament', scope).find(
+    (ornament) => ornament.date === note.date && ornament.noteid === undefined,
+  );
+  if (roll === undefined) return 0;
+  const { transitionFrom, transitionTo } = ornamentDraftOf(roll.element);
+  if (transitionFrom === undefined || transitionTo === undefined) return 0;
+
+  const sequence = sequenceOf(roll.noteOrder, atDate);
+  const at = sequence.findIndex((other) => other['xml:id'] === note['xml:id']);
+  if (at === -1) return 0;
+
+  const scale = roll.scale ?? 0;
+  return sequence.length > 1
+    ? ((scale * (transitionTo - transitionFrom)) / (sequence.length - 1)) * at +
+        transitionFrom * scale
+    : transitionTo * scale;
+};
+
+/** The `@scale` and the two ends of a figure's `<dynamicsGradient>`. */
+interface FigureGradient {
+  scale: number;
+  from: number;
+  to: number;
+}
+
+/**
+ * The gradient that takes a figure from the loudness it inherits to the loudness it was played
+ * at, or nothing where it was played as loud as it inherits.
+ *
+ * @param offsets each slot of the figure, the principal last: how much louder it was played than
+ * it inherits. The ramp runs through the first and the last, as an arpeggio's does, and the
+ * louder end is the one at -1 or 1, so that `@scale` is that velocity difference itself.
+ */
+const figureGradientOf = (offsets: readonly number[]): FigureGradient | undefined => {
+  const first = offsets[0];
+  const last = offsets[offsets.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+  const scale = Math.max(Math.abs(first), Math.abs(last));
+  if (scale === 0) return undefined;
+  return { scale, from: first / scale, to: last / scale };
+};
 
 /**
  * Which grace notes a spread of {@link scope} is about: those of one group, or of every group the
@@ -105,7 +162,27 @@ export const graceEvidence = (msm: Alignment, scope: Scope, group?: string): str
  *
  * Each grace note gives way to the next and the principal sounds to its own end
  * (`noteoff.shift="monophonic"`); the spacing between three or more onsets is fitted as
- * `@intensity`. The figure takes the principal's velocity: no dynamics gradient is fitted.
+ * `@intensity`.
+ *
+ * ## How loud the figure is
+ *
+ * espressivo makes each grace note a copy of the principal, as loud as the principal is: the
+ * dynamics and the accentuation at the principal's date, and whatever velocity the chord's roll
+ * gave the principal. Left at that, a grace note is as loud as the note it leads into, and on a
+ * reproducing roll it is mostly far softer: WM 225's bar 2 plays its grace note at 35 into a
+ * chord that swells to 75. So the figure is given a `<dynamicsGradient>` of its own, fitted as
+ * `InsertDynamicsGradient` fits a roll's and parked the same way, which takes it from what it
+ * inherits to what was played:
+ *
+ * - **What it inherits** is the principal's velocity as the chain leaves it, plus what the roll
+ *   at its date adds to it there. A tied principal is in no roll and no chord; it is as loud as
+ *   the dynamics later fitted off the chord's other notes, which is their mean velocity.
+ * - **What was played** is each slot's mean velocity, and for the principal its own, which is
+ *   what the roll already accounts for, or the tied grace note's, the one strike it has.
+ *
+ * The ramp is fitted through the first and the last slot, the louder end at -1 or 1, so the
+ * ornament's `@scale` is that velocity difference: a figure played as loud as it inherits gets
+ * none. The grace notes keep their recorded velocities, since no later fitter reads them.
  *
  * A group is skipped, with a reason, while its readings are still side by side, when the
  * recording strikes its principal neither on its own nor through a tied grace note, and when
@@ -188,6 +265,15 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
     const intensity =
       length > 0 ? determineIntensity(onsets.map((onset) => (onset - start) / length)) : 1;
 
+    // How loud the renderer makes the figure, and how loud each slot of it was played.
+    const inherited = principal
+      ? principal.velocity + rollOffsetOf(mpm, scope, principal, atDate)
+      : mean(atDate.map((note) => note.velocity));
+    const gradient = figureGradientOf([
+      ...slots.map((slot) => mean(slot.map((row) => row.velocity)) - inherited),
+      tied ? tied.velocity - inherited : 0,
+    ]);
+
     // Written in two goes, as `InsertTemporalSpread` writes an arpeggio: what MPM lets an
     // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, parked on
     // the element for the hinge to translate and `StylizeOrnamentation` to collect. Not through
@@ -201,6 +287,7 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
         nameRef: 'neutralArpeggio',
         noteid: `#${principalId}`,
         noteOrder: order,
+        ...(gradient && { scale: gradient.scale }),
         notes: pool.map(
           (row) => new OrnamentNote(row['xml:id'], { kind: 'midi', value: row['midi.pitch'] }),
         ),
@@ -213,6 +300,7 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
       frameLength: length,
       frameDomain: FrameDomain.Milliseconds,
       intensity: intensity === 1 ? undefined : intensity,
+      ...(gradient && { transitionFrom: gradient.from, transitionTo: gradient.to }),
     });
   }
 };
