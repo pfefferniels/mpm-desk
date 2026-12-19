@@ -1,4 +1,5 @@
 import { useTheme } from '@mui/material/styles';
+import { theme } from '../../../theme';
 
 /**
  * The roll's colours and type.
@@ -16,9 +17,13 @@ export const GRACE = '#7a3fb0';
 /** Also the badge of a remark the expert asks back about: both say that something was understood. */
 export const DESCRIBED = '#0b7566';
 
-/** Remarks are written in the serif the Desk sets a title in. It ships one weight, and its italic. */
-export const WORDS_FAMILY = '"EB Garamond", Garamond, "Times New Roman", serif';
-export const WORDS_SIZE = 16;
+/**
+ * Remarks are written in the Desk's own face, a size up from its labels: they are set apart from
+ * the chrome by their size and their ink, not by a second face. 13px takes about the room 16px of
+ * the serif they were written in before did, so a remark's place on the roll is much what it was.
+ */
+export const WORDS_FAMILY = theme.typography.fontFamily ?? 'sans-serif';
+export const WORDS_SIZE = 13;
 /** As CSS states a font, for measuring the words before they are drawn. */
 export const WORDS_FONT = `${String(WORDS_SIZE)}px ${WORDS_FAMILY}`;
 

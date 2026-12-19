@@ -359,7 +359,7 @@ export const lanesOf = (widths: readonly number[], left: number, right: number):
  * Where nothing can measure, in a test or on a server, a width is estimated from the number of
  * letters: near enough to keep words apart, which is all it is used for.
  *
- * @param font as CSS states one, size first: `16px "EB Garamond", serif`
+ * @param font as CSS states one, size first: `13px Inter, sans-serif`
  */
 export const measurer = (font: string): ((text: string) => number) => {
     const size = Number(/([\d.]+)px/.exec(font)?.[1] ?? 16);

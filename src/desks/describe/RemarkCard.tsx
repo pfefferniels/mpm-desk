@@ -220,10 +220,10 @@ export const RemarkCard = ({
                         }
                     }}
                     inputProps={{ 'aria-label': 'The remark', spellCheck: false }}
-                    sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, p: 0, color: 'text.primary' }}
+                    sx={{ fontFamily: WORDS_FAMILY, fontSize: 15, lineHeight: 1.25, p: 0, color: 'text.primary' }}
                 />
             ) : (
-                <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 18, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
+                <Typography sx={{ fontFamily: WORDS_FAMILY, fontSize: 15, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{remark.text}</Typography>
             )}
             <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5 }}>
                 {caption.map((part) => (
