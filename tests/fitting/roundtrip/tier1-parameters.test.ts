@@ -95,7 +95,7 @@ describe('the articulation fitter recovers its own ratios', () => {
         bpm: 120,
         beatLength: 0.25,
       }),
-      new TranslatePhysicalTimeToTicks({ translatePhysicalModifiers: true }),
+      new TranslatePhysicalTimeToTicks(),
       new InsertDynamics({
         scope: 'global',
         from: 0,

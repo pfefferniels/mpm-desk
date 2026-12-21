@@ -3,7 +3,7 @@ import { Alert, Box, GlobalStyles, LinearProgress, Slider, Stack, Typography } f
 import { NavigateBefore, NavigateNext } from '@mui/icons-material';
 import { applyAlignment } from '../../alignment/applyAlignment';
 import { divergencesOf, type Divergence } from '../../alignment/divergences';
-import { MismatchedPairError, hasRepeatSigns, toMatches } from '../../alignment/mlign';
+import { MismatchedPairError, hasRepeatSigns } from '../../alignment/mlign';
 import { DEFAULT_MODEL } from '../../alignment/mlign/models';
 import { recordedAlignment, type RecordedAlignment } from '../../alignment/recorded';
 import { actionFor, notationOf, type Resolution } from '../../alignment/readings';
@@ -225,9 +225,7 @@ export const AlignmentDesk = () => {
         if (!source || !take) return undefined;
         if (!run || !performance) return { mei: source };
 
-        const pairs = toMatches(run.result.matches).filter(
-            (pair) => !run.hidden.has(pair.score_id),
-        );
+        const pairs = run.result.matches.filter((pair) => !run.hidden.has(pair.scoreId));
         try {
             return {
                 mei: applyAlignment(source, performance.midi, pairs, {

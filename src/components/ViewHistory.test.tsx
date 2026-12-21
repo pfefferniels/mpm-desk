@@ -41,7 +41,7 @@ const Viewer = () => {
     }, []);
     return (
         <ZoomContext
-            value={{ symbolic: { stretchX: 20 }, physical: { stretchX: 20 }, setStretchX: () => {} }}
+            value={{ stretchX:20, setStretchX: () => {} }}
         >
             <PlaybackProvider
                 scoreMsm={scoreMsm}

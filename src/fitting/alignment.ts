@@ -271,10 +271,6 @@ export class Alignment {
   }
 
   /** An independent copy of this score. */
-  public clone(): Alignment {
-    return this.deepClone();
-  }
-
   public deepClone(): Alignment {
     const clone = new Alignment();
     clone.allNotes = this.allNotes.map((note) => ({ ...note }));

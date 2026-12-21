@@ -78,7 +78,7 @@ const base: DescribeRollProps = {
 };
 
 const mount = (over: Partial<DescribeRollProps> = {}) => {
-    const zoom = { symbolic: { stretchX: ZOOM / 200 }, physical: { stretchX: ZOOM }, setStretchX: () => undefined };
+    const zoom = { stretchX:ZOOM, setStretchX: () => undefined };
     const view = render(
         <ThemeProvider theme={theme}>
             <ZoomContext value={zoom}>

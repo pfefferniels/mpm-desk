@@ -71,7 +71,7 @@ export function buildChain(provenance: readonly Call[]): BuiltChain {
             authors: author ? [{ number: 0, text: author }] : [],
             comments: title ? [{ text: title }] : [],
         }),
-        new TranslatePhysicalTimeToTicks({ translatePhysicalModifiers: true }),
+        new TranslatePhysicalTimeToTicks(),
         new RoundNumbers(),
         ...transformers.filter((t) => t.name !== 'InsertMetadata' && !isInjectedCall(t.name)),
     ].sort(compareTransformers);

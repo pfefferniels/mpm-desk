@@ -109,10 +109,6 @@ export class TempoCluster {
         }
     }
 
-    clone() {
-        return new TempoCluster(this.segments)
-    }
-
     removeTempo(tempo: TempoSegment) {
         const index = this.segments.indexOf(tempo)
         if (index !== -1) {
@@ -134,20 +130,8 @@ export class TempoCluster {
         this.segments.forEach(d => d.selected = false)
     }
 
-    serialize() {
-        return JSON.stringify(this.segments, null, 4)
-    }
-
     highestBPM(tickToSeconds: (tick: number) => number) {
         return Math.max(...this.segments.map(t => asBPM(t.date, tickToSeconds)))
-    }
-
-    get startDate() {
-        return Math.min(...this.segments.map(d => d.date.start))
-    }
-
-    get endDate() {
-        return Math.max(...this.segments.map(d => d.date.end))
     }
 
     startOnset(tickToSeconds: (tick: number) => number) {
@@ -156,10 +140,6 @@ export class TempoCluster {
 
     endOnset(tickToSeconds: (tick: number) => number) {
         return Math.max(...this.segments.map(d => tickToSeconds(d.date.end)))
-    }
-
-    get length() {
-        return this.segments.length
     }
 }
 

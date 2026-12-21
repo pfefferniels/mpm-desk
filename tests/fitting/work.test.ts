@@ -304,9 +304,7 @@ describe('the chain built from it', () => {
     ]);
     // Rebuilt, not reused: it is not in the document at all
     expect(at(transformers, 1, 'transformer').id).not.toBe(`call-${name}`);
-    expect(at(transformers, 1, 'transformer').options).toEqual({
-      translatePhysicalModifiers: true,
-    });
+    expect(at(transformers, 1, 'transformer').options).toEqual({});
   });
 
   /** Without `TranslatePhysicalTimeToTicks`, `runFit` throws for the three that require it. */

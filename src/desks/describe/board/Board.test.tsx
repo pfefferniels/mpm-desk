@@ -37,7 +37,7 @@ const bars = [
     { n: 1, from: 0, to: 2880 },
     { n: 2, from: 2880, to: 5760 },
 ];
-const ZOOM = { symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: () => {} };
+const ZOOM = { stretchX:20, setStretchX: () => {} };
 
 let document_: readonly Call[] = [];
 

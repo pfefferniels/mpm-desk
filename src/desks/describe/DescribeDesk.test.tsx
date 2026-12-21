@@ -309,7 +309,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
         /** Open another desk in this one's place, or come back to it. */
         show: (open: boolean) => void;
     } = { history: initialHistory(), dispatch: () => undefined, show: () => undefined };
-    const zoom = { symbolic: { stretchX: 0.5 }, physical: { stretchX: 100 }, setStretchX: () => undefined };
+    const zoom = { stretchX:100, setStretchX: () => undefined };
 
     const Desk = () => {
         const [key, setKey] = useState(expertKey);

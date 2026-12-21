@@ -63,10 +63,7 @@ const fitPedals = (score: ReturnType<typeof pedalledScore>, options: InsertPedal
       bpm: 120,
       beatLength: 0.25,
     }),
-    new TranslatePhysicalTimeToTicks({
-      translatePhysicalModifiers: true,
-      translatePedalling: true,
-    }),
+    new TranslatePhysicalTimeToTicks(),
     new InsertPedal(options),
   ].sort(compareTransformers);
   for (const transformer of chain) transformer.run(score, mpm);

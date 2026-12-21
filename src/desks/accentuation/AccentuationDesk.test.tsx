@@ -90,8 +90,7 @@ const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOpti
         <EditingContext value={editable}>
             <ZoomContext
                 value={{
-                    symbolic: { stretchX: STRETCH_X },
-                    physical: { stretchX: 20 },
+                    stretchX: 20,
                     setStretchX: vi.fn(),
                 }}
             >

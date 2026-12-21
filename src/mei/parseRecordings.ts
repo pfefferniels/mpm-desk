@@ -29,8 +29,6 @@ export interface RecordedDivergence {
     /** Whether the model named that anchor or the timing was guessed from */
     ornamentAnchorFrom?: string;
     ornamentAnchorConfidence?: number;
-    /** Which quantity `ornamentAnchorConfidence` holds; absent means the whole-row mass. */
-    ornamentAnchorConfidenceOf?: string;
     ornamentSlot?: number;
 }
 
@@ -108,7 +106,6 @@ export function parseRecordings(mei: string): {
             let writtenPitch: number | undefined;
             let ornamentAnchorFrom: string | undefined;
             let ornamentAnchorConfidence: number | undefined;
-            let ornamentAnchorConfidenceOf: string | undefined;
             let travel: Travel | undefined;
 
             for (let i = 0; i < extDatas.length; i++) {
@@ -131,8 +128,6 @@ export function parseRecordings(mei: string): {
                 else if (etype === "ornamentAnchorFrom") ornamentAnchorFrom = text;
                 else if (etype === "ornamentAnchorConfidence")
                     ornamentAnchorConfidence = parseFloat(text);
-                else if (etype === "ornamentAnchorConfidenceOf")
-                    ornamentAnchorConfidenceOf = text;
             }
 
             // A written note that was never played: a note and no moment.
@@ -174,7 +169,6 @@ export function parseRecordings(mei: string): {
                     ornamentAnchor,
                     ornamentAnchorFrom,
                     ornamentAnchorConfidence,
-                    ornamentAnchorConfidenceOf,
                     ornamentSlot,
                 });
                 continue;

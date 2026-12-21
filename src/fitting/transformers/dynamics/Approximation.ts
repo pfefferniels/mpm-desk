@@ -2,7 +2,6 @@ import type { Fields } from '../../instructions/index';
 import { fitTransitionCurve, innerControlPointsXPositions, transitionValueAt } from 'espressivo';
 import type { TransitionShape } from 'espressivo';
 import type { Normalized } from 'espressivo';
-import { v4 } from 'uuid';
 import type { DynamicsWithEndDate } from './InsertDynamics';
 import { hashSeed, seededRandom } from '../../random';
 import { head, isNonEmpty, last } from 'espressivo';
@@ -83,7 +82,7 @@ const STRAIGHT: TransitionShape = { curvature: 0.5, protraction: 0 };
  * two points, or equal end velocities, give a straight ramp. The same points always give the
  * same fit.
  */
-export const approximateDynamics = (points: DynamicsPoints[]): DynamicsWithEndDate | undefined => {
+export const approximateDynamics = (points: DynamicsPoints[]): Omit<DynamicsWithEndDate, 'id'> | undefined => {
   if (!isNonEmpty(points)) {
     console.error('approximateDynamics requires at least one point');
     return;
@@ -94,7 +93,6 @@ export const approximateDynamics = (points: DynamicsPoints[]): DynamicsWithEndDa
 
   if (points.length === 1) {
     return {
-      id: `dynamics_${v4()}`,
       date: first.date,
       endDate: first.date,
       volume: first.velocity,
@@ -104,7 +102,6 @@ export const approximateDynamics = (points: DynamicsPoints[]): DynamicsWithEndDa
   const equal = first.velocity === final.velocity;
   if (points.length === 2 || equal) {
     return {
-      id: `dynamics_${v4()}`,
       date: first.date,
       endDate: final.date,
       volume: first.velocity,
@@ -133,7 +130,6 @@ export const approximateDynamics = (points: DynamicsPoints[]): DynamicsWithEndDa
   );
 
   return {
-    id: `dynamics_${v4()}`,
     date: first.date,
     endDate: final.date,
     volume: first.velocity,

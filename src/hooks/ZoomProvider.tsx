@@ -10,47 +10,16 @@ export const ZOOM_MIN = 1;
 export const ZOOM_MAX = 60;
 export const ZOOM_STEP = 0.5;
 
+/** The horizontal zoom: physical views scale by `stretchX`, symbolic ones by `stretchX / 200`. */
 interface ZoomContextValue {
-    symbolic: {
-        stretchX: number
-    },
-    physical: {
-        stretchX: number
-    },
+    stretchX: number
     setStretchX: (value: number) => void
 }
 
-export const ZoomContext = createContext<ZoomContextValue>({
-    symbolic: {
-        stretchX: 20
-    },
-    physical: {
-        stretchX: 20
-    },
-    setStretchX: () => {}
-});
+export const ZoomContext = createContext<ZoomContextValue>({ stretchX: 20, setStretchX: () => {} });
 
-export const useSymbolicZoom = (): number => {
-    const context = useContext(ZoomContext);
-    if (!context) {
-        throw new Error('useZoom must be used within a ZoomProvider');
-    }
-    return context.symbolic.stretchX;
-};
+export const useSymbolicZoom = (): number => useContext(ZoomContext).stretchX / 200;
 
-export const usePhysicalZoom = (): number => {
-    const context = useContext(ZoomContext);
-    if (!context) {
-        throw new Error('useZoom must be used within a ZoomProvider');
-    }
-    return context.physical.stretchX;
-};
+export const usePhysicalZoom = (): number => useContext(ZoomContext).stretchX;
 
-export const useZoom = () => {
-    const context = useContext(ZoomContext);
-    if (!context) {
-        throw new Error('useZoom must be used within a ZoomProvider');
-    }
-    return { stretchX: context.physical.stretchX, setStretchX: context.setStretchX };
-};
-
+export const useZoom = (): ZoomContextValue => useContext(ZoomContext);

@@ -82,13 +82,6 @@ interface WhenReading {
 }
 
 /**
- * Names the quantity `ornamentAnchorConfidence` holds, written beside it.
- *
- * A file without it holds the attribution head's whole-row mass.
- */
-export const ORNAMENT_ANCHOR_CONFIDENCE_OF = "anchor-given-insertion";
-
-/**
  * A played note with no note in the score: no `@data`, and everything needed to find or draw it
  * in `<extData>`.
  *
@@ -135,7 +128,6 @@ export const insertInsertionWhen = (
     // [knowledge] Never write the confidence without the token naming its quantity.
     if (extra.ornamentAnchorConfidence !== undefined) {
         extData(doc, when, "ornamentAnchorConfidence", extra.ornamentAnchorConfidence.toFixed(3));
-        extData(doc, when, "ornamentAnchorConfidenceOf", ORNAMENT_ANCHOR_CONFIDENCE_OF);
     }
     if (extra.ornamentSlot !== undefined) {
         extData(doc, when, "ornamentSlot", extra.ornamentSlot.toString());

@@ -129,9 +129,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     setOrnamentFit(mpm, fillInAt(mpm, 'ornament', 'global', options), fit);
   }
 
-  const translate = new TranslatePhysicalTimeToTicks({
-    translatePhysicalModifiers: true,
-  });
+  const translate = new TranslatePhysicalTimeToTicks();
   callTransform(translate, msm, mpm);
 
   const fits = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>

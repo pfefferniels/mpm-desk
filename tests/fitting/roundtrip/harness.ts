@@ -187,7 +187,7 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   }
 
   if (spec.truth.tempo?.length || spec.truth.rubato?.length || spec.truth.articulation) {
-    transformers.push(new TranslatePhysicalTimeToTicks({ translatePhysicalModifiers: true }));
+    transformers.push(new TranslatePhysicalTimeToTicks());
   }
 
   for (const frame of spec.truth.rubato ?? []) {

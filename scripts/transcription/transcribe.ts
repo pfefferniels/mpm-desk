@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { read } from 'midifile-ts';
 import { applyAlignment } from '../../src/alignment/applyAlignment';
 import { divergencesOf } from '../../src/alignment/divergences';
-import { alignScoreToPerformance, hasRepeatSigns, toMatches, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
+import { alignScoreToPerformance, hasRepeatSigns, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
 import { transcribe, untranscribed } from '../../src/alignment/transcription';
 import { readScore } from '../../src/alignment/transcription/scoreModel';
 import { ornamentSignsOf } from '../../src/mei/ornamentSigns';
@@ -84,7 +84,7 @@ for (const pair of readManifest(dir)) {
     const base = applyAlignment(
         mei,
         midi,
-        toMatches(cached.result.matches).filter((match) => !hidden.has(match.score_id)),
+        cached.result.matches.filter((match) => !hidden.has(match.scoreId)),
         { source, divergences },
     );
 

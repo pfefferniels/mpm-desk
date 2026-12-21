@@ -58,10 +58,6 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
         }))
     }
 
-    const handleInsertDelay = () => {
-        // TODO
-    }
-
     const addMarker = (date: number) => {
         setFrame(prev => {
             if (!prev || prev.length !== undefined) return { date }
@@ -138,17 +134,6 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                         onClick={handleInsertRubato}
                     >
                         Insert
-                    </ToolbarButton>
-                    {/* [knowledge] Kept, disabled, while `handleInsertDelay` is a TODO: it records
-                        that an absolute delay belongs on this desk. */}
-                    <ToolbarButton
-                        icon={<Add />}
-                        label='Insert Absolute Delay'
-                        tooltip='Not implemented yet'
-                        disabled
-                        onClick={handleInsertDelay}
-                    >
-                        Insert Absolute Delay
                     </ToolbarButton>
                     <ToolbarButton
                         icon={<Merge />}

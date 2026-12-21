@@ -76,8 +76,7 @@ const mount = ({
         <EditingContext value={editable}>
             <ZoomContext
                 value={{
-                    symbolic: { stretchX: STRETCH_X },
-                    physical: { stretchX: 20 },
+                    stretchX: 20,
                     setStretchX: vi.fn(),
                 }}
             >

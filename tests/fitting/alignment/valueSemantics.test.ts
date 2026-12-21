@@ -34,7 +34,7 @@ const pedal = (id: string): AlignedPedal => ({
 describe('an Alignment copy is independent of its original', () => {
   test('clone shares neither the notes array nor the note objects', () => {
     const original = new Alignment([note('a', 0), note('b', 720)]);
-    const copy = original.clone();
+    const copy = original.deepClone();
 
     expect(copy.allNotes).not.toBe(original.allNotes);
 
@@ -45,7 +45,7 @@ describe('an Alignment copy is independent of its original', () => {
   test('clone shares neither the pedals array nor the pedal objects', () => {
     const original = new Alignment([note('a', 0)]);
     original.pedals = [pedal('ped_0')];
-    const copy = original.clone();
+    const copy = original.deepClone();
 
     expect(copy.pedals).not.toBe(original.pedals);
 

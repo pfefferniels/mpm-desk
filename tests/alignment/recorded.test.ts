@@ -69,7 +69,7 @@ describe('an alignment read back out of the recording it was written into', () =
     const written = applyAlignment(
       mei,
       midi,
-      matches.map((m) => ({ score_id: m.scoreId, performance_id: m.performanceId })),
+      matches,
       { source, divergences: fresh },
     )
 
@@ -99,7 +99,7 @@ describe('an alignment read back out of the recording it was written into', () =
     const aligned = applyAlignment(
       mei,
       midi,
-      matches.map((m) => ({ score_id: m.scoreId, performance_id: m.performanceId })),
+      matches,
       { source, divergences: fresh },
     )
     const worked = transcribe({ mei: aligned, source, divergences: fresh, spans })

@@ -82,7 +82,7 @@ const Desk = ({
         <EditingContext value={editable}>
             <FollowBackProvider follow={follow} followed={null}>
             <ZoomContext
-                value={{ symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: vi.fn() }}
+                value={{ stretchX:20, setStretchX: vi.fn() }}
             >
                 <NotesProvider notes={msm.allNotes}>
                     <ScrollSyncProvider

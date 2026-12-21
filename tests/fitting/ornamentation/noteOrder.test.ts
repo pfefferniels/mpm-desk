@@ -269,7 +269,7 @@ describe('a tied principal on the date of a rolled chord', () => {
     expect(orderOf(mpm)).toBe('#a #b #c');
 
     const xml = exportMPM(mpm);
-    const without = msm.clone();
+    const without = msm.deepClone();
     without.tiedPrincipals = [];
     const played = onsets(msm, xml);
     expect(played.has('p')).toBe(true);

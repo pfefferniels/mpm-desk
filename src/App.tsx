@@ -644,8 +644,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
 
     const zoomContextValue = useMemo(
         () => ({
-            symbolic: { stretchX: stretchX / 200 },
-            physical: { stretchX },
+            stretchX,
             setStretchX,
         }),
         [stretchX],
@@ -799,8 +798,8 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                         showInMarkup={deskEntry?.aspect === 'markup' ? undefined : showInMarkup}
                                     >
                                     <ScrollSyncProvider
-                                        symbolicZoom={zoomContextValue.symbolic.stretchX}
-                                        physicalZoom={zoomContextValue.physical.stretchX}
+                                        symbolicZoom={stretchX / 200}
+                                        physicalZoom={stretchX}
                                         tickToSeconds={tickToSeconds}
                                         secondsToTick={secondsToTick}
                                     >

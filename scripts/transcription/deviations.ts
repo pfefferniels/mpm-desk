@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { read } from 'midifile-ts';
 import { applyAlignment } from '../../src/alignment/applyAlignment';
 import { divergencesOf } from '../../src/alignment/divergences';
-import { hasRepeatSigns, toMatches, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
+import { hasRepeatSigns, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
 import { transcribe } from '../../src/alignment/transcription';
 import { readScore } from '../../src/alignment/transcription/scoreModel';
 import { ornamentSignsOf } from '../../src/mei/ornamentSigns';
@@ -36,7 +36,7 @@ const divergences = divergencesOf(
     { hasRepeats: hasRepeatSigns(mei) },
 );
 const hidden = unshowableScoreIds(mei, cached.result.matches);
-const aligned = applyAlignment(mei, midi, toMatches(cached.result.matches).filter((match) => !hidden.has(match.score_id)), { source, divergences });
+const aligned = applyAlignment(mei, midi, cached.result.matches.filter((match) => !hidden.has(match.scoreId)), { source, divergences });
 
 const written = transcribe({ mei: aligned, source, divergences, spans: cached.spans });
 // As the desk shows it: the notes that were left out still standing, to be drawn in red

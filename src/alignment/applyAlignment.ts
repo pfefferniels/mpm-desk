@@ -9,7 +9,7 @@ import {
     insertSubstitutionWhen,
     insertWhen,
 } from "../mei/when";
-import type { Match } from "./types";
+import type { MatchedNote } from "./mlign";
 import type { Divergence } from "./divergences";
 
 /** What the reader decided about each divergence, keyed by its id. */
@@ -43,7 +43,7 @@ interface AlignmentExtras {
 export function applyAlignment(
     mei: string,
     midi: MidiFile,
-    pairs: Match[],
+    pairs: readonly Pick<MatchedNote, "scoreId" | "performanceId">[],
     extras: AlignmentExtras
 ): string {
     const meiDoc = new DOMParser().parseFromString(mei, "application/xml");
@@ -61,17 +61,17 @@ export function applyAlignment(
     const unknown: string[] = [];
 
     for (const pair of pairs) {
-        const span = spanById.get(pair.performance_id);
+        const span = spanById.get(pair.performanceId);
         if (!span) continue;
 
         // [knowledge] Point only at elements the document holds: Verovio's ids for unfolded
         // material, like "n1-rend2", exist nowhere in the source.
-        if (!meiDoc.querySelector(`[*|id="${pair.score_id}"]`)) {
-            unknown.push(pair.score_id);
+        if (!meiDoc.querySelector(`[*|id="${pair.scoreId}"]`)) {
+            unknown.push(pair.scoreId);
             continue;
         }
 
-        insertWhen(meiDoc, recording, span, pair.score_id);
+        insertWhen(meiDoc, recording, span, pair.scoreId);
     }
 
     if (unknown.length > 0) {
@@ -133,7 +133,6 @@ export function applyAlignment(
 
     insertPedals(
         spans.filter((span): span is PedalSpan => span.type !== "note"),
-        [],
         meiDoc,
         source
     );

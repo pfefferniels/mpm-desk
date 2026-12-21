@@ -22,7 +22,7 @@ describe('the score the app renders the published MPM against', () => {
   const pristine = asMSM(mei, movement.msm, movement.graces);
 
   // As the editor comes by it: the chain over a copy, the alignment rebuilt from its ground
-  const result = runFit(work, pristine.clone());
+  const result = runFit(work, pristine.deepClone());
   const alignment = new Alignment(result.ground.notes, result.ground.timeSignatures);
   alignment.pedals = result.ground.pedals;
   alignment.graces = result.ground.graces;

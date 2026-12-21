@@ -132,7 +132,7 @@ const renderDesk = (
     render(
         <EditingContext value={editable}>
             <ZoomContext
-                value={{ symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: vi.fn() }}
+                value={{ stretchX:20, setStretchX: vi.fn() }}
             >
                 <ScrollSyncProvider
                     symbolicZoom={0.1}

@@ -68,7 +68,7 @@ const mount = async ({ stretchX = 20, editable = true }: { stretchX?: number; ed
     await act(async () => {
         root.render(
             <EditingContext value={editable}>
-                <ZoomContext value={{ symbolic: { stretchX }, physical: { stretchX }, setStretchX: () => { } }}>
+                <ZoomContext value={{ stretchX, setStretchX: () => { } }}>
                     <PlaybackProvider scoreMsm={scoreMsm} performanceMpm={performanceMpm} dateByNoteId={dateByNoteId}>
                         <Capture />
                     </PlaybackProvider>

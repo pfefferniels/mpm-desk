@@ -88,8 +88,7 @@ const mount = async () => {
         root.render(
             <ZoomContext
                 value={{
-                    symbolic: { stretchX: 20 },
-                    physical: { stretchX: 20 },
+                    stretchX: 20,
                     setStretchX: () => {},
                 }}
             >

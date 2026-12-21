@@ -28,7 +28,7 @@ describe('where a pedal call is placed', () => {
         const mpm = createMpm();
         const chain = [
             new InsertTempo({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
-            new TranslatePhysicalTimeToTicks({ translatePhysicalModifiers: true }),
+            new TranslatePhysicalTimeToTicks(),
         ].sort(compareTransformers);
         for (const transformer of chain) transformer.run(score, mpm);
         return { score, residual: deriveResidual(score, mpm) };

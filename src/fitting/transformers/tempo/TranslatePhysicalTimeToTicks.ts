@@ -20,20 +20,6 @@ import {
   segmentTiming,
 } from './placedTempos';
 
-export interface TranslatePhysicalTimeToTicksOptions extends TransformationOptions {
-  /**
-   * Whether physical modifiers already in the MPM (e.g. from an earlier ornamentation or
-   * asynchrony fit) are translated into symbolic ones too.
-   */
-  translatePhysicalModifiers: boolean;
-
-  /**
-   * Whether the alignment's pedal instructions are translated to tick time as well.
-   * @todo not yet implemented
-   */
-  translatePedalling?: boolean;
-}
-
 /** A frame in ticks, from the ornament's date. */
 interface TickFrame {
   start: number;
@@ -140,17 +126,13 @@ const figureFrame = (
  * them: measured on the tempo map's own timeline (`PlacedTempo.renderedStartMs`), not the one
  * anchored on the recording, and allowing for the rubato. Writes nothing onto the notes.
  */
-export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslatePhysicalTimeToTicksOptions> {
+export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TransformationOptions> {
   // [knowledge] Keep the name, though wider than the work: saved work files and `requires` name it.
   readonly name = 'TranslatePhysicalTimeToTicks';
   requires = [];
 
-  constructor(options?: TranslatePhysicalTimeToTicksOptions) {
-    super(
-      options || {
-        translatePhysicalModifiers: true,
-      },
-    );
+  constructor() {
+    super({});
   }
 
   range(): undefined {
@@ -158,7 +140,7 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
   }
 
   protected transform(msm: Alignment, mpm: Mpm): void {
-    if (this.options.translatePhysicalModifiers) this.translatePhysicalMPMModifiers(mpm, msm);
+    this.translatePhysicalMPMModifiers(mpm, msm);
   }
 
   /**

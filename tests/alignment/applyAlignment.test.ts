@@ -29,7 +29,7 @@ beforeAll(() => {
 
 describe('writing an alignment into the MEI', () => {
   it('gives a matched note a <when> pointing at it', () => {
-    const result = applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], {
       source,
     })
 
@@ -43,7 +43,7 @@ describe('writing an alignment into the MEI', () => {
 
     // An id verovio invents for unfolded material, such as a repeat's second pass
     const invented = `${scoreId}-rend7`
-    const result = applyAlignment(mei, midi, [{ score_id: invented, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: invented, performanceId: performanceId }], {
       source,
     })
 
@@ -53,7 +53,7 @@ describe('writing an alignment into the MEI', () => {
   })
 
   it('writes the line every pedal drew into its <when>', () => {
-    const result = applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], {
       source,
     })
     const presses = [
@@ -80,8 +80,8 @@ describe('writing an alignment into the MEI', () => {
       mei,
       midi,
       [
-        { score_id: scoreId, performance_id: performanceId },
-        { score_id: 'no-such-note', performance_id: performanceId },
+        { scoreId: scoreId, performanceId: performanceId },
+        { scoreId: 'no-such-note', performanceId: performanceId },
       ],
       { source },
     )
@@ -108,9 +108,9 @@ describe('two takes of the same score', () => {
     const secondPerformanceId = asSpans(second, true).filter((s) => s.type === 'note')[0].id
 
     const written = applyAlignment(
-      applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], { source }),
+      applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], { source }),
       second,
-      [{ score_id: secondId, performance_id: secondPerformanceId }],
+      [{ scoreId: secondId, performanceId: secondPerformanceId }],
       { source: recordings[1].source },
     )
 
@@ -119,9 +119,9 @@ describe('two takes of the same score', () => {
 
   it('replaces the take it names rather than the one that happens to be first', () => {
     const twice = applyAlignment(
-      applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], { source }),
+      applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], { source }),
       midi,
-      [{ score_id: scoreId, performance_id: performanceId }],
+      [{ scoreId: scoreId, performanceId: performanceId }],
       { source },
     )
 

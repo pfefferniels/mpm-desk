@@ -13,7 +13,6 @@ import { MARKER_PITCH, MAX_SINGLE_TOKENS } from "./types";
 import type { PerfNote, ScoreNote as ModelNote, SimBundle } from "./types";
 import type { MlignModelId } from "./models";
 import type { MlignSession } from "./session";
-import type { Match } from "../types";
 import type { ScoreNote } from "../../score/scoreNotes";
 import type { NoteSpan } from "../../performance/midiSpans";
 
@@ -395,19 +394,6 @@ export function checkPerformance(bytes: ArrayBuffer): string | undefined {
         );
     }
     return undefined;
-}
-
-/** The matches as `applyAlignment` wants them, without those below `minConfidence`. */
-export function toMatches(
-    matches: readonly MatchedNote[],
-    minConfidence = 0
-): Match[] {
-    return matches
-        .filter((match) => match.confidence >= minConfidence)
-        .map((match) => ({
-            score_id: match.scoreId,
-            performance_id: match.performanceId,
-        }));
 }
 
 // [knowledge] Ask the document, never the id's shape: a written-out repeat has real `-rend2` ids.

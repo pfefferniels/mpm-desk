@@ -12,7 +12,6 @@ import {
   hasUntimedGraceNotes,
   orderPerformance,
   orderScore,
-  toMatches,
   unshowableScoreIds,
   type MatchedNote,
 } from '../../src/alignment/mlign'
@@ -46,27 +45,6 @@ const knownId = (): string => {
   if (!found) throw new Error('no note id in the fixture')
   return found[1]
 }
-
-describe('the matches handed to applyAlignment', () => {
-  it('renames the fields and keeps the order', () => {
-    const pairs = toMatches([match('a', 0.9), match('b', 0.1)])
-
-    expect(pairs).toEqual([
-      { score_id: 'a', performance_id: 'p-a' },
-      { score_id: 'b', performance_id: 'p-b' },
-    ])
-  })
-
-  it('leaves out what the model was less sure of than asked', () => {
-    const pairs = toMatches([match('a', 0.9), match('b', 0.1)], 0.5)
-
-    expect(pairs.map((pair) => pair.score_id)).toEqual(['a'])
-  })
-
-  it('keeps a match exactly at the threshold', () => {
-    expect(toMatches([match('a', 0.5)], 0.5)).toHaveLength(1)
-  })
-})
 
 describe('matches the engraving cannot show', () => {
   it('finds none in a score whose repeat is written out', () => {
