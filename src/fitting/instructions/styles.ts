@@ -1,17 +1,39 @@
 /**
  * `<style>` switches and the `<styleDef>`s they name.
  *
- * The definitions themselves are espressivo's own classes — `ArticulationDef`, `OrnamentDef`,
- * `AccentuationPatternDef` — built by the caller and adopted here, so the object the caller
- * holds and the one the document serializes are one thing.
- *
- * What is this module's is the convention: one `<styleDef>` per collection, named
+ * The convention is this module's: one `<styleDef>` per collection, named
  * {@link DEFAULT_STYLE_NAME}, and one `<style date="0">` switch per map that names it.
  */
-import { Mpm } from 'espressivo';
-import { collectionNameOfKind, type AnyStyle } from 'espressivo';
-import { Attribute, Element } from 'espressivo';
-import { headerOf, requireElement, requireMap, mapOf, scopesOf } from './scope';
+import {
+  insertDef,
+  removeDef,
+  type AccentuationPatternDefRecord,
+  type ArticulationDefRecord,
+  type DefRecord,
+  type NamedDefRecord,
+  type OrnamentDefRecord,
+  type StyleSwitchRecord,
+} from 'espressivo';
+import {
+  accentuationPatternDefOf,
+  accentuationPatternDefRecord,
+  articulationDefOf,
+  articulationDefRecord,
+  ornamentDefOf,
+  ornamentDefRecord,
+  styleOf,
+  styleRecord,
+} from './convert';
+import { datedEntriesOf } from './read';
+import {
+  environmentOf,
+  ensurePerformance,
+  mapOf,
+  type Mpm,
+  placeOf,
+  scopesOf,
+  unwrap,
+} from './scope';
 import {
   DEFAULT_STYLE_NAME,
   type DefOf,
@@ -19,44 +41,51 @@ import {
   type InstructionType,
   type Scope,
   type Style,
-  styleKinds,
+  styleCollections,
 } from './types';
+import { insertNode, replaceNode } from './write';
 
-/**
- * The `<styleDef>` definitions of `definitionType` are written into, created on demand.
- * There is only one per collection.
- */
-const styleDef = (
-  mpm: Mpm,
-  definitionType: DefinitionType,
-  scope: Scope,
-  create: boolean,
-): AnyStyle | null => {
-  const header = headerOf(mpm, scope, create);
-  if (!header) return null;
-
-  const collection = collectionNameOfKind(styleKinds[definitionType]);
-  if (collection === null) return null;
-
-  const existing = header.getStyleDef(collection, DEFAULT_STYLE_NAME);
-  if (existing || !create) return existing;
-  return header.addStyleDef(collection, DEFAULT_STYLE_NAME);
+/** How each definition type is written and read. */
+const DEFINITIONS: {
+  readonly [T in DefinitionType]: {
+    readonly toRecord: (def: DefOf<T>) => NamedDefRecord;
+    readonly fromRecord: (record: DefRecordOf<T>) => DefOf<T>;
+  };
+} = {
+  articulationDef: { toRecord: articulationDefRecord, fromRecord: articulationDefOf },
+  ornamentDef: { toRecord: ornamentDefRecord, fromRecord: ornamentDefOf },
+  accentuationPatternDef: {
+    toRecord: accentuationPatternDefRecord,
+    fromRecord: accentuationPatternDefOf,
+  },
 };
 
-const styleAt = (element: Element): Style => ({
-  'xml:id': element.getAttributeValue('xml:id') ?? '',
-  date: parseFloat(element.getAttributeValue('date') ?? '0'),
-  'name.ref': element.getAttributeValue('name.ref') ?? '',
-  defaultArticulation: element.getAttributeValue('defaultArticulation') ?? undefined,
-});
+interface DefRecordOfType {
+  articulationDef: ArticulationDefRecord;
+  ornamentDef: OrnamentDefRecord;
+  accentuationPatternDef: AccentuationPatternDefRecord;
+}
+type DefRecordOf<T extends DefinitionType> = DefRecordOfType[T];
+
+const isDefOf = <T extends DefinitionType>(type: T, def: DefRecord): def is DefRecordOf<T> =>
+  def.kind === type;
+
+/** The `<style>` switches of a map, in date order. */
+const switchesOf = (mpm: Mpm, instructionType: InstructionType, scope: Scope) => {
+  const map = mapOf(mpm, instructionType, scope);
+  if (!map) return [];
+  return datedEntriesOf(map)
+    .map(({ node }) => node)
+    .filter((node): node is StyleSwitchRecord => node.kind === 'style');
+};
 
 /**
  * Add a `<style>` switch to an instruction map.
  *
  * It goes in *before* anything else at its date, so the style is in force for the instructions
- * that share it. Appended to the end of the map regardless of date, a switch leaves meico's
- * backwards scan for the style in force finding nothing, and every `@name.ref` in that map
- * unresolvable.
+ * that share it. Appended to the end of the map regardless of date, a switch leaves the
+ * renderer's backwards scan for the style in force finding nothing, and every `@name.ref` in that
+ * map unresolvable.
  */
 export const insertStyle = (
   mpm: Mpm,
@@ -64,25 +93,20 @@ export const insertStyle = (
   instructionType: InstructionType,
   scope: Scope,
 ): Style => {
-  const map = requireMap(mpm, instructionType, scope);
-  const index = map.addStyleSwitch(style.date, style['name.ref'], style['xml:id']);
-  const element = requireElement(map, index, 'style switch');
-  if (style.defaultArticulation !== undefined) {
-    element.addAttribute(new Attribute('defaultArticulation', style.defaultArticulation));
-  }
-  return styleAt(element);
+  const node = styleRecord(style);
+  insertNode(mpm, instructionType, scope, node);
+  return styleOf(node);
 };
 
 /**
  * The `<style date="0">` switch that puts this module's own `<styleDef>` in scope for a map,
  * creating it only if the map has none.
  *
- * A `<style>` switch is what makes a `@name.ref` resolvable: without one in the map, meico's
- * backwards scan finds no style and every definition the header holds is unreachable. Six
- * transformers need one, and having each write the same literal itself is a latent duplicate,
- * since neither this module nor espressivo's `addStyleSwitch` deduplicates. Asking for the
- * switch rather than inserting one makes that unrepresentable, and lets the second caller amend
- * what the first wrote instead of shadowing it.
+ * A `<style>` switch is what makes a `@name.ref` resolvable: without one in the map, the
+ * renderer's backwards scan finds no style and every definition the header holds is unreachable.
+ * Six transformers need one, and having each write the same literal itself is a latent duplicate,
+ * since nothing deduplicates a switch. Asking for the switch rather than inserting one makes that
+ * unrepresentable, and lets the second caller amend what the first wrote instead of shadowing it.
  *
  * @param extras fields to set on the switch, whether it was just created or already there.
  * `defaultArticulation` is the only one any caller has ever needed.
@@ -93,45 +117,53 @@ export const ensureDefaultStyle = (
   scope: Scope,
   extras: Pick<Style, 'defaultArticulation'> = {},
 ): Style => {
-  const map = requireMap(mpm, instructionType, scope);
-  const existing = map
-    .getAllElements()
-    .find(
-      (entry) =>
-        entry.value.getLocalName() === 'style' &&
-        entry.key === 0 &&
-        entry.value.getAttributeValue('name.ref') === DEFAULT_STYLE_NAME,
-    )?.value;
+  const existing = switchesOf(mpm, instructionType, scope).find(
+    (node) => node.date === 0 && node.nameRef === DEFAULT_STYLE_NAME,
+  );
 
-  const element =
-    existing ??
-    requireElement(
-      map,
-      // One switch per map, at date 0, so the map it is in names it (issue #48).
-      map.addStyleSwitch(0, DEFAULT_STYLE_NAME, `style_${instructionType}_${String(scope)}`),
-      'style switch',
+  if (!existing) {
+    return insertStyle(
+      mpm,
+      {
+        // One switch per map, at date 0, so the map it is in names it (issue #48).
+        'xml:id': `style_${instructionType}_${String(scope)}`,
+        date: 0,
+        'name.ref': DEFAULT_STYLE_NAME,
+        ...extras,
+      },
+      instructionType,
+      scope,
     );
-
-  if (extras.defaultArticulation !== undefined) {
-    const attribute = element.getAttribute('defaultArticulation');
-    if (attribute) attribute.setValue(extras.defaultArticulation);
-    else element.addAttribute(new Attribute('defaultArticulation', extras.defaultArticulation));
   }
 
-  return styleAt(element);
+  if (extras.defaultArticulation === undefined) return styleOf(existing);
+  const amended: StyleSwitchRecord = {
+    ...existing,
+    defaultArticulation: extras.defaultArticulation,
+  };
+  replaceNode(mpm, existing, amended);
+  return styleOf(amended);
 };
 
-export const getStyles = (mpm: Mpm, instructionType: InstructionType, scope: Scope): Style[] => {
-  const map = mapOf(mpm, instructionType, scope);
-  if (!map) return [];
-  return map
-    .getAllElements()
-    .filter((entry) => entry.value.getLocalName() === 'style')
-    .map((entry) => styleAt(entry.value));
+export const getStyles = (mpm: Mpm, instructionType: InstructionType, scope: Scope): Style[] =>
+  switchesOf(mpm, instructionType, scope).map(styleOf);
+
+/** The definitions of a type a scope's header holds, in document order. */
+const definitionsIn = <T extends DefinitionType>(
+  mpm: Mpm,
+  type: T,
+  scope: Scope,
+): DefRecordOf<T>[] => {
+  const collection = environmentOf(mpm.record, scope)?.styleCollections.get(styleCollections[type]);
+  if (!collection) return [];
+  return collection.styleDefs.flatMap((styleDef) =>
+    styleDef.defs.filter((def): def is DefRecordOf<T> => isDefOf(type, def)),
+  );
 };
 
 /**
- * Put a definition into the `<styleDef>` of its collection, replacing any of the same name.
+ * Put a definition into the `<styleDef>` of its collection, replacing any of the same name: the
+ * old one goes, and the new one is appended, as meico's `addDef` replaces one.
  */
 export const insertDefinition = <T extends DefinitionType>(
   mpm: Mpm,
@@ -139,11 +171,19 @@ export const insertDefinition = <T extends DefinitionType>(
   definition: DefOf<T>,
   scope: Scope,
 ): void => {
-  const style = styleDef(mpm, type, scope, true);
-  if (!style) return;
-  // `AnyStyle` is a union of seven `Style<K>`; `addDef` is typed per kind. The kind and the
-  // def come from the same `type`, which is what makes this sound.
-  (style as { addDef(def: unknown): void }).addDef(definition);
+  ensurePerformance(mpm);
+  if (definitionsIn(mpm, type, scope).some((def) => def.name === definition.name)) {
+    removeDefinition(mpm, type, definition.name, scope);
+  }
+  mpm.record = unwrap(
+    insertDef(
+      mpm.record,
+      placeOf(scope, true),
+      styleCollections[type],
+      DEFAULT_STYLE_NAME,
+      DEFINITIONS[type].toRecord(definition),
+    ),
+  );
 };
 
 export const getDefinitions = <T extends DefinitionType>(
@@ -152,18 +192,8 @@ export const getDefinitions = <T extends DefinitionType>(
   scope?: Scope,
 ): DefOf<T>[] => {
   const scopes: Scope[] = scope !== undefined ? [scope] : scopesOf(mpm);
-  const collection = collectionNameOfKind(styleKinds[type]);
-  if (collection === null) return [];
-
-  const result: DefOf<T>[] = [];
-  for (const one of scopes) {
-    const styles = headerOf(mpm, one, false)?.getAllStyleDefs(collection);
-    if (!styles) continue;
-    for (const style of styles.values()) {
-      for (const def of style.getAllDefs().values()) result.push(def as DefOf<T>);
-    }
-  }
-  return result;
+  const { fromRecord } = DEFINITIONS[type];
+  return scopes.flatMap((one) => definitionsIn(mpm, type, one).map((def) => fromRecord(def)));
 };
 
 /** The first definition of this type with this name, in any scope. */
@@ -171,31 +201,16 @@ export const getDefinition = <T extends DefinitionType>(
   mpm: Mpm,
   type: T,
   name: string,
-): DefOf<T> | null => getDefinitions(mpm, type).find((def) => def.getName() === name) ?? null;
+): DefOf<T> | null => getDefinitions(mpm, type).find((def) => def.name === name) ?? null;
 
-/**
- * Remove the definition this object stands for.
- *
- * Found by element identity rather than by name: a caller may have renamed the definition
- * through its setter, which leaves espressivo's by-name index keyed on the old name.
- */
+/** Remove the definition of this name from the `<styleDef>` of its collection in a scope. */
 export const removeDefinition = <T extends DefinitionType>(
   mpm: Mpm,
   type: T,
-  definition: DefOf<T>,
+  name: string,
+  scope: Scope,
 ): void => {
-  const collection = collectionNameOfKind(styleKinds[type]);
-  if (collection === null) return;
-
-  for (const scope of scopesOf(mpm)) {
-    const styles = headerOf(mpm, scope, false)?.getAllStyleDefs(collection);
-    if (!styles) continue;
-    for (const style of styles.values()) {
-      for (const [key, def] of style.getAllDefs()) {
-        if (def.getXml() !== definition.getXml()) continue;
-        style.removeDef(key);
-        return;
-      }
-    }
-  }
+  mpm.record = unwrap(
+    removeDef(mpm.record, placeOf(scope, false), styleCollections[type], DEFAULT_STYLE_NAME, name),
+  );
 };

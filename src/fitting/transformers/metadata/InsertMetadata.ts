@@ -1,6 +1,4 @@
-import { Author } from 'espressivo';
-import { Comment } from 'espressivo';
-import { RelatedResource } from 'espressivo';
+import { setMetadata, type MetadataChildRecord, type MetadataRecord } from 'espressivo';
 import { Mpm, unwrap } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import { AbstractTransformer, type TransformationOptions } from '../Transformer';
@@ -26,6 +24,45 @@ export interface InsertMetadataOptions extends TransformationOptions {
 }
 
 /**
+ * The `<metadata>` the options describe, or null where they describe nothing.
+ *
+ * In meico's order: each author followed by the comment of its index, and the related resources,
+ * where there are any, after the first of those pairs.
+ */
+const metadataOf = ({
+  authors = [],
+  comments = [],
+  relatedResources = [],
+}: InsertMetadataOptions): MetadataRecord | null => {
+  if (authors.length === 0 && comments.length === 0 && relatedResources.length === 0) return null;
+
+  const children: MetadataChildRecord[] = [];
+  const pairs = Math.max(authors.length, comments.length, 1);
+  for (let index = 0; index < pairs; ++index) {
+    const author = authors.at(index);
+    if (author) {
+      children.push({ kind: 'author', ref: null, name: author.text, number: author.number, id: null });
+    }
+    const comment = comments.at(index);
+    if (comment) children.push({ kind: 'comment', ref: null, text: comment.text, id: null });
+    if (index === 0 && relatedResources.length > 0) {
+      children.push({
+        kind: 'relatedResources',
+        ref: null,
+        resources: relatedResources.map(({ uri, type }) => ({
+          kind: 'resource',
+          ref: null,
+          uri,
+          type,
+          id: null,
+        })),
+      });
+    }
+  }
+  return { kind: 'metadata', ref: null, children };
+};
+
+/**
  * Writes the document's `<metadata>`: who made this performance description, what they said
  * about it, and which files it relates to.
  *
@@ -45,50 +82,12 @@ export class InsertMetadata extends AbstractTransformer<InsertMetadataOptions> {
   }
 
   protected transform(_msm: Alignment, mpm: Mpm): void {
-    const authors = (this.options.authors ?? []).map((author) =>
-      unwrap(Author.fromName(author.text, author.number, null), 'author'),
-    );
-    const comments = (this.options.comments ?? []).map((comment) =>
-      unwrap(Comment.fromText(comment.text, null), 'comment'),
-    );
-    const resources = (this.options.relatedResources ?? []).map((resource) =>
-      unwrap(RelatedResource.fromUri(resource.uri, resource.type), 'related resource'),
-    );
+    const metadata = metadataOf(this.options);
+    if (metadata === null) return;
 
-    if (authors.length === 0 && comments.length === 0 && resources.length === 0) return;
-
-    // `addMetadata` appends to a `<metadata>` that is already there, so a chain run twice
-    // over the same document would list every author and comment twice. What the options
-    // say is the whole of the metadata, not an addition to it.
-    mpm.removeMetadata();
-
-    // One author and one comment per call is all `addMetadata` takes; the resources ride
-    // along with the first, which is the call that builds the element.
-    const calls = Math.max(authors.length, comments.length, 1);
-    for (let index = 0; index < calls; ++index) {
-      mpm.addMetadata(
-        authors.at(index) ?? null,
-        comments.at(index) ?? null,
-        index === 0 ? resources : null,
-      );
-    }
-
-    this.moveMetadataFirst(mpm);
-  }
-
-  /**
-   * Put `<metadata>` in front of the performances, where MPM's content model wants it:
-   * `<mpm>` is `metadata? performance+`, a sequence.
-   *
-   * `Mpm.addMetadata` appends to the root, and appending after a `<performance>` is out of
-   * order — faithfully so, since Java meico does the same (`Mpm.java:280`). Reading is
-   * unaffected either way, so nothing catches it but a schema.
-   */
-  private moveMetadataFirst(mpm: Mpm) {
-    const element = mpm.getMetadata()?.getXml();
-    const root = mpm.getRootElement();
-    if (!element || !root || root.indexOf(element) === 0) return;
-    root.removeChild(element);
-    root.insertChild(element, 0);
+    // Replaced, not added to: what the options say is the whole of the metadata, so a chain run
+    // twice over the same document lists every author once. A new `<metadata>` is written first
+    // in `<mpm>`, where MPM's content model, `metadata? performance+`, wants it.
+    mpm.record = unwrap(setMetadata(mpm.record, metadata));
   }
 }

@@ -13,14 +13,19 @@
  * offset of `note.date + note.tickDuration` mixes a symbolic position with a performed one
  * (issue #40).
  */
-import type { AddRubatoOptions } from 'espressivo';
 import {
   dateBeforeRubato,
   resolveRubato,
   rubatoAt,
   type Rubato as ResolvedRubato,
 } from 'espressivo';
-import { instructionsEffectiveAtDate, mapOf, Mpm, type Scope } from '../../instructions/index';
+import {
+  instructionsEffectiveAtDate,
+  mapOf,
+  type Mpm,
+  type RubatoOptions,
+  type Scope,
+} from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import type { TickTimes } from '../tempo/tickTimes';
 
@@ -28,12 +33,12 @@ import type { TickTimes } from '../tempo/tickTimes';
  * What this module needs a `<rubato>` to say: where its first frame begins, and the five
  * parameters the warp is built from.
  *
- * Narrower than the whole of `AddRubatoOptions` on purpose — `@name.ref` and `@xml:id` say
+ * Narrower than the whole of `RubatoOptions` on purpose — `@name.ref` and `@xml:id` say
  * nothing about where a date lands, and naming only the fields that do lets a caller hand in
  * anything shaped like a frame, which is what the tests do.
  */
 export type RubatoFrame = Pick<
-  AddRubatoOptions,
+  RubatoOptions,
   'date' | 'frameLength' | 'intensity' | 'lateStart' | 'earlyEnd' | 'loop'
 >;
 
@@ -119,7 +124,7 @@ export const calculateRubatoOnDate = (date: number, rubato: RubatoFrame): number
  * a duration to write and refusing is not available, so this clamps to the end the position fell
  * past. The library refuses to guess, the client decides what to write.
  *
- * A `NaN` position is not clamped. It travels, and `auditInstructions` stops it. Answering 0
+ * A `NaN` position is not clamped. It travels, and the write refuses it. Answering 0
  * would be a tick that looks like an answer.
  */
 const unwarpLocal = (rd: ResolvedRubato, local: number): number => {

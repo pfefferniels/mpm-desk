@@ -3,8 +3,7 @@
  *
  * A refit of the shipped reconstruction takes about three seconds, 494 calls over 900 aligned
  * notes, so it cannot run where the tree is drawn. What crosses is what {@link runFit} produces:
- * plain data, with the MPM as XML, espressivo's document being a live tree structured clone
- * cannot carry.
+ * plain data, the MPM as XML and as espressivo's record, which is plain data too.
  *
  * ## The alignment is built here, once
  *

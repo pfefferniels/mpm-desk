@@ -5,36 +5,54 @@
  * `<ornamentDef>` its `@name.ref` points at, so an ornament whose reference reaches no definition
  * is well-formed, plainly visible in the markup, and silent. That is the state the fitters leave
  * their ornaments in: `InsertTemporalSpread` and `InsertDynamicsGradient`
- * write `@name.ref="neutralArpeggio"` and park the fitted values on the element as a draft (see
+ * write `@name.ref="neutralArpeggio"` and keep the fitted values as a draft (see
  * `ornamentDraft.ts`), and `StylizeOrnamentation` is what turns those into definitions and
  * repoints the ornaments at them. Until it has run, an arpeggiation desk shows a fit that changes
  * nothing in the sound.
  */
-import { Mpm } from 'espressivo';
-import { getInstructions } from './read';
-import { mapOf, scopesOf } from './scope';
-import type { Instruction, Scope } from './types';
+import { findStyleDef, globalEnvironmentOf, ORNAMENTATION_STYLE } from 'espressivo';
+import { datedEntriesOf, getInstructions } from './read';
+import { environmentOf, type Mpm, performanceOf, scopesOf } from './scope';
+import { mapNames, type Instruction, type Scope } from './types';
 
 /**
- * The ornaments in scope that reach no definition, in document order.
+ * The ornaments in scope that reach no definition, in date order.
  *
- * The question is put to espressivo rather than answered here. Resolution takes three steps —
- * a `@name.ref`, a `<style>` switch in force at the ornament's position, and a def that style
- * knows — and `OrnamentationMap.getOrnamentDataOf` is the reader the renderer itself agrees with
- * (`apply` walks past exactly the entries it answers null for). Restating those three conditions
- * would be a second copy of the rule, free to drift from it, and the one thing this must not do
- * is call an ornament silent that sounds.
+ * Resolution takes three steps, as the renderer takes them: a `@name.ref`, the `<style>` switch
+ * in force at the ornament's position, and an `<ornamentDef>` of that name in the style that
+ * switch names — the part's own `ornamentationStyles` first, wholesale, then the global one.
  *
  * @param scope the part to ask about; the whole document if omitted
  */
 export const silentOrnaments = (mpm: Mpm, scope?: Scope): Instruction<'ornament'>[] => {
+  const performance = performanceOf(mpm.record);
+  if (!performance) return [];
+  const global = globalEnvironmentOf(performance);
   const scopes: Scope[] = scope !== undefined ? [scope] : scopesOf(mpm);
 
   return scopes.flatMap((one) => {
-    const map = mapOf(mpm, 'ornament', one);
-    if (!map) return [];
-    return getInstructions(mpm, 'ornament', one).filter(
-      ({ element }) => map.getOrnamentDataOf(map.getElementIndexOf(element)) === null,
-    );
+    const environment = environmentOf(mpm.record, one);
+    const map = environment?.maps.get(mapNames.ornament);
+    if (!environment || !map) return [];
+
+    // The style in force at each ornament: the nearest switch at or before it.
+    const styleOf = new Map<unknown, string | null>();
+    let style: string | null = null;
+    for (const { node } of datedEntriesOf(map)) {
+      if (node.kind === 'style') style = node.nameRef;
+      else if (node.kind === 'ornament') styleOf.set(node.id ?? node.ref, style);
+    }
+
+    return getInstructions(mpm, 'ornament', one).filter((ornament) => {
+      const styleDef = findStyleDef(
+        ORNAMENTATION_STYLE,
+        styleOf.get(ornament.key) ?? null,
+        environment,
+        global,
+      )?.styleDef;
+      return !styleDef?.defs.some(
+        (def) => def.kind === 'ornamentDef' && def.name === ornament.nameRef,
+      );
+    });
   });
 };

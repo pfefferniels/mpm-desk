@@ -37,8 +37,7 @@ import {
   exportMPM,
   getInstructions,
   type InstructionType,
-  type Scope,
-  Mpm,
+  type Mpm,
   scopesOf,
   withoutMaps,
 } from './instructions/index';
@@ -155,21 +154,16 @@ export const residualStats = {
  * alone, so the probe text differs on every such call (76 of the run's 78 misses) while the tick
  * domain has not moved.
  *
- * The element is dropped from each record, being a live node. What is left is the numbers the
- * walk reads, which is the right granularity for a key.
+ * The snapshots are plain data, so they are the key as they stand: the numbers the walk reads,
+ * which is the right granularity for one.
  */
-const tickKeyOf = (mpm: Mpm): string => {
-  // The element is a live node and cannot be stringified; what is left is the numbers the walk
-  // reads, which is the right granularity for a key.
-  const stated = <K extends 'tempo' | 'rubato'>(type: K, scope: Scope) =>
-    getInstructions(mpm, type, scope).map((instruction) => {
-      const { element, ...rest } = instruction;
-      void element;
-      return rest;
-    });
-
-  return JSON.stringify(scopesOf(mpm).map((scope) => [stated('tempo', scope), stated('rubato', scope)]));
-};
+const tickKeyOf = (mpm: Mpm): string =>
+  JSON.stringify(
+    scopesOf(mpm).map((scope) => [
+      getInstructions(mpm, 'tempo', scope),
+      getInstructions(mpm, 'rubato', scope),
+    ]),
+  );
 
 let lastTicks: { key: string; msm: Alignment; ticks: ReturnType<typeof computeTickTimes> } | null =
   null;

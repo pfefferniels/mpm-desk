@@ -1,10 +1,10 @@
-import type { AddOrnamentOptions } from 'espressivo';
-import { FrameDomain, NoteOffShift } from 'espressivo';
 import {
-  Mpm,
+  FrameDomain,
+  type Mpm,
+  NoteOffShift,
   type OrnamentDraft,
+  type OrnamentOptions,
   fillInAt,
-  requireMap,
   setOrnamentDraft,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
@@ -129,9 +129,9 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
     }
 
     // Each ornament is written in two goes: what MPM lets an `<ornament>` say, and the
-    // `<temporalSpread>` fields that have no place on one and are parked on its element for
+    // `<temporalSpread>` fields that have no place on one and are kept in its draft for
     // `StylizeOrnamentation` to collect.
-    const ornaments: { options: AddOrnamentOptions; draft: OrnamentDraft }[] = [];
+    const ornaments: { options: OrnamentOptions; draft: OrnamentDraft }[] = [];
 
     const score = msm.in(spread.scope);
     const chords = score.chords();
@@ -256,19 +256,10 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
       });
     }
 
-    // `fillInAt`, not `addOrnamentV3`: `InsertDynamicsGradient` may already have written
+    // `fillInAt`, not `insertInstruction`: `InsertDynamicsGradient` may already have written
     // the ornament at this date, and the two describe one element between them.
-    const map = requireMap(mpm, 'ornament', spread.scope);
     for (const { options, draft } of ornaments) {
-      setOrnamentDraft(
-        fillInAt(map, options, {
-          localName: 'ornament',
-          add: (o) => map.addOrnamentV3(o),
-          read: (i) => map.getOrnamentOptionsOf(i),
-          update: (i, patch) => map.updateOrnamentAt(i, patch),
-        }),
-        draft,
-      );
+      setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', spread.scope, options), draft);
     }
   }
 }

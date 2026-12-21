@@ -13,9 +13,8 @@
  * as ±Infinity, one above 1 overshooting both endpoints, a negative one giving `NaN`, and a
  * `|| 0.5` turning an explicit `meanTempoAt="0"` into a linear ramp. Do not introduce one.
  *
- * One consequence belongs here: a document with a malformed `@meanTempoAt` measures as `NaN`
- * throughout its span, which `auditInstructions` refuses to let a transformer leave standing.
- * That is what the renderer produces, and the renderer's answer decides whether a fit is right.
+ * A malformed `@meanTempoAt` in a document read from text is held by espressivo's record as
+ * malformed, and the instruction layer reads it as absent: a linear ramp.
  */
 import { tempoAt, type Tempo as ResolvedTempo } from 'espressivo';
 import {
@@ -26,7 +25,6 @@ import {
   millisecondsAt as millisecondsAtPpq,
   resolveSpan,
   ticksForConstantTempo as ticksForConstantTempoAtPpq,
-  type TempoWithEndDate,
   type WithEndDate,
 } from 'espressivo';
 import type { InstructionOptions } from '../../instructions/index';
@@ -38,7 +36,13 @@ import { beatLengthInTicks, PULSES_PER_QUARTER } from '../../ppq';
  * them to be bound to. Re-exported as they stand.
  */
 export { getTempoAt, resolveSpan };
-export type { TempoWithEndDate, WithEndDate };
+export type { WithEndDate };
+
+/**
+ * A `<tempo>` as this application reads it, `@xml:id` included, plus the date the next one takes
+ * over: what espressivo's timing functions evaluate, and what the desks trace back to a call.
+ */
+export type TempoWithEndDate = InstructionOptions<'tempo'> & WithEndDate;
 
 /** Elapsed milliseconds from the start of an already-resolved span to `date`, at 720 ppq. */
 export const millisecondsAt = (date: number, tempo: ResolvedTempo): number =>

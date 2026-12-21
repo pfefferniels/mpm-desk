@@ -1,7 +1,8 @@
-import { type Element, FrameDomain } from 'espressivo';
 import {
+  FrameDomain,
   getInstructions,
-  Mpm,
+  type Instruction,
+  type Mpm,
   ornamentDraftOf,
   type Scope,
   scopesOf,
@@ -51,13 +52,10 @@ interface TickFrame {
  * neither is the figure of a single grace note tied into its principal, which has no pool and
  * moves the principal alone.
  */
-const generatesNotes = (element: Element): boolean =>
-  element
-    .getChildElements()
-    .toArray()
-    .some((child) => child.getLocalName() === 'note') ||
-  element.getAttributeValue('repetitions') !== null ||
-  /[[\]|]/.test(element.getAttributeValue('note.order') ?? '');
+const generatesNotes = ({ notes, repetitions, noteOrder }: Instruction<'ornament'>): boolean =>
+  notes !== undefined ||
+  repetitions !== undefined ||
+  (typeof noteOrder === 'string' && /[[\]|]/.test(noteOrder));
 
 /**
  * The part a figure's principal is in, as a scope, or nothing where the score has no such note.
@@ -254,9 +252,9 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
       const pending = getInstructions(mpm, 'ornament', scope).flatMap((ornament) => {
         // The frame is not an `<ornament>` attribute and never was — it belongs to the
         // `<temporalSpread>` of the def `StylizeOrnamentation` will build, and until then
-        // it is parked on the element as a draft. So it is read and written there rather
-        // than through the instruction, which espressivo's options type has no field for.
-        const draft = ornamentDraftOf(ornament.element);
+        // it is kept beside the document as a draft. So it is read and written there rather
+        // than through the instruction, which MPM has no attribute for.
+        const draft = ornamentDraftOf(mpm, ornament);
 
         // the job is done already
         if (draft.frameDomain === FrameDomain.Ticks) return [];
@@ -284,7 +282,7 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
 
         // A figure's notes are its principal's part's, and are warped by the rubato that part
         // performs; a chord's are the scope's own.
-        const frame = generatesNotes(ornament.element)
+        const frame = generatesNotes(ornament)
           ? figureFrame(
               segments,
               rubatoWarpOf(mpm, partOf(msm, ornament.noteid) ?? scope),
@@ -300,7 +298,7 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
         // a `NaN` one does not.
         if (frame === undefined) continue;
 
-        setOrnamentDraft(ornament.element, {
+        setOrnamentDraft(mpm, ornament, {
           frameStart: frame.start,
           frameLength: frame.length,
           frameDomain: FrameDomain.Ticks,

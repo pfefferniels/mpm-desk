@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alignment } from '../fitting/alignment';
-import { parseMPM, type Mpm } from '../fitting/instructions/index';
+import type { Mpm } from '../fitting/instructions/index';
 import type { InstructionType } from '../fitting/instructions/index';
 import { deriveResidual, type Residual } from '../fitting/residual';
 import type { FitResult, Ground } from '../fitting/fit';
@@ -168,14 +168,11 @@ export const useEditorFit = ({
         } satisfies FitRequest);
     }, [chainKey, ready, workRef, keep]);
 
-    const mpm = useMemo(() => (result ? parseMPM(result.mpm) : null), [result]);
+    const mpm = result?.document ?? null;
 
-    // Parsed for the open desk alone, and only where it asks: every other desk draws the finished
-    // document, and a parse is ten milliseconds on each fit for nothing.
-    const found = useMemo(() => {
-        const xml = input === undefined ? undefined : result?.before[input];
-        return xml === undefined ? null : parseMPM(xml);
-    }, [result, input]);
+    // For the open desk alone, and only where it asks: every other desk draws the finished
+    // document.
+    const found = (input === undefined ? undefined : result?.before[input]) ?? null;
 
     const alignment = useMemo(() => (result ? alignmentOf(result.ground) : null), [result]);
     const corrected = useMemo(() => (result ? alignmentOf(result.corrected) : null), [result]);

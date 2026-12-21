@@ -1,10 +1,10 @@
-import { FrameDomain, NoteOffShift, OrnamentNote } from 'espressivo';
 import {
-  Mpm,
+  FrameDomain,
+  type Mpm,
+  NoteOffShift,
   getInstructions,
+  insertInstruction,
   ornamentDraftOf,
-  requireElement,
-  requireMap,
   setOrnamentDraft,
 } from '../../instructions/index';
 import type { Scope } from '../../instructions/index';
@@ -27,8 +27,7 @@ const mean = (values: readonly number[]): number =>
  * The velocity a chord's roll adds to one of its notes, as espressivo ramps a v2 gradient: from
  * `transition.from × @scale` at the first note of `@note.order` to `transition.to × @scale` at
  * the last, or `transition.to × @scale` for a roll of one. Read off the gradient
- * `InsertDynamicsGradient` parked on the roll's element, which is still a draft while the chain
- * fits; nothing where the date has no roll, or the roll does not visit the note.
+ * `InsertDynamicsGradient` kept for the roll, which is still a draft while the chain fits; nothing where the date has no roll, or the roll does not visit the note.
  */
 const rollOffsetOf = (
   mpm: Mpm,
@@ -40,7 +39,7 @@ const rollOffsetOf = (
     (ornament) => ornament.date === note.date && ornament.noteid === undefined,
   );
   if (roll === undefined) return 0;
-  const { transitionFrom, transitionTo } = ornamentDraftOf(roll.element);
+  const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, roll);
   if (transitionFrom === undefined || transitionTo === undefined) return 0;
 
   const sequence = sequenceOf(roll.noteOrder, atDate);
@@ -194,7 +193,6 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
   const groups = Map.groupBy(gracesOf(msm, scope, only), (grace) => grace.group);
   if (groups.size === 0) return;
 
-  const map = requireMap(mpm, 'ornament', scope);
 
   for (const [group, rows] of groups) {
     const first = rows[0];
@@ -275,26 +273,23 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
     ]);
 
     // Written in two goes, as `InsertTemporalSpread` writes an arpeggio: what MPM lets an
-    // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, parked on
-    // the element for the hinge to translate and `StylizeOrnamentation` to collect. Not through
+    // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, kept as a
+    // draft for the hinge to translate and `StylizeOrnamentation` to collect. Not through
     // `fillInAt`: the figure is an element of its own, beside whatever roll its date has.
-    const element = requireElement(
-      map,
-      map.addOrnamentV3({
-        id: ornamentIdFor(group, mpm),
-        date,
-        // The name no definition carries, which both arpeggio fitters leave too.
-        nameRef: 'neutralArpeggio',
-        noteid: `#${principalId}`,
-        noteOrder: order,
-        ...(gradient && { scale: gradient.scale }),
-        notes: pool.map(
-          (row) => new OrnamentNote(row['xml:id'], { kind: 'midi', value: row['midi.pitch'] }),
-        ),
-      }),
-      'ornament',
-    );
-    setOrnamentDraft(element, {
+    const ornament = insertInstruction(mpm, 'ornament', scope, {
+      id: ornamentIdFor(group, mpm),
+      date,
+      // The name no definition carries, which both arpeggio fitters leave too.
+      nameRef: 'neutralArpeggio',
+      noteid: `#${principalId}`,
+      noteOrder: order,
+      ...(gradient && { scale: gradient.scale }),
+      notes: pool.map((row) => ({
+        id: row['xml:id'],
+        pitchSpec: { kind: 'midi', value: row['midi.pitch'] },
+      })),
+    });
+    setOrnamentDraft(mpm, ornament, {
       noteOffShift: NoteOffShift.Monophonic,
       frameStart: start - reference,
       frameLength: length,

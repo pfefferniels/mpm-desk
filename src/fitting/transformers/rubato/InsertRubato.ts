@@ -1,5 +1,4 @@
-import type { AddRubatoOptions } from 'espressivo';
-import { Mpm, requireMap } from '../../instructions/index';
+import { insertInstruction, type Mpm, type RubatoOptions } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
 import {
   AbstractTransformer,
@@ -134,7 +133,7 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
 
     const intensity = determineIntensity(scaledDates);
 
-    const rubato: AddRubatoOptions = {
+    const rubato: RubatoOptions = {
       id: generateId('rubato', frame.date, mpm),
       date: frame.date,
       frameLength: frame.length,
@@ -143,6 +142,6 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
       lateStart,
     };
 
-    requireMap(mpm, 'rubato', this.options.scope).addRubato(rubato);
+    insertInstruction(mpm, 'rubato', this.options.scope, rubato);
   }
 }

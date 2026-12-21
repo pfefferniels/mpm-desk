@@ -1,5 +1,6 @@
 import {
-  ArticulationDef,
+  type ArticulationDefOptions,
+  type ArticulationModifierOptions,
   ensureDefaultStyle,
   getDefinition,
   getDefinitions,
@@ -8,11 +9,12 @@ import {
   type Instruction,
   insertDefinition,
   mapOf,
-  Mpm,
+  type Mpm,
   removeDefinition,
   removeInstruction,
   type Scope,
   scopesOf,
+  updateInstruction,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
 import { AbstractTransformer, type TransformationOptions } from '../Transformer';
@@ -32,18 +34,17 @@ interface StylizeArticulationOptions extends TransformationOptions {
  * What an `<articulationDef>` *states* about one modifier, or `undefined` where it states
  * nothing.
  *
- * espressivo's getters cannot answer this, and deliberately so: they report what the renderer
- * will do, so a def that mentions no duration reads back as `getRelativeDuration() === 1.0` and
- * one that mentions no absolute duration as `getAbsoluteDuration() === null`. Silence is exactly
- * the distinction this transformer turns on — an articulation whose def states no relative pair
- * has no position in the clustering space, and one whose def states an absolute attribute is no
- * candidate for a shared def at all, since the defs written here carry only the relative two.
- * So the attribute is read off the element, which is the only place absence is still absence.
+ * Not what the renderer will do: a def that mentions no duration renders at a relative duration
+ * of 1.0. Silence is exactly the distinction this transformer turns on — an articulation whose
+ * def states no relative pair has no position in the clustering space, and one whose def states
+ * an absolute attribute is no candidate for a shared def at all, since the defs written here
+ * carry only the relative two. The options read back say what the document says, absence
+ * included.
  */
-const statedNumber = (def: ArticulationDef | null, modifier: string): number | undefined => {
-  const value = def?.getXml().getAttributeValue(modifier);
-  return value === null || value === undefined ? undefined : parseFloat(value);
-};
+const statedNumber = (
+  def: ArticulationDefOptions | null,
+  modifier: keyof ArticulationModifierOptions,
+): number | undefined => def?.[modifier];
 
 /**
  * What an `<articulation>` articulates once the definition it points at has had its say.
@@ -259,8 +260,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
     }
 
     getDefinitions(mpm, 'articulationDef', scope)
-      .filter((def) => previouslyReferenced.has(def.getName()) && !referenced.has(def.getName()))
-      .forEach((def) => removeDefinition(mpm, 'articulationDef', def));
+      .filter((def) => previouslyReferenced.has(def.name) && !referenced.has(def.name))
+      .forEach((def) => removeDefinition(mpm, 'articulationDef', def.name, scope));
   }
 
   range(): undefined {
@@ -276,10 +277,9 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
     for (const scope of scopesOf(mpm)) {
       // The scope's own `<articulationMap>`, which is where the repointing below is
       // written. A scope without one has nothing to cluster — every step in the body is a
-      // no-op on an empty set of articulations — and asking for it would create an empty
-      // map in a scope that never had one.
-      const map = mapOf(mpm, 'articulation', scope);
-      if (!map) continue;
+      // no-op on an empty set of articulations — and writing would create an empty map in a
+      // scope that never had one.
+      if (!mapOf(mpm, 'articulation', scope)) continue;
 
       // Find clusters
       const articulations = getInstructions(mpm, 'articulation', scope);
@@ -294,8 +294,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         .filter(([label]) => label !== '-1')
         .map(([label, cluster = []]) => [label, cluster]);
 
-      const defs = new Map<string, ArticulationDef>(
-        clusters.map(([label, cluster]): [string, ArticulationDef] => {
+      const defs = new Map<string, ArticulationDefOptions>(
+        clusters.map(([label, cluster]): [string, ArticulationDefOptions] => {
           // every point in a labelled cluster came through `placed`, so it carries the two
           // coordinates `generateClusters` measured; the unplaced ones stay at label -1 and
           // were filtered out above.
@@ -329,7 +329,7 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
 
       const conflictList = [];
       for (const [label, cluster] of Object.entries(labeledArticulations)) {
-        const meanRelativeDuration = defs.get(label)?.getRelativeDuration();
+        const meanRelativeDuration = defs.get(label)?.relativeDuration;
         if (meanRelativeDuration === undefined) continue;
         conflictList.push(
           ...this.findConflicts(msm.allNotes, cluster, meanRelativeDuration, residual),
@@ -347,7 +347,7 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         // What it articulates is the cluster's def from here on, so the two values it
         // states itself are removed rather than left to override it: a key carried as
         // `undefined` takes the attribute off, one left out leaves it alone.
-        map.updateArticulationAt(map.getElementIndexOf(articulation.element), {
+        updateInstruction(mpm, articulation, {
           nameRef: `def_${point.label}`,
           relativeDuration: undefined,
           relativeVelocity: undefined,

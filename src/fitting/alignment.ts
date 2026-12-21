@@ -1,5 +1,12 @@
 import type { Scope } from './instructions/index';
-import { Msm } from 'espressivo';
+import {
+  msmEntry,
+  writeMsm,
+  type MsmDatedRecord,
+  type MsmEntryRecord,
+  type MsmMapRecord,
+  type MsmPartRecord,
+} from 'espressivo';
 import { isDefined } from './utils';
 import { PULSES_PER_QUARTER } from './ppq';
 import { elementAt } from 'espressivo';
@@ -512,12 +519,12 @@ export class Alignment {
   }
 
   /**
-   * Build the document through espressivo, which owns MSM.
+   * Build the document as espressivo's MSM record, and write it through espressivo, which owns
+   * the format.
    *
-   * Nothing here spells an element or an attribute name. `createMsm` fixes the root and the
-   * global `<dated>`, `makePart` fixes a part's, and `addNote` and friends go through
-   * `addToMap`, which keeps a map ascending by `@date`. Building a literal instead would keep a
-   * private table of how MSM is spelled beside the library that owns the format.
+   * The record names the maps and the entries by their MSM element names, and each entry's
+   * fields by espressivo's; how they are spelled as attributes is the writer's. Only the maps
+   * a fitted alignment fills are written.
    *
    * @param performed whether to carry the recording (`velocity`, `milliseconds.date` and
    * `milliseconds.date.end`) as well as the score.
@@ -530,12 +537,6 @@ export class Alignment {
     // reads it as one.
     if (this.allNotes.length === 0) return;
 
-    // A fixed root id, because the chain is compared run against run and `createMsm` mints a
-    // random UUID for a null one.
-    const msm = Msm.createMsm('aligned performance', 'aligned', PULSES_PER_QUARTER);
-    const global = msm.getGlobal();
-    if (!global) return;
-
     // The whole map, so a rendering counts bars the way the score does. espressivo positions a
     // note in an accentuation pattern by the bar length it derives from these entries, and
     // stating only the first would put an anacrusis's metre over the whole piece. A score that
@@ -544,18 +545,25 @@ export class Alignment {
       this.timeSignatures.length > 0
         ? this.timeSignatures
         : [{ date: 0, numerator: 4, denominator: 4 }];
-    for (const { date, numerator, denominator } of signatures) {
-      msm.addTimeSignature(global, { date, numerator, denominator });
-    }
-    // TODO: derive from FormalAlterations
-    msm.addSection({
-      date: 0,
-      dateEnd: elementAt(this.allNotes, this.allNotes.length - 1, 'the aligned notes').date,
-    });
+    const globalMaps: MsmMapRecord[] = [
+      mapOf(
+        'timeSignatureMap',
+        signatures.map(({ date, numerator, denominator }) =>
+          msmEntry('timeSignature', { date, numerator, denominator }),
+        ),
+      ),
+      // TODO: derive from FormalAlterations
+      mapOf('sectionMap', [
+        msmEntry('section', {
+          date: 0,
+          dateEnd: elementAt(this.allNotes, this.allNotes.length - 1, 'the aligned notes').date,
+        }),
+      ]),
+    ];
 
     // One `<part>` per part the notes actually use, ascending. `@number` is the part index plus
-    // one and `@midi.channel` is the index itself, the numbering `notesInPart` and `MPM`'s
-    // `requireMap` both assume.
+    // one and `@midi.channel` is the index itself, the numbering `notesInPart` and the MPM's
+    // `placeOf` both assume.
     //
     // An MSM cannot hold one `xml:id` twice, and until a `MakeChoice` has collapsed the readings
     // this alignment does: `asMSM` makes one note per `<when>`, so a transcription carrying two
@@ -567,66 +575,68 @@ export class Alignment {
     const written = new Set<string>();
 
     // A tied principal's part as well, which a voice layout could leave holding nothing else.
-    const parts = new Set([...this.parts(), ...this.tiedPrincipals.map((note) => note.part - 1)]);
+    const scopes = new Set([...this.parts(), ...this.tiedPrincipals.map((note) => note.part - 1)]);
 
-    for (const part of [...parts].sort((a, b) => a - b)) {
-      const element = Msm.makePart({
-        name: names?.get(part + 1) ?? `part${String(part)}`,
-        number: part + 1,
-        midiChannel: part,
-        midiPort: 0,
+    const parts = [...scopes]
+      .sort((a, b) => a - b)
+      .map((part): MsmPartRecord => {
+        const notes: MsmEntryRecord[] = [];
+        for (const note of this.allNotes.filter((n) => n.part === part + 1)) {
+          if (written.has(note['xml:id'])) continue;
+          written.add(note['xml:id']);
+          notes.push(
+            msmEntry('note', {
+              ...scoreFieldsOf(note),
+              ...(performed && {
+                velocity: note.velocity,
+                millisecondsDate: note['milliseconds.date'],
+                millisecondsDateEnd: note['milliseconds.date.end'],
+              }),
+            }),
+          );
+        }
+
+        // The score half alone, performed or not: what the recording did with a tied principal
+        // is on its grace note's row, and the figure written on it is what plays it.
+        for (const note of this.tiedPrincipals.filter((n) => n.part === part + 1)) {
+          if (written.has(note['xml:id'])) continue;
+          written.add(note['xml:id']);
+          notes.push(msmEntry('note', scoreFieldsOf(note)));
+        }
+
+        // An MSM keeps a map ascending by `@date`, a note after every one at its date or before.
+        notes.sort((a, b) => (a.date as number) - (b.date as number));
+
+        return {
+          kind: 'part',
+          ref: null,
+          name: names?.get(part + 1) ?? `part${String(part)}`,
+          number: part + 1,
+          midiChannel: part,
+          midiPort: 0,
+          dated: datedOf([
+            mapOf('score', notes),
+            // Load-bearing beyond stating the instrument: espressivo suppresses the program
+            // change it would otherwise derive from `@name` when a part has a
+            // `<programChangeMap>`, and that derivation is a *fuzzy* name match. Without this
+            // map a part named "melody" renders as GM 53, Voice Oohs, and "accompaniment" as
+            // GM 21, Accordion. See `tests/fitting/alignment/serialize.test.ts`.
+            mapOf('programChangeMap', [msmEntry('programChange', { date: 0, value: 0 })]),
+          ]),
+        };
       });
-      msm.addPart(element);
-      // Load-bearing beyond stating the instrument: espressivo suppresses the program change it
-      // would otherwise derive from `@name` when a part has a `<programChangeMap>` (meico-ts
-      // `Msm.ts:931`), and that derivation is a *fuzzy* name match. Without this line a part
-      // named "melody" renders as GM 53, Voice Oohs, and "accompaniment" as GM 21, Accordion.
-      // See `tests/fitting/alignment/serialize.test.ts`.
-      msm.addProgramChange(element, { date: 0, value: 0 });
 
-      for (const note of this.allNotes.filter((n) => n.part === part + 1)) {
-        if (written.has(note['xml:id'])) continue;
-        written.add(note['xml:id']);
-        msm.addNote(element, {
-          id: note['xml:id'],
-          date: note.date,
-          duration: note.duration,
-          midiPitch: note['midi.pitch'],
-          pitchname: note.pitchname,
-          accidentals: note.accidentals,
-          octave: note.octave,
-          ...(performed && {
-            velocity: note.velocity,
-            millisecondsDate: note['milliseconds.date'],
-            millisecondsDateEnd: note['milliseconds.date.end'],
-          }),
-        });
-      }
-
-      // The score half alone, performed or not: what the recording did with a tied principal is
-      // on its grace note's row, and the figure written on it is what plays it.
-      for (const note of this.tiedPrincipals.filter((n) => n.part === part + 1)) {
-        if (written.has(note['xml:id'])) continue;
-        written.add(note['xml:id']);
-        msm.addNote(element, {
-          id: note['xml:id'],
-          date: note.date,
-          duration: note.duration,
-          midiPitch: note['midi.pitch'],
-          pitchname: note.pitchname,
-          accidentals: note.accidentals,
-          octave: note.octave,
-        });
-      }
-    }
-
-    // `createMsm` and `makePart` open every map the format defines; a fitted alignment fills
-    // two of them. Twice, because the sweep walks one snapshot: a `<miscMap>` left empty by
-    // the removal of its own `<tupletSpanMap>` is not revisited on that pass.
-    msm.deleteEmptyMaps();
-    msm.deleteEmptyMaps();
-
-    return msm.writeMsm() ?? undefined;
+    return writeMsm({
+      kind: 'msm',
+      ref: null,
+      localName: 'msm',
+      title: 'aligned performance',
+      // A fixed root id, because the chain is compared run against run.
+      xmlId: 'aligned',
+      pulsesPerQuarter: PULSES_PER_QUARTER,
+      global: { kind: 'global', ref: null, dated: datedOf(globalMaps) },
+      parts,
+    });
   }
 
   /**
@@ -743,3 +753,30 @@ export class Alignment {
     return [...rows.values()].filter((count) => count > 1).length;
   }
 }
+
+/** A new map of MSM entries. */
+const mapOf = (localName: string, entries: readonly MsmEntryRecord[]): MsmMapRecord => ({
+  kind: 'map',
+  ref: null,
+  localName,
+  entries,
+});
+
+/** A new `<dated>` holding these maps. */
+const datedOf = (maps: readonly MsmMapRecord[]): MsmDatedRecord => ({
+  kind: 'dated',
+  ref: null,
+  maps,
+});
+
+/** What an MSM `<note>` says of a score note. */
+const scoreFieldsOf = (note: ScoreNote) => ({
+  xmlId: note['xml:id'],
+  date: note.date,
+  duration: note.duration,
+  midiPitch: note['midi.pitch'],
+  pitchname: note.pitchname,
+  // Text in MSM, which spells a number as JavaScript does.
+  accidentals: String(note.accidentals),
+  octave: String(note.octave),
+});

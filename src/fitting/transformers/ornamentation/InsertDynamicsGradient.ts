@@ -1,8 +1,7 @@
 import {
   type InstructionOptions,
-  Mpm,
+  type Mpm,
   fillInAt,
-  requireMap,
   setOrnamentDraft,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote, type ScoreNote } from '../../alignment';
@@ -201,9 +200,8 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
     const scale = diffVel / (gradient.to - gradient.from);
     const standard = firstVel - gradient.from * scale;
 
-    // `fillInAt`, not `addOrnamentV3`: `InsertTemporalSpread` describes the other half of
+    // `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` describes the other half of
     // this same `<ornament>`, and whichever runs second has to find the first's element.
-    const map = requireMap(mpm, 'ornament', this.options.scope);
     const options: InstructionOptions<'ornament'> = {
       id: generateId('ornament', date, mpm),
       date,
@@ -216,17 +214,12 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
       // the same chord. See issue #20.
       noteOrder: noteOrderOf(struck, unseen),
     };
-    const element = fillInAt(map, options, {
-      localName: 'ornament',
-      add: (o) => map.addOrnamentV3(o),
-      read: (i) => map.getOrnamentOptionsOf(i),
-      update: (i, patch) => map.updateOrnamentAt(i, patch),
-    });
+    const ornament = fillInAt(mpm, 'ornament', this.options.scope, options);
 
     // The ramp's two ends belong on the `<dynamicsGradient>` of the def this ornament will
-    // come to name, and MPM has no place for them on the instruction. They travel parked on
-    // the element until `StylizeOrnamentation` decides which ornaments share a definition.
-    setOrnamentDraft(element, {
+    // come to name, and MPM has no place for them on the instruction. They travel as a draft
+    // until `StylizeOrnamentation` decides which ornaments share a definition.
+    setOrnamentDraft(mpm, ornament, {
       transitionFrom: gradient.from,
       transitionTo: gradient.to,
     });

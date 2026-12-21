@@ -1,12 +1,11 @@
 import {
-  AccentuationPatternDef,
+  type AccentuationPatternDefOptions,
   ensureDefaultStyle,
   getDefinitions,
   getInstructions,
   insertDefinition,
-  Mpm,
-  requireMap,
-  unwrap,
+  insertInstruction,
+  type Mpm,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import { deriveResidual, type Residual } from '../../residual';
@@ -38,9 +37,8 @@ interface Velocity {
 /**
  * One fitted accentuation, before it is an `<accentuation>` child of anything.
  *
- * espressivo's `AccentuationPatternDef.addAccentuation` takes the four numbers positionally and
- * owns the element from then on, so the fit passes this record around and the def is built in
- * exactly one place ({@link InsertMetricalAccentuation.buildDef}). `id` is optional because the
+ * The fit passes this record around and the def is built in exactly one place
+ * ({@link InsertMetricalAccentuation.buildDef}). `id` is optional because the
  * neutral pattern's single accentuation has never carried one.
  */
 interface FittedAccentuation {
@@ -75,7 +73,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
    *
    * The beat is espressivo's own expression, `1 + (date − tsDate) % patternTicks / ticksPerBeat`
    * with `ticksPerBeat = 4 · ppq / denominator`, computed on the same tick, so the two agree bit
-   * for bit. That matters: `AccentuationPatternDef.getAccentuationAt` tests a beat position with
+   * for bit. That matters: espressivo's `accentuationAt` tests a beat position with
    * `===` and interpolates where it misses (issue #42).
    *
    * The loop counts beats as integers and converts each to ticks once rather than accumulating
@@ -162,7 +160,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
   /**
    * The samples as one cycle of the pattern: an accentuation per beat, each ramping to the next.
    *
-   * Ascending by beat, which is both the order `AccentuationPatternDef.getAccentuationAt` reads
+   * Ascending by beat, which is both the order espressivo's `accentuationAt` reads
    * them in — it walks the list assuming it ascends — and the order the ramps run along. A cell
    * that starts mid-cycle wraps, so beat order and the order the samples were taken in are not
    * the same, and a cell that starts on the cycle is unaffected: there the two coincide.
@@ -209,18 +207,8 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     name: string,
     length: number,
     accentuations: readonly FittedAccentuation[],
-  ): AccentuationPatternDef {
-    const def = unwrap(AccentuationPatternDef.fromNameLength(name, length));
-    for (const accentuation of accentuations) {
-      def.addAccentuation(
-        accentuation.beat,
-        accentuation.value,
-        accentuation.transitionFrom,
-        accentuation.transitionTo,
-        accentuation.id,
-      );
-    }
-    return def;
+  ): AccentuationPatternDefOptions {
+    return { name, length, accentuations };
   }
 
   /**
@@ -247,7 +235,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
   protected transform(msm: Alignment, mpm: Mpm): void {
     if (
       !getDefinitions(mpm, 'accentuationPatternDef', this.options.scope).find(
-        (def) => def.getName() === 'neutral',
+        (def) => def.name === 'neutral',
       )
     ) {
       insertDefinition(
@@ -359,9 +347,8 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     insertDefinition(mpm, 'accentuationPatternDef', accentuationPatternDef, this.options.scope);
 
     const loop = acceptedThrough > cell.end;
-    const map = requireMap(mpm, 'accentuationPattern', this.options.scope);
-    map.addAccentuationPattern({
-      accentuationPatternDefName: accentuationPatternDef.getName(),
+    insertInstruction(mpm, 'accentuationPattern', this.options.scope, {
+      accentuationPatternDefName: accentuationPatternDef.name,
       id: generateId('accentuationPattern', cell.start, mpm),
       date: cell.start,
       scale,
@@ -370,7 +357,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     });
 
     if (loop) {
-      map.addAccentuationPattern({
+      insertInstruction(mpm, 'accentuationPattern', this.options.scope, {
         accentuationPatternDefName: 'neutral',
         date: acceptedThrough,
         id: generateId('accentuationPattern', acceptedThrough, mpm),

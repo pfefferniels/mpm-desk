@@ -5,10 +5,9 @@
  * `scripts/recordArtefacts.ts`, which checks the result against the shipped reconstruction. Free
  * of React, of the DOM and of the worker protocol, so the thing under test is the thing that runs.
  *
- * {@link FitResult} is plain data. The MPM crosses as XML rather than as espressivo's `Mpm`,
- * which is a live XML tree structured clone cannot carry, and the main thread parses it back into
- * a `PerformanceReader`. The same boundary espressivo's own facade draws, costing about ten
- * milliseconds on a document of this size against three seconds of fitting.
+ * {@link FitResult} is plain data. The MPM crosses as espressivo's record, which is plain data
+ * itself, so the main thread reads the document the chain wrote without parsing it again, and as
+ * the XML the renderer and the saved work file take.
  *
  * It decides nothing. The chain is the reconstruction's, and this runs what it is given in the one
  * order the fitters compose in. A call naming a transformer this build
@@ -17,7 +16,7 @@
 import { buildChain } from './chain';
 import { validate } from './transformers/Order';
 import { getTransformerOrder } from './transformers/TransformerRegistry';
-import { createMpm, exportMPM } from './instructions/index';
+import { createMpm, exportMPM, type Mpm, snapshotOf } from './instructions/index';
 import { clearResidualCache, deriveResidual, residualStats } from './residual';
 import { Describe } from './transformers/description/Describe';
 import type { Transformer } from './transformers/Transformer';
@@ -159,8 +158,10 @@ export interface CallOutcome {
 export interface FitResult {
     /** The performance the chain wrote, as MPM XML. */
     mpm: string;
+    /** The performance the chain wrote, as the document the desks read. */
+    document: Mpm;
     /**
-     * The performance as it stood just before a call ran, as MPM XML, by the name of its
+     * The performance as it stood just before a call ran, by the name of its
      * transformer — for each name {@link FitOptions.before} asked about and the chain holds a call
      * of. The first such call, where there are several.
      *
@@ -169,7 +170,7 @@ export interface FitResult {
      * instructions, so the finished document no longer says where any of them was before it was
      * clustered.
      */
-    before: Partial<Record<string, string>>;
+    before: Partial<Record<string, Mpm>>;
     /** The recording the chain was fitted to, as the chain left it — every desk's ground. */
     ground: Ground;
     /**
@@ -251,7 +252,7 @@ export function runFit(
     if (problems.length) throw new ChainInvalidError(problems.map((p) => p.message));
 
     const mpm = createMpm();
-    const before: Partial<Record<string, string>> = {};
+    const before: Partial<Record<string, Mpm>> = {};
     // By rank rather than by watching for the last correction to go past: a chain may hold none,
     // and the recording as the corrections left it is then the one the first fitter is handed. A
     // name the registry does not know ranks after everything, as `compareTransformers` has it.
@@ -272,7 +273,8 @@ export function runFit(
     const startedAt = Date.now();
     for (const transformer of transformers) {
         if (wanted.includes(transformer.name) && before[transformer.name] === undefined) {
-            before[transformer.name] = exportMPM(mpm);
+            // A snapshot shares the document, which no later write changes.
+            before[transformer.name] = snapshotOf(mpm);
         }
         if (chosen === undefined && !choosing(transformer.name)) chosen = groundOf(alignment);
         if (corrected === undefined && !correcting(transformer.name)) corrected = groundOf(alignment);
@@ -297,9 +299,8 @@ export function runFit(
             ? deriveResidual(alignment, mpm, { without: ['movement'] })
             : undefined;
 
-    // Every instruction has an `xml:id` by now — `AbstractTransformer.run` refuses to let a call
-    // finish having left one without, because an unnamed instruction cannot be attributed to the
-    // call that wrote it.
+    // Every instruction has an `xml:id` by now — the document refuses one without, because an
+    // unnamed instruction cannot be attributed to the call that wrote it.
     const outcomes: CallOutcome[] = placedByPointers(
         transformers.map((transformer) => {
             const range = transformer.range(alignment, residual);
@@ -315,6 +316,7 @@ export function runFit(
 
     return {
         mpm: exportMPM(mpm),
+        document: snapshotOf(mpm),
         before,
         ground: {
             notes: alignment.allNotes,

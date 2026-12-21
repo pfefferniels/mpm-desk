@@ -1,10 +1,9 @@
 import {
-  ArticulationDef,
+  type ArticulationDefOptions,
   ensureDefaultStyle,
   insertDefinition,
-  Mpm,
-  requireMap,
-  unwrap,
+  insertInstruction,
+  type Mpm,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
 import {
@@ -24,16 +23,15 @@ export type ArticulationProperty =
 /** The subset of an `<articulationDef>` this transformer ever states: the four it measures. */
 export type ArticulationModifiers = Partial<Record<ArticulationProperty, number>>;
 
-/** One setter per modifier, so a caller states the name once and never the spelling. */
-const setModifier: Record<ArticulationProperty, (def: ArticulationDef, value: number) => void> = {
-  relativeDuration: (def, value) => def.setRelativeDuration(value),
-  relativeVelocity: (def, value) => def.setRelativeVelocity(value),
-  absoluteDuration: (def, value) => def.setAbsoluteDuration(value),
-  absoluteDurationChange: (def, value) => def.setAbsoluteDurationChange(value),
-};
+const ARTICULATION_PROPERTIES: ReadonlySet<string> = new Set<ArticulationProperty>([
+  'relativeDuration',
+  'relativeVelocity',
+  'absoluteDuration',
+  'absoluteDurationChange',
+]);
 
 const isArticulationProperty = (key: string): key is ArticulationProperty =>
-  Object.hasOwn(setModifier, key);
+  ARTICULATION_PROPERTIES.has(key);
 
 /**
  * A fresh `<articulationDef>` of this name, stating exactly the modifiers it is given.
@@ -42,28 +40,22 @@ const isArticulationProperty = (key: string): key is ArticulationProperty =>
  * three transformers here depend on in both directions: `MakeDefaultArticulation` writes a def
  * that says nothing but a duration, and `StylizeArticulation` reads silence as "this def cannot
  * stand in for that articulation".
- *
- * espressivo answers a `Result` because the same factory also parses an existing element; built
- * from a name it cannot fail, since the one thing that can go wrong is a missing `@name` and
- * this writes one. Hence {@link unwrap}, which reads the failure arm as the caller bug it
- * would be rather than a case to branch on.
  */
 export const makeArticulationDef = (
   name: string,
   modifiers: ArticulationModifiers,
-): ArticulationDef => {
-  const def = unwrap(ArticulationDef.createArticulationDef(name));
-
+): ArticulationDefOptions => {
   // The value is read back off `modifiers` rather than taken from the entry: `Object.entries`
   // types an optional property as present, and a caller that states a modifier as `undefined` —
-  // which is how a `MeasuredArticulation` says "not measured" — would write `undefined` into the
-  // document. The walk keeps the object's own key order, which the setters serialize.
+  // which is how a `MeasuredArticulation` says "not measured" — would state it as absent here
+  // only by accident.
+  const stated: Partial<Record<ArticulationProperty, number>> = {};
   for (const modifier of Object.keys(modifiers)) {
     if (!isArticulationProperty(modifier)) continue;
     const value = modifiers[modifier];
-    if (value !== undefined) setModifier[modifier](def, value);
+    if (value !== undefined) stated[modifier] = value;
   }
-  return def;
+  return { name, ...stated };
 };
 
 export interface ArticulationUnit {
@@ -212,9 +204,8 @@ export class InsertArticulation extends AbstractTransformer<InsertArticulationOp
     // The id is minted immediately before each insertion, not for the batch up front:
     // `generateId` picks the first suffix the map does not already use at that date, so a
     // batch that no longer has one entry per date has to let it see each one land.
-    const map = requireMap(mpm, 'articulation', this.options.scope);
     for (const { date, noteid } of articulations) {
-      map.addArticulation({
+      insertInstruction(mpm, 'articulation', this.options.scope, {
         date,
         noteid,
         nameRef: name,

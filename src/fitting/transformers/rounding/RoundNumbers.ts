@@ -1,5 +1,4 @@
-import type { Element } from 'espressivo';
-import { instructionTypes, mapOf, Mpm, scopesOf } from '../../instructions/index';
+import type { Mpm } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import { AbstractTransformer, type TransformationOptions } from '../Transformer';
 
@@ -44,71 +43,92 @@ const ARTICULATION_MODIFIERS = [
 ] as const;
 
 /**
- * The attributes that carry a measured quantity, by the element carrying them.
+ * The fields that carry a measured quantity, by the kind of record node carrying them.
  *
- * An allow-list rather than "anything that parses as a number", and element-qualified rather
- * than by attribute name alone. MPM writes plenty of numbers that are not measurements — a
- * part's `@number`, `@midi.channel`, `@pulsesPerQuarter`, a MIDI `@controller` — and plenty of
- * strings that would parse as one, since `@name`, `@name.ref` and `@volume` all admit a name a
- * document is free to spell `1.005`. Rounding a reference is not a loss of precision, it is a
- * broken document.
+ * An allow-list rather than "any field that holds a number", and node-qualified rather than by
+ * field name alone. MPM writes plenty of numbers that are not measurements — a part's `@number`,
+ * `@midi.channel`, `@pulsesPerQuarter` — and rounding a reference is not a loss of precision, it
+ * is a broken document. `@volume` and `@bpm` may hold the name of a definition instead of a
+ * number, and a name is left as it is.
  *
  * The vocabulary is what this application's transformers write, which is the whole of what can
  * reach here: `runFit` builds the document from `createMpm()` and never parses a foreign one.
- * An attribute missing from this table is left as it stands.
+ * A field missing from this table is left as it stands. `@frame.offset` and `@frameLength` of a
+ * `<temporalSpread>` carry their unit, which stays as written.
  */
 const MEASURED: Readonly<Record<string, readonly string[] | undefined>> = {
-  tempo: ['date', 'bpm', 'transition.to', 'beatLength', 'meanTempoAt'],
-  dynamics: ['date', 'volume', 'transition.to', 'curvature', 'protraction'],
-  movement: ['date', 'position', 'transition.to', 'curvature', 'protraction'],
+  tempo: ['date', 'bpm', 'transitionTo', 'beatLength', 'meanTempoAt'],
+  dynamics: ['date', 'volume', 'transitionTo', 'curvature', 'protraction'],
+  movement: ['date', 'position', 'transitionTo', 'curvature', 'protraction'],
   rubato: ['date', 'frameLength', 'intensity', 'lateStart', 'earlyEnd'],
   articulation: ['date', ...ARTICULATION_MODIFIERS],
   articulationDef: ARTICULATION_MODIFIERS,
   ornament: ['date', 'scale'],
-  temporalSpread: ['frame.offset', 'frameLength', 'intensity'],
-  dynamicsGradient: ['transition.from', 'transition.to'],
+  temporalSpread: ['frameOffset', 'frameLength', 'intensity'],
+  dynamicsGradient: ['transitionFrom', 'transitionTo'],
   accentuationPattern: ['date', 'scale'],
   accentuationPatternDef: ['length'],
-  accentuation: ['beat', 'value', 'transition.from', 'transition.to'],
-  asynchrony: ['date', 'milliseconds.offset'],
+  accentuation: ['beat', 'value', 'transitionFrom', 'transitionTo'],
+  asynchrony: ['date', 'millisecondsOffset'],
   style: ['date'],
 };
 
-/** The measured attributes whose number is followed by its unit (MPM v3: `-250ms`, `50%`). */
-const WITH_UNIT: Readonly<Record<string, readonly string[] | undefined>> = {
-  temporalSpread: ['frame.offset', 'frameLength'],
+/** A number as it should read once rounded, or `undefined` where rounding leaves it as it is. */
+const roundedNumber = (value: number): number | undefined => {
+  if (!Number.isFinite(value)) return undefined;
+  const rounded = Number(value.toFixed(DECIMALS));
+  return rounded === value ? undefined : rounded;
 };
-
-const UNIT_SUFFIX = /(ms|ticks|%)$/;
-
-/** The whole subtree, root first. */
-function* elementsUnder(element: Element): Generator<Element> {
-  yield element;
-  for (const child of element.getChildElements()) yield* elementsUnder(child);
-}
 
 /**
- * How `value` should read once rounded, or `null` where it is to be left as it stands.
- *
- * Left alone where it is not a number — `@volume` and `@bpm` may hold the name of a
- * `<dynamicsDef>` or a `<tempoDef>` — and where rounding does not change the text, so that an
- * already-round document comes out byte for byte the same.
+ * A field as it should read once rounded, or `undefined` where it is to be left as it stands:
+ * where it is not a number — absent, malformed, or a name — and where rounding does not change
+ * it, so that an already-round document comes out the same.
  */
-const roundedValue = (value: string): string | null => {
-  // `Number('')` is 0, and an empty attribute is not a zero.
-  if (value.trim() === '') return null;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return null;
-
-  const rounded = String(Number(parsed.toFixed(DECIMALS)));
-  return rounded === value ? null : rounded;
+const roundedField = (field: unknown): unknown => {
+  if (typeof field === 'number') return roundedNumber(field);
+  // A number with its unit: a `TemporalText`.
+  if (typeof field === 'object' && field !== null && 'suffix' in field && 'value' in field) {
+    const { value } = field;
+    if (typeof value !== 'number') return undefined;
+    const rounded = roundedNumber(value);
+    return rounded === undefined ? undefined : { ...field, value: rounded };
+  }
+  return undefined;
 };
 
-/** {@link roundedValue} for a number that may be followed by its unit; the unit stays as written. */
-const roundedValueWithUnit = (value: string): string | null => {
-  const unit = UNIT_SUFFIX.exec(value)?.[0] ?? '';
-  const rounded = roundedValue(value.slice(0, value.length - unit.length));
-  return rounded === null ? null : rounded + unit;
+const isRecordNode = (value: unknown): value is Record<string, unknown> & { kind: string } =>
+  typeof value === 'object' && value !== null && 'kind' in value;
+
+/**
+ * The subtree with every measured field rounded, and the `xml:id` of each node whose numbers
+ * moved collected into `restated`. A subtree in which nothing moved is the one given, so the
+ * diff in `AbstractTransformer.run` sees no change there.
+ */
+const roundSubtree = (value: unknown, restated: string[]): unknown => {
+  if (Array.isArray(value)) {
+    const rounded = value.map((child: unknown) => roundSubtree(child, restated));
+    return rounded.some((child, index) => child !== value[index]) ? rounded : value;
+  }
+  if (!isRecordNode(value)) return value;
+
+  let next: Record<string, unknown> | null = null;
+  for (const name of MEASURED[value.kind] ?? []) {
+    const rounded = roundedField(value[name]);
+    if (rounded === undefined) continue;
+    next ??= { ...value };
+    next[name] = rounded;
+  }
+  if (next && typeof value.id === 'string') restated.push(value.id);
+
+  for (const [key, child] of Object.entries(value)) {
+    if (!Array.isArray(child) && !isRecordNode(child)) continue;
+    const rounded = roundSubtree(child, restated);
+    if (rounded === child) continue;
+    next ??= { ...value };
+    next[key] = rounded;
+  }
+  return next ?? value;
 };
 
 /**
@@ -153,62 +173,11 @@ export class RoundNumbers extends AbstractTransformer<RoundNumbersOptions> {
 
   protected transform(_msm: Alignment, mpm: Mpm): void {
     this.restated = [];
-    const root = mpm.getRootElement();
-    if (!root) return;
-
-    for (const element of elementsUnder(root)) {
-      if (!round(element)) continue;
-      const id = element.getAttributeValue('id');
-      if (id !== null) this.restated.push(id);
-    }
-
-    resortMaps(mpm);
+    // Rounding is monotone, so no entry passes another and every map stays in date order.
+    mpm.record = roundSubtree(mpm.record, this.restated) as Mpm['record'];
   }
 
   protected override disowned(): readonly string[] {
     return this.restated;
   }
 }
-
-/** Round one attribute where the element has it. Answers whether its text changed. */
-const roundAttribute = (
-  element: Element,
-  name: string,
-  rounding: (value: string) => string | null,
-): boolean => {
-  const attribute = element.getAttribute(name);
-  if (!attribute) return false;
-  const rounded = rounding(attribute.getValue());
-  if (rounded === null) return false;
-  // Written through the attribute rather than through `addAttribute`, which removes and
-  // re-appends and would therefore move the attribute to the end of the serialized element.
-  attribute.setValue(rounded);
-  return true;
-};
-
-/** Round what this element measures. Answers whether anything moved. */
-const round = (element: Element): boolean => {
-  const name = element.getLocalName();
-  const measured = MEASURED[name] ?? [];
-  const withUnit = WITH_UNIT[name] ?? [];
-  const roundingOf = (attribute: string) =>
-    withUnit.includes(attribute) ? roundedValueWithUnit : roundedValue;
-  // Mapped and then asked, rather than `some`: every attribute is to be rounded, and
-  // short-circuiting on the first one that moves would leave the rest of the element alone.
-  return measured
-    .map((attribute) => roundAttribute(element, attribute, roundingOf(attribute)))
-    .includes(true);
-};
-
-/**
- * Put every map's date index back in step with the dates now written on its elements.
- *
- * A `GenericMap` caches each entry's `@date`, parsed once, and cannot see an edit made on the
- * element; `sort` re-reads them, and is what espressivo names as the remedy. It is a stable
- * insertion sort over a list rounding leaves in order, so nothing moves.
- */
-const resortMaps = (mpm: Mpm): void => {
-  for (const scope of scopesOf(mpm)) {
-    for (const type of instructionTypes) mapOf(mpm, type, scope)?.sort();
-  }
-};

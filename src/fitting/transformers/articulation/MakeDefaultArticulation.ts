@@ -93,7 +93,7 @@ export class MakeDefaultArticulation extends AbstractTransformer<MakeDefaultArti
     insertDefinition(mpm, 'articulationDef', def, this.options.scope);
 
     ensureDefaultStyle(mpm, 'articulation', this.options.scope, {
-      defaultArticulation: def.getName(),
+      defaultArticulation: def.name,
     });
   }
 }

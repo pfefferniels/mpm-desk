@@ -1,4 +1,4 @@
-import type { AddMovementOptions } from 'espressivo';
+import type { MovementOptions } from '../../instructions/index';
 import { fitTransitionCurve, innerControlPointsXPositions, transitionValueAt } from 'espressivo';
 import type { TransitionShape } from 'espressivo';
 import type { Normalized } from 'espressivo';
@@ -81,7 +81,7 @@ export const volumeAtDate = (
  * position it is going to interpolate from.
  */
 export const positionAtDate = (
-  instruction: AddMovementOptions & { position: Normalized; endDate: number } & InnerControlPoints,
+  instruction: MovementOptions & { position: Normalized; endDate: number } & InnerControlPoints,
   date: number,
 ): number =>
   transitionValueOf(

@@ -1,207 +1,256 @@
 /**
- * Where a {@link Scope} meets an espressivo document.
+ * The document, and where a {@link Scope} meets it.
  *
- * The document is espressivo's `Mpm` — passed around by the transformers as it is, with its
- * whole surface. What is here is the one question espressivo does not answer: the transformers
- * and the alignment name a part `'global'` or by index, and turning that into a `<global>` or a
- * numbered `<part>`, then into its `<dated>`, then into the map, creating each on the way, is
- * four steps no transformer should repeat.
+ * The document is espressivo's {@link MpmRecord}: an immutable value, every node plain data. A
+ * transformer is handed an {@link Mpm}, a cell that holds the document as it stands, and writes
+ * by replacing what the cell holds (`write.ts`). Nothing is ever mutated in place, so a snapshot
+ * is a copy of the cell, and two snapshots share every node neither changed.
  *
- * {@link requireMap} hands back espressivo's own `TempoMap`, `DynamicsMap` and so on, and a
- * transformer calls `addTempo`, `updateTempoAt`, `removeElement` on it directly. Nothing here
- * wraps a write.
+ * What is here is the one question espressivo does not answer: the transformers and the
+ * alignment name a part `'global'` or by index, and turning that into a `<global>` or a numbered
+ * `<part>` is a step no transformer should repeat.
  */
-import { Mpm } from 'espressivo';
-import { Dated } from 'espressivo';
-import { Global } from 'espressivo';
-import type { Header } from 'espressivo';
-import { Part } from 'espressivo';
-import { Performance } from 'espressivo';
-import type { GenericMap } from 'espressivo';
-import type { AnyResult, OkOf } from 'espressivo';
-import { MissingNodeError } from 'espressivo';
-import { Document, type Element } from 'espressivo';
+import {
+  addPart,
+  addPerformance,
+  emptyMpm,
+  globalEnvironmentOf,
+  isMalformed,
+  partEnvironmentsOf,
+  readMpm,
+  updatePart,
+  withoutMaps as withoutMapsOf,
+  writeMpm,
+  type AnyResult,
+  type AuthoringFault,
+  type EnvironmentView,
+  type InstructionKey,
+  type MapRecord,
+  type MpmLayout,
+  type MpmRecord,
+  type OkOf,
+  type PerformanceRecord,
+  type Place,
+} from 'espressivo';
 import { PULSES_PER_QUARTER } from '../ppq';
-import { type InstructionType, mapNames, type MapFor, type Scope } from './types';
+import type { OrnamentDraft } from './ornamentDraft';
+import { type InstructionType, mapNames, type Scope } from './types';
+
+/**
+ * The document a transformer chain writes, as it stands.
+ *
+ * A cell and not the document itself, because the document is a value: writing one makes a new
+ * one, and the transformers' contract — `run(msm, mpm)`, the document changed when it returns —
+ * needs somewhere to put it. Plain data throughout, so it crosses a worker boundary as it is.
+ */
+export interface Mpm {
+  /** The document. */
+  record: MpmRecord;
+  /**
+   * The ornament drafts, by the key of the `<ornament>` each belongs to: the def values a fitter
+   * has measured for one ornament before any def holds them. Not MPM; see `ornamentDraft.ts`.
+   */
+  drafts: ReadonlyMap<InstructionKey, OrnamentDraft>;
+  /**
+   * How the source of a document read from text lays it out, for writing it back as it was read:
+   * a node the record still holds is written into its element, an attribute the record does not
+   * model kept. Absent for a document built here, every node of which is new.
+   *
+   * Not plain data: a structured clone drops it. Only a parsed document has one, and the fit
+   * builds its document fresh, so nothing a worker posts carries one.
+   */
+  readonly layout?: MpmLayout;
+}
 
 /** The name of the one `<performance>` every document written here holds. */
 const PERFORMANCE_NAME = 'unknown';
 
+/** What espressivo's authoring refused, in a sentence. */
+export const describeFault = (fault: AuthoringFault): string => {
+  switch (fault.kind) {
+    case 'noPerformance':
+      return `the document has no performance ${String(fault.performance)}`;
+    case 'noPart':
+      return `performance ${String(fault.performance)} has no part ${String(fault.part)}`;
+    case 'partNumberTaken':
+      return `performance ${String(fault.performance)} has a part ${String(fault.part)} already`;
+    case 'idNotFound':
+      return `no instruction has the xml:id "${fault.id}"`;
+    case 'refNotFound':
+      return `no instruction was read from node ${String(fault.ref)}`;
+    case 'idAmbiguous':
+      return `${String(fault.count)} instructions have the xml:id "${fault.id}"`;
+    case 'idTaken':
+      return `the xml:id "${fault.id}" is taken`;
+    case 'missingAttribute':
+      return `<${fault.element}> has no @${fault.attribute}`;
+    case 'nonFiniteNumber':
+      return `<${fault.element} @${fault.attribute}> must be a finite number`;
+    case 'notAnInteger':
+      return `<${fault.element} @${fault.attribute}> must be an integer`;
+    case 'notPositive':
+      return `<${fault.element} @${fault.attribute}> must be above 0`;
+    case 'nameReadsAsNumber':
+      return `<${fault.element} @${fault.attribute}> holds a name that reads as a number`;
+    case 'unreadableValue':
+      return `<${fault.element} @${fault.attribute}>="${fault.text}" does not read back`;
+    case 'unwrittenAttribute':
+      return `<${fault.element}> cannot carry @${fault.attribute}`;
+    case 'misnamed':
+      return `"${fault.localName}" is not the name of a ${fault.expected}`;
+    case 'otherKind':
+      return `a <${fault.was}> cannot be replaced by a <${fault.is}>`;
+    case 'noDef':
+      return `${fault.collection}/${fault.styleDef} has no definition "${fault.def}"`;
+    case 'defNameTaken':
+      return `${fault.collection}/${fault.styleDef} has a definition "${fault.def}" already`;
+  }
+};
+
 /**
- * The value of one of espressivo's `Result`-returning factories, or a throw naming the reason.
- *
- * The factories are total over what the callers here hand them — a name just generated, a length
- * just computed — so a failure is a bug in the caller and not a case to branch on. Written once
- * so that no caller has to decide what to do about a `Result` it cannot meaningfully recover
- * from.
+ * A write espressivo refused. Thrown, not returned: every write here is total over what a
+ * correct transformer hands it, so a refusal is a bug in the caller and not a case to branch on.
+ * `AbstractTransformer.run` names the transformer it came from.
  */
-export const unwrap = <R extends AnyResult>(result: R, what = 'value'): OkOf<R> => {
+export class AuthoringError extends Error {
+  readonly fault: AuthoringFault;
+  constructor(fault: AuthoringFault, message = describeFault(fault)) {
+    super(message);
+    this.name = 'AuthoringError';
+    this.fault = fault;
+  }
+}
+
+/** The value of one of espressivo's authoring results, or an {@link AuthoringError}. */
+export const unwrap = <R extends AnyResult>(result: R): OkOf<R> => {
   if (!result.ok) {
-    throw new Error(`espressivo refused to build a ${what}: ${JSON.stringify(result.error)}`);
+    const error: unknown = result.error;
+    if (typeof error === 'object' && error !== null && 'kind' in error) {
+      throw new AuthoringError(error as AuthoringFault);
+    }
+    throw new Error(`espressivo refused: ${JSON.stringify(error)}`);
   }
   return result.value as OkOf<R>;
 };
 
 /** An empty MPM with the one `<performance>` written into, at this application's PPQ. */
-export const createMpm = (): Mpm => {
-  const mpm = new Mpm();
-  mpm.addPerformance(
-    unwrap(Performance.fromName(PERFORMANCE_NAME, PULSES_PER_QUARTER), 'performance'),
-  );
-  return mpm;
+export const createMpm = (): Mpm => ({
+  record: unwrap(emptyMpm(PERFORMANCE_NAME, PULSES_PER_QUARTER)),
+  drafts: new Map(),
+});
+
+/** A copy of the cell, sharing the document: what a snapshot of it is. */
+export const snapshotOf = (mpm: Mpm): Mpm => ({ ...mpm });
+
+/** Read MPM source. Throws where it is not well-formed XML. */
+export const parseMPM = (xml: string): Mpm => {
+  const read = readMpm(xml);
+  if (!read.ok) throw new Error(`not an MPM document: ${JSON.stringify(read.error)}`);
+  return { record: read.value.record, drafts: new Map(), layout: read.value.layout };
 };
 
 /**
- * Read MPM source.
- *
- * Be aware that espressivo's parser *repairs*: it fills in `pulsesPerQuarter`, gives
- * `accentuationPatternDef` a `length`, re-sorts every map by date and drops duplicate maps. A
- * round trip is therefore normalising, not faithful.
+ * Serialize an MPM document: one read from text laid out as it was read, but for what was
+ * written since. The ornament drafts are not MPM and are not written: a finished document
+ * carries none.
  */
-export const parseMPM = (xml: string): Mpm => new Mpm(xml);
-
-/** Serialize an MPM document. */
-export const exportMPM = (mpm: Mpm): string => mpm.writeMpm() ?? '';
+export const exportMPM = (mpm: Mpm): string => writeMpm(mpm.record, mpm.layout);
 
 /**
- * The `<performance>` the transformers work in, created if the document has none.
- *
- * Every scope-addressed function below goes through this, so a document parsed from a file
- * without a performance behaves like a fresh one rather than silently answering nothing.
+ * The `<performance>` the transformers work in: the first, as every place here addresses
+ * performance 0. Null for a document that has none.
  */
-const performanceOf = (mpm: Mpm): Performance => {
-  const existing = mpm.getPerformance(0);
-  if (existing) return existing;
-  const performance = unwrap(
-    Performance.fromName(PERFORMANCE_NAME, PULSES_PER_QUARTER),
-    'performance',
-  );
-  mpm.addPerformance(performance);
-  return performance;
+export const performanceOf = (record: MpmRecord): PerformanceRecord | null =>
+  record.performances[0] ?? null;
+
+/**
+ * The cell, given a performance to write into where its document has none, so a document read
+ * from a file without one behaves like a fresh one.
+ */
+export const ensurePerformance = (mpm: Mpm): void => {
+  if (mpm.record.performances.length > 0) return;
+  mpm.record = unwrap(addPerformance(mpm.record, PERFORMANCE_NAME, PULSES_PER_QUARTER));
 };
 
+/** A part's `@number` as a scope: one less. Null where it is absent or does not read. */
+const scopeOfPartNumber = (number: unknown): number | null =>
+  typeof number === 'number' && !isMalformed(number) && Number.isInteger(number)
+    ? number - 1
+    : null;
 
 /**
  * Every scope the document has something in — `'global'` first, then parts by number.
  *
- * `<global>` always exists in an espressivo performance, so it is always listed; a transformer
- * looping over scopes finds no instructions there and moves on.
+ * A performance's `<global>` is listed where it has one; a transformer looping over scopes finds
+ * no instructions there and moves on.
  */
 export const scopesOf = (mpm: Mpm): Scope[] => {
-  const performance = performanceOf(mpm);
-  const scopes: Scope[] = performance.getGlobal() ? ['global'] : [];
-  for (const part of performance.getAllParts()) scopes.push(part.getNumber() - 1);
+  const performance = performanceOf(mpm.record);
+  if (!performance) return [];
+  const scopes: Scope[] = performance.global ? ['global'] : [];
+  for (const part of performance.parts) {
+    const scope = scopeOfPartNumber(part.number);
+    if (scope !== null) scopes.push(scope);
+  }
   return scopes;
 };
 
 /**
- * The `<global>` or `<part>` a scope names, created if `create` and it is not there yet.
- *
- * A part's `@number` is `scope + 1` and its `@midi.channel` is `scope`, which is the numbering
- * `ScopedScore` assumes.
+ * The environment a scope names: the `<global>`, or the first part whose `@number` is
+ * `scope + 1`, as espressivo's places find one. Null where there is none.
  */
-const environmentOf = (mpm: Mpm, scope: Scope, create: boolean): Global | Part | null => {
-  const performance = performanceOf(mpm);
-  if (scope === 'global') return performance.getGlobal();
-
-  const existing = performance.getPart(scope + 1);
-  if (existing || !create) return existing;
-
-  const part = unwrap(
-    Part.fromValues(`part_${String(scope)}`, scope + 1, scope, 0),
-    `part ${String(scope)}`,
+export const environmentOf = (record: MpmRecord, scope: Scope): EnvironmentView | null => {
+  const performance = performanceOf(record);
+  if (!performance) return null;
+  if (scope === 'global') return performance.global ? globalEnvironmentOf(performance) : null;
+  return (
+    partEnvironmentsOf(performance).find(
+      (environment) => environment.part && scopeOfPartNumber(environment.part.number) === scope,
+    ) ?? null
   );
-  performance.addPart(part);
-  return part;
 };
 
-const datedOf = (mpm: Mpm, scope: Scope, create: boolean): Dated | null => {
-  const environment = environmentOf(mpm, scope, create);
-  if (!environment) return null;
-  return create ? environment.requireDated() : environment.getDated();
+/**
+ * Where a scope is, as espressivo addresses it.
+ *
+ * A part's `@number` is `scope + 1` and its `@midi.channel` is `scope`, which is the numbering
+ * `ScopedScore` assumes. With `create`, a part not there yet is made by the write that needs it,
+ * named `part_${scope}` unless {@link nameScope} named it first.
+ */
+export const placeOf = (scope: Scope, create: boolean): Place => {
+  if (scope === 'global') return { performance: 0, environment: 'global' };
+  return {
+    performance: 0,
+    environment: {
+      part: scope + 1,
+      ...(create ? { create: { name: `part_${String(scope)}`, midiChannel: scope, midiPort: 0 } } : {}),
+    },
+  };
 };
 
 /**
  * Name a part, creating it if the performance has none yet.
  *
- * `ProcessVoices` calls this, so that the `<part>` a later `requireMap` reaches already knows what
- * it is called and {@link environmentOf}'s `part_${scope}` only ever names a part nobody laid out.
+ * `ProcessVoices` calls this, so that the `<part>` a later write reaches already knows what it is
+ * called and {@link placeOf}'s `part_${scope}` only ever names a part nobody laid out.
  *
- * An MPM part's `@name` is not output-visible: `Performance.getCorrespondingPart` matches on
- * `@number` first, and the number always matches. The MSM `<part @name>` is the one that reaches a
- * renderer — see the note on the program change in `Alignment.build`.
+ * An MPM part's `@name` is not output-visible: the renderer matches a part on `@number` first,
+ * and the number always matches. The MSM `<part @name>` is the one that reaches a renderer — see
+ * the note on the program change in `Alignment.build`.
  */
 export const nameScope = (mpm: Mpm, scope: Scope, name: string): void => {
   if (scope === 'global') return;
-  const environment = environmentOf(mpm, scope, true);
-  if (environment instanceof Part) environment.setName(name);
+  ensurePerformance(mpm);
+  mpm.record = unwrap(
+    environmentOf(mpm.record, scope)
+      ? updatePart(mpm.record, 0, scope + 1, { name })
+      : addPart(mpm.record, 0, scope + 1, { name, midiChannel: scope, midiPort: 0 }),
+  );
 };
 
-/** The `<header>` of a scope. Only the style functions need it. */
-export const headerOf = (mpm: Mpm, scope: Scope, create: boolean): Header | null =>
-  environmentOf(mpm, scope, create)?.getHeader() ?? null;
-
-const map = <K extends InstructionType>(
-  mpm: Mpm,
-  type: K,
-  scope: Scope,
-  create: boolean,
-): MapFor<K> | null => {
-  const dated = datedOf(mpm, scope, create);
-  if (!dated) return null;
-
-  const kind = mapNames[type];
-  const existing = dated.getMapOfKind(kind);
-  if (existing || !create) return existing;
-
-  dated.addMapByType(kind);
-  return dated.getMapOfKind(kind);
-};
-
-/** The espressivo map an instruction type lives in, in this scope, or null if there is none. */
-export const mapOf = <K extends InstructionType>(
-  mpm: Mpm,
-  type: K,
-  scope: Scope,
-): MapFor<K> | null => map(mpm, type, scope, false);
-
-/**
- * {@link mapOf}, creating the part, the `<dated>` and the map if they are not there yet.
- *
- * Creating one can still fail: a parsed performance whose `<global>` did not parse keeps no
- * `Global` at all, and there is then nowhere to put a global map. A transformer has no answer
- * to that, so it is raised rather than returned.
- */
-export const requireMap = <K extends InstructionType>(
-  mpm: Mpm,
-  type: K,
-  scope: Scope,
-): MapFor<K> => {
-  const created = map(mpm, type, scope, true);
-  if (created === null) {
-    throw new MissingNodeError(
-      `no ${mapNames[type]} could be created in scope ${String(scope)}: the environment is unreadable`,
-    );
-  }
-  return created;
-};
-
-/**
- * The element a map just handed back an index for.
- *
- * The `add*` writers this is used with insert unconditionally and answer the position they
- * inserted at, so a miss is the map contradicting itself rather than something a caller can
- * act on.
- */
-export const requireElement = (map: GenericMap, index: number, what: string): Element => {
-  const element = map.getElement(index);
-  if (element === null) {
-    throw new MissingNodeError(
-      `the map answered index ${String(index)} for a ${what} it does not hold`,
-    );
-  }
-  return element;
-};
+/** The map an instruction type lives in, in this scope, or null if there is none. */
+export const mapOf = (mpm: Mpm, type: InstructionType, scope: Scope): MapRecord | null =>
+  environmentOf(mpm.record, scope)?.maps.get(mapNames[type]) ?? null;
 
 /**
  * A copy of this document with the maps of these instruction types taken out.
@@ -211,24 +260,13 @@ export const requireElement = (map: GenericMap, index: number, what: string): El
  * has to account for — the same quantity transformers would accumulate by each subtracting
  * their own share from the alignment, obtained by construction instead of by bookkeeping.
  *
- * The document is deep-copied, so this never disturbs the one being fitted. It is a probe:
- * render it and throw it away.
+ * The document is a value, so this never disturbs the one being fitted, and costs only the path
+ * to each map it takes out. It is a probe: render it and throw it away.
  */
-export const withoutMaps = (mpm: Mpm, types: readonly InstructionType[]): Mpm => {
-  const root = mpm.getRootElement();
-  if (!root) return createMpm();
-
-  const copy = new Mpm(new Document(root.copy()));
-  for (const performance of copy.getAllPerformances()) {
-    const environments: (Global | Part | null)[] = [
-      performance.getGlobal(),
-      ...performance.getAllParts(),
-    ];
-    for (const environment of environments) {
-      const dated = environment?.getDated();
-      if (!dated) continue;
-      for (const type of types) dated.removeMap(mapNames[type]);
-    }
-  }
-  return copy;
-};
+export const withoutMaps = (mpm: Mpm, types: readonly InstructionType[]): Mpm => ({
+  ...mpm,
+  record: withoutMapsOf(
+    mpm.record,
+    types.map((type) => mapNames[type]),
+  ),
+});

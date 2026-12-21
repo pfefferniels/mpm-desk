@@ -1,14 +1,15 @@
 import {
-  auditInstructions,
+  AuthoringError,
   fingerprintInstructions,
   getInstructions,
   type InstructionType,
+  type Mpm,
+  sameFingerprint,
   type Scope,
 } from '../instructions/index';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../alignment';
 import type { Residual } from '../residual';
 import type { Range } from './range';
-import { Mpm } from 'espressivo';
 import { v4 } from 'uuid';
 
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -94,40 +95,34 @@ export abstract class AbstractTransformer<
    * Run the transformer and record which MPM elements it is answerable for.
    *
    * `created` is **derived**, by fingerprinting every instruction before and after — the same
-   * move `src/fitting/residual.ts` made, and for the same reason. Nothing intercepts a write, which is
-   * what lets `transform` write straight through espressivo's own maps.
+   * move `src/fitting/residual.ts` made, and for the same reason. Nothing intercepts a write. The
+   * document is a value, so an instruction no write reached is the same node after as before,
+   * and the comparison costs nothing for it.
    *
    * "Answerable for", not "inserted": the diff sees an instruction a transformer *changed* as
    * well as one it added, so `StylizeArticulation` naming an articulation and
    * `CombineAdjacentRubatos` folding two frames together are both attributed.
+   *
+   * A write the document refuses — an instruction with no `xml:id`, a number that is NaN or
+   * infinite — is refused at the write, and named here with the transformer that made it.
    *
    * Not to be overridden. A transformer that must not be credited with something it wrote says
    * so through {@link AbstractTransformer.disowned}.
    */
   public run(msm: Alignment, mpm: Mpm): void {
     const before = fingerprintInstructions(mpm);
-    this.transform(msm, mpm);
-
-    const { fingerprints, unnamed, nonFinite } = auditInstructions(mpm);
-
-    if (unnamed.length > 0) {
-      throw new Error(
-        `${this.name} left ${String(unnamed.length)} instruction(s) with no xml:id ` +
-          `(${unnamed.slice(0, 3).join(', ')}). One without an id cannot be attributed ` +
-          'to the transformer that wrote it. Pass `id` in the options.',
-      );
-    }
-    if (nonFinite.length > 0) {
-      throw new Error(
-        `${this.name} wrote ${nonFinite.slice(0, 3).join(', ')}: an MPM attribute must be ` +
-          'a finite number. Whatever computed it produced NaN or an infinity. Look ' +
-          'there, not here.',
-      );
+    try {
+      this.transform(msm, mpm);
+    } catch (error) {
+      if (error instanceof AuthoringError) {
+        throw new AuthoringError(error.fault, `${this.name} wrote ${error.message}`);
+      }
+      throw error;
     }
 
     const disowned = new Set(this.disowned());
-    this.created = [...fingerprints]
-      .filter(([id, xml]) => before.get(id) !== xml && !disowned.has(id))
+    this.created = [...fingerprintInstructions(mpm)]
+      .filter(([id, after]) => !sameFingerprint(before.get(id), after) && !disowned.has(id))
       .map(([id]) => id);
   }
 
@@ -178,9 +173,9 @@ export abstract class AbstractTransformer<
  * The suffix is the first free index rather than the count of instructions at the date. The two
  * agree only while nothing has been removed: once `tempo_0` is gone and `tempo_0_1`, `tempo_0_2`
  * remain, the count is 2 and `tempo_0_2` is taken (issue #30). Removal is ordinary operation, and
- * a duplicate id is not cosmetic: {@link AbstractTransformer.run} derives `created` by
- * fingerprinting instructions *by id*, so two elements sharing one look like one element and only
- * the second can be attributed.
+ * a duplicate id is not cosmetic: the document refuses a second element with an id one already
+ * carries, and {@link AbstractTransformer.run} derives `created` by fingerprinting instructions
+ * *by id*.
  *
  * The scan is over every instruction of the type rather than only those at the date, because an
  * id is only unique if it is unique in the document.

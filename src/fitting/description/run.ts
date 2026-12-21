@@ -51,7 +51,7 @@
  */
 import { Alignment } from '../alignment';
 import { buildChain } from '../chain';
-import { createMpm, exportMPM } from '../instructions/index';
+import { AuthoringError, createMpm, exportMPM } from '../instructions/index';
 import { clearResidualCache, deriveResidual, type Residual } from '../residual';
 import type { DescribeOptions } from '../transformers/description/Describe';
 import { validate } from '../transformers/Order';
@@ -267,17 +267,12 @@ const inScoreOrder = (
     );
 };
 
-/**
- * The start tag of every element with an `xml:id`, the ids more than one element goes by, and
- * every definition by its name.
- */
+/** The start tag of every element with an `xml:id`, and every definition by its name. */
 const elementsOf = (xml: string) => {
     const tags = new Map<string, string>();
-    const twice = new Set<string>();
     for (const [tag, , id] of xml.matchAll(
         /<[\w.:-]+(\s+[\w.:-]+="[^"]*")*?\s+xml:id="([^"]+)"[^>]*>/g,
     )) {
-        if (tags.has(id!)) twice.add(id!);
         tags.set(id!, tag);
     }
     const definitions = new Map<string, string>();
@@ -286,7 +281,7 @@ const elementsOf = (xml: string) => {
     )) {
         definitions.set(name!, definition);
     }
-    return { tags, definitions, twice };
+    return { tags, definitions };
 };
 
 /** The plain Desk calls a call of a step came to when it ran, and what it read off the recording. */
@@ -444,11 +439,20 @@ const resolve = (
     const piece = alignment.deepClone();
     const mpm = createMpm();
     const ran: Transformer[] = [];
+    /** The calls whose element goes by an id an element written before has, and that id. */
+    const taken = new Map<Transformer, string>();
     const attempt = (transformer: Transformer) => {
         try {
             silently(() => transformer.run(piece, mpm));
             ran.push(transformer);
         } catch (thrown) {
+            // Two calls describing one thing come to one id, and the document holds an id once:
+            // the later write is refused. Not this call's error but the two calls' overlap, said
+            // where the handover is decided.
+            if (thrown instanceof AuthoringError && thrown.fault.kind === 'idTaken') {
+                taken.set(transformer, thrown.fault.id);
+                return;
+            }
             blame(
                 transformer.id,
                 transformer.name,
@@ -628,32 +632,27 @@ const resolve = (
     // Nothing is handed over that says nothing: a call whose business is an instruction, and
     // which left none in the document, found its place spoken for. Nor one whose element goes by
     // an id another element has, which two calls describing one thing come to.
-    const { tags, definitions, twice } = elementsOf(xml);
-    if (twice.size > 0) {
-        problems.push(
-            `${twice.size} elements of the MPM share their xml:id with another ` +
-                `(${[...twice].slice(0, 3).join(', ')}): two calls describe the same thing`,
-        );
+    const { tags, definitions } = elementsOf(xml);
+    for (const [transformer, shared] of taken) {
+        const why = `${transformer.name} wrote ${shared}, which another call wrote as well`;
+        const entry = origin.get(transformer.id);
+        if (!entry) {
+            problems.push(`${why}: two calls describe the same thing`);
+            continue;
+        }
+        mute.set(entry, why);
+        reportOf(entry).withheld ??= why;
+        concrete.delete(entry.call.id);
     }
     for (const transformer of ran) {
         const entry = origin.get(transformer.id);
         if (!entry || !/^(Insert|Fit)/.test(transformer.name)) continue;
-        const shared = transformer.created.find((id) => twice.has(id));
-        if (shared !== undefined) {
-            mute.set(
-                entry,
-                `${transformer.name} wrote ${shared}, which another call wrote as well`,
-            );
-            reportOf(entry).withheld ??= mute.get(entry);
-        } else if (transformer.created.some((id) => tags.has(id))) {
-            continue;
-        } else {
-            mute.set(
-                entry,
-                `${transformer.name} wrote nothing: what it says is said in its place already`,
-            );
-            silent.set(reportOf(entry), mute.get(entry)!);
-        }
+        if (transformer.created.some((id) => tags.has(id))) continue;
+        mute.set(
+            entry,
+            `${transformer.name} wrote nothing: what it says is said in its place already`,
+        );
+        silent.set(reportOf(entry), mute.get(entry)!);
         concrete.delete(entry.call.id);
     }
 

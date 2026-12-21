@@ -1,9 +1,9 @@
 import {
   getInstructions,
+  insertInstruction,
   type InstructionOptions,
-  Mpm,
+  type Mpm,
   removeInstruction,
-  requireMap,
   type Scope,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
@@ -79,7 +79,7 @@ export class InsertTempo extends AbstractTransformer<InsertTempoOptions> {
         : {}),
     };
 
-    requireMap(mpm, 'tempo', scope).addTempo(tempo);
+    insertInstruction(mpm, 'tempo', scope, tempo);
   }
 
   private removeAffectedTempoInstructions(mpm: Mpm, scope: Scope, from: number, to: number): void {
@@ -106,7 +106,7 @@ export class InsertTempo extends AbstractTransformer<InsertTempoOptions> {
           for (const t of existing) {
             if (isCovered(t.date)) removeInstruction(mpm, t);
           }
-          requireMap(mpm, 'tempo', scope).addTempo(restore);
+          insertInstruction(mpm, 'tempo', scope, restore);
           return;
         }
       }

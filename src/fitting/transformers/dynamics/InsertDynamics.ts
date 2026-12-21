@@ -1,9 +1,9 @@
-import type { AddDynamicsOptions } from 'espressivo';
 import {
+  type DynamicsOptions,
   getInstructions,
+  insertInstruction,
   type InstructionOptions,
-  Mpm,
-  requireMap,
+  type Mpm,
   type Scope,
   fillInAt,
 } from '../../instructions/index';
@@ -20,11 +20,11 @@ import { type Range } from '../range';
 /**
  * A fitted `<dynamics>` plus the window it was fitted over.
  *
- * `endDate` is not an MPM attribute and is not in `AddDynamicsOptions`; it travels with the fit
+ * `endDate` is not an MPM attribute and is not in `DynamicsOptions`; it travels with the fit
  * only as far as {@link InsertDynamics.transform}, which takes it back off before the
  * record reaches the document.
  */
-export type DynamicsWithEndDate = AddDynamicsOptions & WithEndDate;
+export type DynamicsWithEndDate = DynamicsOptions & WithEndDate;
 
 export interface InsertDynamicsOptions extends ScopedTransformationOptions {
   from: number;
@@ -63,26 +63,18 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
     // attribute. It must not reach the document; a reader gets the span from the next
     // <dynamics> instead.
     //
-    // This destructuring is the *only* thing keeping it out: espressivo writes what its
-    // options type names, so a field left on the object here would be written. Taking it off
-    // is load-bearing, not belt-and-braces.
+    // Taken off here, so the options handed on say what the element says and nothing else.
     const { endDate: fittingWindow, ...fit } = fitted;
     const instruction: InstructionOptions<'dynamics'> = {
       ...fit,
       id: generateId('dynamics', fit.date, mpm),
     };
 
-    // `fillInAt`, not `addDynamics`: in a chain, each segment's fit lands on the date the
+    // `fillInAt`, not `insertInstruction`: in a chain, each segment's fit lands on the date the
     // previous segment's `closeTransition` already wrote a closing `<dynamics>` at. One
     // element has to carry both — the closing volume and this curve — or the closer sits in
     // front of the curve and shadows it.
-    const map = requireMap(mpm, 'dynamics', this.options.scope);
-    fillInAt(map, instruction, {
-      localName: 'dynamics',
-      add: (o) => map.addDynamics(o),
-      read: (i) => map.getDynamicsOptionsOf(i),
-      update: (i, patch) => map.updateDynamicsAt(i, patch),
-    });
+    fillInAt(mpm, 'dynamics', this.options.scope, instruction);
     this.closeTransition(mpm, instruction, fittingWindow);
   }
 
@@ -99,14 +91,14 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
    * An instruction already at that date already closes the span — in a chain each segment is
    * closed by the next — and is left alone.
    */
-  private closeTransition(mpm: Mpm, instruction: AddDynamicsOptions, endDate: number) {
+  private closeTransition(mpm: Mpm, instruction: DynamicsOptions, endDate: number) {
     const target = instruction.transitionTo;
     if (target === undefined || endDate <= instruction.date) return;
 
     const existing = getInstructions(mpm, 'dynamics', this.options.scope);
     if (existing.some((dynamics) => dynamics.date === endDate)) return;
 
-    requireMap(mpm, 'dynamics', this.options.scope).addDynamics({
+    insertInstruction(mpm, 'dynamics', this.options.scope, {
       id: generateId('dynamics', endDate, mpm),
       date: endDate,
       volume: target,

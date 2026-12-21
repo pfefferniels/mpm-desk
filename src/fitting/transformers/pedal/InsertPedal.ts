@@ -1,5 +1,5 @@
-import type { MovementMap, Normalized } from 'espressivo';
-import { Mpm, requireMap } from '../../instructions/index';
+import type { Normalized } from 'espressivo';
+import { insertInstruction, type Mpm } from '../../instructions/index';
 import { Alignment, type AlignedPedal } from '../../alignment';
 import { AbstractTransformer, idsOf, type TransformationOptions } from '../Transformer';
 import { TranslatePhysicalTimeToTicks } from '../tempo/index';
@@ -80,10 +80,10 @@ const placedPresses = (
  * A movement's `xml:id` names what it does to the pedal, so the markup reads `_down`, `_held`,
  * `_up`, `_rest` rather than a count.
  */
-const writeMovements = (map: MovementMap, pedal: AlignedPedal, fitted: readonly FittedMovement[]) => {
+const writeMovements = (mpm: Mpm, pedal: AlignedPedal, fitted: readonly FittedMovement[]) => {
   const ids = movementIds(pedal['xml:id'], fitted);
   fitted.forEach((movement: FittedMovement, i) => {
-    map.addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
       id: ids[i],
       date: movement.date,
       position: normalized(movement.position),
@@ -96,7 +96,7 @@ const writeMovements = (map: MovementMap, pedal: AlignedPedal, fitted: readonly 
 };
 
 /** The shortcut's two movements: the ramp and the position it arrives at. */
-const writeRamp = (map: MovementMap, press: PlacedPress, options: PedalRampOptions) => {
+const writeRamp = (mpm: Mpm, press: PlacedPress, options: PedalRampOptions) => {
   // `??`, so a caller asking for a depth of `0` gets one. `||` reads it as "not given" and
   // substitutes a fully depressed pedal — the opposite of what was asked for (issue #46).
   const depth = normalized(options.depth ?? 1);
@@ -105,14 +105,14 @@ const writeRamp = (map: MovementMap, press: PlacedPress, options: PedalRampOptio
   const controller = press.pedal.type;
 
   if (options.direction === 'down') {
-    map.addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
       id: `${id}_start`,
       date: press.tickDate + options.start,
       position: released,
       transitionTo: depth,
       controller,
     });
-    map.addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
       id: `${id}_moveDown`,
       date: press.tickDate + options.start + options.duration,
       position: depth,
@@ -120,14 +120,14 @@ const writeRamp = (map: MovementMap, press: PlacedPress, options: PedalRampOptio
     });
   } else {
     const endDate = press.tickDate + press.tickDuration;
-    map.addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
       id: `${id}_moveUp`,
       date: endDate + options.start,
       position: depth,
       transitionTo: released,
       controller,
     });
-    map.addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
       id: `${id}_end`,
       date: endDate + options.start + options.duration,
       position: released,
@@ -187,7 +187,6 @@ export class InsertPedal extends AbstractTransformer<InsertPedalOptions> {
   }
 
   protected transform(msm: Alignment, mpm: Mpm): void {
-    const map = requireMap(mpm, 'movement', 'global');
     const options = this.options;
 
     if (isGuided(options)) {
@@ -198,7 +197,7 @@ export class InsertPedal extends AbstractTransformer<InsertPedalOptions> {
         console.error(`InsertPedal: no press ${options.pedal} to guide`);
         return;
       }
-      writeMovements(map, pedal, guidedMovements(guidesOf(options)));
+      writeMovements(mpm, pedal, guidedMovements(guidesOf(options)));
       return;
     }
 
@@ -210,8 +209,8 @@ export class InsertPedal extends AbstractTransformer<InsertPedalOptions> {
     const residual = deriveResidual(msm, mpm, { without: ['movement'] });
 
     for (const press of placedPresses(msm, residual, options.pedal)) {
-      if (isRamp(options)) writeRamp(map, press, options);
-      else if (press.tickTravel) writeMovements(map, press.pedal, approximateMovements(press.tickTravel));
+      if (isRamp(options)) writeRamp(mpm, press, options);
+      else if (press.tickTravel) writeMovements(mpm, press.pedal, approximateMovements(press.tickTravel));
     }
   }
 }

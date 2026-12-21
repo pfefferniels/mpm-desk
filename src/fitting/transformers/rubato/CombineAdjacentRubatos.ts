@@ -1,9 +1,10 @@
 import {
   getInstructions,
+  insertInstruction,
   type Instruction,
-  Mpm,
+  type Mpm,
   removeInstruction,
-  requireMap,
+  updateInstruction,
 } from '../../instructions/index';
 import {
   AbstractTransformer,
@@ -49,10 +50,6 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
     const rubatos = getInstructions(mpm, 'rubato', this.options.scope);
     if (rubatos.length <= 1) return;
 
-    // The map every write below goes through. It exists — `getInstructions` just read
-    // instructions out of it.
-    const map = requireMap(mpm, 'rubato', this.options.scope);
-
     const lastDate = msm.lastDate();
 
     // The frame the walk is about to fold a run onto: `undefined` once it has run past the
@@ -61,8 +58,8 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
     // of `date` below depend, through the walk, on its own initializer.
     let next: Instruction<'rubato'> | undefined = rubatos[0];
     while (next) {
-      // Reassigned rather than fixed, because folding a frame into `ref` writes through
-      // the map and leaves this snapshot stale.
+      // Reassigned rather than fixed, because folding a frame into `ref` writes the
+      // document and leaves this snapshot stale.
       let ref: Instruction<'rubato'> = next;
 
       // The frame the walk steps by. `@frameLength` is optional on the instruction — a
@@ -103,23 +100,15 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
         ) {
           const count = (date - ref.date) / frameLength;
 
-          // Found again on every pass rather than carried across them: the removal
-          // below shifts every entry after `current`, so an index cached from one
-          // iteration names a different element in the next. The element itself is the
-          // identity that survives.
-          const index = map.getElementIndexOf(ref.element);
-          map.updateRubatoAt(index, {
+          // Re-read rather than patched onto the snapshot in hand: the next pass folds
+          // the following frame into these averages, and the numbers it has to average
+          // are the ones the document now holds.
+          ref = updateInstruction(mpm, ref, {
             loop: true,
             intensity: (refIntensity * count + currentIntensity) / (count + 1),
             lateStart: ((ref.lateStart || 0) * count + (current.lateStart || 0)) / (count + 1),
             earlyEnd: ((ref.earlyEnd || 1) * count + (current.earlyEnd || 1)) / (count + 1),
           });
-
-          // Re-read rather than patched onto the snapshot in hand: the next pass folds
-          // the following frame into these averages, and the numbers it has to average
-          // are the ones the document now holds.
-          const folded = map.getRubatoOptionsOf(index);
-          if (folded) ref = { ...folded, type: 'rubato', element: ref.element, scope: ref.scope };
 
           removeInstruction(mpm, current);
           rubatos.splice(rubatos.indexOf(current), 1);
@@ -139,20 +128,20 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
       // that it found a frame it could not merge: that frame *is* what stops the loop, and
       // a neutral rubato beside it would be a second `<rubato>` at one date.
       //
-      // espressivo's `addRubato` appends: it does not merge into an instruction already
+      // `insertInstruction` appends: it does not merge into an instruction already
       // standing at the same `@date`, so the check has to be made here rather than left to
       // the writer.
       //
-      // Asked of the MAP and not of `rubatos`: that array is the snapshot this pass
+      // Asked of the DOCUMENT and not of `rubatos`: that array is the snapshot this pass
       // started from, and a closer written by an earlier pass of the outer loop is in the
       // document without being in it. Checking the stale copy wrote a second `<rubato>` at
       // one date.
-      const alreadyStopped = map
-        .getAllElements()
-        .some(({ key, value }) => key === stoppedAt && value.getLocalName() === 'rubato');
+      const alreadyStopped = getInstructions(mpm, 'rubato', this.options.scope).some(
+        ({ date }) => date === stoppedAt,
+      );
 
       if (ref.loop && !alreadyStopped) {
-        map.addRubato({
+        insertInstruction(mpm, 'rubato', this.options.scope, {
           date: stoppedAt,
           frameLength,
           id: generateId('rubato', stoppedAt, mpm),
