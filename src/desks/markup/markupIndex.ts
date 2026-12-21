@@ -36,9 +36,9 @@ const EMPTY: Markup = { lines: [], lineOf: new Map() };
  * espressivo's serializer is contractually not a pretty-printer: `xml/XomTypes.ts` pins the bytes
  * and says "non-empty ones emit their children back to back with no added whitespace or
  * indentation", the integration suite comparing its output against Java-generated ground truth.
- * So a written MPM is *two lines*, the XML declaration and everything else, and the shipped
- * reconstruction puts 111,158 characters on the second. In a `<pre>` that is one horizontal
- * ribbon some fourteen hundred screen-widths long.
+ * So a written MPM is *one line*, the root element and everything in it, and the shipped
+ * reconstruction puts 111,158 characters on it. In a `<pre>` that is one horizontal ribbon some
+ * fourteen hundred screen-widths long.
  *
  * `prettyXml` is espressivo's own answer and exists for this caller: its doc says "purely textual
  * and purely cosmetic" and "not used anywhere on the conversion path". Over the shipped MPM it
