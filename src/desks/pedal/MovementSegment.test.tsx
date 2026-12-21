@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import type { Normalized } from 'espressivo'
-import { createMpm, getInstructions, requireMap, type Instruction } from '../../fitting/instructions/index'
+import { createMpm, getInstructions, insertInstruction, type Instruction } from '../../fitting/instructions/index'
 import { MovementSegment } from './MovementSegment'
 
 /**
@@ -12,7 +12,7 @@ import { MovementSegment } from './MovementSegment'
 
 const movement = (position: number, transitionTo?: number): Instruction<'movement'> => {
     const mpm = createMpm()
-    requireMap(mpm, 'movement', 'global').addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
         id: 'movement_0',
         date: 7_100,
         position: position as Normalized,

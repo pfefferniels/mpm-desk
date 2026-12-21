@@ -68,7 +68,7 @@ describe('the articulation fitter recovers its own ratios', () => {
     const defs = getDefinitions(fitted, 'articulationDef', 'global');
 
     expect(defs).toHaveLength(1);
-    expect(only(defs, 'articulationDef').getRelativeDuration()).toBeCloseTo(1.3, 2);
+    expect(only(defs, 'articulationDef').relativeDuration).toBeCloseTo(1.3, 2);
   });
 
   /**

@@ -6,13 +6,11 @@ import { asMSM } from '../../../src/fitting/asMSM';
 import { publishedPath } from '../../../src/test/published';
 import { bars } from '../../../src/fitting/timeSignature';
 import {
-  AccentuationPatternDef,
   createMpm,
   ensureDefaultStyle,
   exportMPM,
   insertDefinition,
-  requireMap,
-  unwrap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 
 /**
@@ -182,13 +180,16 @@ describe('the bar a rendering counts', () => {
   /** An accentuation on the downbeat and nothing on the other three beats, looped. */
   const downbeats = () => {
     const mpm = createMpm();
-    const def = unwrap(AccentuationPatternDef.fromNameLength('downbeat', 4));
-    [1, 2, 3, 4].forEach((beat) => {
-      const value = beat === 1 ? 1 : 0;
-      def.addAccentuation(beat, value, value, value);
-    });
+    const def = {
+      name: 'downbeat',
+      length: 4,
+      accentuations: [1, 2, 3, 4].map((beat) => {
+        const value = beat === 1 ? 1 : 0;
+        return { beat, value, transitionFrom: value, transitionTo: value };
+      }),
+    };
     insertDefinition(mpm, 'accentuationPatternDef', def, 'global');
-    requireMap(mpm, 'accentuationPattern', 'global').addAccentuationPattern({
+    insertInstruction(mpm, 'accentuationPattern', 'global', {
       accentuationPatternDefName: 'downbeat',
       date: QUARTER,
       scale: 20,

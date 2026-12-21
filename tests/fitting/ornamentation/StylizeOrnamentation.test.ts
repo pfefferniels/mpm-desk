@@ -7,12 +7,12 @@ import {
   NoteOffShift,
   type OrnamentDraft,
   createMpm,
+  exportMPM,
   fillInAt,
   findInstructionById,
   getDefinitions,
   getInstructions,
   ornamentDraftOf,
-  requireMap,
   setOrnamentDraft,
 } from '../../../src/fitting/instructions/index';
 import {
@@ -53,7 +53,7 @@ const run = (mpm: Mpm) =>
   );
 
 const defNames = (mpm: Mpm) =>
-  getDefinitions(mpm, 'ornamentDef', 'global').map((def) => def.getName());
+  getDefinitions(mpm, 'ornamentDef', 'global').map((def) => def.name);
 
 const ornaments = (mpm: Mpm) => getInstructions(mpm, 'ornament', 'global');
 
@@ -62,33 +62,33 @@ const ornaments = (mpm: Mpm) => getInstructions(mpm, 'ornament', 'global');
  *
  * What MPM lets the instruction say goes through `fillInAt`, which is what the fitters
  * themselves write through; the frame, the ramp and the intensity are `<ornamentDef>` fields with
- * no place on an `<ornament>`, so they are parked on its element for `StylizeOrnamentation` to
- * collect. Both halves are the fixture, and a test that stated only the first would describe an
- * ornament nothing had fitted.
+ * no place on an `<ornament>`, so they are kept in the ornament's draft for `StylizeOrnamentation`
+ * to collect. Both halves are the fixture, and a test that stated only the first would describe
+ * an ornament nothing had fitted.
  */
 const insertOrnament = (
   mpm: Mpm,
   options: InstructionOptions<'ornament'>,
   draft: OrnamentDraft,
 ) => {
-  const map = requireMap(mpm, 'ornament', 'global');
-  const element = fillInAt(map, options, {
-    localName: 'ornament',
-    add: (o) => map.addOrnamentV3(o),
-    read: (i) => map.getOrnamentOptionsOf(i),
-    update: (i, patch) => map.updateOrnamentAt(i, patch),
-  });
-  setOrnamentDraft(element, draft);
-  return element;
+  const ornament = fillInAt(mpm, 'ornament', 'global', options);
+  setOrnamentDraft(mpm, ornament, draft);
+  return ornament;
+};
+
+/** The one `<temporalSpread>` the document is written with. */
+const writtenSpread = (mpm: Mpm) => {
+  const document = new DOMParser().parseFromString(exportMPM(mpm), 'application/xml');
+  return only([...document.getElementsByTagName('temporalSpread')], 'temporalSpread');
 };
 
 /**
  * Give an ornament already in the document a frame of literal `NaN`.
  *
- * No transformer can produce one: `auditInstructions` sweeps the attributes an instruction
- * states and `AbstractTransformer.run` fails the run on a non-finite one, so nothing an ornament
- * *says* survives as NaN. Its draft can, parking being plain attribute writing onto attributes no
- * options type names, so the sweep never looks at them. That is where issue #28's corpus
+ * No transformer can produce one: the document refuses a non-finite number at the write, and
+ * `AbstractTransformer.run` names the transformer that tried, so nothing an ornament *says*
+ * survives as NaN. Its draft can, the draft being no part of the document, so the write never
+ * looks at it. That is where issue #28's corpus
  * ornaments came from, which makes parking `NaN` the faithful fixture rather than a workaround.
  *
  * The branch under test is `StylizeOrnamentation`'s "frame present but not a number", which it
@@ -100,11 +100,11 @@ const spoilFrame = (mpm: Mpm, id: string) => {
   const instruction = findInstructionById(mpm, id);
   if (!instruction) throw new Error(`no ornament #${id} to spoil`);
 
-  const fitted = ornamentDraftOf(instruction.element);
+  const fitted = ornamentDraftOf(mpm, instruction);
   if (fitted.frameStart === undefined || fitted.frameLength === undefined) {
     throw new Error(`ornament #${id} has no frame to spoil`);
   }
-  setOrnamentDraft(instruction.element, { frameStart: NaN, frameLength: NaN });
+  setOrnamentDraft(mpm, instruction, { frameStart: NaN, frameLength: NaN });
 };
 
 describe('an ornament and its definition do not come apart (#28)', () => {
@@ -129,8 +129,8 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     // be read. Stripping those while writing no definition is what left the real corpus
     // with three unresolvable @name.ref in one run.
     expect(defNames(mpm)).toHaveLength(0);
-    expect(ornamentDraftOf(at(ornaments(mpm), 0, 'ornament').element).transitionFrom).toBe(-1);
-    expect(ornamentDraftOf(at(ornaments(mpm), 0, 'ornament').element).transitionTo).toBe(0);
+    expect(ornamentDraftOf(mpm, at(ornaments(mpm), 0, 'ornament')).transitionFrom).toBe(-1);
+    expect(ornamentDraftOf(mpm, at(ornaments(mpm), 0, 'ornament')).transitionTo).toBe(0);
   });
 
   test('an ornament with a ramp and no roll still gets a definition', () => {
@@ -150,13 +150,13 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     // definition carries.
     const defs = getDefinitions(mpm, 'ornamentDef', 'global');
     expect(defs).toHaveLength(1);
-    expect(only(defs, 'ornamentDef').getDynamicsGradient()).not.toBeNull();
-    expect(only(defs, 'ornamentDef').getDynamicsGradient()!.transitionFrom).toBeCloseTo(-1, 10);
-    expect(only(defs, 'ornamentDef').getDynamicsGradient()!.transitionTo).toBeCloseTo(0, 10);
-    expect(only(defs, 'ornamentDef').getTemporalSpread()).toBeNull();
+    expect(only(defs, 'ornamentDef').dynamicsGradient).toBeDefined();
+    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionFrom).toBeCloseTo(-1, 10);
+    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionTo).toBeCloseTo(0, 10);
+    expect(only(defs, 'ornamentDef').temporalSpread).toBeUndefined();
 
     for (const ornament of ornaments(mpm)) {
-      expect(ornament.nameRef).toBe(only(defs, 'ornamentDef').getName());
+      expect(ornament.nameRef).toBe(only(defs, 'ornamentDef').name);
     }
   });
 
@@ -225,8 +225,8 @@ describe('an ornament and its definition do not come apart (#28)', () => {
 
     const defs = getDefinitions(mpm, 'ornamentDef', 'global');
     expect(defs).toHaveLength(1);
-    expect(only(defs, 'ornamentDef').getDynamicsGradient()).not.toBeNull();
-    expect(only(defs, 'ornamentDef').getDynamicsGradient()!.transitionTo).toBe(0);
+    expect(only(defs, 'ornamentDef').dynamicsGradient).toBeDefined();
+    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionTo).toBe(0);
   });
 });
 
@@ -243,12 +243,12 @@ describe('the definition it writes', () => {
 
     run(mpm);
 
-    const def = only(getDefinitions(mpm, 'ornamentDef', 'global'), 'ornamentDef');
-    const spread = def.getXml()!.getChildElements('temporalSpread').get(0);
-    expect(spread.getAttributeValue('frame.offset')).toBe('-40ms');
-    expect(spread.getAttributeValue('frameLength')).toBe('120ms');
-    expect(spread.getAttributeValue('frame.start')).toBeNull();
-    expect(spread.getAttributeValue('time.unit')).toBeNull();
+    only(getDefinitions(mpm, 'ornamentDef', 'global'), 'ornamentDef');
+    const spread = writtenSpread(mpm);
+    expect(spread.getAttribute('frame.offset')).toBe('-40ms');
+    expect(spread.getAttribute('frameLength')).toBe('120ms');
+    expect(spread.getAttribute('frame.start')).toBeNull();
+    expect(spread.getAttribute('time.unit')).toBeNull();
   });
 
   /**
@@ -266,10 +266,10 @@ describe('the definition it writes', () => {
 
     run(mpm);
 
-    const def = only(getDefinitions(mpm, 'ornamentDef', 'global'), 'ornamentDef');
-    const spread = def.getXml()!.getChildElements('temporalSpread').get(0);
-    expect(spread.getAttributeValue('frame.offset')).toBe('0ticks');
-    expect(spread.getAttributeValue('frameLength')).toBe('96ticks');
+    only(getDefinitions(mpm, 'ornamentDef', 'global'), 'ornamentDef');
+    const spread = writtenSpread(mpm);
+    expect(spread.getAttribute('frame.offset')).toBe('0ticks');
+    expect(spread.getAttribute('frameLength')).toBe('96ticks');
   });
 });
 

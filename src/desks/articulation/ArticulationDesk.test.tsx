@@ -11,7 +11,7 @@ import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm, requireMap } from '../../fitting/instructions/index';
+import { createMpm, insertInstruction } from '../../fitting/instructions/index';
 import type { Mpm, Scope } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import { publishedPath } from '../../test/published';
@@ -41,7 +41,7 @@ beforeAll(() => {
 /** An `<articulation>` in one scope, naming one note — what an overlay is drawn from. */
 const articulate = (scope: Scope, note: { 'xml:id': string; date: number }): Mpm => {
     const mpm = createMpm();
-    requireMap(mpm, 'articulation', scope).addArticulation({
+    insertInstruction(mpm, 'articulation', scope, {
         date: note.date,
         noteid: `#${note['xml:id']}`,
         nameRef: 'legato',
@@ -202,7 +202,7 @@ describe('how thick a note is drawn', () => {
         // One level for the whole piece, which the transcription's notes, recorded from 35 to 62,
         // fall on both sides of.
         const mpm = createMpm();
-        requireMap(mpm, 'dynamics', 'global').addDynamics({ date: 0, volume: 50, id: 'd1' });
+        insertInstruction(mpm, 'dynamics', 'global', { date: 0, volume: 50, id: 'd1' });
         const residual = deriveResidual(msm, mpm)!;
         const off = msm.allNotes.map((note) => residual.of(note)!.velocity!);
         // The notes that went missing are there to be drawn.
@@ -242,7 +242,7 @@ describe('what the unit dialog offers', () => {
 
     it('offers all four once a tempo does', () => {
         const mpm = createMpm();
-        requireMap(mpm, 'tempo', 0).addTempo({ date: 0, bpm: 90, beatLength: 0.25, id: 't1' });
+        insertInstruction(mpm, 'tempo', 0, { date: 0, bpm: 90, beatLength: 0.25, id: 't1' });
 
         const desk = renderDesk(0, mpm);
         expect(desk.aspectsOffered()).toEqual({

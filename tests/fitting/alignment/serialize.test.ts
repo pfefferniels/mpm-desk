@@ -19,7 +19,7 @@ const partNumbers = (xml: string) =>
   [...xml.matchAll(/<part [^>]*number="(\d+)"/g)].map((m) => m[1]);
 
 /** Every note that survived serialization, in document order. */
-const noteIds = (xml: string) => [...xml.matchAll(/<note xml:id="(n\d+)"/g)].map((m) => m[1]);
+const noteIds = (xml: string) => [...xml.matchAll(/<note [^>]*xml:id="(n\d+)"/g)].map((m) => m[1]);
 
 describe('Alignment.serialize', () => {
   // Issue #34. The part list was `Array.from(Array(2).keys())` — exactly two, always — so a

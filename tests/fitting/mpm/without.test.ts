@@ -3,15 +3,15 @@ import {
   createMpm,
   exportMPM,
   getInstructions,
-  requireMap,
+  insertInstruction,
   withoutMaps,
 } from '../../../src/fitting/instructions/index';
 
 const populated = () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
-  requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: 64 });
-  requireMap(mpm, 'dynamics', 1).addDynamics({ id: 'd2', date: 720, volume: 90 });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
+  insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 64 });
+  insertInstruction(mpm, 'dynamics', 1, { id: 'd2', date: 720, volume: 90 });
   return mpm;
 };
 

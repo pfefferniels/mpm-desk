@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment'
-import { createMpm, requireMap, type Mpm } from '../../fitting/instructions/index'
+import { createMpm, insertInstruction, type Mpm } from '../../fitting/instructions/index'
 import type { PedalResidual, Residual } from '../../fitting/residual'
 import type { Normalized } from 'espressivo'
 import { CallSelectionProvider } from '../../hooks/CallSelection'
@@ -93,17 +93,16 @@ const placing = (placed: readonly AlignedPedal[]): Residual => {
 /** An MPM carrying one movement per controller named, which is a lane each on the desk. */
 const withMovements = (...controllers: string[]): Mpm => {
     const mpm = createMpm()
-    const map = requireMap(mpm, 'movement', 'global')
 
     controllers.forEach((controller, index) => {
-        map.addMovement({
+        insertInstruction(mpm, 'movement', 'global', {
             id: `${controller}_down`,
             date: index * 720,
             position: 0 as Normalized,
             transitionTo: 1 as Normalized,
             controller,
         })
-        map.addMovement({
+        insertInstruction(mpm, 'movement', 'global', {
             id: `${controller}_held`,
             date: index * 720 + 90,
             position: 1 as Normalized,
@@ -369,9 +368,8 @@ describe('PedalDesk, guiding a press', () => {
     it('starts a press that has no guides from where its movements turn', () => {
         // Down over 90 ticks, held, and up again from 600 to 700: what a trace or a ramp writes.
         const mpm = createMpm()
-        const map = requireMap(mpm, 'movement', 'global')
         const move = (id: string, date: number, position: number, transitionTo?: number) =>
-            map.addMovement({
+            insertInstruction(mpm, 'movement', 'global', {
                 id: `sustain_0_${id}`,
                 date,
                 position: position as Normalized,

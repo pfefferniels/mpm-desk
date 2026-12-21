@@ -78,9 +78,9 @@ test('it describes the roll as an <ornament> in milliseconds around the estimate
   expect(only(arpeggios, 'ornament').noteOrder).toEqual('ascending pitch');
 
   // The frame belongs on the `<temporalSpread>` of a def that does not exist yet, so it is
-  // parked on the element rather than said by the instruction. `StylizeOrnamentation` is what
-  // eventually moves it.
-  const frame = ornamentDraftOf(only(arpeggios, 'ornament').element);
+  // kept as the ornament's draft rather than said by the instruction. `StylizeOrnamentation` is
+  // what eventually moves it.
+  const frame = ornamentDraftOf(mpm, only(arpeggios, 'ornament'));
   expect(frame.frameStart).toEqual(-500);
   expect(frame.frameLength).toEqual(1000);
   expect(frame.frameDomain).toEqual(FrameDomain.Milliseconds);

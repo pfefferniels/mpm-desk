@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Alignment, type AlignedNote } from '../../fitting/alignment';
 import type { CallOutcome } from '../../fitting/fit';
-import { createMpm, requireMap, type Mpm } from '../../fitting/instructions/index';
+import { createMpm, insertInstruction, type Mpm } from '../../fitting/instructions/index';
 import { InsertDynamics } from '../../fitting/transformers/dynamics/InsertDynamics';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -166,10 +166,9 @@ describe('in the viewer', () => {
 describe('the curves', () => {
     it('draws one for each <dynamics> something follows, each known to React by its own key', () => {
         const mpm = createMpm();
-        const map = requireMap(mpm, 'dynamics', 'global');
-        map.addDynamics({ id: 'd1', date: 0, volume: 64, transitionTo: 54 });
-        map.addDynamics({ id: 'd2', date: 1440, volume: 54, transitionTo: 68 });
-        map.addDynamics({ id: 'd3', date: 2160, volume: 68 });
+        insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 64, transitionTo: 54 });
+        insertInstruction(mpm, 'dynamics', 'global', { id: 'd2', date: 1440, volume: 54, transitionTo: 68 });
+        insertInstruction(mpm, 'dynamics', 'global', { id: 'd3', date: 2160, volume: 68 });
 
         const error = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {

@@ -549,9 +549,10 @@ describe('what is never handed over', () => {
             options: { pedal: press!.id },
         });
         const result = run([...published.choice, traced('one'), traced('two')]);
-        expect(twice(result.mpm)).toContain(`${press!.id}_down`);
+        // The document holds an id once, so the second call's write is refused, and said.
+        expect(twice(result.mpm)).toEqual([]);
         expect(result.problems).toEqual([
-            expect.stringMatching(/elements of the MPM share their xml:id/),
+            `InsertPedal wrote ${press!.id}_down, which another call wrote as well: two calls describe the same thing`,
         ]);
         // A remark's line for that press stands behind both, and adds no third.
         const said = run([

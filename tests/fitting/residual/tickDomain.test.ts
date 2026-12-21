@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
-import { createMpm, Mpm, requireMap } from '../../../src/fitting/instructions/index';
+import { createMpm, insertInstruction, type Mpm } from '../../../src/fitting/instructions/index';
 import {
   computeTickTimes,
   emptyTickTimes,
@@ -45,12 +45,12 @@ const fixture = (heldOverTheBoundary = false) =>
 
 const withTempo = () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
   return mpm;
 };
 
 const rubatoAt = (mpm: Mpm, date: number) =>
-  requireMap(mpm, 'rubato', 'global').addRubato({
+  insertInstruction(mpm, 'rubato', 'global', {
     id: `r${date}`,
     date,
     frameLength: FRAME,

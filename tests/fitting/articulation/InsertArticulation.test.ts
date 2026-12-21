@@ -5,7 +5,7 @@ import {
   createMpm,
   getDefinition,
   getInstructions,
-  requireMap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 import { InsertArticulation } from '../../../src/fitting/transformers/index';
 
@@ -66,7 +66,7 @@ const msmFixture = () =>
 /** The tempo the recorded milliseconds above are read against. */
 const atSixtyBpm = () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
   return mpm;
 };
 
@@ -120,7 +120,7 @@ test('the definition holds the mean of the measured aspect', () => {
   const def = getDefinition(mpm, 'articulationDef', 'my-articulation');
   expect(def).not.toBeNull();
   // 360/720 = 0.5 and 1440/720 = 2 → mean 1.25
-  expect(def!.getRelativeDuration()).toBeCloseTo(1.25, 10);
+  expect(def!.relativeDuration).toBeCloseTo(1.25, 10);
 });
 
 // The <style> switch is now checked on every fitted MPM the round-trip suite produces: see

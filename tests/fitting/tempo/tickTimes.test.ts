@@ -3,7 +3,7 @@ import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import {
   type InstructionOptions,
   createMpm,
-  requireMap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 import { computeTickTimes } from '../../../src/fitting/transformers/tempo/tickTimes';
 import { placeTempos, segmentAtMs } from '../../../src/fitting/transformers/tempo/placedTempos';
@@ -67,12 +67,11 @@ const score = () => {
 
 const twoTempi = () => {
   const mpm = createMpm();
-  const tempi = requireMap(mpm, 'tempo', 'global');
   for (const [id, date] of [
     ['t0', 0],
     ['t1', BOUNDARY],
   ] as const) {
-    tempi.addTempo({ id, date, bpm: 60, beatLength: 0.25 });
+    insertInstruction(mpm, 'tempo', 'global', { id, date, bpm: 60, beatLength: 0.25 });
   }
   return mpm;
 };
@@ -169,7 +168,7 @@ describe('every recorded event gets a position', () => {
 describe('the walk reads an instruction the way the renderer resolves it', () => {
   const under = (tempo: Partial<InstructionOptions<'tempo'>>) => {
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 'global').addTempo({
+    insertInstruction(mpm, 'tempo', 'global', {
       id: 't',
       date: 0,
       bpm: 60,

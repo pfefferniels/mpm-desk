@@ -1,17 +1,19 @@
 import { describe, expect, test } from 'vitest';
-import { FrameDomain, NoteOffShift, OrnamentNote, performMsmToData } from 'espressivo';
+import { performMsmToData } from 'espressivo';
 import { Alignment } from '../../../src/fitting/alignment';
 import {
+  FrameDomain,
   type InstructionOptions,
-  Mpm,
+  type Mpm,
+  NoteOffShift,
   type OrnamentDraft,
   type Scope,
   createMpm,
   exportMPM,
   fillInAt,
   getInstructions,
+  insertInstruction,
   ornamentDraftOf,
-  requireMap,
   setOrnamentDraft,
 } from '../../../src/fitting/instructions/index';
 import { TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/TranslatePhysicalTimeToTicks';
@@ -75,7 +77,7 @@ const msmFixture = new Alignment(
 // lives. This transformer no longer touches the score at all.
 test('at 60bpm a recorded onset lands on the tick the beat length implies', () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({
+  insertInstruction(mpm, 'tempo', 'global', {
     id: 'tempo_el',
     bpm: 60,
     beatLength: 0.25,
@@ -116,7 +118,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
   );
 
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({
+  insertInstruction(mpm, 'tempo', 'global', {
     date: 0,
     id: 'tempo_1',
     beatLength: 0.25,
@@ -124,8 +126,8 @@ test('it translates existing physical modifiers into tick modifiers', () => {
   });
 
   // The frame is not an `<ornament>` attribute — it describes the `<temporalSpread>` of the def
-  // the `@name.ref` points at, and until `StylizeOrnamentation` builds that def it is parked on
-  // the element as a draft. So the fixture is written in two halves, the instruction and the
+  // the `@name.ref` points at, and until `StylizeOrnamentation` builds that def it is kept beside
+  // the document as the ornament's draft. So the fixture is written in two halves, the instruction and the
   // draft, which is exactly how `InsertTemporalSpread` writes one.
   const physicalArpeggios: [InstructionOptions<'ornament'>, OrnamentDraft][] = [
     [
@@ -137,17 +139,8 @@ test('it translates existing physical modifiers into tick modifiers', () => {
       { frameStart: -25, frameLength: 50, frameDomain: FrameDomain.Milliseconds },
     ],
   ];
-  const ornaments = requireMap(mpm, 'ornament', 'global');
   for (const [options, draft] of physicalArpeggios) {
-    setOrnamentDraft(
-      fillInAt(ornaments, options, {
-        localName: 'ornament',
-        add: (o) => ornaments.addOrnamentV3(o),
-        read: (i) => ornaments.getOrnamentOptionsOf(i),
-        update: (i, patch) => ornaments.updateOrnamentAt(i, patch),
-      }),
-      draft,
-    );
+    setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', 'global', options), draft);
   }
 
   // Act
@@ -158,7 +151,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
 
   // Assert
   const drafts = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>
-    ornamentDraftOf(arpeggio.element),
+    ornamentDraftOf(mpm, arpeggio),
   );
   expect(drafts.every((draft) => draft.frameDomain === FrameDomain.Ticks)).toBeTruthy();
   expect(drafts.map((d) => d.frameStart)).toEqual([-36, -18]);
@@ -193,13 +186,12 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   /** The first tempo from tick 0, constant or easing off to 40, and the quick one from 1440. */
   const twoTempi = (first: Partial<InstructionOptions<'tempo'>> = {}) => {
     const mpm = createMpm();
-    const tempo = requireMap(mpm, 'tempo', 'global');
-    tempo.addTempo({ id: 'slow', date: 0, bpm: SLOW, beatLength: 0.25, ...first });
-    tempo.addTempo({ id: 'quick', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
+    insertInstruction(mpm, 'tempo', 'global', { id: 'slow', date: 0, bpm: SLOW, beatLength: 0.25, ...first });
+    insertInstruction(mpm, 'tempo', 'global', { id: 'quick', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
     return mpm;
   };
 
-  /** One `<ornament>` with a frame in milliseconds parked on it, as the fitters leave one. */
+  /** One `<ornament>` with a frame in milliseconds kept in its draft, as the fitters leave one. */
   const park = (
     mpm: Mpm,
     options: InstructionOptions<'ornament'>,
@@ -207,28 +199,19 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     length: number,
     scope: Scope = 'global',
   ) => {
-    const map = requireMap(mpm, 'ornament', scope);
-    setOrnamentDraft(
-      fillInAt(map, options, {
-        localName: 'ornament',
-        add: (o) => map.addOrnamentV3(o),
-        read: (i) => map.getOrnamentOptionsOf(i),
-        update: (i, patch) => map.updateOrnamentAt(i, patch),
-      }),
-      {
+    setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', scope, options), {
         frameStart: start,
         frameLength: length,
-        frameDomain: FrameDomain.Milliseconds,
-        noteOffShift: NoteOffShift.Monophonic,
-      },
-    );
+      frameDomain: FrameDomain.Milliseconds,
+      noteOffShift: NoteOffShift.Monophonic,
+    });
   };
 
   /** The chain from the hinge on, and where the renderer then sounds each note, by id. */
   const perform = (msm: Alignment, mpm: Mpm, scope: Scope = 'global') => {
     callTransform(new TranslatePhysicalTimeToTicks(), msm, mpm);
     const drafts = new Map(
-      getInstructions(mpm, 'ornament', scope).map((o) => [o.id, ornamentDraftOf(o.element)]),
+      getInstructions(mpm, 'ornament', scope).map((o) => [o.id, ornamentDraftOf(mpm, o)]),
     );
     (new StylizeOrnamentation() as unknown as { transform(msm: Alignment, mpm: Mpm): void }).transform(
       msm,
@@ -295,7 +278,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
         nameRef: 'neutralArpeggio',
         noteid: '#p',
         noteOrder: '#g #p',
-        notes: [new OrnamentNote('g', { kind: 'midi', value: 74 })],
+        notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 74 } }],
       },
       -600,
       600,
@@ -323,7 +306,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       [{ date: 0, numerator: 4, denominator: 4 }],
     );
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 'global').addTempo({ id: 'late', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
+    insertInstruction(mpm, 'tempo', 'global', { id: 'late', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
     park(mpm, { id: 'roll', date: 0, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, 0, 150);
 
     const { drafts, at } = perform(msm, mpm);
@@ -380,7 +363,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       nameRef: 'neutralArpeggio',
       noteid: '#p',
       noteOrder: '#g #p',
-      notes: [new OrnamentNote('g', { kind: 'midi', value: 74 })],
+      notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 74 } }],
     });
 
     const score = () =>
@@ -401,7 +384,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     // rushes, and would carry a note written that far back further still.
     test('a grace figure in the global map is written where the warp lands it', () => {
       const mpm = twoTempi();
-      requireMap(mpm, 'rubato', 'global').addRubato({ ...rush, date: 2 * QUARTER });
+      insertInstruction(mpm, 'rubato', 'global', { ...rush, date: 2 * QUARTER });
       park(mpm, figure(), -300, 300);
 
       const { drafts, at } = perform(score(), mpm);
@@ -419,8 +402,8 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     // 300 ms in ticks, counted from where the principal sounds.
     test('a grace figure in a part\'s map moves with its principal', () => {
       const mpm = createMpm();
-      requireMap(mpm, 'tempo', 0).addTempo({ id: 'quick', date: 0, bpm: QUICK, beatLength: 0.25 });
-      requireMap(mpm, 'rubato', 0).addRubato({ ...rush, date: 2 * QUARTER });
+      insertInstruction(mpm, 'tempo', 0, { id: 'quick', date: 0, bpm: QUICK, beatLength: 0.25 });
+      insertInstruction(mpm, 'rubato', 0, { ...rush, date: 2 * QUARTER });
       park(mpm, figure(), -300, 300, 0);
 
       const { drafts, at } = perform(score(), mpm, 0);
@@ -446,7 +429,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
         [{ date: 0, numerator: 4, denominator: 4 }],
       );
       const mpm = twoTempi({ transitionTo: 40, meanTempoAt: 0.4 });
-      requireMap(mpm, 'rubato', 'global').addRubato({ ...rush, date: 0 });
+      insertInstruction(mpm, 'rubato', 'global', { ...rush, date: 0 });
       // Two of the chord's three notes are rolled; the third stays on the date and says where
       // the renderer has it.
       park(mpm, { id: 'roll', date: QUARTER, nameRef: 'neutralArpeggio', noteOrder: '#low #top' }, -100, 200);

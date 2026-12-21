@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { SilentOrnaments } from './SilentOrnaments';
-import { createMpm, requireMap } from '../fitting/instructions/index';
+import { createMpm, insertInstruction } from '../fitting/instructions/index';
 
 /**
  * A document with `count` ornaments as the fitters leave them: `neutralArpeggio` is the
@@ -10,9 +10,12 @@ import { createMpm, requireMap } from '../fitting/instructions/index';
  */
 const withOrnaments = (count: number) => {
     const mpm = createMpm();
-    const map = requireMap(mpm, 'ornament', 'global');
     Array.from({ length: count }, (_, index) =>
-        map.addOrnamentV3({ date: index * 720, nameRef: 'neutralArpeggio' }),
+        insertInstruction(mpm, 'ornament', 'global', {
+            id: `ornament_${String(index)}`,
+            date: index * 720,
+            nameRef: 'neutralArpeggio',
+        }),
     );
     return mpm;
 };

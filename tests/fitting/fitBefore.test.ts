@@ -3,8 +3,8 @@ import { Alignment } from '../../src/fitting/alignment';
 import { runFit } from '../../src/fitting/fit';
 import {
   getInstructions,
+  type Mpm,
   ornamentDraftOf,
-  parseMPM,
 } from '../../src/fitting/instructions/index';
 import type { WorkFile } from '../../src/model/Work';
 import { only } from '../support/at';
@@ -74,10 +74,10 @@ const work: WorkFile = {
   ],
 };
 
-const frameOf = (xml: string | undefined) => {
-  if (xml === undefined) throw new Error('nothing was kept');
-  const ornament = only(getInstructions(parseMPM(xml), 'ornament', 'global'), 'ornament');
-  return ornamentDraftOf(ornament.element);
+const frameOf = (mpm: Mpm | undefined) => {
+  if (mpm === undefined) throw new Error('nothing was kept');
+  const ornament = only(getInstructions(mpm, 'ornament', 'global'), 'ornament');
+  return ornamentDraftOf(mpm, ornament);
 };
 
 describe('the document as a call found it', () => {
@@ -88,7 +88,7 @@ describe('the document as a call found it', () => {
       frameStart: -500,
       frameLength: 1000,
     });
-    expect(frameOf(result.mpm)).toEqual({});
+    expect(frameOf(result.document)).toEqual({});
   });
 
   test('is kept only for a call the chain holds, and only when asked for', () => {

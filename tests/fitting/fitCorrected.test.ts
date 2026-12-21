@@ -118,7 +118,7 @@ describe('the recording as the choice left it', () => {
       ...work,
       provenance: [
         ...work.provenance.filter((call) => call.id === 'louder'),
-        { id: 'tempo', name: 'InsertTempo', options: { scope: 'global', beatLength: 0.25 } },
+        { id: 'tempo', name: 'InsertTempo', options: { scope: 'global', from: 0, to: 720, bpm: 60, beatLength: 0.25 } },
       ],
     };
     const { chosen, corrected } = runFit(tempo, rolledChord());

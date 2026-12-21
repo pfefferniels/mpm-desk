@@ -7,7 +7,7 @@
  * closes the door on a map that is already there.
  */
 import { describe, expect, it } from 'vitest';
-import { createMpm, requireMap } from '../fitting/instructions/index';
+import { createMpm, insertInstruction } from '../fitting/instructions/index';
 import type { Mpm, Scope } from '../fitting/instructions/index';
 import { lockedScopes, type PartOption } from './scopeLock';
 
@@ -20,7 +20,7 @@ const PARTS: PartOption[] = [
 const withTempoIn = (...scopes: Scope[]): Mpm => {
     const mpm = createMpm();
     for (const scope of scopes)
-        requireMap(mpm, 'tempo', scope).addTempo({
+        insertInstruction(mpm, 'tempo', scope, {
             id: `tempo_${String(scope)}`,
             date: 0,
             bpm: 120,

@@ -11,7 +11,7 @@ import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm, requireMap } from '../../fitting/instructions/index';
+import { createMpm, insertInstruction } from '../../fitting/instructions/index';
 import type { Mpm } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import type { Scope } from '../../fitting/instructions/index';
@@ -271,7 +271,7 @@ describe('the boxes the metre adds', () => {
 
 const withOneTempo = () => {
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 0).addTempo({ date: 0, bpm: 90, beatLength: 0.25, id: 't1' });
+    insertInstruction(mpm, 'tempo', 0, { date: 0, bpm: 90, beatLength: 0.25, id: 't1' });
     return mpm;
 };
 
@@ -321,7 +321,7 @@ describe('a written curve', () => {
     /** Two written curves, so that what is each curve's and what is the skyline's can be told apart. */
     const withTwoTempos = () => {
         const mpm = withOneTempo();
-        requireMap(mpm, 'tempo', 0).addTempo({
+        insertInstruction(mpm, 'tempo', 0, {
             date: 720,
             bpm: 90,
             transitionTo: 120,
@@ -451,7 +451,7 @@ describe('inserting the drawn curves', () => {
     /** The fit the click asks for: the drawn curve, as the chain writes it. */
     const withTheDrawnTempo = () => {
         const mpm = withOneTempo();
-        requireMap(mpm, 'tempo', 0).addTempo({
+        insertInstruction(mpm, 'tempo', 0, {
             date: 720,
             bpm: 90,
             transitionTo: 120,
@@ -514,9 +514,8 @@ describe('the desk in the viewer', () => {
         // onto a part to read one hand alone. Drawn off that part's own map, the skyline would
         // carry no curve at all.
         const mpm = createMpm();
-        const global = requireMap(mpm, 'tempo', 'global');
-        global.addTempo({ date: 0, bpm: 60, beatLength: 0.25, id: 'g0' });
-        global.addTempo({ date: 720, bpm: 60, beatLength: 0.25, id: 'g1' });
+        insertInstruction(mpm, 'tempo', 'global', { date: 0, bpm: 60, beatLength: 0.25, id: 'g0' });
+        insertInstruction(mpm, 'tempo', 'global', { date: 720, bpm: 60, beatLength: 0.25, id: 'g1' });
         const inherited = renderDesk(1, {}, mpm, viewer);
         const lines = document.querySelectorAll('g.tempoLine polyline:not(.tempoLineHit)');
         expect(lines).toHaveLength(2);
@@ -527,9 +526,8 @@ describe('the desk in the viewer', () => {
         inherited.dispose();
 
         // A part that has a map of its own performs that alone, so the global curve goes.
-        const own = requireMap(mpm, 'tempo', 0);
-        own.addTempo({ date: 0, bpm: 90, beatLength: 0.25, id: 'p0' });
-        own.addTempo({ date: 1440, bpm: 100, beatLength: 0.25, id: 'p1' });
+        insertInstruction(mpm, 'tempo', 0, { date: 0, bpm: 90, beatLength: 0.25, id: 'p0' });
+        insertInstruction(mpm, 'tempo', 0, { date: 1440, bpm: 100, beatLength: 0.25, id: 'p1' });
         const shadowed = renderDesk(0, {}, mpm, viewer);
         expect(document.querySelectorAll('g.tempoLine')).toHaveLength(2);
         shadowed.dispose();

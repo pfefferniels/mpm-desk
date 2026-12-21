@@ -4,7 +4,7 @@ import {
   type Mpm,
   createMpm,
   getInstructions,
-  requireMap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 import { deriveResidual } from '../../../src/fitting/residual';
 import {
@@ -37,7 +37,7 @@ const fixture = () =>
 
 const withTempo = () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
   return mpm;
 };
 
@@ -84,7 +84,7 @@ describe('deriveResidual, velocity', () => {
 
   test('measures against the curve once there is one', () => {
     const mpm = withTempo();
-    requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: 80 });
+    insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 80 });
 
     const derived = deriveResidual(fixture(), mpm);
     expect(derived.notes.map((n) => n.velocity)).toEqual([20, 20, 0]);
@@ -94,7 +94,7 @@ describe('deriveResidual, velocity', () => {
   // dimension out and what comes back is what the rest of the MPM leaves for you.
   test('without holds a dimension out of the measurement', () => {
     const mpm = withTempo();
-    requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: 80 });
+    insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 80 });
 
     const withDynamics = deriveResidual(fixture(), mpm);
     const withoutDynamics = deriveResidual(fixture(), mpm, { without: ['dynamics'] });

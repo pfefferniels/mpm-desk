@@ -8,14 +8,13 @@ import type { Call } from '../../model/Work';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
-import { NoteOffShift, OrnamentNote } from 'espressivo';
 import {
     createMpm,
     ensureDefaultStyle,
     insertDefinition,
+    insertInstruction,
     type Mpm,
-    OrnamentDef,
-    requireMap,
+    NoteOffShift,
     type Scope,
 } from '../../fitting/instructions/index';
 import { InsertTemporalSpread } from '../../fitting/transformers/ornamentation/InsertTemporalSpread';
@@ -257,16 +256,33 @@ describe('what the desk plots', () => {
 describe('the spreads it draws as written', () => {
     /** A definition holding one frame in ticks, as a stylized ornament's does. */
     const framed = (mpm: Mpm, name: string, offset: number, length: number) => {
-        const built = OrnamentDef.createOrnamentDef(name);
-        if (!built.ok) throw new Error(`no definition can be named ${name}`);
-        built.value.setTemporalSpreadFrame(
-            { value: offset, domain: 'ticks' },
-            { value: length, domain: 'ticks' },
-            1,
-            NoteOffShift.Monophonic,
+        insertDefinition(
+            mpm,
+            'ornamentDef',
+            {
+                name,
+                temporalSpread: {
+                    format: 'v3',
+                    frameOffset: { value: offset, domain: 'ticks' },
+                    frameLength: { value: length, domain: 'ticks' },
+                    intensity: 1,
+                    noteOffShift: NoteOffShift.Monophonic,
+                },
+            },
+            'global',
         );
-        insertDefinition(mpm, 'ornamentDef', built.value, 'global');
     };
+
+    /** The grace figure before `d`, written as `graceSpread` writes one. */
+    const figure = (mpm: Mpm) =>
+        insertInstruction(mpm, 'ornament', 'global', {
+            id: 'grace_gg',
+            date: 720,
+            nameRef: 'figure',
+            noteid: '#d',
+            noteOrder: '#g1 #d',
+            notes: [{ id: 'g1', pitchSpec: { kind: 'midi', value: 67 } }],
+        });
 
     /** The chord at tick 720 with its roll written, and the grace figure before its `d`. */
     const stylized = () => {
@@ -274,16 +290,13 @@ describe('the spreads it draws as written', () => {
         framed(mpm, 'roll', -60, 120);
         framed(mpm, 'figure', -300, 300);
         ensureDefaultStyle(mpm, 'ornament', 'global');
-        const map = requireMap(mpm, 'ornament', 'global');
-        map.addOrnamentV3({ id: 'ornament_720', date: 720, nameRef: 'roll', noteOrder: 'ascending pitch' });
-        map.addOrnamentV3({
-            id: 'grace_gg',
+        insertInstruction(mpm, 'ornament', 'global', {
+            id: 'ornament_720',
             date: 720,
-            nameRef: 'figure',
-            noteid: '#d',
-            noteOrder: '#g1 #d',
-            notes: [new OrnamentNote('g1', { kind: 'midi', value: 67 })],
+            nameRef: 'roll',
+            noteOrder: 'ascending pitch',
         });
+        figure(mpm);
         return mpm;
     };
 
@@ -336,14 +349,7 @@ describe('the spreads it draws as written', () => {
         const mpm = createMpm();
         framed(mpm, 'figure', -300, 300);
         ensureDefaultStyle(mpm, 'ornament', 'global');
-        requireMap(mpm, 'ornament', 'global').addOrnamentV3({
-            id: 'grace_gg',
-            date: 720,
-            nameRef: 'figure',
-            noteid: '#d',
-            noteOrder: '#g1 #d',
-            notes: [new OrnamentNote('g1', { kind: 'midi', value: 67 })],
-        });
+        figure(mpm);
         const desk = mount('global', { mpm, msm: withGraces() });
 
         act(() => {

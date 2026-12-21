@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
-import { createMpm, requireMap } from '../../../src/fitting/instructions/index';
+import { createMpm, insertInstruction } from '../../../src/fitting/instructions/index';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { MakeChoice } from '../../../src/fitting/transformers/choice/MakeChoice';
 import { runFit } from '../../../src/fitting/fit';
@@ -46,7 +46,7 @@ const twoTakes = () =>
 
 const withTempo = () => {
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
   return mpm;
 };
 

@@ -1,20 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import {
-  AccentuationPatternDef,
   createMpm,
   type InstructionOptions,
   insertDefinition,
+  insertInstruction,
   instructionsEffectiveAtDate,
-  requireMap,
-  unwrap,
 } from '../../../src/fitting/instructions/index';
 import { PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
 import { only } from '../../support/at';
 
 const withTempo = (...tempos: InstructionOptions<'tempo'>[]) => {
   const mpm = createMpm();
-  const map = requireMap(mpm, 'tempo', 'global');
-  for (const tempo of tempos) map.addTempo(tempo);
+  for (const tempo of tempos) insertInstruction(mpm, 'tempo', 'global', tempo);
   return mpm;
 };
 
@@ -27,7 +24,7 @@ const tempo = (date: number, bpm: number): InstructionOptions<'tempo'> => ({
 
 const withRubato = (over: Partial<InstructionOptions<'rubato'>> = {}) => {
   const mpm = createMpm();
-  requireMap(mpm, 'rubato', 'global').addRubato({
+  insertInstruction(mpm, 'rubato', 'global', {
     id: 'rubato_0',
     date: 0,
     frameLength: 720,
@@ -92,10 +89,17 @@ describe('instructionsEffectiveAtDate', () => {
 describe("an accentuation pattern's span", () => {
   const withPattern = (length: number) => {
     const mpm = createMpm();
-    const def = unwrap(AccentuationPatternDef.fromNameLength('downbeat', length));
-    def.addAccentuation(1, 1, 1, 0);
-    insertDefinition(mpm, 'accentuationPatternDef', def, 'global');
-    requireMap(mpm, 'accentuationPattern', 'global').addAccentuationPattern({
+    insertDefinition(
+      mpm,
+      'accentuationPatternDef',
+      {
+        name: 'downbeat',
+        length,
+        accentuations: [{ beat: 1, value: 1, transitionFrom: 1, transitionTo: 0 }],
+      },
+      'global',
+    );
+    insertInstruction(mpm, 'accentuationPattern', 'global', {
       id: 'accentuationPattern_0',
       date: 0,
       accentuationPatternDefName: 'downbeat',

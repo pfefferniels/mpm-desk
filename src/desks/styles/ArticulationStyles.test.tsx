@@ -10,7 +10,7 @@ import {
     createMpm,
     ensureDefaultStyle,
     insertDefinition,
-    requireMap,
+    insertInstruction,
 } from '../../fitting/instructions/index';
 import type { Mpm, Scope } from '../../fitting/instructions/index';
 import {
@@ -36,7 +36,7 @@ const articulate = (
     const name = `def_${key}`;
     insertDefinition(mpm, 'articulationDef', makeArticulationDef(name, modifiers), scope);
     ensureDefaultStyle(mpm, 'articulation', scope);
-    requireMap(mpm, 'articulation', scope).addArticulation({
+    insertInstruction(mpm, 'articulation', scope, {
         date: 0,
         noteid: `#n_${key}`,
         nameRef: name,

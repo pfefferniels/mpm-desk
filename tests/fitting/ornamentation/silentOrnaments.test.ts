@@ -10,7 +10,6 @@ import {
   createMpm,
   fillInAt,
   findInstructionById,
-  requireMap,
   setOrnamentDraft,
   silentOrnaments,
 } from '../../../src/fitting/instructions/index';
@@ -43,22 +42,16 @@ const stylize = (mpm: Mpm) =>
     mpm,
   );
 
-/** An `<ornament>` as the fitters leave one: the placeholder reference, the values parked. */
+/** An `<ornament>` as the fitters leave one: the placeholder reference, the values kept as its draft. */
 const insertOrnament = (
   mpm: Mpm,
   scope: Scope,
   options: InstructionOptions<'ornament'>,
   draft: OrnamentDraft,
 ) => {
-  const map = requireMap(mpm, 'ornament', scope);
-  const element = fillInAt(map, options, {
-    localName: 'ornament',
-    add: (o) => map.addOrnamentV3(o),
-    read: (i) => map.getOrnamentOptionsOf(i),
-    update: (i, patch) => map.updateOrnamentAt(i, patch),
-  });
-  setOrnamentDraft(element, draft);
-  return element;
+  const ornament = fillInAt(mpm, 'ornament', scope, options);
+  setOrnamentDraft(mpm, ornament, draft);
+  return ornament;
 };
 
 const roll = {
@@ -95,7 +88,7 @@ describe('the ornaments the renderer passes over', () => {
     // definition, so it keeps the placeholder and remains unheard.
     const unusable = findInstructionById(mpm, 'unusable');
     if (!unusable) throw new Error('no ornament #unusable to spoil');
-    setOrnamentDraft(unusable.element, { frameStart: NaN, frameLength: NaN });
+    setOrnamentDraft(mpm, unusable, { frameStart: NaN, frameLength: NaN });
 
     stylize(mpm);
 

@@ -10,9 +10,9 @@ import {
   createMpm,
   fillInAt,
   FrameDomain,
+  insertInstruction,
   type InstructionOptions,
   type Mpm,
-  requireMap,
   setOrnamentDraft,
 } from '../../fitting/instructions/index';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
@@ -20,7 +20,6 @@ import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import type { Call } from '../../model/Work';
 import { OrnamentationStyles } from './OrnamentationStyles';
-import { OrnamentNote } from 'espressivo';
 import { GRACE_COLOUR } from '../arpeggiation/graceFigures';
 
 interface DeskOptions {
@@ -68,13 +67,12 @@ const renderDesk = ({ editable = true, calls = [], mpm = createMpm(), found }: D
 };
 
 /**
- * Rolled chords as the fitters leave them: an `<ornament>` per chord, the frame parked on its
- * element for the style call to collect. Two with one frame, which share a definition at any
- * tolerance, and a third far from both.
+ * Rolled chords as the fitters leave them: an `<ornament>` per chord, the frame kept in its draft
+ * for the style call to collect. Two with one frame, which share a definition at any tolerance,
+ * and a third far from both.
  */
-const fitted = (frameDomain = FrameDomain.Ticks) => {
+const fitted = (frameDomain: FrameDomain = FrameDomain.Ticks) => {
     const mpm = createMpm();
-    const map = requireMap(mpm, 'ornament', 'global');
     [
         { date: 0, frameStart: -90, frameLength: 90 },
         { date: 720, frameStart: -90, frameLength: 90 },
@@ -86,13 +84,8 @@ const fitted = (frameDomain = FrameDomain.Ticks) => {
             nameRef: 'neutralArpeggio',
             scale: 0,
         };
-        const element = fillInAt(map, options, {
-            localName: 'ornament',
-            add: (o) => map.addOrnamentV3(o),
-            read: (i) => map.getOrnamentOptionsOf(i),
-            update: (i, patch) => map.updateOrnamentAt(i, patch),
-        });
-        setOrnamentDraft(element, { ...frame, frameDomain });
+        const ornament = fillInAt(mpm, 'ornament', 'global', options);
+        setOrnamentDraft(mpm, ornament, { ...frame, frameDomain });
     });
     return mpm;
 };
@@ -158,19 +151,15 @@ describe('the plot', () => {
     // one. The ring is what says which kind of ornament a point is; the fill stays the cluster's.
     it('rings a grace figure in its own colour, among the rolls it is clustered with', () => {
         const mpm = fitted();
-        const map = requireMap(mpm, 'ornament', 'global');
-        const element = map.getElement(
-            map.addOrnamentV3({
-                id: 'grace_gg',
-                date: 2160,
-                nameRef: 'neutralArpeggio',
-                noteid: '#p',
-                noteOrder: '#g #p',
-                notes: [new OrnamentNote('g', { kind: 'midi', value: 67 })],
-            }),
-        );
-        if (!element) throw new Error('the ornament was not written');
-        setOrnamentDraft(element, { frameStart: -90, frameLength: 90, frameDomain: FrameDomain.Ticks });
+        const ornament = insertInstruction(mpm, 'ornament', 'global', {
+            id: 'grace_gg',
+            date: 2160,
+            nameRef: 'neutralArpeggio',
+            noteid: '#p',
+            noteOrder: '#g #p',
+            notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 67 } }],
+        });
+        setOrnamentDraft(mpm, ornament, { frameStart: -90, frameLength: 90, frameDomain: FrameDomain.Ticks });
 
         const { points } = renderDesk({ mpm });
 

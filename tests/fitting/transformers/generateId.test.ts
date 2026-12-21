@@ -2,8 +2,8 @@ import { describe, expect, test } from 'vitest';
 import {
   createMpm,
   type InstructionOptions,
-  Mpm,
-  requireMap,
+  insertInstruction,
+  type Mpm,
 } from '../../../src/fitting/instructions/index';
 import { generateId } from '../../../src/fitting/transformers/Transformer';
 
@@ -14,8 +14,7 @@ const tempo = (date: number, id: string): InstructionOptions<'tempo'> => ({
   beatLength: 0.25,
 });
 
-const addTempo = (mpm: Mpm, id: string) =>
-  requireMap(mpm, 'tempo', 'global').addTempo(tempo(0, id));
+const addTempo = (mpm: Mpm, id: string) => insertInstruction(mpm, 'tempo', 'global', tempo(0, id));
 
 const withTempos = (...ids: string[]) => {
   const mpm = createMpm();
@@ -70,7 +69,7 @@ describe('generateId', () => {
     // The scan is over the whole document, not over one part: an id is only unique if it is
     // unique everywhere the MPM writer can name it.
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 0).addTempo(tempo(0, 'tempo_0'));
+    insertInstruction(mpm, 'tempo', 0, tempo(0, 'tempo_0'));
 
     expect(generateId('tempo', 0, mpm)).toBe('tempo_0_1');
   });

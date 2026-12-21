@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import { ProcessVoices } from '../../../src/fitting/transformers/voices/index';
-import { createMpm, getInstructions } from '../../../src/fitting/instructions/index';
+import { createMpm, getInstructions, performanceOf } from '../../../src/fitting/instructions/index';
 
 const note = (
   id: string,
@@ -177,10 +177,11 @@ describe('ProcessVoices', () => {
       moves: [],
     }).run(msm, mpm);
 
-    const performance = mpm.getPerformance(0);
-    expect(performance?.getPart(1)?.getName()).toBe('melody');
-    expect(performance?.getPart(2)?.getName()).toBe('accompaniment');
-    expect(performance?.getPart(4)).toBeNull();
+    const part = (number: number) =>
+      performanceOf(mpm.record)?.parts.find((candidate) => candidate.number === number);
+    expect(part(1)?.name).toBe('melody');
+    expect(part(2)?.name).toBe('accompaniment');
+    expect(part(4)).toBeUndefined();
   });
 
   test('is answerable for nothing: it writes no instruction', () => {
@@ -191,8 +192,8 @@ describe('ProcessVoices', () => {
       moves: [],
     });
 
-    // `run` throws on an instruction without an `xml:id` or with a non-finite attribute, so a
-    // named part reaching the audit is what this exercises as much as the emptiness.
+    // `run` diffs every instruction before and after, so a named part — a write to the
+    // document that adds no instruction — is what this exercises as much as the emptiness.
     call.run(msm, mpm);
 
     expect(call.created).toEqual([]);

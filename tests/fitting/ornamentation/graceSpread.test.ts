@@ -15,6 +15,7 @@ import {
   getInstructions,
   ornamentDraftOf,
   silentOrnaments,
+  spreadFrameOf,
 } from '../../../src/fitting/instructions/index';
 import {
   InsertDynamicsGradient,
@@ -116,22 +117,17 @@ const callTransform = (transformer: { name: string }, msm: Alignment, mpm: Mpm) 
 
 /**
  * The figure written for a principal: its ornament, and the frame measured for it, which is
- * parked on the element as a draft until the chain has stylized it.
+ * kept as the ornament's draft until the chain has stylized it.
  */
 const figure = (mpm: Mpm, principal: string) => {
   const ornament = only(
-    getInstructions(mpm, 'ornament', 'global').filter(
-      (o) => o.element.getAttributeValue('noteid') === `#${principal}`,
-    ),
+    getInstructions(mpm, 'ornament', 'global').filter((o) => o.noteid === `#${principal}`),
     'grace ornament',
   );
-  const draft = ornamentDraftOf(ornament.element);
+  const draft = ornamentDraftOf(mpm, ornament);
   return {
     ornament,
-    pool: ornament.element
-      .getChildElements()
-      .toArray()
-      .map((n) => [n.getAttributeValue('id', 'http://www.w3.org/XML/1998/namespace'), n.getAttributeValue('midi.pitch')]),
+    pool: (ornament.notes ?? []).map((n) => [n.id, n.pitchSpec]),
     frame: {
       start: draft.frameStart,
       length: draft.frameLength,
@@ -157,8 +153,8 @@ describe('an untied group', () => {
     expect(ornament.date).toBe(720);
     expect(ornament.noteOrder).toBe('#g1 #g2 #p');
     expect(pool).toEqual([
-      ['g1', '74'],
-      ['g2', '76'],
+      ['g1', { kind: 'midi', value: 74 }],
+      ['g2', { kind: 'midi', value: 76 }],
     ]);
     // In milliseconds, from the principal's date: the first grace 300 ms ahead, the principal on it.
     expect(frame).toMatchObject({ start: -300, length: 300, domain: 'milliseconds', shift: 'monophonic' });
@@ -175,9 +171,9 @@ describe('an untied group', () => {
     callTransform(new StylizeOrnamentation(), msm(), mpm);
     const { ornament } = figure(mpm, 'p');
     expect(silentOrnaments(mpm)).toEqual([]);
-    expect(ornamentDraftOf(ornament.element)).toEqual({});
-    const spread = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.getTemporalSpread();
-    expect(spread?.getFrame()).toEqual({
+    expect(ornamentDraftOf(mpm, ornament)).toEqual({});
+    const spread = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.temporalSpread;
+    expect(spread && spreadFrameOf(spread)).toEqual({
       offset: { value: -300, domain: 'milliseconds' },
       length: { value: 300, domain: 'milliseconds' },
     });
@@ -253,7 +249,7 @@ describe('a group tied into its principal', () => {
     callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
     const { ornament, pool, frame } = figure(mpm, 'f3');
     expect(ornament.noteOrder).toBe('#bb #f3');
-    expect(pool).toEqual([['bb', '46']]);
+    expect(pool).toEqual([['bb', { kind: 'midi', value: 46 }]]);
     expect(frame).toMatchObject({ start: -350, length: 110 });
   });
 
@@ -315,10 +311,10 @@ describe('which groups a call writes', () => {
 });
 
 describe('how loud a figure is', () => {
-  /** The `@scale` and the gradient a figure was fitted, still parked on its element. */
+  /** The `@scale` and the gradient a figure was fitted, still kept as its draft. */
   const loudness = (mpm: Mpm, principal: string) => {
     const { ornament } = figure(mpm, principal);
-    const { transitionFrom, transitionTo } = ornamentDraftOf(ornament.element);
+    const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, ornament);
     return { scale: ornament.scale, from: transitionFrom, to: transitionTo };
   };
   const spreadGraces = (msm: Alignment, mpm: Mpm) =>
@@ -402,7 +398,7 @@ describe('how loud a figure is', () => {
 
     const { ornament } = figure(mpm, 'p');
     expect(ornament.scale).toBe(20);
-    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.getDynamicsGradient();
+    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.dynamicsGradient;
     expect([gradient?.transitionFrom, gradient?.transitionTo]).toEqual([-1, 0]);
   });
 });

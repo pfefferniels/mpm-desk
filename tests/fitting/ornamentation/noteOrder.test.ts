@@ -214,7 +214,7 @@ describe('the ornament states the sequence its ramp was measured along', () => {
  * The end of the argument: what espressivo does with the document, rather than what it says.
  *
  * `StylizeOrnamentation` has to run, because the ramp lives on the `<ornamentDef>` the ornament
- * comes to name and is parked on the element until then — an ornament pointing at
+ * comes to name and is kept in the ornament's draft until then — an ornament pointing at
  * `neutralArpeggio` is one the renderer skips.
  */
 describe('the performed ramp follows the roll', () => {

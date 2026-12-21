@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { createMpm, requireMap } from '../../../src/fitting/instructions/index';
+import { createMpm, insertInstruction } from '../../../src/fitting/instructions/index';
 import {
   calculateRubatoOnDate,
   type RubatoFrame,
@@ -73,7 +73,7 @@ describe('the warp a scope performs', () => {
   /** One frame of a quarter that rushes, from tick 720, and nothing either side of it. */
   const document = () => {
     const mpm = createMpm();
-    requireMap(mpm, 'rubato', 'global').addRubato({
+    insertInstruction(mpm, 'rubato', 'global', {
       id: 'rush',
       date: 720,
       frameLength: 720,
@@ -106,7 +106,7 @@ describe('the warp a scope performs', () => {
   // one on to have it there. The nearest the rubato allows is the start of the frame.
   test('answers the end of the frame for a position the rubato puts no note at', () => {
     const mpm = createMpm();
-    requireMap(mpm, 'rubato', 'global').addRubato({
+    insertInstruction(mpm, 'rubato', 'global', {
       id: 'late',
       date: 720,
       frameLength: 720,
@@ -123,7 +123,7 @@ describe('the warp a scope performs', () => {
   // The renderer's rule: a part's own map where it has one, the global one where it has none.
   test('is a part\'s own rubato where it has one, and the global one where it has none', () => {
     const mpm = document();
-    requireMap(mpm, 'rubato', 1).addRubato({
+    insertInstruction(mpm, 'rubato', 1, {
       id: 'drag',
       date: 720,
       frameLength: 720,

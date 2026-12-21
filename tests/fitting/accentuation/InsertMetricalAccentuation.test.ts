@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import {
   Mpm,
+  accentuationTuplesOf,
   createMpm,
   getDefinitions,
   getInstructions,
-  requireMap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 import { InsertMetricalAccentuation } from '../../../src/fitting/transformers/accentuation/index';
 import { PULSES_PER_QUARTER, PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
@@ -78,8 +79,8 @@ const fixture = (scales: number[], { closingDownbeat = true } = {}) => {
   const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
 
   const mpm = createMpm();
-  requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
-  requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: VOLUME });
+  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
+  insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: VOLUME });
 
   return { msm, mpm };
 };
@@ -126,9 +127,9 @@ describe('the fixture drives the loop it claims to', () => {
     // Each accentuation is espressivo's `[beat, value, transition.from, transition.to]`
     // tuple, so the first two slots are what the shape is read out of.
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
-      (d) => d.getName() === 'metre',
+      (d) => d.name === 'metre',
     )!;
-    const accentuations = def.getAllAccentuations().map((a) => a.key);
+    const accentuations = accentuationTuplesOf(def);
     expect(accentuations.map(([beat]) => beat)).toEqual([1, 2, 3, 4]);
     expect(accentuations.map(([, value]) => value)).toEqual(SHAPE);
   });
@@ -180,8 +181,8 @@ describe('a cell that starts mid-cycle', () => {
 
     const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
-    requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: VOLUME });
+    insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
+    insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: VOLUME });
     return { msm, mpm };
   };
 
@@ -203,9 +204,9 @@ describe('a cell that starts mid-cycle', () => {
     (transformer as unknown as Transformable).transform(msm, mpm);
 
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
-      (d) => d.getName() === 'hemiola',
+      (d) => d.name === 'hemiola',
     )!;
-    const accentuations = def.getAllAccentuations().map((a) => a.key);
+    const accentuations = accentuationTuplesOf(def);
 
     // Ascending, which is the order `getAccentuationAt` walks — and not the order the samples
     // were taken in: the cell opens on 1.5 and wraps to 1 at its last sample.
@@ -315,7 +316,7 @@ describe('the closing neutral marks the end of the last accepted cell', () => {
 
     // A second accentuation desk starting at bar 4 — the ordinary shape of two adjacent
     // desks, and what makes this exit reachable on a piece that does not end flush.
-    requireMap(mpm, 'accentuationPattern', 'global').addAccentuationPattern({
+    insertInstruction(mpm, 'accentuationPattern', 'global', {
       id: 'next_desk',
       accentuationPatternDefName: 'other',
       date: 12 * PULSES_PER_QUARTER,
@@ -334,7 +335,7 @@ describe('the closing neutral marks the end of the last accepted cell', () => {
     // Note what this no longer covers. The neutral is due at 12 quarters, which is the date
     // the next desk already occupies. The write this replaces merged the two: the desk
     // carried a `@name.ref` and a `@scale` already, so the neutral's were dropped and no
-    // second element ever appeared. `addAccentuationPattern` appends instead, so the map now
+    // second element ever appeared. `insertInstruction` appends instead, so the map now
     // holds the desk *and* a neutral at that date, the neutral last. The assertions below
     // still hold — they ask about dates strictly before 12 quarters, and about the desk
     // element itself — but they do not see the neutral sitting on top of it.
@@ -374,8 +375,8 @@ describe('a beat grid that is not a power of two', () => {
 
     const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 'global').addTempo({ id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
-    requireMap(mpm, 'dynamics', 'global').addDynamics({ id: 'd1', date: 0, volume: VOLUME });
+    insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
+    insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: VOLUME });
     return { msm, mpm };
   };
 
@@ -396,7 +397,7 @@ describe('a beat grid that is not a power of two', () => {
     (transformer as unknown as Transformable).transform(msm, mpm);
 
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
-      (d) => d.getName() === 'triplets',
+      (d) => d.name === 'triplets',
     )!;
 
     // Seven samples, and an accentuation for every one but the last — which only names where
@@ -408,7 +409,7 @@ describe('a beat grid that is not a power of two', () => {
     // `===`, so a def written from `4 · index · beatLength + 1` instead can miss its own
     // accentuation by an ulp and interpolate where it should have hit.
     const beatTicks = PULSES_PER_WHOLE / 4;
-    const beats = def.getAllAccentuations().map(({ key: [beat] }) => beat);
+    const beats = accentuationTuplesOf(def).map(([beat]) => beat);
     expect(beats).toHaveLength(6);
     expect(beats).toEqual(
       [0, 1, 2, 3, 4, 5].map(
