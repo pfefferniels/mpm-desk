@@ -83,22 +83,11 @@ export const Board = ({
     const { activeCallIds, setActiveCallIds, toggleActiveCall, focusCall } = useCallSelection();
     const zoom = useSymbolicZoom();
 
-    const ground = useMemo(() => groundOf(notes), [notes]);
+    const ground = groundOf(notes);
     const byId = useMemo(() => new Map(calls.map((call) => [call.id, call])), [calls]);
-    const madeByHand = useMemo(() => new Set(byHand(calls).map((call) => call.id)), [calls]);
+    const madeByHand = new Set(byHand(calls).map((call) => call.id));
     /** The remarks shown: without `showText`, those on the base text alone are left out. */
-    const remarks = useMemo(
-        () =>
-            showText
-                ? all
-                : all.filter((remark) =>
-                      passes(
-                          'interpretation',
-                          sidesOf(remark, (id) => byId.get(id)?.name),
-                      ),
-                  ),
-        [all, showText, byId],
-    );
+    const remarks = showText ? all : all.filter((remark) => passes('interpretation', sidesOf(remark, (id) => byId.get(id)?.name)));
     const x = (tick: number) => GUTTER + tick * zoom;
     const layout = useMemo(
         () =>
@@ -115,11 +104,11 @@ export const Board = ({
 
     // A string, so the board redraws only when the calls heard at the playhead change.
     const sounding = playback.playing ? (remarks.find((remark) => remark.id === playback.brought) ?? null) : null;
-    const instructions = useMemo(() => (sounding ? [...sounding.calls, ...sounding.pointsTo] : []), [sounding]);
+    const instructions = sounding ? [...sounding.calls, ...sounding.pointsTo] : [];
     const heardNow = useSyncExternalStore(playback.line.subscribe, () =>
         sounding ? heardAt(tickAt(playback.line.read(), clock, playback.moved), instructions, reaches).join(' ') : '',
     );
-    const now = useMemo(() => new Set(heardNow ? heardNow.split(' ') : []), [heardNow]);
+    const now = new Set(heardNow ? heardNow.split(' ') : []);
 
     // Hovering a badge plays its call alone, except while the roll plays; leaving stops it.
     const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);

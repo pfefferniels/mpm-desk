@@ -1,5 +1,5 @@
 import { NavigateBefore, NavigateNext } from "@mui/icons-material"
-import { Fragment, useCallback, useMemo, useRef, useState, type MouseEvent } from "react"
+import { Fragment, useMemo, useRef, useState, type MouseEvent } from "react"
 import { rowId, type AlignedNote, type AlignedPedal } from "../../fitting/alignment"
 import { onsetSeconds, pedalHeldSeconds, pedalOnsetSeconds, soundedSeconds, wasSounded } from "../noteTiming"
 import { usePhysicalZoom } from "../../hooks/ZoomProvider"
@@ -445,10 +445,10 @@ export const ReadingsRoll = ({
     // The scroller is measured for the vertical scale, and kept for stepping to a place.
     const scroller = useRef<HTMLDivElement | null>(null)
     const registerScroll = useScrollRegistration('choice-desk', 'physical')
-    const joinScroll = useCallback((element: HTMLDivElement) => {
+    const joinScroll = (element: HTMLDivElement) => {
         scroller.current = element
         return registerScroll(element)
-    }, [registerScroll])
+    }
     const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>(600, joinScroll)
 
     // Far enough for the last thing that sounds, which may be a pedal held past every release.
@@ -488,10 +488,7 @@ export const ReadingsRoll = ({
     const signSize = accidentalSize(rows.rowHeight)
 
     // Bar height by velocity, scaled over every reading together so one velocity is one height.
-    const loudness = useMemo(
-        () => scaleOf(readings.notes.filter(wasSounded).map(note => note.velocity)),
-        [readings.notes],
-    )
+    const loudness = scaleOf(readings.notes.filter(wasSounded).map(note => note.velocity))
     const level = Math.min(LEVEL_MOST, Math.max(LEVEL_LEAST, rows.rowHeight * LEVEL_SHARE))
     const heightOf = (velocity: number) => level * tallness(loudness, 1, velocity)
     const figureSize = Math.min(11, Math.max(8, rows.rowHeight))

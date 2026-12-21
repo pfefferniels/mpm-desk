@@ -44,6 +44,7 @@ import { useTransportOptions } from '../../hooks/Transport';
 import { momentOf } from './momentOf';
 import { sameDocument } from '../../mei/sameDocument';
 import { useStepKeys } from '../../hooks/useStepKeys';
+import { messageOf } from '../../utils/messageOf';
 
 const EMPTY_RESOLUTIONS: ReadonlyMap<string, Resolution> = new Map();
 const EMPTY_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
@@ -182,7 +183,7 @@ export const AlignmentDesk = () => {
                 if (live) setScoreNotes(notes);
             })
             .catch((reason: unknown) => {
-                if (live) setError(reason instanceof Error ? reason.message : String(reason));
+                if (live) setError(messageOf(reason));
             });
         return () => {
             live = false;
@@ -241,7 +242,7 @@ export const AlignmentDesk = () => {
             return {
                 mei: undefined,
                 failed: `The alignment could not be written into the score. ${
-                    reason instanceof Error ? reason.message : String(reason)
+                    messageOf(reason)
                 }`,
             };
         }
@@ -282,7 +283,7 @@ export const AlignmentDesk = () => {
         } catch (reason: unknown) {
             return {
                 failed: `The differences could not be written into the score. ${
-                    reason instanceof Error ? reason.message : String(reason)
+                    messageOf(reason)
                 }`,
             };
         }
@@ -540,7 +541,7 @@ export const AlignmentDesk = () => {
                     // A judgement the reader may overrule.
                     setMismatch(reason.message);
                 } else {
-                    setError(reason instanceof Error ? reason.message : String(reason));
+                    setError(messageOf(reason));
                 }
             } finally {
                 setStatus(undefined);

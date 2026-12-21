@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
@@ -31,9 +31,9 @@ import { useCallSelection } from '../../hooks/CallSelection';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { call, isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
-import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
+import type { AlignedGrace, AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { withDraft } from './lineDraft';
-import { drafted, type Unfitted } from './drafted';
+import { drafted, type Events, type Unfitted } from './drafted';
 import { useHearOptions } from '../compare/useHearOptions';
 import { light, PLAYING_STYLE, quoted } from '../compare/light';
 import { useComparePlayback } from '../compare/useComparePlayback';
@@ -98,6 +98,12 @@ const heldOver = (pedal: AlignedPedal, notes: readonly AlignedNote[]): number[] 
     return [latest, earliest].flatMap((note) => (note ? [note.date] : []));
 };
 
+/** `events` and `graces` as heard with `unfitted` drawn in. */
+const heardWith = (events: Events, graces: readonly AlignedGrace[], unfitted: readonly Unfitted[]) => {
+    const { notes, pedals } = drafted(events, unfitted);
+    return heardOf([...notes, ...graces], pedals);
+};
+
 /** Why a recording cannot be heard as one: its readings still stand side by side. */
 const unheard = (alignment: Alignment): string | undefined => {
     const unchosen = alignment.unchosenNotes();
@@ -120,7 +126,7 @@ export const CorrectionsDesk = ({
     addCall,
 }: DeskProps) => {
     const editable = useEditable();
-    const { activeEvidence, activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } =
+    const { activeEvidence, activeCallIds, selectCall, removeCall } =
         useCallSelection();
     // From the document, not the selection, whose `calls` re-renders nothing: the list must drop
     // a correction as soon as it is taken back.
@@ -191,10 +197,10 @@ export const CorrectionsDesk = ({
             ? `Apply ${correction} to ${scopeLabel}`
             : `Apply to ${scopeLabel}`;
 
-    const clearAll = useCallback(() => {
+    const clearAll = () => {
         setDraft(undefined);
         clear();
-    }, [clear]);
+    };
 
     // Bound on the document: the plots have no focusable element to hang it on.
     useHotkeys('escape', clearAll, { enabled: editable }, [clearAll]);
@@ -275,11 +281,6 @@ export const CorrectionsDesk = ({
     };
 
     /** A plain click selects one correction, or lets go of the one selected; ⌘ adds or drops it. */
-    const selectCorrection = (id: string, additive: boolean) => {
-        if (additive) toggleActiveCall(id);
-        else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(id) ? new Set() : new Set([id]));
-    };
-
     // What is heard: as read, with what was sent but not yet fitted, and that with the draft.
     const sent = useMemo((): Unfitted[] => {
         if (pending?.call === 'shift') {
@@ -292,16 +293,10 @@ export const CorrectionsDesk = ({
         (): Unfitted[] => (line ? [{ line }] : shift && correction ? [{ shift, ids: selected }] : []),
         [line, shift, correction, selected],
     );
-    const heardAsRead = useMemo(() => (chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined), [chosen]);
-    const heardCorrected = useMemo(() => {
-        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, sent);
-        return heardOf([...notes, ...msm.graces], pedals);
-    }, [msm, sent]);
-    const heardDraft = useMemo(() => {
-        if (unsent.length === 0) return undefined;
-        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, [...sent, ...unsent]);
-        return heardOf([...notes, ...msm.graces], pedals);
-    }, [msm, sent, unsent]);
+    const heardAsRead = chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined;
+    const heardCorrected = heardWith({ notes: msm.allNotes, pedals: msm.pedals }, msm.graces, sent);
+    const heardDraft =
+        unsent.length === 0 ? undefined : heardWith({ notes: msm.allNotes, pedals: msm.pedals }, msm.graces, [...sent, ...unsent]);
     const several = unheard(msm);
     const versions: Version[] = [
         {
@@ -473,7 +468,7 @@ export const CorrectionsDesk = ({
                         corrections: shown,
                         active: activeCallIds,
                         editable,
-                        onSelect: selectCorrection,
+                        onSelect: selectCall,
                         onEdit: setEditing,
                         onRemove: removeCall,
                     }}
@@ -516,7 +511,7 @@ export const CorrectionsDesk = ({
                         corrections={shown}
                         active={activeCallIds}
                         editable={editable}
-                        onSelect={selectCorrection}
+                        onSelect={selectCall}
                         onEdit={setEditing}
                         onRemove={removeCall}
                     />

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { silentOrnaments, type Mpm, type Scope } from '../fitting/instructions/index';
 import { ToolStatus } from '../components/toolbar/ToolStatus';
 
@@ -9,8 +8,7 @@ import { ToolStatus } from '../components/toolbar/ToolStatus';
  * the toolbar; empty when there are none.
  */
 export const SilentOrnaments = ({ mpm, scope }: { mpm: Mpm; scope?: Scope }) => {
-    // [knowledge] Memoised: the desks around it repaint on every frame of a zoom drag.
-    const silent = useMemo(() => silentOrnaments(mpm, scope).length, [mpm, scope]);
+    const silent = silentOrnaments(mpm, scope).length;
 
     return (
         <ToolStatus width={104} tone={silent ? 'warning' : 'default'}>

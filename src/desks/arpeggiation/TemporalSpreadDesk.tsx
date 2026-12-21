@@ -28,6 +28,18 @@ import { SilentOrnaments } from "../SilentOrnaments";
 import { useEditable } from "../../hooks/Editing";
 import { useOwnCall } from "../kit/calls";
 import { SingleCall } from "../kit/SingleCall";
+import type { AlignedNote } from "../../fitting/alignment";
+
+/** The pace from the first onset to the last, in beats of `beatLength` ticks a minute; 120 without one. */
+const averageBpmOf = (notes: readonly AlignedNote[], beatLength: number) => {
+    if (notes.length < 2) return 120
+    const firstNote = notes.reduce((a, b) => a.date < b.date ? a : b)
+    const lastNote = notes.reduce((a, b) => a.date > b.date ? a : b)
+    const totalTicks = lastNote.date - firstNote.date
+    const totalSeconds = onsetSeconds(lastNote) - onsetSeconds(firstNote)
+    if (totalSeconds <= 0 || totalTicks <= 0) return 120
+    return (totalTicks / beatLength) / (totalSeconds / 60)
+}
 
 /**
  * How each chord was rolled and each grace figure played, in the recording's own milliseconds,
@@ -82,16 +94,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
     const defaultFiguresCall = useOwnCall('InsertTemporalSpread', options =>
         options.scope === part && 'graces' in options)
 
-    const averageBPM = useMemo(() => {
-        const notes = msm.allNotes
-        if (notes.length < 2) return 120
-        const firstNote = notes.reduce((a, b) => a.date < b.date ? a : b)
-        const lastNote = notes.reduce((a, b) => a.date > b.date ? a : b)
-        const totalTicks = lastNote.date - firstNote.date
-        const totalSeconds = onsetSeconds(lastNote) - onsetSeconds(firstNote)
-        if (totalSeconds <= 0 || totalTicks <= 0) return 120
-        return (totalTicks / beatLength.value) / (totalSeconds / 60)
-    }, [msm, beatLength.value])
+    const averageBPM = averageBpmOf(msm.allNotes, beatLength.value)
 
     const scrollContainerRef = useScrollRegistration('temporal-spread-desk', 'physical');
 
@@ -141,19 +144,16 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
         .sort((a, b) => b.frame.length - a.frame.length);
 
     // The scope's grace groups, with the notes each sounded.
-    const figures = useMemo(
-        () => graceFiguresOf(msm, part)
-            // Only figures with one reading. One without a strike is kept and drawn as such.
-            .filter(figure => figure.readings === 1)
-            .map(figure => ({
-                ...figure,
-                notes: soundingNotesOf(
-                    figure,
-                    msm.allNotes.find(note => note['xml:id'] === figure.principal),
-                ),
-            })),
-        [msm, part],
-    );
+    const figures = graceFiguresOf(msm, part)
+        // Only figures with one reading. One without a strike is kept and drawn as such.
+        .filter(figure => figure.readings === 1)
+        .map(figure => ({
+            ...figure,
+            notes: soundingNotesOf(
+                figure,
+                msm.allNotes.find(note => note['xml:id'] === figure.principal),
+            ),
+        }));
     const figureOf = (noteid: string | undefined) =>
         noteid === undefined ? undefined : figures.find(figure => `#${figure.principal}` === noteid);
     const writtenFigure = (principal: string) =>
@@ -162,7 +162,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
     const hasFigures = figures.some(figure => figure.strike !== undefined)
 
     // [knowledge] Scoped: `InsertTemporalSpread` frames the chord as `in(scope).chords()`.
-    const chordsByDate = useMemo(() => msm.in(part).chords(), [msm, part]);
+    const chordsByDate = msm.in(part).chords();
 
     const chords = []
     for (const notes of chordsByDate.values()) {

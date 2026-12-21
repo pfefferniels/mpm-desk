@@ -13,46 +13,33 @@ import { useLatest } from './useLatest';
  * The chain's last finished fit for the editor, rebuilt into what the desks draw against.
  *
  * A reply to an overtaken request is dropped, and the last finished fit stays while a newer one
- * runs (`pending`). The residual holds the open desk's own dimension out (`holdOut`).
+ * runs (`pending`).
  */
 interface EditorFit {
     result: FitResult | null;
     /** The performance the chain wrote, parsed once. */
     mpm: Mpm | null;
-    /** The performance as the open desk's own call found it, where it plots that; see `input`. */
-    found: Mpm | null;
     /** The recording as the chain left it, rebuilt as an `Alignment`. */
     alignment: Alignment | null;
     /** The recording as the corrections left it; see `FitResult.corrected`. */
     corrected: Alignment | null;
     /** The recording as the choice left it; see `FitResult.chosen`. */
     chosen: Alignment | null;
-    /** What the MPM does not explain, with the open desk's own dimension held out. */
-    residual: Residual | null;
     /** A newer fit is running; what is on screen is the one before it. */
     pending: boolean;
-    problems: readonly string[] | null;
-    error: string | null;
+    /** Why the chain could not be run: its problems, each once and one per line, or the error. */
+    problem: string | undefined;
 }
 
 interface UseEditorFitParams {
     work: WorkFile;
     /** The alignment as loaded, never run over. Null until an MEI is open. */
     pristine: Alignment | null;
-    holdOut: readonly InstructionType[] | undefined;
     /** The transformers whose input any desk plots, kept on every fit: `PLOTTED_INPUTS`. */
     keep: readonly string[];
-    /** The one of them the open desk plots, if it plots one. */
-    input: string | undefined;
 }
 
-export const useEditorFit = ({
-    work,
-    pristine,
-    holdOut,
-    keep,
-    input,
-}: UseEditorFitParams): EditorFit => {
+export const useEditorFit = ({ work, pristine, keep }: UseEditorFitParams): EditorFit => {
     const [result, setResult] = useState<FitResult | null>(null);
     const [pending, setPending] = useState(false);
     const [ready, setReady] = useState(false);
@@ -138,15 +125,24 @@ export const useEditorFit = ({
         } satisfies FitRequest);
     }, [chainKey, ready, workRef, keep]);
 
-    const mpm = result?.document ?? null;
-
-    // Only for an open desk that plots its call's input.
-    const found = (input === undefined ? undefined : result?.before[input]) ?? null;
-
     const alignment = useMemo(() => (result ? alignmentOf(result.ground) : null), [result]);
     const corrected = useMemo(() => (result ? alignmentOf(result.corrected) : null), [result]);
     const chosen = useMemo(() => (result ? alignmentOf(result.chosen) : null), [result]);
+    // [knowledge] Problems outrank an error, and each stands until a fit succeeds.
+    const problem = problems ? [...new Set(problems)].join('\n') : (error ?? undefined);
 
+    return { result, mpm: result?.document ?? null, alignment, corrected, chosen, pending, problem };
+};
+
+/**
+ * What `mpm` does not explain of `alignment`, derived without `holdOut`: the open desk's own
+ * dimension. Null while the readings stand side by side; the desks that need it wait for that.
+ */
+export const useResidual = (
+    alignment: Alignment | null,
+    mpm: Mpm | null,
+    holdOut: readonly InstructionType[] | undefined,
+): Residual | null => {
     /** The hold-out, with an identity that changes only with its content. */
     // [knowledge] Rebuilt from the key, not via an `exhaustive-deps` disable: a disabled React
     // lint rule opts the whole file out of the React Compiler.
@@ -156,14 +152,10 @@ export const useEditorFit = ({
         [holdOutKey],
     );
 
-    const residual = useMemo(() => {
-        if (!alignment || !mpm) return null;
-        // None while the readings stand side by side; desks that need it are disabled until then.
-        if (alignment.unchosenNotes() > 0) return null;
+    return useMemo(() => {
+        if (!alignment || !mpm || alignment.unchosenNotes() > 0) return null;
         return deriveResidual(alignment, mpm, without ? { without } : {});
     }, [alignment, mpm, without]);
-
-    return { result, mpm, found, alignment, corrected, chosen, residual, pending, problems, error };
 };
 
 const alignmentOf = (ground: Ground): Alignment => {

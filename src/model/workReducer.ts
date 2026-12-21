@@ -76,6 +76,9 @@ export type WorkAction =
 /** Shared so that a bag that was never there and a bag emptied to `{}` compare as one thing. */
 const NO_SECONDARY: Secondary = {};
 
+/** The desk bag, or one shared `{}` where the document holds none. */
+export const secondaryOf = (work: WorkFile): Secondary => work.secondary ?? NO_SECONDARY;
+
 // [knowledge] Title and author travel as the `InsertMetadata` options, which the runner builds
 // `<metadata>` from. Keep `metadataOf` and `set-metadata` agreeing on their shape.
 
@@ -377,7 +380,7 @@ export const workReducer = (state: WorkFile, action: WorkAction): WorkFile => {
         }
 
         case 'set-secondary': {
-            const previous = state.secondary ?? NO_SECONDARY;
+            const previous = secondaryOf(state);
             const next =
                 typeof action.update === 'function' ? action.update(previous) : action.update;
             if (next === previous) return state;

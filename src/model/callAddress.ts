@@ -15,6 +15,14 @@ export const callAddress = (id: string, ids: readonly string[]): string => {
     return id;
 };
 
+/** The hash naming the one call selected, or `''` where none or several are selected. */
+export const selectionHash = (selected: ReadonlySet<string>, calls: readonly { id: string }[]): string => {
+    const [only] = selected;
+    return selected.size === 1 && only !== undefined
+        ? '#' + callAddress(only, calls.map((call) => call.id))
+        : '';
+};
+
 /**
  * The one call an address names, or undefined where it names none or several. A whole id names
  * its call even where another id starts with it.

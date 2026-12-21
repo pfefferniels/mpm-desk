@@ -10,6 +10,7 @@ import type { TakeTiming } from './reading';
 import type { Roll } from './roll';
 import type { VtlEngine } from './vtl/engine';
 import { loadVtl } from './vtl/load';
+import { messageOf } from '../../utils/messageOf';
 
 /** Rounds of synthesis and correction. */
 const PASSES = 4;
@@ -100,6 +101,6 @@ async function invertTake(key: string, samples: Float32Array): Promise<Inversion
 self.addEventListener('message', (event: MessageEvent<TakeRequest>) => {
     const { key } = event.data;
     handle(event.data).catch((error: unknown) => {
-        post({ type: 'failed', key, message: error instanceof Error ? error.message : String(error) });
+        post({ type: 'failed', key, message: messageOf(error) });
     });
 });

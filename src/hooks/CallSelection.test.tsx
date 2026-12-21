@@ -98,6 +98,24 @@ describe('what a selected call lights', () => {
     });
 });
 
+describe('what a click on a call selects', () => {
+    it('is the call alone, and then nothing where it alone was selected', () => {
+        const { result } = mount(new Set(['first curve', 'second curve']));
+        act(() => result.current.selectCall('first curve', false));
+        expect(result.current.activeCallIds).toEqual(new Set(['first curve']));
+        act(() => result.current.selectCall('first curve', false));
+        expect(result.current.activeCallIds).toEqual(new Set());
+    });
+
+    it('adds the call, or drops it, with a modifier held', () => {
+        const { result } = mount(new Set(['first curve']));
+        act(() => result.current.selectCall('second curve', true));
+        expect(result.current.activeCallIds).toEqual(new Set(['first curve', 'second curve']));
+        act(() => result.current.selectCall('first curve', true));
+        expect(result.current.activeCallIds).toEqual(new Set(['second curve']));
+    });
+});
+
 describe('what a default lights', () => {
     it('is what it wrote, which the pass over it does not take', () => {
         expect(mount(new Set(['grace default'])).result.current.activeElements.sort()).toEqual([

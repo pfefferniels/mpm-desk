@@ -96,23 +96,14 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
         };
     }, [currentGuideDate]);
 
-    const instructions = useMemo(() => {
-        const dynamics = performedInstructions(mpm, 'dynamics', part)
-        const withEndDate: DynamicsWithEndDate[] = []
-        for (let i = 0; i < dynamics.length; i++) {
-            // A curve ends at the next `<dynamics>`; one that nothing follows is skipped.
-            const endDate = dynamics[i + 1]?.date
-            if (endDate === undefined) continue
+    const dynamics = performedInstructions(mpm, 'dynamics', part)
+    // A curve ends at the next `<dynamics>`; one that nothing follows is skipped.
+    const instructions = dynamics.flatMap((instruction, i): DynamicsWithEndDate[] => {
+        const endDate = dynamics[i + 1]?.date
+        return endDate === undefined ? [] : [{ ...instruction, endDate }]
+    })
 
-            withEndDate.push({
-                ...dynamics[i],
-                endDate
-            })
-        }
-        return withEndDate
-    }, [mpm, part])
-
-    const segments = useMemo(() => extractDynamicsSegments(msm, part), [msm, part])
+    const segments = extractDynamicsSegments(msm, part)
     const marked = evidenceDates(msm.in(part).notes(), activeEvidence)
 
     const inserting = editable && mode === 'insert'
@@ -149,22 +140,19 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
         [segments, guides]
     )
 
-    const gridLines = useMemo(() => {
-        if (gridTicks(grid) * stretchX < MIN_GRID_SPACING) return null
-        return (
-            <g stroke='#e5e7eb' strokeWidth={0.5} pointerEvents='none'>
-                {gridDates(grid, msm.end).map(date => (
-                    <line
-                        key={`grid_${date}`}
-                        x1={date * stretchX}
-                        x2={date * stretchX}
-                        y1={0}
-                        y2={CHART_HEIGHT}
-                    />
-                ))}
-            </g>
-        )
-    }, [grid, stretchX, msm.end])
+    const gridLines = gridTicks(grid) * stretchX < MIN_GRID_SPACING ? null : (
+        <g stroke='#e5e7eb' strokeWidth={0.5} pointerEvents='none'>
+            {gridDates(grid, msm.end).map(date => (
+                <line
+                    key={`grid_${date}`}
+                    x1={date * stretchX}
+                    x2={date * stretchX}
+                    y1={0}
+                    y2={CHART_HEIGHT}
+                />
+            ))}
+        </g>
+    )
 
     /** The anchor a press at `svgX` catches, in the SVG's own units. */
     const anchorNear = (svg: SVGSVGElement, svgX: number) =>

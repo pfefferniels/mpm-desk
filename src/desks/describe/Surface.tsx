@@ -111,42 +111,31 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const [showText, setShowText] = useState(true);
     const [hovered, setHovered] = useState<string | null>(null);
 
-    const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
+    const spelling = spellingOf(alignment ?? { allNotes: [] });
     const ground = useMemo(() => (run && alignment ? groundOf(run.roll, alignment) : null), [run, alignment]);
     const notes = useMemo(() => (run ? notesOf(run.roll, spelling, playback.moved) : []), [run, spelling, playback.moved]);
     const madeByHand = useMemo(() => new Map(byHand(told.ran).map((call) => [call.id, call])), [told.ran]);
     const end = run?.roll.end ?? endOf(notes, ground?.bars ?? []);
     const bars = ground?.bars;
 
-    const onRoll = useMemo(
-        () =>
-            new Set(
-                remarks
-                    .filter((remark) => passes('interpretation', sidesOf(remark, (id) => madeByHand.get(id)?.name)))
-                    .map((remark) => remark.id),
-            ),
-        [remarks, madeByHand],
+    const onRoll = new Set(
+        remarks
+            .filter((remark) => passes('interpretation', sidesOf(remark, (id) => madeByHand.get(id)?.name)))
+            .map((remark) => remark.id),
     );
     const present = (id: string | null) => (id !== null && places.has(id) && onRoll.has(id) ? id : null);
     const called = present(open);
     const lit = called ?? present(hovered) ?? present(playback.brought);
-    const evidence = useMemo(
-        () => new Set(run?.remarks.find((report) => report.id === lit)?.steps.flatMap((step) => step.evidence) ?? []),
-        [run, lit],
-    );
-    const rollRemarks = useMemo(
-        () =>
-            remarks
-                .filter((remark) => onRoll.has(remark.id))
-                .map((remark): RollRemark => ({
-                    id: remark.id,
-                    text: remark.text,
-                    about: places.get(remark.id) ?? wholePiece(end),
-                    state: stateOf(remark, run, asked.get(remark.id)),
-                    at: remark.at,
-                })),
-        [remarks, onRoll, places, end, run, asked],
-    );
+    const evidence = new Set(run?.remarks.find((report) => report.id === lit)?.steps.flatMap((step) => step.evidence) ?? []);
+    const rollRemarks = remarks
+        .filter((remark) => onRoll.has(remark.id))
+        .map((remark): RollRemark => ({
+            id: remark.id,
+            text: remark.text,
+            about: places.get(remark.id) ?? wholePiece(end),
+            state: stateOf(remark, run, asked.get(remark.id)),
+            at: remark.at,
+        }));
 
     const latest = useLatest({ open, playback, draft });
 
@@ -324,21 +313,15 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     const status = !alignment ? 'No score is open.' : (told.problem ?? (run ? run.problems.join(' ') : ''));
     const laying = Boolean(alignment) && told.problem === null && !run;
 
-    const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
-    const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
+    const now = run ? services.leftIn(run.roll.notes) : null;
+    const was = told.bare ? services.leftIn(told.bare.roll.notes) : null;
 
     const openRemark = called === null ? undefined : remarks.find((remark) => remark.id === called);
     /** The range each call acted on, for hand-made calls and remark steps' calls alike. */
-    const reaches = useMemo(
-        () =>
-            new Map([
-                ...(run?.remarks ?? []).flatMap((report) =>
-                    report.steps.flatMap((step) => step.calls.map((id) => [id, step.range] as const)),
-                ),
-                ...Object.entries(run?.reaches ?? {}),
-            ]),
-        [run],
-    );
+    const reaches = new Map([
+        ...(run?.remarks ?? []).flatMap((report) => report.steps.flatMap((step) => step.calls.map((id) => [id, step.range] as const))),
+        ...Object.entries(run?.reaches ?? {}),
+    ]);
     const keyField = <KeyField held={expertKey} onChange={onExpertKey} model={services.expertModel} />;
 
     return (

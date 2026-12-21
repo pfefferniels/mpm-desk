@@ -25,16 +25,14 @@ interface ChoiceLaneProps {
  */
 export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: ChoiceLaneProps) => {
     const editable = useEditable()
-    const { activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } = useCallSelection()
+    const { activeCallIds, selectCall, removeCall } = useCallSelection()
     const { forCall } = useCallMenu()
     const [hovered, setHovered] = useState<LaidChoice>()
 
     if (height === 0) return null
 
-    const select = (call: string) => (event: MouseEvent) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey) toggleActiveCall(call)
-        else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(call) ? new Set() : new Set([call]))
-    }
+    const select = (call: string) => (event: MouseEvent) =>
+        selectCall(call, event.metaKey || event.ctrlKey || event.shiftKey)
 
     return (
         <Box

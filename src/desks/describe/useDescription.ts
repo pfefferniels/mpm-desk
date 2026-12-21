@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DescriptionClient, DescriptionRun } from '../../fitting/description/client';
 import type { AlignmentData } from '../../fitting/fit.worker';
 import { useLatest } from '../../hooks/useLatest';
 import type { Call } from '../../model/Work';
 import type { Asked } from './asking';
 import { answered, migrated, runKey } from './document';
+import { messageOf } from '../../utils/messageOf';
 
 /** The hand-made recording edits: all a document with nothing described keeps. */
 const GROUND = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
@@ -76,29 +77,22 @@ export const useDescription = ({ alignment, calls, asked, client, onRun, onTried
     const [bare, setBare] = useState<Omit<Ran, 'of'> | null>(null);
     const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
 
-    const made = useMemo(() => {
-        let next = migrated(calls);
-        asked.forEach(({ answer, kept }, id) => {
-            if (answer && kept) next = answered(next, id, answer);
-        });
-        return next;
-    }, [calls, asked]);
+    const made = [...asked].reduce(
+        (next, [id, { answer, kept }]) => (answer && kept ? answered(next, id, answer) : next),
+        migrated(calls),
+    );
     // [knowledge] Owned calls stay out of the key: writing a run's result must not start a new run.
-    const key = useMemo(() => runKey(made), [made]);
+    const key = runKey(made);
     /**
      * The remarks whose kept answer awaits writing; a dependency of the run, since an answer equal
      * to what its remark holds leaves `key` unchanged but must still be written.
      */
-    const awaited = useMemo(
-        () =>
-            [...asked]
-                .flatMap(([id, { answer, kept }]) => (answer && kept ? [id] : []))
-                .sort()
-                .join(' '),
-        [asked],
-    );
+    const awaited = [...asked]
+        .flatMap(([id, { answer, kept }]) => (answer && kept ? [id] : []))
+        .sort()
+        .join(' ');
     /** The next answer to try: one not kept and not yet tried on the current document. */
-    const untried = useMemo(() => [...asked].find(([, entry]) => entry.answer !== null && !entry.kept && entry.displacing === null), [asked]);
+    const untried = [...asked].find(([, entry]) => entry.answer !== null && !entry.kept && entry.displacing === null);
     const tryId = untried?.[0] ?? null;
     const tryAnswer = untried?.[1].answer ?? null;
 
@@ -136,7 +130,7 @@ export const useDescription = ({ alignment, calls, asked, client, onRun, onTried
             },
             (thrown: unknown) => {
                 if (overtaken) return;
-                setFailed({ key, message: thrown instanceof Error ? thrown.message : String(thrown) });
+                setFailed({ key, message: messageOf(thrown) });
             },
         );
         return () => {
@@ -167,8 +161,8 @@ export const useDescription = ({ alignment, calls, asked, client, onRun, onTried
 
     // [knowledge] The bare run is asked as a trial, which the client runs alone; a plain request
     // beside the main run would be answered with that run.
-    const ground = useMemo(() => calls.filter((call) => GROUND.has(call.name)), [calls]);
-    const groundKey = useMemo(() => runKey(ground), [ground]);
+    const ground = calls.filter((call) => GROUND.has(call.name));
+    const groundKey = runKey(ground);
     const groundRef = useLatest(ground);
     useEffect(() => {
         if (!alignment) return;

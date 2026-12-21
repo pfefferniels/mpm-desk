@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { usePiano } from '../../../performance/piano';
 import { createPlayer } from './player';
 import type { DescribePlayback, PlaybackInput } from './types';
@@ -18,5 +18,5 @@ export const useDescribePlayback = (input: PlaybackInput): DescribePlayback => {
     useEffect(() => player.dispose, [player]);
 
     const shown = useSyncExternalStore(player.subscribe, player.shown);
-    return useMemo(() => ({ ...shown, ...player.controls }), [shown, player]);
+    return { ...shown, ...player.controls };
 };

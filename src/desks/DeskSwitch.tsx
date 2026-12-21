@@ -491,3 +491,7 @@ export const correspondingDesks: DeskEntry[] = [
 export const PLOTTED_INPUTS: readonly string[] = correspondingDesks.flatMap(
     ({ plotsInput, transformerName }) => (plotsInput && transformerName ? [transformerName] : []),
 );
+
+/** The registry entry under a desk key, `displayName ?? aspect`. */
+export const deskAt = (key: string): DeskEntry | undefined =>
+    correspondingDesks.find((entry) => (entry.displayName ?? entry.aspect) === key);

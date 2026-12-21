@@ -4,7 +4,7 @@ import { InsertTempo } from "../../fitting/transformers/tempo/InsertTempo"
 import { call } from "../../fitting/calls"
 import { createMpm, getInstructions, insertInstruction, performedInstructions } from "../../fitting/instructions/index"
 import type { Instruction, Mpm } from "../../fitting/instructions/index"
-import { useCallback, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Skyline } from "./Skyline"
 import type { SkylineMode } from "./Skyline"
 import { TempoCluster, extractTempoSegments, extractOnsets, resolveOverlaps } from "./Tempo"
@@ -57,13 +57,10 @@ const inForce = (tempos: readonly Instruction<'tempo'>[], end: number): TempoWit
 export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: DeskProps) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection()
     const editable = useEditable()
-    const tempoData = useMemo(() => scopeData(secondary.tempo, part), [secondary.tempo, part])
+    const tempoData = scopeData(secondary.tempo, part)
 
     /** The dates of this part's chords with a note that a selected call was fitted to. */
-    const evidenceDates = useMemo(
-        () => evidenceDatesOf(msm.in(part).notes(), activeEvidence),
-        [msm, part, activeEvidence]
-    )
+    const evidenceDates = evidenceDatesOf(msm.in(part).notes(), activeEvidence)
 
     /**
      * The boxes, split onsets and drawn curves the work file stores under this scope.
@@ -101,11 +98,7 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
         () => new Map((tempoData.silentOnsets ?? []).map(o => [o.date, o.onset])),
         [tempoData.silentOnsets]
     )
-
-    const silentOnsetPairs = useMemo<[number, number][]>(
-        () => [...silentOnsets],
-        [silentOnsets]
-    )
+    const silentOnsetPairs = [...silentOnsets]
     // [knowledge] Anchor on this part's own onsets: the table keeps the first pair per tick, so
     // a chord spread across two parts would be timed by the part that comes first.
     const { tickToSeconds, secondsToTick } = useTimeMapping(msm, silentOnsetPairs, part)
@@ -156,10 +149,7 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
         [inFlight, drawnLines]
     )
 
-    const committedTempos = useMemo(
-        () => inForce(performedInstructions(mpm, 'tempo', part), msm.end),
-        [mpm, msm, part]
-    )
+    const committedTempos = inForce(performedInstructions(mpm, 'tempo', part), msm.end)
 
     const onsets = useMemo(() => {
         const base = extractOnsets(msm, part)
@@ -229,7 +219,7 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
     const displayTempos = shownLines.length > 0 && mode !== 'draw' ? previewTempos : committedTempos
 
     /** What a curve sounds: the notes it covers as it times them, with a click every half bar. */
-    const tempoPassage = useCallback((tempo: TempoWithEndDate): Playable[] => {
+    const tempoPassage = (tempo: TempoWithEndDate): Playable[] => {
         const notes = structuredClone(slice(tempo.date, tempo.endDate))
 
         // Re-time each note from the start of its <tempo>'s span. Both attributes are absolute
@@ -265,12 +255,9 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
         }
 
         return notes.sort((a, b) => a['milliseconds.date'] - b['milliseconds.date'])
-    }, [slice])
+    }
 
-    const tempoPassages = useMemo(
-        () => displayTempos.map(tempoPassage),
-        [displayTempos, tempoPassage]
-    )
+    const tempoPassages = displayTempos.map(tempoPassage)
 
     const insertTempoValues = () => {
         if (!tempoCluster || drawnLines.length === 0) return

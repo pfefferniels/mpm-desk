@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Box } from "./Box"
 import { TempoCluster } from "./Tempo"
 import type { TempoSegment, Onset, DrawnLine } from "./Tempo"
@@ -80,10 +80,7 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
 
   const isDrawMode = mode === 'draw'
 
-  const onsetXPositions = useMemo(
-    () => onsets.map(o => tickToSeconds(o.date) * stretchX),
-    [onsets, tickToSeconds, stretchX]
-  )
+  const onsetXPositions = onsets.map(o => tickToSeconds(o.date) * stretchX)
 
   const snapX = (svgX: number): number => {
     let best = svgX

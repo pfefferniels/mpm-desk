@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useCallSelection } from '../hooks/CallSelection';
 import { usePlayback } from '../hooks/PlaybackProvider';
-import { callAddress } from '../model/callAddress';
+import { selectionHash } from '../model/callAddress';
 
 /**
  * Keeps the viewer's URL hash naming the selected call, or empty where none or several are
@@ -14,11 +14,7 @@ export const ViewerAddress = () => {
 
     useEffect(() => {
         if (isPlaying) return;
-        const [only] = activeCallIds;
-        const hash =
-            activeCallIds.size === 1 && only !== undefined
-                ? '#' + callAddress(only, calls.map((call) => call.id))
-                : '';
+        const hash = selectionHash(activeCallIds, calls);
         if (window.location.hash === hash) return;
         // [knowledge] Pass the entry's state on: `ViewHistory` keeps Back's view in it.
         window.history.replaceState(

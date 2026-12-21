@@ -15,6 +15,7 @@ import type { MlignModelId } from "./models";
 import type { MlignSession } from "./session";
 import type { ScoreNote } from "../../score/scoreNotes";
 import type { NoteSpan } from "../../performance/midiSpans";
+import { messageOf } from '../../utils/messageOf';
 
 // [knowledge] A longer window exhausts ORT's 32-bit heap and hangs rather than throws.
 /** The largest window the WASM build can forward. */
@@ -458,6 +459,3 @@ function announce(options: AlignOptions, progress: AlignProgress): Promise<void>
     return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function messageOf(reason: unknown): string {
-    return reason instanceof Error ? reason.message : String(reason);
-}

@@ -2,7 +2,7 @@
 // [knowledge] Never render or await `entry.desk`: loading a lazy desk here imports every desk
 // module and defeats the registry's code splitting.
 import { describe, it, expect } from 'vitest';
-import { correspondingDesks, PLOTTED_INPUTS, type DeskAction, type DocumentFacts } from './DeskSwitch';
+import { correspondingDesks, deskAt, PLOTTED_INPUTS, type DeskAction, type DocumentFacts } from './DeskSwitch';
 import { deskOfCall, TRANSFORMER_ALIASES } from './transformerAliases';
 import { TRANSFORMERS, transformerNamed } from '../fitting/transformers/Order';
 
@@ -32,8 +32,6 @@ const byAspect = (): Map<string, typeof correspondingDesks> => {
 };
 
 /** The desk `App` opens for a key the aspect menu emits, by the lookup `App` itself uses. */
-const deskNamed = (key: string) =>
-    correspondingDesks.find((entry) => entry.displayName === key || entry.aspect === key);
 
 /** A document every desk has work to do for: two readings, a base text chosen, a tempo. */
 const FITTED: DocumentFacts = { readings: 2, aligned: 476, tempos: 9, unchosen: 0 };
@@ -122,7 +120,7 @@ describe('the desk registry', () => {
                 const key = deskOfCall(name, false);
                 expect(key, `a link to a ${name} call opens no desk in the viewer`).toBeDefined();
                 expect(
-                    deskNamed(key ?? '')?.editOnly,
+                    deskAt(key ?? '')?.editOnly,
                     `a link to a ${name} call opens the ${String(key)} desk, which the viewer does not offer`,
                 ).toBeUndefined();
             }
@@ -268,7 +266,7 @@ describe('the desk registry', () => {
             const nothingPlayed = { ...FITTED, readings: 0, aligned: 0 };
 
             for (const aspect of PLOTS_THE_RECORDING) {
-                const entry = deskNamed(aspect);
+                const entry = deskAt(aspect);
                 expect(
                     entry?.unavailable?.(nothingPlayed),
                     `the ${aspect} desk stays open over a score with no recording`,
@@ -284,7 +282,7 @@ describe('the desk registry', () => {
             const noChoiceYet = { ...FITTED, unchosen: 450 };
 
             for (const aspect of FITS_THE_RECORDING) {
-                const entry = deskNamed(aspect);
+                const entry = deskAt(aspect);
                 expect(
                     entry?.unavailable?.(noChoiceYet),
                     `the ${aspect} desk stays open while every note is on two readings`,
@@ -297,7 +295,7 @@ describe('the desk registry', () => {
         });
 
         it('names the choice as the remedy, and the recording before it', () => {
-            const entry = deskNamed('Articulation');
+            const entry = deskAt('Articulation');
             expect(entry?.unavailable?.({ ...FITTED, unchosen: 450 })).toMatch(/base text/i);
             expect(entry?.unavailable?.({ ...FITTED, aligned: 0, unchosen: 450 })).toMatch(
                 /recording/i,
@@ -307,14 +305,14 @@ describe('the desk registry', () => {
         it('leaves the three desks whose subject is the takes open on an unchosen document', () => {
             for (const aspect of ['alignment', 'Base Text', 'corrections'])
                 expect(
-                    deskNamed(aspect)?.unavailable?.({ ...FITTED, unchosen: 450 }),
+                    deskAt(aspect)?.unavailable?.({ ...FITTED, unchosen: 450 }),
                     `the ${aspect} desk is greyed out over a document with a choice still to make`,
                 ).toBeUndefined();
         });
 
         it('takes the two tick-domain desks away until a tempo is fitted', () => {
             for (const aspect of ['rubato', 'pedalling']) {
-                const entry = deskNamed(aspect);
+                const entry = deskAt(aspect);
                 expect(
                     entry?.unavailable?.({ ...FITTED, tempos: 0 }),
                     `the ${aspect} desk stays open over a document with no tempo`,
@@ -328,7 +326,7 @@ describe('the desk registry', () => {
         });
 
         it('takes the voices desk away until a recording is aligned', () => {
-            const entry = deskNamed('voices');
+            const entry = deskAt('voices');
             expect(entry?.unavailable?.({ ...FITTED, aligned: 0 })).toBeTruthy();
             expect(entry?.unavailable?.(FITTED)).toBeUndefined();
         });
@@ -336,7 +334,7 @@ describe('the desk registry', () => {
         it('leaves the desks that read the document alone', () => {
             for (const aspect of ['metadata', 'alignment', 'markup'])
                 expect(
-                    deskNamed(aspect)?.unavailable?.({ readings: 0, aligned: 0, tempos: 0, unchosen: 0 }),
+                    deskAt(aspect)?.unavailable?.({ readings: 0, aligned: 0, tempos: 0, unchosen: 0 }),
                     `the ${aspect} desk is greyed out over a score with nothing in it`,
                 ).toBeUndefined();
         });

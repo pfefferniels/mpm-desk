@@ -45,6 +45,7 @@ import {
     type StepCall,
 } from './settle';
 import { fitDynamics, fitTempo, type Fitted } from './steps';
+import { messageOf } from '../../utils/messageOf';
 
 /** What one step of a remark came to in a run. */
 export interface StepReport {
@@ -491,7 +492,7 @@ const resolve = (
                 taken.set(call, thrown.fault.id);
                 return;
             }
-            blame(call.id, call.name, thrown instanceof Error ? thrown.message : String(thrown));
+            blame(call.id, call.name, messageOf(thrown));
         }
     };
 
@@ -612,7 +613,7 @@ const resolve = (
     try {
         residual = silently(() => deriveResidual(piece, mpm, { without: ['movement'] }));
     } catch (thrown) {
-        problems.push(thrown instanceof Error ? thrown.message : String(thrown));
+        problems.push(messageOf(thrown));
     }
 
     const parts = ran.flatMap(({ outcome }) => outcome?.assumed ?? []);

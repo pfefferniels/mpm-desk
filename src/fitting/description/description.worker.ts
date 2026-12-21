@@ -13,6 +13,7 @@ import {
     type DescribeRunOptions,
     type DescriptionRun,
 } from './index';
+import { messageOf } from '../../utils/messageOf';
 
 export type DescriptionRequest =
     | { type: 'load'; requestId: number; alignment: AlignmentData }
@@ -76,7 +77,7 @@ self.onmessage = (event: MessageEvent<DescriptionRequest>) => {
         post({
             type: 'error',
             requestId,
-            message: error instanceof Error ? error.message : String(error),
+            message: messageOf(error),
         });
     }
 };

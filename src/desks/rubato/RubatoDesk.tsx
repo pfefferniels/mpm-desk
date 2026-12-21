@@ -1,6 +1,6 @@
 
 import { DeskProps } from "../DeskProps"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { call } from "../../fitting/calls"
@@ -68,10 +68,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => 
     const chords = msm.in(part).chords()
 
     /** The dates of this part's chords any of whose notes a selected call was fitted to. */
-    const evidenceDates = useMemo(
-        () => evidenceDatesOf(msm.in(part).notes(), activeEvidence),
-        [msm, part, activeEvidence]
-    )
+    const evidenceDates = evidenceDatesOf(msm.in(part).notes(), activeEvidence)
 
     const rubatoElements = allRubatos.map(rubato => {
         const notes = msm.in(part).notes()

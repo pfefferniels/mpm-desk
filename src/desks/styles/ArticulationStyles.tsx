@@ -52,7 +52,7 @@ export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => 
     const { volumeTolerance, relativeDurationTolerance } = tolerances
 
     const plotted = found ?? mpm
-    const articulations = useMemo(() => getInstructions(plotted, 'articulation', part), [plotted, part])
+    const articulations = getInstructions(plotted, 'articulation', part)
 
     // Memoised: a slider drag repaints this desk on every frame.
     const clusters = useMemo(
@@ -69,11 +69,8 @@ export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => 
 
     // [knowledge] Over the whole document, not `part`: the call restyles every scope it finds.
     // Which points are placed depends on no tolerance, so any will do.
-    const canStylize = useMemo(
-        () => scopesOf(mpm).some(scope =>
-            placeable(clustersOf(DEFAULT_TOLERANCES, getInstructions(mpm, 'articulation', scope), mpm)).length > 0),
-        [mpm]
-    )
+    const canStylize = scopesOf(mpm).some(scope =>
+        placeable(clustersOf(DEFAULT_TOLERANCES, getInstructions(mpm, 'articulation', scope), mpm)).length > 0)
 
     // An absolute duration replaces the notated one rather than scaling it, so it is no ratio.
     const emptyNote = articulations.length > 0

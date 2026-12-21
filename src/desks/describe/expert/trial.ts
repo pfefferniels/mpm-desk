@@ -11,6 +11,7 @@ import { byTransformer, type Told } from './hand';
 import { idsOf, leftIn, measures } from './left';
 import { placesOf } from './places';
 import type { ExpertRequest } from './types';
+import { messageOf } from '../../../utils/messageOf';
 
 /** How often a remark's steps may be tried before it is answered. */
 export const TRIES = 3;
@@ -215,7 +216,7 @@ export const trialOf = (request: ExpertRequest, onProgress?: (line: string) => v
                 failed: false,
             };
         } catch (thrown) {
-            const why = thrown instanceof Error ? thrown.message : String(thrown);
+            const why = messageOf(thrown);
             return { content: `The steps could not be tried: ${why}`, failed: true };
         }
     };

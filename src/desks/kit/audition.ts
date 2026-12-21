@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import type { AlignedNote, Alignment } from '../../fitting/alignment';
 import { usePiano } from '../../performance/piano';
 import { asMIDI } from '../../utils/utils';
@@ -13,21 +13,18 @@ export type Playable = Parameters<typeof asMIDI>[0][number];
  */
 export const useAudition = () => {
     const { play, stop } = usePiano();
-    const hear = useCallback(
-        (notes: readonly Playable[], onDate?: (date: number) => void) => {
-            const midi = asMIDI([...notes]);
-            if (!midi) return;
-            stop();
-            play(
-                midi,
-                onDate &&
-                    ((event) => {
-                        if (event.type === 'meta' && event.subtype === 'text') onDate(Number(event.text));
-                    }),
-            );
-        },
-        [play, stop],
-    );
+    const hear = (notes: readonly Playable[], onDate?: (date: number) => void) => {
+        const midi = asMIDI([...notes]);
+        if (!midi) return;
+        stop();
+        play(
+            midi,
+            onDate &&
+                ((event) => {
+                    if (event.type === 'meta' && event.subtype === 'text') onDate(Number(event.text));
+                }),
+        );
+    };
     return { hear, stop };
 };
 

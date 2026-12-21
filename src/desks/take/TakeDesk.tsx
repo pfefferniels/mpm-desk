@@ -23,6 +23,7 @@ import { heldNotes, TakeAudio, type Playing } from './audio';
 import { removed, standingIn, standingOf, takesOf, written, type HeldTake, type Standing } from './document';
 import { report } from './report';
 import { TakeView } from './TakeView';
+import { messageOf } from '../../utils/messageOf';
 
 /**
  * One worker and audio context for the page's lifetime: the worker keeps VocalTractLab loaded
@@ -116,7 +117,6 @@ const cardReach = (): number => {
 
 const newKey = (): string => `t-${crypto.randomUUID().slice(0, 8)}`;
 
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 const barsOf = ({ firstBar, lastBar }: Pick<Section, 'firstBar' | 'lastBar'>): string =>
     firstBar === lastBar ? `bar ${String(firstBar)}` : `bars ${String(firstBar)}–${String(lastBar)}`;

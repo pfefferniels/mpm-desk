@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import type { AlignedNote } from "../../fitting/alignment";
 import type { OrnamentSpread } from "espressivo";
 import type { Instruction } from "../../fitting/instructions/index";
@@ -57,19 +57,13 @@ export const TemporalSpreadInstruction = ({
     const [hovered, setHovered] = useState(false);
     const { hear, stop } = useAudition();
 
-    const ticksToSeconds = useCallback(
-        (ticks: number) => ticks * 60 / (refBPM * beatLength),
-        [refBPM, beatLength]
-    );
+    const ticksToSeconds = (ticks: number) => ticks * 60 / (refBPM * beatLength);
 
     // The order the ornament states, read by `sequenceOf` as the renderer reads it, not pitch
     // order: a roll can turn. See issue #20.
-    const sortedNotes = useMemo(
-        () => sequenceOf(ornament.noteOrder, notes),
-        [notes, ornament],
-    );
+    const sortedNotes = sequenceOf(ornament.noteOrder, notes);
 
-    const handlePlay = useCallback(() => {
+    const handlePlay = () => {
         const n = sortedNotes.length;
         if (n === 0) return;
 
@@ -90,11 +84,7 @@ export const TemporalSpreadInstruction = ({
         const beatOffsetSeconds = ticksToSeconds(-frameStart);
         const now = toneNow();
         getClickSynth().triggerAttackRelease("32n", now + beatOffsetSeconds);
-    }, [sortedNotes, spread, frame, ticksToSeconds, hear]);
-
-    const handleStop = useCallback(() => {
-        stop();
-    }, [stop]);
+    };
 
     const xStart = tickToSeconds(ornament.date + frame.start) * stretch;
     const xEnd = tickToSeconds(ornament.date + frame.start + frame.length) * stretch;
@@ -117,7 +107,7 @@ export const TemporalSpreadInstruction = ({
                 }}
                 onMouseLeave={() => {
                     setHovered(false);
-                    handleStop();
+                    stop();
                 }}
                 onClick={onClick}
                 style={{ cursor: "pointer" }}

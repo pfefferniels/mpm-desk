@@ -19,7 +19,7 @@ import {
     Stop,
     SwapVert,
 } from "@mui/icons-material";
-import { useCallback, useRef, useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import type { Divergence } from "../../alignment/divergences";
 import { choiceHeading, choiceLabel, labelOf, timestamp } from "../../alignment/readings";
 import { pitchName } from "../../performance/pitch";
@@ -167,13 +167,13 @@ export const AlterationEditor = ({
     // opened low would grow past the window's edge.
     const position = useRef<PopoverActions>(null);
     const watching = useRef<ResizeObserver | undefined>(undefined);
-    const watch = useCallback((paper: HTMLDivElement | null) => {
+    const watch = (paper: HTMLDivElement | null) => {
         watching.current?.disconnect();
         watching.current = undefined;
         if (!paper || typeof ResizeObserver === "undefined") return;
         watching.current = new ResizeObserver(() => position.current?.updatePosition());
         watching.current.observe(paper);
-    }, []);
+    };
 
     // Which alteration is being matched to another note, by id, so that turning to the next
     // alteration leaves the matching behind

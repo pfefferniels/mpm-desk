@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { createDescriptionClient } from '../../fitting/description/client';
 import { usePlayback } from '../../hooks/PlaybackProvider';
 import { createSession } from './asking';
@@ -28,7 +27,7 @@ export const DescribeDesk = () => {
     // [knowledge] Stop the app bar's player before the roll plays: it shares the piano, and would
     // stop the roll when it thinks its own run is over.
     const { stop: silence } = usePlayback();
-    const pointsTo = useMemo(() => new Map(told.remarks.map((remark) => [remark.id, remark.pointsTo])), [told.remarks]);
+    const pointsTo = new Map(told.remarks.map((remark) => [remark.id, remark.pointsTo]));
     const playback = useDescribePlayback({ run: told.run, places: told.places, pointsTo, client: services.session.client, silence });
     return <DescribeSurface told={told} playback={playback} expertKey={expertKey} onExpertKey={setExpertKey} services={services} />;
 };

@@ -23,6 +23,7 @@ import {
     readingsOnFittedAxis,
     takenNotes,
     takenVelocities,
+    type Readings,
 } from "./readings"
 import { ReadingsLegend } from "./ReadingsLegend"
 import { useRestOfWindow } from "./measure"
@@ -54,6 +55,17 @@ const scopeWhere = (scope: Scope | undefined): string =>
 const stretchOf = ([first, ...more]: readonly number[]) =>
     first === undefined ? undefined : rangeCovering(first, ...more)
 
+/** The presses a scope of the pedalling covers: of its pedals, held over its stretch. */
+const pressesIn = (scope: Scope | undefined, readings: Readings) => {
+    if (!scope || !('pedals' in scope) || !scope.pedals) return new Set<string>()
+    const { from, to, pedals } = scope
+    return new Set(readings.pedals.filter(pedal => {
+        if (!pedals.includes(pedal.type)) return false
+        const held = pressDates(pedal, readings.notes)
+        return held !== undefined && held.from <= to && held.to >= from
+    }).map(rowId))
+}
+
 /** The version of the base text as chosen, among the readings' own, which are their `@source`s. */
 const BASE_TEXT = 'base text'
 
@@ -70,13 +82,13 @@ export const ChoiceDesk = ({ msm, chosen, addCall }: DeskProps) => {
     const { calls, activeEvidence } = useCallSelection()
     const { pristine } = useScoreDocument()
     const { followed } = useFollowBack()
-    const followedNotes = useMemo(() => new Set(followed?.notes), [followed])
+    const followedNotes = new Set(followed?.notes)
     // `pristine` is in hand wherever a fit is, so the fallback is for a desk mounted on its own.
     const recorded = pristine ?? msm
     const readings = useMemo(() => readingsOnFittedAxis(recorded, msm), [recorded, msm])
-    const takenTiming = useMemo(() => takenNotes(recorded, msm), [recorded, msm])
-    const takenVelocity = useMemo(() => takenVelocities(recorded, msm), [recorded, msm])
-    const presses = useMemo(() => pressStates(recorded, msm), [recorded, msm])
+    const takenTiming = takenNotes(recorded, msm)
+    const takenVelocity = takenVelocities(recorded, msm)
+    const presses = pressStates(recorded, msm)
 
 
     const [scope, setScope] = useState<Scope>()
@@ -97,29 +109,19 @@ export const ChoiceDesk = ({ msm, chosen, addCall }: DeskProps) => {
         return index < 0 ? sources.length : index
     }
 
-    const dateOf = useMemo(() => new Map(readings.notes.map(note => [note['xml:id'], note.date])), [readings])
+    const dateOf = new Map(readings.notes.map(note => [note['xml:id'], note.date]))
     const datesOf = (ids: readonly string[]) => ids.flatMap(id => {
         const date = dateOf.get(id)
         return date === undefined ? [] : [date]
     })
 
     /** The notes the scope covers, by `xml:id`. */
-    const selectedNotes = useMemo(() => {
-        if (!scope) return new Set<string>()
-        if ('noteIDs' in scope) return new Set(scope.noteIDs)
-        return new Set(readings.notes.filter(note => note.date >= scope.from && note.date <= scope.to).map(note => note['xml:id']))
-    }, [scope, readings])
-
-    /** The presses a scope of the pedalling covers: of its pedals, held over its stretch. */
-    const selectedPresses = useMemo(() => {
-        if (!scope || !('pedals' in scope) || !scope.pedals) return new Set<string>()
-        const { from, to, pedals } = scope
-        return new Set(readings.pedals.filter(pedal => {
-            if (!pedals.includes(pedal.type)) return false
-            const held = pressDates(pedal, readings.notes)
-            return held !== undefined && held.from <= to && held.to >= from
-        }).map(rowId))
-    }, [scope, readings])
+    const selectedNotes = new Set(
+        !scope ? []
+        : 'noteIDs' in scope ? scope.noteIDs
+        : readings.notes.filter(note => note.date >= scope.from && note.date <= scope.to).map(note => note['xml:id']),
+    )
+    const selectedPresses = pressesIn(scope, readings)
 
     const onNote = (e: MouseEvent<Element>, ids: readonly string[], date: number) => {
         const next = selectNotes(scope, { ids, date }, e, id => dateOf.get(id))
@@ -173,17 +175,14 @@ export const ChoiceDesk = ({ msm, chosen, addCall }: DeskProps) => {
     }
 
     // Each reading as it was recorded, and the base text as the choices so far have taken it.
-    const heardReadings = useMemo(
-        () => new Map(Array.from(recorded.sources(), source => [
-            source,
-            heardOf(
-                [...recorded.allNotes, ...recorded.graces].filter(note => note.source === source),
-                recorded.pedals.filter(pedal => pedal.source === source),
-            ),
-        ])),
-        [recorded],
-    )
-    const heardBase = useMemo(() => chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined, [chosen])
+    const heardReadings = new Map(Array.from(recorded.sources(), source => [
+        source,
+        heardOf(
+            [...recorded.allNotes, ...recorded.graces].filter(note => note.source === source),
+            recorded.pedals.filter(pedal => pedal.source === source),
+        ),
+    ]))
+    const heardBase = chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined
     const unchosen = chosen?.unchosenNotes() ?? 0
     const versions: Version[] = [
         ...sources.flatMap((source): Version[] => {

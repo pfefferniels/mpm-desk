@@ -1,5 +1,5 @@
 import { Box } from "@mui/material";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkDocument } from "../../hooks/WorkDocument";
 import { useEditable } from "../../hooks/Editing";
 import { describesPerformance } from "../../model/workReducer";
@@ -212,7 +212,7 @@ export const MetadataDeskEntry = () => {
 
     // `InsertMetadata` writes `<metadata>` rather than an instruction, so counting it would make
     // an otherwise empty document report a call it does not have.
-    const callCount = useMemo(() => calls.filter(describesPerformance).length, [calls]);
+    const callCount = calls.filter(describesPerformance).length;
 
     return (
         <MetadataDesk

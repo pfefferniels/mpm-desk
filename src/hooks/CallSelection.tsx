@@ -26,6 +26,11 @@ interface CallSelectionValue {
     activeEvidence: ReadonlySet<string>;
     setActiveCallIds: (ids: SetStateAction<Set<string>>) => void;
     toggleActiveCall: (id: string) => void;
+    /**
+     * A click on a call: it becomes the selection, or is let go where it alone was selected; with
+     * `additive` (a modifier held), it is added to the selection or dropped from it.
+     */
+    selectCall: (id: string, additive: boolean) => void;
     /** Selects the call answerable for this MPM element. */
     setActiveElement: (elementId: string) => void;
     /** The call answerable for this element, without selecting it. */
@@ -119,6 +124,15 @@ export const CallSelectionProvider = ({
         [activeRef, setActiveCallIds],
     );
 
+    const selectCall = useCallback(
+        (id: string, additive: boolean) => {
+            const active = activeRef.current;
+            if (additive) toggleActiveCall(id);
+            else setActiveCallIds(active.size === 1 && active.has(id) ? new Set() : new Set([id]));
+        },
+        [activeRef, setActiveCallIds, toggleActiveCall],
+    );
+
     const setActiveElement = useCallback(
         (elementId: string) => {
             const owner = ownersRef.current.get(elementId);
@@ -165,6 +179,7 @@ export const CallSelectionProvider = ({
             activeCallIds,
             setActiveCallIds,
             toggleActiveCall,
+            selectCall,
             setActiveElement,
             callForElement,
             removeCall,
@@ -178,6 +193,7 @@ export const CallSelectionProvider = ({
             activeCallIds,
             setActiveCallIds,
             toggleActiveCall,
+            selectCall,
             setActiveElement,
             callForElement,
             removeCall,

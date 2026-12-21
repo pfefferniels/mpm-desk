@@ -7,6 +7,7 @@
 import type { WorkFile } from '../model/Work';
 import { runFit, ChainInvalidError, type FitResult } from './fit';
 import { Alignment } from './alignment';
+import { messageOf } from '../utils/messageOf';
 
 /** The alignment, flattened. */
 // [knowledge] Build the alignment on the main thread: `asMSM` needs the platform `DOMParser`,
@@ -82,7 +83,7 @@ self.onmessage = (event: MessageEvent<FitRequest>) => {
         post({
             type: 'error',
             requestId: message.requestId,
-            message: error instanceof Error ? error.message : String(error),
+            message: messageOf(error),
         });
     }
 };

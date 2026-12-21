@@ -1,12 +1,4 @@
-import {
-    createContext,
-    useCallback,
-    useContext,
-    useMemo,
-    useState,
-    type MouseEvent,
-    type ReactNode,
-} from 'react';
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from 'react';
 import { ListItemText, Menu, MenuItem, Typography } from '@mui/material';
 import { useCallSelection } from '../hooks/CallSelection';
 import { useEditable } from '../hooks/Editing';
@@ -57,27 +49,23 @@ export const CallMenuProvider = ({ children, showInMarkup }: CallMenuProviderPro
     const { calls, callForElement, setActiveCallIds, removeCall } = useCallSelection();
     const [opened, setOpened] = useState<Opened | null>(null);
 
-    const forCall = useCallback(
+    const forCall =
         (callId: string | undefined, extra: readonly CallMenuItem[] = []): Opener =>
-            (event) => {
-                if (callId === undefined) return;
-                event.preventDefault();
-                event.stopPropagation();
-                setActiveCallIds(new Set([callId]));
-                setOpened({ call: callId, x: event.clientX, y: event.clientY, extra });
-            },
-        [setActiveCallIds],
-    );
+        (event) => {
+            if (callId === undefined) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setActiveCallIds(new Set([callId]));
+            setOpened({ call: callId, x: event.clientX, y: event.clientY, extra });
+        };
 
-    const forElement = useCallback(
+    const forElement =
         (elementId: string | undefined, extra?: readonly CallMenuItem[]): Opener =>
-            (event) => {
-                forCall(elementId === undefined ? undefined : callForElement(elementId), extra)(event);
-            },
-        [forCall, callForElement],
-    );
+        (event) => {
+            forCall(elementId === undefined ? undefined : callForElement(elementId), extra)(event);
+        };
 
-    const value = useMemo(() => ({ forElement, forCall }), [forElement, forCall]);
+    const value = { forElement, forCall };
 
     const close = () => setOpened(null);
     const act = (action: () => void) => () => {

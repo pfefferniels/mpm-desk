@@ -193,10 +193,7 @@ export const TimingRoll = ({
     const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(notation.signature));
 
     const lineDraft = preview?.aspect === 'line' ? preview : undefined;
-    const presses = useMemo(
-        () => withPreview(msm.pedals, preview, previewIds),
-        [msm, preview, previewIds],
-    );
+    const presses = withPreview(msm.pedals, preview, previewIds);
 
     /** The lanes the recording has, plus one for a press only the draft has. */
     const lanes = useMemo(
@@ -205,11 +202,9 @@ export const TimingRoll = ({
     );
     const laneOf = new Map(lanes.map((lane) => [lane.type, lane]));
 
-    const width = useMemo(() => {
-        const last = notes.reduce((acc, n) => Math.max(acc, onsetSeconds(n) + soundedSeconds(n)), 0);
-        const lastPedal = presses.reduce((acc, p) => Math.max(acc, p['milliseconds.date.end'] / 1000), 0);
-        return Math.max(last, lastPedal) * stretchX + MARGIN;
-    }, [notes, presses, stretchX]);
+    const lastSound = notes.reduce((acc, n) => Math.max(acc, onsetSeconds(n) + soundedSeconds(n)), 0);
+    const lastPedal = presses.reduce((acc, p) => Math.max(acc, p['milliseconds.date.end'] / 1000), 0);
+    const width = Math.max(lastSound, lastPedal) * stretchX + MARGIN;
 
     // Seconds on the axis, milliseconds in the call.
     const msAt = (x: number) => Math.round((x / stretchX) * 1000);

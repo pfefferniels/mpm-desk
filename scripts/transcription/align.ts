@@ -14,6 +14,7 @@ import { alignScoreToPerformance } from '../../src/alignment/mlign';
 import { asSpans, type NoteSpan } from '../../src/performance/midiSpans';
 import { getNotesFromMEI } from '../../src/score/scoreNotes';
 import { readManifest } from './corpus';
+import { messageOf } from '../../src/utils/messageOf';
 
 /**
  * How many semitones the roll sits away from the score as a whole: the shift that makes the two
@@ -78,6 +79,6 @@ for (const pair of readManifest(dir)) {
                 (shift === 0 ? '' : `, roll transposed by ${String(shift)} semitones to meet the score`),
         );
     } catch (reason) {
-        console.log(`${pair.roll} ${pair.title}: FAILED ${reason instanceof Error ? reason.message : String(reason)}`);
+        console.log(`${pair.roll} ${pair.title}: FAILED ${messageOf(reason)}`);
     }
 }

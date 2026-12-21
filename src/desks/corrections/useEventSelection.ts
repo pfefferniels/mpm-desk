@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { Alignment } from '../../fitting/alignment';
 import type { Scope } from '../../fitting/instructions/index';
 import type { ModifySelector } from '../../fitting/transformers/modification/Modify';
@@ -23,50 +23,41 @@ export const useEventSelection = (msm: Alignment, part: Scope) => {
     const [selection, setSelection] = useState<ModifySelector>();
 
     /** Whether a selector already reaches this id. */
-    const covers = useCallback(
-        (selector: ModifySelector, id: string) => coveredBy(selector, msm, part).has(id),
-        [msm, part],
-    );
+    const covers = (selector: ModifySelector, id: string) => coveredBy(selector, msm, part).has(id);
 
-    const select = useCallback(
-        (clicked: Clicked, modifiers: SelectionModifiers) => {
-            setSelection((current) => {
-                if (clicked.kind === 'pedal') {
-                    const held = current && 'pedalIDs' in current ? current.pedalIDs : undefined;
-                    if (!held) return { pedalIDs: [clicked.id] };
-                    if (!(modifiers.metaKey || modifiers.shiftKey))
-                        return held.includes(clicked.id) ? current : { pedalIDs: [clicked.id] };
-                    // A second click on a pedal already in the list takes it back out.
-                    return {
-                        pedalIDs: held.includes(clicked.id)
-                            ? held.filter((id) => id !== clicked.id)
-                            : [...held, clicked.id],
-                    };
-                }
+    const select = (clicked: Clicked, modifiers: SelectionModifiers) => {
+        setSelection((current) => {
+            if (clicked.kind === 'pedal') {
+                const held = current && 'pedalIDs' in current ? current.pedalIDs : undefined;
+                if (!held) return { pedalIDs: [clicked.id] };
+                if (!(modifiers.metaKey || modifiers.shiftKey))
+                    return held.includes(clicked.id) ? current : { pedalIDs: [clicked.id] };
+                // A second click on a pedal already in the list takes it back out.
+                return {
+                    pedalIDs: held.includes(clicked.id)
+                        ? held.filter((id) => id !== clicked.id)
+                        : [...held, clicked.id],
+                };
+            }
 
-                if (!current || 'pedalIDs' in current) return { noteIDs: [...clicked.ids] };
+            if (!current || 'pedalIDs' in current) return { noteIDs: [...clicked.ids] };
 
-                // A plain press on something selected keeps the selection, for a group drag.
-                if (
-                    !modifiers.metaKey &&
-                    !modifiers.shiftKey &&
-                    clicked.ids.every((id) => covers(current, id))
-                )
-                    return current;
+            // A plain press on something selected keeps the selection, for a group drag.
+            if (
+                !modifiers.metaKey &&
+                !modifiers.shiftKey &&
+                clicked.ids.every((id) => covers(current, id))
+            )
+                return current;
 
-                return selectNotes(current, clicked, modifiers, (id) => msm.getByID(id)?.date);
-            });
-        },
-        [msm, covers],
-    );
+            return selectNotes(current, clicked, modifiers, (id) => msm.getByID(id)?.date);
+        });
+    };
 
-    const clear = useCallback(() => setSelection(undefined), []);
+    const clear = () => setSelection(undefined);
 
     /** The ids the selection reaches, resolved once per selection rather than per drawn event. */
-    const selected = useMemo(
-        () => coveredBy(selection, msm, part),
-        [selection, msm, part],
-    );
+    const selected = coveredBy(selection, msm, part);
 
     return { selection, setSelection, select, clear, selected };
 };

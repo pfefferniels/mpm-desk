@@ -25,6 +25,7 @@ import { ornamentSignsOf } from '../../src/mei/ornamentSigns';
 import type { NoteSpan } from '../../src/performance/midiSpans';
 import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes';
 import { readManifest } from './corpus';
+import { messageOf } from '../../src/utils/messageOf';
 
 const dir = process.argv[2];
 const only = new Set(process.argv.slice(3));
@@ -98,7 +99,7 @@ for (const pair of readManifest(dir)) {
     try {
         after = await getNotesFromMEI(result.mei, { collapseUnisons: false, notatedOnsets: true });
     } catch (reason) {
-        console.log(`${pair.roll} ${pair.title}: DOES NOT READ ${reason instanceof Error ? reason.message : String(reason)}`);
+        console.log(`${pair.roll} ${pair.title}: DOES NOT READ ${messageOf(reason)}`);
         continue;
     }
 

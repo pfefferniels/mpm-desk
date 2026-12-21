@@ -79,7 +79,7 @@ export const VelocityPlot = ({
     // The recording as corrected, which is what the dots show, and not as the chain left it.
     const { played, play } = useNotatedAudition(msm, part);
 
-    const segments = useMemo(() => extractDynamicsSegments(msm, part), [msm, part]);
+    const segments = extractDynamicsSegments(msm, part);
 
     // [knowledge] Not over the drag: a scale moving under the pointer would move what the drag
     // is measured on.
@@ -111,13 +111,15 @@ export const VelocityPlot = ({
     }, [msm, part]);
 
     /** `date:velocity` of every dot a corrected note is drawn as. */
-    const evidenced = useMemo(() => {
-        const dots = new Set<string>();
-        if (!evidence || evidence.size === 0) return dots;
-        for (const note of msm.in(part).notes())
-            if (evidence.has(note['xml:id'])) dots.add(`${String(note.date)}:${String(note.velocity)}`);
-        return dots;
-    }, [msm, part, evidence]);
+    const evidenced = new Set(
+        evidence && evidence.size > 0
+            ? msm
+                  .in(part)
+                  .notes()
+                  .filter((note) => evidence.has(note['xml:id']))
+                  .map((note) => `${String(note.date)}:${String(note.velocity)}`)
+            : [],
+    );
 
     const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
         if (dragStartY === undefined) return;

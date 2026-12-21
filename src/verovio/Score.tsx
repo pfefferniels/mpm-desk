@@ -4,6 +4,7 @@ import { loadVerovio, renderScore, type ScoreOptions } from './toolkit';
 import { clearExtenders, drawExtenders } from './extenders';
 import { clearExtraNotes, drawExtraNotes, type ExtraNote } from './extraNotes';
 import { clearOmissionMarks, drawOmissionMarks, type OmittedGroup } from './omissionMarks';
+import { messageOf } from '../utils/messageOf';
 
 /** The classes drawn onto the score here, which the observer below must not react to. */
 const DRAWN = ['performanceExtender', 'performanceExtraNote', 'performanceOmission'];
@@ -80,7 +81,7 @@ export const Score = ({
             })
             .catch((reason: unknown) => {
                 if (cancelled) return;
-                setError(reason instanceof Error ? reason.message : String(reason));
+                setError(messageOf(reason));
             });
 
         return () => {

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { isCallOf } from '../../fitting/calls';
 import { expansion, inverseExpansion } from '../../fitting/expansion';
@@ -151,8 +150,5 @@ export const useCorrectionDeltas = (
 ): Map<string, number> => {
     const { calls } = useCallSelection();
 
-    return useMemo(
-        () => correctionDeltas(calls, msm, part, aspect, pending, unfitted, stale),
-        [calls, msm, part, aspect, pending, unfitted, stale],
-    );
+    return correctionDeltas(calls, msm, part, aspect, pending, unfitted, stale);
 };

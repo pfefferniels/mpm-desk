@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { callAddress, callAt, MIN_ADDRESS, missedAddress } from './callAddress';
+import { callAddress, callAt, MIN_ADDRESS, missedAddress, selectionHash } from './callAddress';
 
 const ids = [
     '2aac2b1a-7be2-4182-8503-7cc3d7a03229',
@@ -57,5 +57,13 @@ describe('what the reader is told of an address that names no call', () => {
         expect(missedAddress('deadbeef00', calls)).toBe(
             'No call of this reconstruction is at #deadbeef00.',
         );
+    });
+});
+
+describe('the hash a selection is named by', () => {
+    it('is the one selected call’s address, and empty where none or several are selected', () => {
+        expect(selectionHash(new Set([ids[1]]), calls)).toBe('#9f8b5d24-4');
+        expect(selectionHash(new Set(), calls)).toBe('');
+        expect(selectionHash(new Set([ids[0], ids[1]]), calls)).toBe('');
     });
 });

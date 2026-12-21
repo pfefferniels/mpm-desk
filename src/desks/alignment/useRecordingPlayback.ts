@@ -3,7 +3,7 @@
  * lighting wherever the caller says each sounding note is drawn.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePiano, whenSamplesArrive, type Piano } from "../../performance/piano";
 import type { TransportOption } from "../../hooks/Transport";
 import type { AnyEvent } from "midifile-ts";
@@ -81,10 +81,7 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
     // a new object every render, and an old `stop` holds a piano since replaced.
     const latest = useRef<() => void>(() => {});
 
-    const durationMs = useMemo(
-        () => notes.reduce((longest, note) => Math.max(longest, note.offsetMs), 0),
-        [notes]
-    );
+    const durationMs = notes.reduce((longest, note) => Math.max(longest, note.offsetMs), 0);
 
     const range: [number, number] =
         chosen && chosen.of === durationMs ? chosen.range : [0, durationMs];

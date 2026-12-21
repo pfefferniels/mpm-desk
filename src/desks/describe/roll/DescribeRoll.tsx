@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { keyframes } from '@mui/material/styles';
 import { usePhysicalZoom } from '../../../hooks/ZoomProvider';
@@ -147,24 +147,21 @@ export const DescribeRoll = ({
     const [viewport, setViewport] = useState<Size | null>(typeof ResizeObserver === 'undefined' ? UNMEASURED : null);
     /** The scroller itself, to know what of the roll is in view. */
     const shown = useRef<HTMLDivElement | null>(null);
-    const scroller = useCallback(
-        (element: HTMLDivElement | null) => {
-            if (!element) return;
-            shown.current = element;
-            const quit = joinScroll(element);
-            if (typeof ResizeObserver === 'undefined') return quit;
-            const observer = new ResizeObserver(() => {
-                const { clientWidth: width, clientHeight: height } = element;
-                setViewport((known) => (known && known.width === width && known.height === height ? known : { width, height }));
-            });
-            observer.observe(element);
-            return () => {
-                observer.disconnect();
-                quit?.();
-            };
-        },
-        [joinScroll],
-    );
+    const scroller = (element: HTMLDivElement | null) => {
+        if (!element) return;
+        shown.current = element;
+        const quit = joinScroll(element);
+        if (typeof ResizeObserver === 'undefined') return quit;
+        const observer = new ResizeObserver(() => {
+            const { clientWidth: width, clientHeight: height } = element;
+            setViewport((known) => (known && known.width === width && known.height === height ? known : { width, height }));
+        });
+        observer.observe(element);
+        return () => {
+            observer.disconnect();
+            quit?.();
+        };
+    };
 
     const [drag, setDrag] = useState<Drag | null>(null);
     /** Whether Shift, Cmd or Ctrl is held; the pen then lets clicks through to the notes. */
@@ -189,8 +186,8 @@ export const DescribeRoll = ({
 
     const notation = useMemo(() => notationOf(notes, graces), [notes, graces]);
     const scale = useMemo(() => scaleOf(notes.map((note) => note.played.velocity)), [notes]);
-    const end = useMemo(() => endOf(notes, bars), [notes, bars]);
-    const pedalRows = useMemo(() => pedalRowsOf(pedals), [pedals]);
+    const end = endOf(notes, bars);
+    const pedalRows = pedalRowsOf(pedals);
     const gutter = gutterOf(notation.signature);
 
     const widths = useMemo(
@@ -204,10 +201,7 @@ export const DescribeRoll = ({
     );
     const total = useMemo(() => lastMs(notes, beats, pedals), [notes, beats, pedals]);
     const width = Math.max(size.width, Math.ceil(xOf(total, pxPerSecond) + MARGIN));
-    const placed = useMemo(
-        () => placeNotes(notes, notation, { frame, scale, gain: view.loudnessGain, pxPerSecond }),
-        [notes, notation, frame, scale, view.loudnessGain, pxPerSecond],
-    );
+    const placed = placeNotes(notes, notation, { frame, scale, gain: view.loudnessGain, pxPerSecond });
     const byId = useMemo(() => new Map(placed.map((entry) => [entry.note.id, entry])), [placed]);
 
     const ruled = useMemo(() => {
@@ -224,29 +218,23 @@ export const DescribeRoll = ({
     }, [beats, bars, assumed, end, pxPerSecond]);
 
     /** Where whole-piece words written at `at` go (left end, middle), kept inside the roll. */
-    const writtenAt = useCallback(
-        (at: WrittenAt, wide: number) => ({
-            x: clamp(ruled.xAt(at.date), 6, width - wide - 8),
-            y: clamp(yOf(frame, at.step), frame.top + LANE / 2, frame.bottom - LANE / 2),
-        }),
-        [ruled, width, frame],
+    const writtenAt = (at: WrittenAt, wide: number) => ({
+        x: clamp(ruled.xAt(at.date), 6, width - wide - 8),
+        y: clamp(yOf(frame, at.step), frame.top + LANE / 2, frame.bottom - LANE / 2),
+    });
+    const ofPiece = remarks.filter((remark) => remark.about.kind === 'piece');
+    const unplaced = ofPiece.filter((remark) => !remark.at);
+    const laid = lanesOf(
+        unplaced.map((remark) => widths.get(remark.id) ?? 0),
+        Math.max(6, ruled.xAt(0)),
+        width - 8,
     );
-    const pinned = useMemo(() => {
-        const whole = remarks.filter((remark) => remark.about.kind === 'piece');
-        const unplaced = whole.filter((remark) => !remark.at);
-        const start = Math.max(6, ruled.xAt(0));
-        const laid = lanesOf(
-            unplaced.map((remark) => widths.get(remark.id) ?? 0),
-            start,
-            width - 8,
-        );
-        return whole.map((remark): Pinned<RollRemark> => {
-            const wide = widths.get(remark.id) ?? 0;
-            if (remark.at) return { item: remark, width: wide, ...writtenAt(remark.at, wide) };
-            const { x, row } = laid.places[unplaced.indexOf(remark)];
-            return { item: remark, width: wide, x, y: frame.top + UNPLACED + row * LANE };
-        });
-    }, [remarks, widths, ruled, width, frame.top, writtenAt]);
+    const pinned = ofPiece.map((remark): Pinned<RollRemark> => {
+        const wide = widths.get(remark.id) ?? 0;
+        if (remark.at) return { item: remark, width: wide, ...writtenAt(remark.at, wide) };
+        const { x, row } = laid.places[unplaced.indexOf(remark)];
+        return { item: remark, width: wide, x, y: frame.top + UNPLACED + row * LANE };
+    });
 
     const seated = useMemo(() => {
         const written: { item: RollRemark | null; about: About; width: number | null }[] = remarks

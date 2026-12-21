@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, GlobalStyles, Menu, MenuItem, MenuList } from '@mui/material';
 import type { ViewProps } from '../DeskProps';
@@ -56,20 +56,17 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
     const [moveButton, setMoveButton] = useState<HTMLElement | null>(null);
     const [moveOpen, setMoveOpen] = useState(false);
 
-    const voices = useMemo(() => voicesOf(msm), [msm]);
+    const voices = voicesOf(msm);
 
     /** Note `xml:id` ⇒ part, as the chain resolved it. The colours are this map. */
-    const partOf = useMemo(
-        () => new Map(msm.allNotes.map((note) => [note['xml:id'], note.part])),
-        [msm],
-    );
+    const partOf = new Map(msm.allNotes.map((note) => [note['xml:id'], note.part]));
 
     const dates = useMemo(
         () => new Map(msm.allNotes.map((note) => [note['xml:id'], note.date])),
         [msm],
     );
 
-    const bars = useMemo(() => (mei ? measureTicks(mei, dates) : new Map<number, number>()), [mei, dates]);
+    const bars = mei ? measureTicks(mei, dates) : new Map<number, number>();
 
     const parts = useMemo(
         () =>
@@ -81,36 +78,26 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
         [msm, voices, layout.parts],
     );
 
-    const selectedIds = useMemo(
-        () => new Set(selection?.noteIDs ?? []),
-        [selection],
-    );
+    const selectedIds = new Set(selection?.noteIDs ?? []);
 
-    // Stable identity, so `Score` repaints without re-engraving.
-    const paint = useCallback(
-        (root: HTMLElement) => {
-            paintParts(root, partOf, selectedIds, isolated);
-        },
-        [partOf, selectedIds, isolated],
-    );
+    const paint = (root: HTMLElement) => {
+        paintParts(root, partOf, selectedIds, isolated);
+    };
 
-    const onNoteClick = useCallback(
-        (id: string, event: React.MouseEvent) => {
-            // A grace note or a tie continuation is in no part, so there is no MSM note to move.
-            if (!partOf.has(id)) return;
+    const onNoteClick = (id: string, event: React.MouseEvent) => {
+        // A grace note or a tie continuation is in no part, so there is no MSM note to move.
+        if (!partOf.has(id)) return;
 
-            setSelection((current) => {
-                if (event.metaKey || event.ctrlKey) {
-                    const ids = new Set(current?.noteIDs ?? []);
-                    if (ids.has(id)) ids.delete(id);
-                    else ids.add(id);
-                    return { kind: 'notes', noteIDs: [...ids] };
-                }
-                return { kind: 'notes', noteIDs: [id] };
-            });
-        },
-        [partOf],
-    );
+        setSelection((current) => {
+            if (event.metaKey || event.ctrlKey) {
+                const ids = new Set(current?.noteIDs ?? []);
+                if (ids.has(id)) ids.delete(id);
+                else ids.add(id);
+                return { kind: 'notes', noteIDs: [...ids] };
+            }
+            return { kind: 'notes', noteIDs: [id] };
+        });
+    };
 
     const selectRange = () => {
         const range = tickRange(bars, Number(fromBar), Number(toBar));
@@ -236,11 +223,11 @@ export const VoicesDesk = ({ msm }: ViewProps) => {
         });
     };
 
-    const clear = useCallback(() => {
+    const clear = () => {
         setSelection(null);
         setPickedVoice(undefined);
         setSelectedParts(new Set());
-    }, []);
+    };
 
     /**
      * Escape drops whatever is picked, bound on the document since the score has nothing

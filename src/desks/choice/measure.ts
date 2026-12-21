@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 /** The least a plot is given, so that a short window scrolls the page rather than squash it. */
 const LEAST = 320
@@ -45,7 +45,7 @@ export const useRestOfWindow = <T extends HTMLElement>() => {
  */
 export const useHeightOf = <T extends HTMLElement>(fallback: number, also?: (element: T) => (() => void) | undefined) => {
     const [height, setHeight] = useState(fallback)
-    const ref = useCallback((element: T | null) => {
+    const ref = (element: T | null) => {
         if (!element) return
         const measure = () => {
             if (element.clientHeight > 0) setHeight(element.clientHeight)
@@ -58,6 +58,6 @@ export const useHeightOf = <T extends HTMLElement>(fallback: number, also?: (ele
             observer?.disconnect()
             quit?.()
         }
-    }, [also])
+    }
     return [ref, height] as const
 }
