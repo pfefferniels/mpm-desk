@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { StylizeOrnamentation } from "../../fitting/transformers/ornamentation/StylizeOrnamentation";
-import { FrameDomain } from "espressivo";
+import { FrameDomain } from "../../fitting/instructions";
 import { Stack, Box, Typography, Slider } from "@mui/material";
 import { Plot } from "./Plot";
 import { axisOver } from "./axis";

@@ -199,7 +199,7 @@ interface DeskEntry {
      *
      * The emphasis is the condition for declaring anything at all. Three desks that do write
      * instructions are absent, because for them the picker decides nothing: `InsertPedal` writes
-     * `requireMap(mpm, 'movement', 'global')` whatever the picker says, and both style
+     * the global `<movementMap>` whatever the picker says, and both style
      * transformers loop over `scopesOf(mpm)`. A lock there would describe a choice the reader
      * does not have.
      */

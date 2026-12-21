@@ -328,7 +328,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
 
     // `@xml:id` is optional on an espressivo instruction, so the round trip between a drawn
     // curve and the call that wrote it is guarded. Every `<dynamics>` the chain writes carries
-    // one — `auditInstructions` reports an unnamed instruction as a bug — but a document from
+    // one — the document refuses an insert without one — but a document from
     // elsewhere need not, and such a curve simply cannot be selected.
     // Keyed by date where there is no id to key by: no two `<dynamics>` of one map share a date.
     const curves = instructions.map(i => {

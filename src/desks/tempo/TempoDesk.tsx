@@ -2,7 +2,7 @@ import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { computeMillisecondsAt } from "../../fitting/transformers/tempo/tempoCalculations"
 import type { TempoWithEndDate } from "../../fitting/transformers/tempo/tempoCalculations"
 import { InsertTempo } from "../../fitting/transformers/tempo/InsertTempo"
-import { createMpm, getInstructions, performedInstructions, requireMap } from "../../fitting/instructions/index"
+import { createMpm, getInstructions, insertInstruction, performedInstructions } from "../../fitting/instructions/index"
 import type { Mpm } from "../../fitting/instructions/index"
 import { useCallback, useMemo, useState } from "react"
 import { Skyline } from "./Skyline"
@@ -211,13 +211,20 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
 
         const scratchMPM = createMpm()
 
-        // First, apply all existing committed tempos to the scratch MPM, through the
-        // espressivo map. The scratch document is empty and the committed tempos are
-        // unique by date, so a plain add per tempo can overwrite nothing.
-        const scratchTempoMap = requireMap(scratchMPM, 'tempo', part)
+        // First, apply all existing committed tempos to the scratch MPM. The scratch document is
+        // empty and the committed tempos are unique by date, so a plain insert per tempo can
+        // overwrite nothing. An insert needs an `@xml:id`, which a tempo read from a file may
+        // lack: such a one gets a stand-in, taken off again below, so the preview traces it back
+        // to no call, as the committed curve does not.
+        const standIns = new Set<string>()
         for (const ct of committedTempos) {
-            scratchTempoMap.addTempo({
-                id: ct.id,
+            let id = ct.id
+            if (id === undefined) {
+                id = `preview-stand-in_${ct.date}`
+                standIns.add(id)
+            }
+            insertInstruction(scratchMPM, 'tempo', part, {
+                id,
                 date: ct.date,
                 bpm: ct.bpm,
                 beatLength: ct.beatLength,
@@ -247,7 +254,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
         }
 
         const tempos = getInstructions(scratchMPM, 'tempo', part)
-            .slice()
+            .map(tempo => tempo.id !== undefined && standIns.has(tempo.id) ? { ...tempo, id: undefined } : tempo)
             .sort((a, b) => a.date - b.date)
 
         return tempos

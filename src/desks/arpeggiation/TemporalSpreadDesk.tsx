@@ -2,8 +2,7 @@ import { useMemo, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import type { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
-import { getDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
-import type { TemporalSpread } from "espressivo";
+import { getDefinition, performedInstructions, type Instruction, type TemporalSpreadOptions } from "../../fitting/instructions/index";
 import { frameIn } from "./spreadFrame";
 import { onsetSeconds, releaseSeconds } from "../noteTiming";
 import { ChordSpread } from "./ChordSpread";
@@ -130,12 +129,10 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                 const def = getDefinition(mpm, 'ornamentDef', ornament.nameRef)
                 return {
                     ...ornament,
-                    // `getTemporalSpread` answers null for a def that has none; the filter below
-                    // tests for absence, so null becomes undefined here.
-                    def: def?.getTemporalSpread() ?? undefined
+                    def: def?.temporalSpread
                 }
             })
-            .filter((spread): spread is (Instruction<'ornament'> & { def: TemporalSpread }) => spread.def !== undefined),
+            .filter((spread): spread is (Instruction<'ornament'> & { def: TemporalSpreadOptions }) => spread.def !== undefined),
         [mpm, part]
     )
 

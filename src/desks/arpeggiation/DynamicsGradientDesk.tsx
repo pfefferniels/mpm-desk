@@ -234,23 +234,23 @@ const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) =
         })
 }
 
+/** An `<ornament>` this desk has drawn a ramp for, and the ramp's two ends. */
+interface WrittenRamp {
+    ornament: Instruction<'ornament'>
+    from: number
+    to: number
+}
+
 type GradientInstructionProps = {
     notes: AlignedNote[]
-    ornament: Instruction<'ornament'>
+    ramp: WrittenRamp
     getY: (velocity: number) => number
     active: boolean
     onClick: () => void
 }
 
 /** The velocities a written ramp is drawn between, and the chord's standard on it. */
-const rampSpan = (notes: AlignedNote[], ornament: Instruction<'ornament'>) => {
-    // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on the
-    // `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient` parks
-    // them on the element until `StylizeOrnamentation` moves them into a real def, and that
-    // parked draft is what this desk reads. `getMPMGradient` has checked both ends are there.
-    const draft = ornamentDraftOf(ornament.element)
-    const from = draft.transitionFrom!
-    const to = draft.transitionTo!
+const rampSpan = (notes: AlignedNote[], { ornament, from, to }: WrittenRamp) => {
     // Absent, `@scale` is 0.0 by the spec, and the ramp is as flat as the renderer plays it.
     const scale = ornament.scale ?? 0
 
@@ -264,11 +264,11 @@ const rampSpan = (notes: AlignedNote[], ornament: Instruction<'ornament'>) => {
     }
 }
 
-const GradientInstruction = ({ notes, ornament, getY, active, onClick }: GradientInstructionProps) => {
+const GradientInstruction = ({ notes, ramp, getY, active, onClick }: GradientInstructionProps) => {
     const [hovered, setHovered] = useState(false)
     const stretchX = usePhysicalZoom()
 
-    const { standard, lowVel, highVel } = rampSpan(notes, ornament)
+    const { standard, lowVel, highVel } = rampSpan(notes, ramp)
     const avgOnset = notes.reduce((sum, n) => sum + onsetSeconds(n), 0) / notes.length
 
     const x = avgOnset * stretchX
@@ -363,16 +363,20 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
         }))
     }
 
-    const getMPMGradient = (date: number): Instruction<'ornament'> | undefined => {
+    const getMPMGradient = (date: number): WrittenRamp | undefined => {
         const instruction = performedInstructions(mpm, 'ornament', part)
             .find(i => i.date === date);
         if (!instruction) return
 
-        // Only an ornament that already carries both ends of the ramp is a gradient this desk
-        // has drawn; one with a temporal spread and nothing else is not.
-        const draft = ornamentDraftOf(instruction.element)
-        if (draft.transitionFrom !== undefined && draft.transitionTo !== undefined) {
-            return instruction
+        // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on
+        // the `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient`
+        // keeps them in the ornament's draft until `StylizeOrnamentation` moves them into a real
+        // def, and that draft is what this desk reads. Only an ornament whose draft carries both
+        // ends is a gradient this desk has drawn; one with a temporal spread and nothing else is
+        // not.
+        const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, instruction)
+        if (transitionFrom !== undefined && transitionTo !== undefined) {
+            return { ornament: instruction, from: transitionFrom, to: transitionTo }
         }
     }
 
@@ -467,13 +471,13 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
                                 const mpmGradient = getMPMGradient(date);
                                 if (mpmGradient) {
                                     return (
-                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.id)}>
+                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.ornament.id)}>
                                             <GradientInstruction
                                                 notes={notes}
-                                                ornament={mpmGradient}
+                                                ramp={mpmGradient}
                                                 getY={getY}
-                                                active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
-                                                onClick={() => mpmGradient.id && setActiveElement(mpmGradient.id)}
+                                                active={mpmGradient.ornament.id !== undefined && activeElements.includes(mpmGradient.ornament.id)}
+                                                onClick={() => mpmGradient.ornament.id && setActiveElement(mpmGradient.ornament.id)}
                                             />
                                         </g>
                                     )

@@ -1,4 +1,4 @@
-import type { TemporalSpread } from "espressivo";
+import { spreadFrameOf, type TemporalSpreadOptions } from "../../fitting/instructions";
 
 /** A spread's frame as plain numbers in one unit. */
 export interface SpreadFrame {
@@ -11,8 +11,8 @@ export interface SpreadFrame {
  *
  * An offset in a unit other than the length's is dropped, as the renderer drops it.
  */
-export const frameIn = (spread: TemporalSpread, unit: 'ticks' | 'milliseconds'): SpreadFrame | undefined => {
-    const { offset, length } = spread.getFrame();
+export const frameIn = (spread: TemporalSpreadOptions, unit: 'ticks' | 'milliseconds'): SpreadFrame | undefined => {
+    const { offset, length } = spreadFrameOf(spread);
     if (length.domain !== unit) return undefined;
     return { start: offset.domain === unit ? offset.value : 0, length: length.value };
 };

@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import type { AlignedNote } from "../../fitting/alignment";
-import type { Instruction } from "../../fitting/instructions/index";
-import type { TemporalSpread } from "espressivo";
+import type { Instruction, TemporalSpreadOptions } from "../../fitting/instructions/index";
 import type { SpreadFrame } from "./spreadFrame";
 import { usePiano } from "../../performance/piano";
 import { asMIDI, type PartialBy } from "../../utils/utils";
@@ -14,7 +13,7 @@ import { NoiseSynth, now as toneNow } from "tone";
 
 interface TemporalSpreadInstructionProps {
     ornament: Instruction<'ornament'>;
-    spread: TemporalSpread;
+    spread: TemporalSpreadOptions;
     /** The spread's frame in ticks. */
     frame: SpreadFrame;
     notes: AlignedNote[];

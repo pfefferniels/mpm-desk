@@ -6,7 +6,7 @@ import { asMIDI } from "../../utils/utils";
 import { Scope, ScopedTransformerViewProps } from "../TransformerViewProps";
 import { InsertMetricalAccentuation } from "../../fitting/transformers/accentuation/InsertMetricalAccentuation";
 import { MergeMetricalAccentuations } from "../../fitting/transformers/accentuation/MergeMetricalAccentuations";
-import { getDefinition, performedInstructions, Instruction } from "../../fitting/instructions/index";
+import { accentuationTuplesOf, DEFAULT_PATTERN_LENGTH, getDefinition, performedInstructions, Instruction } from "../../fitting/instructions/index";
 import { Alignment, AlignedNote } from "../../fitting/alignment";
 import { bars as barsOf } from "../../fitting/timeSignature";
 import { PULSES_PER_WHOLE } from "../../fitting/ppq";
@@ -168,13 +168,11 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
             const def = getDefinition(mpm, 'accentuationPatternDef', i.accentuationPatternDefName)
             if (!def) return null
 
-            // The def's own accessors, rather than fields on a record: an
-            // `AccentuationPatternDef` is one of espressivo's live objects, and its
-            // accentuations come out as `[beat, value, transition.from, transition.to]`
-            // tuples paired with the elements they were read from.
+            // As the renderer reads the def: MPM's length where none is stated, and each
+            // transition's absent ends filled in from the value.
             return {
-                length: def.getLength(),
-                children: def.getAllAccentuations().map(({ key: [beat, value, transitionFrom, transitionTo] }) => ({
+                length: def.length ?? DEFAULT_PATTERN_LENGTH,
+                children: accentuationTuplesOf(def).map(([beat, value, transitionFrom, transitionTo]) => ({
                     beat, value, transitionFrom, transitionTo
                 })),
                 ...i

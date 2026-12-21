@@ -1,15 +1,13 @@
 import { useState } from "react"
 import type { AlignedNote } from "../../fitting/alignment"
-import type { Instruction } from "../../fitting/instructions/index"
-import type { ArticulationModifiers } from "../../fitting/transformers/articulation/index"
+import type { ArticulationDefOptions, Instruction } from "../../fitting/instructions/index"
 import type { Residual } from "../../fitting/residual"
-import type { ArticulationDef } from "espressivo"
 import { convexHull } from "../../utils/convexHull"
 import { barThickness } from "./barThickness"
 
 interface ArticulationOverlayProps {
     instruction: Instruction<'articulation'>
-    def?: ArticulationDef
+    def?: ArticulationDefOptions
     notes: AlignedNote[]
     /** Where each note's recorded span sits on the tick grid — the same figures the notes are drawn from. */
     residual: Residual
@@ -21,29 +19,6 @@ interface ArticulationOverlayProps {
 }
 
 const padding = 4
-
-/**
- * The four modifiers the label shows, as the *document* states them.
- *
- * espressivo's `ArticulationDef` getters answer what the renderer will do, so an unstated
- * `@relativeDuration` comes back as its neutral 1.0 — which would put "duration: 1" on every
- * overlay naming a def, including ones that state nothing of the kind. The label shows the
- * attributes actually written, so they are read off the element.
- */
-const statedBy = (def: ArticulationDef): ArticulationModifiers => {
-    const xml = def.getXml()
-    const read = (name: string) => {
-        const value = xml.getAttributeValue(name)
-        return value === null ? undefined : parseFloat(value)
-    }
-
-    return {
-        relativeDuration: read('relativeDuration'),
-        relativeVelocity: read('relativeVelocity'),
-        absoluteDuration: read('absoluteDuration'),
-        absoluteDurationChange: read('absoluteDurationChange'),
-    }
-}
 
 export const ArticulationOverlay = ({ instruction, def, notes, residual, stretchX, yOf, active, onClick }: ArticulationOverlayProps) => {
     const [hovered, setHovered] = useState(false)
@@ -86,7 +61,9 @@ export const ArticulationOverlay = ({ instruction, def, notes, residual, stretch
     const minY = Math.min(...hull.map(p => p.y))
     const centerX = (minX + maxX) / 2
 
-    const source = def ? statedBy(def) : instruction
+    // The modifiers as the document states them, an unstated one absent: the label shows the
+    // attributes actually written, not the neutral values the renderer would use in their place.
+    const source = def ?? instruction
     const r = (n: number) => Math.round(n * 100) / 100
     const attrs: string[] = []
     if (source.relativeDuration !== undefined) attrs.push(`duration: ${r(source.relativeDuration)}`)
