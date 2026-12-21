@@ -66,13 +66,13 @@ const rolled = (velocities: readonly [number, number, number]) =>
     [{ date: 0, numerator: 1, denominator: 4 }],
   );
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: InsertDynamicsGradient | StylizeOrnamentation, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
+/** A gradient for every chord, by the direction it leans: the desk's "Insert Default". */
+const defaults = {
+  scope: 'global',
+  crescendo: { from: -1, to: 0 },
+  decrescendo: { from: 0, to: -1 },
+  sortVelocities: false,
+} as const;
 
 /** The fitted ramp, read off the provisional def the transformer wrote for the ornament. */
 const gradientOf = (mpm: Mpm, index: number) =>
@@ -82,16 +82,7 @@ test('it fits a rising chord to the crescendo gradient and flattens the velociti
   const msm = msmFixture();
   const mpm = createMpm();
 
-  callTransform(
-    new InsertDynamicsGradient({
-      scope: 'global',
-      crescendo: { from: -1, to: 0 },
-      decrescendo: { from: 0, to: -1 },
-      sortVelocities: true,
-    }),
-    msm,
-    mpm,
-  );
+  InsertDynamicsGradient.run({ ...defaults, sortVelocities: true }, msm, mpm);
 
   const ornaments = getInstructions(mpm, 'ornament', 'global');
   expect(ornaments).toHaveLength(1);
@@ -103,11 +94,11 @@ test('it fits a rising chord to the crescendo gradient and flattens the velociti
   expect(msm.allNotes.map((n) => n.velocity)).toEqual([100, 100]);
 });
 
-test('it works with the constructor defaults, which do not sort velocities', () => {
+test('it fits the same gradient without sorting the velocities', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
-  callTransform(new InsertDynamicsGradient(), msm, mpm);
+  InsertDynamicsGradient.run(defaults, msm, mpm);
 
   const ornaments = getInstructions(mpm, 'ornament', 'global');
   expect(ornaments).toHaveLength(1);
@@ -120,7 +111,7 @@ test('a chord whose notes are equally loud gets no gradient', () => {
   at(msm.allNotes, 1, 'note').velocity = 50;
   const mpm = createMpm();
 
-  callTransform(new InsertDynamicsGradient(), msm, mpm);
+  InsertDynamicsGradient.run(defaults, msm, mpm);
 
   expect(getInstructions(mpm, 'ornament', 'global')).toHaveLength(0);
 });
@@ -129,13 +120,8 @@ test('a single explicit gradient is fitted to the chord on its date', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
-  callTransform(
-    new InsertDynamicsGradient({
-      scope: 'global',
-      date: 0,
-      gradient: { from: 0, to: 1 },
-      sortVelocities: false,
-    }),
+  InsertDynamicsGradient.run(
+    { scope: 'global', date: 0, gradient: { from: 0, to: 1 }, sortVelocities: false },
     msm,
     mpm,
   );
@@ -150,13 +136,8 @@ test('a single gradient on a date with no chord does nothing', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
-  callTransform(
-    new InsertDynamicsGradient({
-      scope: 'global',
-      date: 2880,
-      gradient: { from: 0, to: 1 },
-      sortVelocities: false,
-    }),
+  InsertDynamicsGradient.run(
+    { scope: 'global', date: 2880, gradient: { from: 0, to: 1 }, sortVelocities: false },
     msm,
     mpm,
   );
@@ -165,20 +146,20 @@ test('a single gradient on a date with no chord does nothing', () => {
 });
 
 describe('what MPM cannot hold is refused', () => {
-  const single = (gradient: { from: number; to: number }) =>
-    new InsertDynamicsGradient({ scope: 'global', date: 0, gradient, sortVelocities: false });
+  const single = (gradient: { from: number; to: number }) => () =>
+    InsertDynamicsGradient.run(
+      { scope: 'global', date: 0, gradient, sortVelocities: false },
+      msmFixture(),
+      createMpm(),
+    );
 
   // Onsets in seconds, mistaken for a ramp
   test('a ramp beyond the -1…1 a <dynamicsGradient> allows', () => {
-    expect(() =>
-      callTransform(single({ from: 28.62, to: 28.75 }), msmFixture(), createMpm()),
-    ).toThrow('between -1 and 1');
+    expect(single({ from: 28.62, to: 28.75 })).toThrow('between -1 and 1');
   });
 
   test('a ramp with no slope, which only an infinite scale could stretch', () => {
-    expect(() => callTransform(single({ from: 0.5, to: 0.5 }), msmFixture(), createMpm())).toThrow(
-      'no slope',
-    );
+    expect(single({ from: 0.5, to: 0.5 })).toThrow('no slope');
   });
 });
 
@@ -230,8 +211,7 @@ describe('gradientThrough', () => {
  * the note between on the gradient's straight line. `StylizeOrnamentation` must run first.
  */
 describe('the performed ramp meets the recorded ends', () => {
-  const stylize = () =>
-    new StylizeOrnamentation({ tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 });
+  const tolerances = { tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 };
 
   const performedVelocities = (msm: Alignment, mpm: Mpm): number[] => {
     const score = msm.serializeScore();
@@ -251,20 +231,20 @@ describe('the performed ramp meets the recorded ends', () => {
   ] as const)('%s', (_, velocities, standard, sortVelocities) => {
     const msm = rolled(velocities);
     const mpm = createMpm();
-    callTransform(
-      new InsertDynamicsGradient({
+    InsertDynamicsGradient.run(
+      {
         scope: 'global',
         date: 0,
         gradient: gradientThrough(standard, rampVelocities(msm.allNotes, sortVelocities)),
         sortVelocities,
-      }),
+      },
       msm,
       mpm,
     );
 
     expect(msm.allNotes.map((note) => note.velocity)).toEqual([standard, standard, standard]);
     insertInstruction(mpm, 'dynamics', 'global', { id: 'dynamics_0', date: 0, volume: standard });
-    callTransform(stylize(), msm, mpm);
+    StylizeOrnamentation.run(tolerances, msm, mpm);
 
     const ramp = rampVelocities(rolled(velocities).allNotes, sortVelocities);
     const first = at(ramp, 0, 'velocity');

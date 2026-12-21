@@ -2,12 +2,11 @@
 // [knowledge] Keep this free of React, the DOM and the worker protocol: `recordArtefacts.ts`
 // runs it too, so the thing under test is the thing that runs.
 import { buildChain } from './chain';
-import { validate } from './transformers/Order';
-import { getTransformerOrder } from './transformers/TransformerRegistry';
+import { isCallOf } from './calls';
+import { rankOf, transformerOf, validate } from './transformers/Order';
 import { createMpm, exportMPM, type Mpm, snapshotOf } from './instructions/index';
 import { clearResidualCache, deriveResidual, residualStats } from './residual';
-import { Describe } from './transformers/description/Describe';
-import type { Transformer } from './transformers/Transformer';
+import { evidenceOf, runCall } from './transformers/Transformer';
 import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal, type ScoreNote } from './alignment';
 import type { DatedTimeSignature } from './timeSignature';
 import type { Call, WorkFile } from '../model/Work';
@@ -60,13 +59,13 @@ const spanOf = ([first, ...rest]: readonly [Placed, ...Placed[]]): Placed =>
  */
 const placedByPointers = (
     outcomes: readonly CallOutcome[],
-    transformers: readonly Transformer[],
+    calls: readonly Call[],
 ): CallOutcome[] => {
     const byId = new Map(outcomes.map((outcome) => [outcome.id, outcome]));
     return outcomes.map((outcome, index) => {
-        const transformer = transformers[index];
-        if (!(transformer instanceof Describe)) return outcome;
-        const pointed = (transformer.options.pointsTo ?? []).flatMap((id) => byId.get(id) ?? []);
+        const call = calls[index];
+        if (!call || !isCallOf('Describe')(call)) return outcome;
+        const pointed = (call.options.pointsTo ?? []).flatMap((id) => byId.get(id) ?? []);
         if (pointed.length === 0) return outcome;
         const [first, ...rest] = pointed.flatMap((each) => each.range ?? []);
         return {
@@ -170,22 +169,15 @@ export function runFit(
     // [knowledge] Clear first: caches keyed on a fresh document and alignment can only hit falsely.
     clearResidualCache();
 
-    const { transformers, unknown } = buildChain(work.provenance);
+    const { calls, unknown } = buildChain(work.provenance);
 
-    const problems = validate(transformers);
+    const problems = validate(calls);
     if (problems.length) throw new ChainInvalidError(problems.map((p) => p.message));
 
     const mpm = createMpm();
     const before: Partial<Record<string, Mpm>> = {};
-    // By rank, since a chain may hold no correction. An unknown name ranks after everything.
-    const order = getTransformerOrder();
-    const upTo = (last: string) => {
-        const bound = order.indexOf(last);
-        return (name: string) => {
-            const rank = order.indexOf(name);
-            return rank !== -1 && rank <= bound;
-        };
-    };
+    // By rank, since a chain may hold no correction.
+    const upTo = (last: string) => (name: string) => rankOf(name) <= rankOf(last);
     const choosing = upTo(LAST_CHOICE);
     const correcting = upTo(LAST_CORRECTION);
     // [knowledge] Keep two copies: `onTheSameClock` moves the events of the copy it is handed, so
@@ -193,14 +185,15 @@ export function runFit(
     let chosen: Ground | undefined;
     let corrected: Ground | undefined;
     const startedAt = Date.now();
-    for (const transformer of transformers) {
-        if (wanted.includes(transformer.name) && before[transformer.name] === undefined) {
+    const elements = new Map<string, string[]>();
+    for (const call of calls) {
+        if (wanted.includes(call.name) && before[call.name] === undefined) {
             // A snapshot shares the document, which no later write changes.
-            before[transformer.name] = snapshotOf(mpm);
+            before[call.name] = snapshotOf(mpm);
         }
-        if (chosen === undefined && !choosing(transformer.name)) chosen = groundOf(alignment);
-        if (corrected === undefined && !correcting(transformer.name)) corrected = groundOf(alignment);
-        transformer.run(alignment, mpm);
+        if (chosen === undefined && !choosing(call.name)) chosen = groundOf(alignment);
+        if (corrected === undefined && !correcting(call.name)) corrected = groundOf(alignment);
+        elements.set(call.id, runCall(transformerOf(call), call, alignment, mpm));
     }
     chosen ??= groundOf(alignment);
     chosen = onTheSameClock(chosen, alignment.shifted);
@@ -216,16 +209,17 @@ export function runFit(
             : undefined;
 
     const outcomes: CallOutcome[] = placedByPointers(
-        transformers.map((transformer) => {
-            const range = transformer.range(alignment, residual);
+        calls.map((call) => {
+            const spec = transformerOf(call);
+            const range = spec.range(call.options, alignment, residual);
             return {
-                id: transformer.id,
-                elements: [...transformer.created],
+                id: call.id,
+                elements: elements.get(call.id) ?? [],
                 range: range ? { from: range.from, to: range.to ?? null } : null,
-                evidence: transformer.evidence(alignment, residual),
+                evidence: evidenceOf(spec, call.options, alignment, residual),
             };
         }),
-        transformers,
+        calls,
     );
 
     return {

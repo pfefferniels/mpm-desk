@@ -8,7 +8,6 @@ import {
 } from '../../src/fitting/instructions/index';
 import type { WorkFile } from '../../src/model/Work';
 import { only } from '../support/at';
-import '../../src/fitting/transformers/Order';
 
 /** What `runFit` keeps of a run for the two style desks: the document as a call found it. */
 

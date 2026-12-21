@@ -108,10 +108,10 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         options: options as unknown as Record<string, unknown>,
     }));
     const msm = pristine.deepClone();
-    for (const options of choices) new MakeChoice(options).run(msm, createMpm());
+    for (const options of choices) MakeChoice.run(options, msm, createMpm());
     if (shift) msm.shiftToFirstOnset();
 
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
     const setActiveCallIds = vi.fn();
     const onRemoveCalls = vi.fn();
 
@@ -146,7 +146,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
                                 performanceXml=""
                                 secondary={{}}
                                 setSecondary={vi.fn()}
-                                addTransformer={addTransformer as (transformer: MakeChoice) => void}
+                                addCall={addCall}
                             />
                         </DeskToolbarProvider>
                         </TransportProvider>
@@ -196,8 +196,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Reading' }));
         fireEvent.click(screen.getByRole('option', { name: reading }));
         fireEvent.click(dialog.getByRole('button', { name: 'Make Choice' }));
-        const [[call]] = addTransformer.mock.calls as [[MakeChoice]];
-        return call.options;
+        const [[sent]] = addCall.mock.calls;
+        expect(sent.name).toBe('MakeChoice');
+        return sent.options;
     };
 
     /** The score notes whose group is marked as evidence. */
@@ -245,7 +246,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         scope,
         scoped,
         makeChoice,
-        addTransformer,
+        addCall,
         setActiveCallIds,
         onRemoveCalls,
         marked,
@@ -369,7 +370,7 @@ describe('marking out what a choice covers', () => {
 
 describe('in the viewer', () => {
     it('makes no choice, and a click on a note scopes nothing', () => {
-        const { click, scoped, addTransformer } = mount({ editable: false });
+        const { click, scoped, addCall } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Make Choice' })).toBeNull();
         expect(scoped()).toBe(false);
@@ -377,7 +378,7 @@ describe('in the viewer', () => {
         click('b');
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     /** Note `b` read in both takes, each by the symbol of the roll that sounds it there. */

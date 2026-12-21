@@ -49,25 +49,8 @@ const msmFixture = () =>
     [{ date: 0, numerator: 3, denominator: 4 }],
   );
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: InsertDynamics, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
-
 const run = (msm: Alignment, mpm: Mpm) =>
-  callTransform(
-    new InsertDynamics({
-      scope: 'global',
-      from: 0,
-      to: msm.lastDate(),
-      guides: new Map(),
-    }),
-    msm,
-    mpm,
-  );
+  InsertDynamics.run({ scope: 'global', from: 0, to: msm.lastDate(), guides: new Map() }, msm, mpm);
 
 test('it fits one <dynamics> across the range, from the first velocity to the last', () => {
   const msm = msmFixture();
@@ -113,13 +96,8 @@ test('a guide of 0 is used, not read as an absent one', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
-  callTransform(
-    new InsertDynamics({
-      scope: 'global',
-      from: 0,
-      to: msm.lastDate(),
-      guides: new Map([[msm.lastDate(), 0]]),
-    }),
+  InsertDynamics.run(
+    { scope: 'global', from: 0, to: msm.lastDate(), guides: new Map([[msm.lastDate(), 0]]) },
     msm,
     mpm,
   );
@@ -133,13 +111,8 @@ test('a guide at a date no chord sounds at is a point of its own', () => {
   const mpm = createMpm();
 
   // 360 is halfway through the fixture's first quarter: no chord, and the note is still held.
-  callTransform(
-    new InsertDynamics({
-      scope: 'global',
-      from: 360,
-      to: msm.lastDate(),
-      guides: new Map([[360, 10]]),
-    }),
+  InsertDynamics.run(
+    { scope: 'global', from: 360, to: msm.lastDate(), guides: new Map([[360, 10]]) },
     msm,
     mpm,
   );

@@ -9,7 +9,7 @@ import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
 import { createMpm } from '../../fitting/instructions/index';
-import { InsertRubato } from '../../fitting/transformers/rubato/InsertRubato';
+import type { Call } from '../../model/Work';
 import type { Residual } from '../../fitting/residual';
 import { RubatoDesk } from './RubatoDesk';
 
@@ -69,7 +69,7 @@ const mount = ({
     active = new Set<string>(),
 }: { editable?: boolean; outcomes?: CallOutcome[]; active?: Set<string> } = {}) => {
     const msm = alignment();
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
@@ -107,7 +107,7 @@ const mount = ({
                                     performanceXml=''
                                     secondary={{}}
                                     setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -117,7 +117,7 @@ const mount = ({
         </EditingContext>,
     );
 
-    return { addTransformer, bar };
+    return { addCall, bar };
 };
 
 /** The row's hit surface, which every gesture below is aimed at rather than at a mark on it. */
@@ -165,7 +165,7 @@ describe('marking a frame', () => {
     });
 
     it('sends the frame the preview drew', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(400), 'click');
         pointAt(at(1120), 'mousemove');
@@ -175,14 +175,14 @@ describe('marking a frame', () => {
             insertButton().click();
         });
 
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        const sent = addTransformer.mock.calls[0][0] as InsertRubato;
-        expect(sent).toBeInstanceOf(InsertRubato);
+        expect(addCall).toHaveBeenCalledTimes(1);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertRubato');
         expect(sent.options).toMatchObject({ scope: 'global', date: 360, length: 720 });
     });
 
     it('reads a second click before the first as the frame’s start', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(1120), 'click');
         pointAt(at(400), 'click');
@@ -191,7 +191,7 @@ describe('marking a frame', () => {
             insertButton().click();
         });
 
-        expect(addTransformer.mock.calls[0][0].options).toMatchObject({ date: 360, length: 720 });
+        expect(addCall.mock.calls[0][0].options).toMatchObject({ date: 360, length: 720 });
     });
 
     it('takes a third click as the start of a new frame', () => {
@@ -220,7 +220,7 @@ describe('marking a frame', () => {
 
 describe('the desk in the viewer', () => {
     it('has no toolbar, and a click on the row marks no frame', () => {
-        const { addTransformer, bar } = mount({ editable: false });
+        const { addCall, bar } = mount({ editable: false });
         expect(bar.childElementCount).toBe(0);
 
         pointAt(at(400), 'click');
@@ -228,7 +228,7 @@ describe('the desk in the viewer', () => {
         pointAt(at(1120), 'click');
 
         expect(document.querySelector('g.pendingFrame')).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     it('still reads the date under the pointer', () => {

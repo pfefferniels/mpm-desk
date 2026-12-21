@@ -12,14 +12,11 @@ import JSZip from 'jszip';
 import { Alert, Box, Snackbar } from '@mui/material';
 import { convertMeiToMsm } from 'espressivo';
 import { performanceReading } from './mei/performanceReading';
-// [knowledge] Keep this registry import at the root: a chain rebuilt before the registry is
-// populated silently drops every call it cannot name. The fitting worker imports it too.
-import './fitting/transformers/Order';
 
 import { correspondingDesks, PLOTTED_INPUTS, type DocumentFacts } from './desks/DeskSwitch';
 import { lockedScopes, NO_SCOPE_LOCK } from './desks/scopeLock';
 import { deskOfCall } from './desks/transformerAliases';
-import type { SecondaryData } from './desks/TransformerViewProps';
+import type { SecondaryData } from './desks/DeskProps';
 import { read, type MidiFile } from 'midifile-ts';
 import { NotesProvider } from './hooks/NotesProvider';
 import { PerformancesProvider, type Performance } from './hooks/Performances';
@@ -51,7 +48,6 @@ import { useEditorFit } from './hooks/useEditorFit';
 import { asMSM } from './fitting/asMSM';
 import type { Alignment } from './fitting/alignment';
 import { getInstructions, isScope } from './fitting/instructions/index';
-import type { Transformer } from './fitting/transformers/Transformer';
 import {
     initialHistory,
     metadataOf,
@@ -435,13 +431,8 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     /** Opens the picker below. */
     const openFilePicker = useCallback(() => fileInputRef.current?.click(), []);
 
-    /** Adds a desk's transformer to the document as a call, and selects it in the editor. */
-    const addTransformer = useCallback((transformer: Transformer) => {
-        const call = {
-            id: transformer.id,
-            name: transformer.name,
-            options: transformer.options as Record<string, unknown>,
-        };
+    /** Adds a desk's call to the document, and selects it in the editor. */
+    const addCall = useCallback((call: Call) => {
         edit({ type: 'add-call', call });
         if (editable) setActiveCallIds(new Set([call.id]));
     }, [edit, editable]);
@@ -840,7 +831,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                                             {DeskComponent && (
                                                                 <DeskComponent
                                                                     {...deskProps}
-                                                                    addTransformer={addTransformer}
+                                                                    addCall={addCall}
                                                                     part={scope}
                                                                 />
                                                             )}

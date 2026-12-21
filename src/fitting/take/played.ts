@@ -5,33 +5,25 @@
 // [knowledge] Keep this apart from the roll, so the take's worker, which is handed a roll, does
 // not load the chain.
 import type { Alignment } from '../alignment';
-import { buildChain } from '../chain';
+import { silently } from '../description/perform';
 import { createMpm } from '../instructions/index';
+import { compareCalls, transformerOf } from '../transformers/Order';
+import { runCall } from '../transformers/Transformer';
 import type { Call } from '../../model/Work';
 
 /** The calls that edit the recording itself. */
 export const GROUND: ReadonlySet<string> = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
 
-/** Runs `work` with the console quiet: the transformers report on the console as they go. */
-const silently = <T>(work: () => T): T => {
-    const { log, warn, error } = console;
-    console.log = console.warn = console.error = () => undefined;
-    try {
-        return work();
-    } finally {
-        Object.assign(console, { log, warn, error });
-    }
-};
+/** Those of `calls` that edit the recording, in the order a chain runs them. */
+export const groundOf = (calls: readonly Call[]): Call[] =>
+    calls.filter((call) => GROUND.has(call.name)).sort(compareCalls);
 
-/** The recording as played. Needs the transformer registry (`transformers/Order`). */
+/** The recording as played. */
 export function playedOf(pristine: Alignment, calls: readonly Call[]): Alignment {
     const played = pristine.deepClone();
     const mpm = createMpm();
-    const ground = buildChain(calls.filter((call) => GROUND.has(call.name))).transformers.filter((transformer) =>
-        GROUND.has(transformer.name),
-    );
     silently(() => {
-        for (const transformer of ground) transformer.run(played, mpm);
+        for (const call of groundOf(calls)) runCall(transformerOf(call), call, played, mpm);
     });
     return played;
 }

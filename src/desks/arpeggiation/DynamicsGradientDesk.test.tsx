@@ -4,10 +4,9 @@ import { fireEvent, render } from '@testing-library/react';
 import { convertMeiToMsm } from 'espressivo';
 import { Alignment } from '../../fitting/alignment';
 import { asMSM } from '../../fitting/asMSM';
-import {
-    InsertDynamicsGradient,
-    rampVelocities,
-} from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
+import { rampVelocities } from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
+import { isCallOf, type OptionsOf } from '../../fitting/calls';
+import type { Call } from '../../model/Work';
 import { wasSounded } from '../noteTiming';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -49,7 +48,7 @@ const renderDesk = (part: Scope, { editable = true, selected, score = msm }: Ren
     document.body.appendChild(bar);
 
     const mpm = createMpm();
-    const addTransformer = vi.fn<(transformer: InsertDynamicsGradient) => void>();
+    const addCall = vi.fn<(call: Call) => void>();
     const { unmount } = render(
         <EditingContext value={editable}>
             <ZoomContext
@@ -79,7 +78,7 @@ const renderDesk = (part: Scope, { editable = true, selected, score = msm }: Ren
                                     performanceXml=""
                                     secondary={{}}
                                     setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -95,7 +94,7 @@ const renderDesk = (part: Scope, { editable = true, selected, score = msm }: Ren
         /** The hull, one quadrilateral joining each chord to the next. */
         hull: () => document.querySelectorAll('svg polygon'),
         /** The calls the plot's handles wrote. */
-        addTransformer,
+        addCall,
         dispose: () => {
             unmount();
             bar.remove();
@@ -189,9 +188,11 @@ describe('what a click on a chord commits', () => {
     };
 
     const committed = (desk: ReturnType<typeof renderDesk>, date: number) => {
-        expect(desk.addTransformer).toHaveBeenCalledTimes(1);
-        const [transformer] = desk.addTransformer.mock.calls[0]!;
-        const options = transformer.options;
+        expect(desk.addCall).toHaveBeenCalledTimes(1);
+        const [sent] = desk.addCall.mock.calls[0]!;
+        if (!isCallOf('InsertDynamicsGradient')(sent)) throw new Error('the click wrote no gradient');
+        // Typed as the transformer's own union, which `in` narrows; the call's open record does not.
+        const options: OptionsOf<'InsertDynamicsGradient'> = sent.options;
         if (!('gradient' in options)) throw new Error('the click wrote a default, not a chord');
         expect(options.scope).toBe('global');
         expect(options.date).toBe(date);
@@ -250,7 +251,7 @@ describe('in the viewer', () => {
         expect(group.querySelector('circle')).toBeNull();
 
         fireEvent.click(group.querySelector('line')!, { clientY: 50 });
-        expect(desk.addTransformer).not.toHaveBeenCalled();
+        expect(desk.addCall).not.toHaveBeenCalled();
         desk.dispose();
     });
 });

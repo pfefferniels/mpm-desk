@@ -59,22 +59,14 @@ const atSixtyBpm = () => {
   return mpm;
 };
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: InsertArticulation, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
-
 const run = (msm: Alignment, mpm: Mpm) =>
-  callTransform(
-    new InsertArticulation({
+  InsertArticulation.run(
+    {
       scope: 'global',
       noteIDs: ['note0', 'note1'],
       aspects: new Set(['relativeDuration']),
       name: 'my-articulation',
-    }),
+    },
     msm,
     mpm,
   );

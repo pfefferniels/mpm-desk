@@ -3,11 +3,12 @@ import { useHotkeys } from "react-hotkeys-hook"
 import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Check, Clear } from "@mui/icons-material"
 import type { Normalized } from "espressivo"
-import { InsertPedal, type InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
+import type { InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
+import { call } from "../../fitting/calls"
 import { guidedMovements } from "../../fitting/transformers/pedal/approximateMovement"
 import { rowId, type AlignedPedal } from "../../fitting/alignment"
 import { getInstructions } from "../../fitting/instructions/index"
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
 import { MovementSegment } from "./MovementSegment"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useCallSelection } from "../../hooks/CallSelection"
@@ -52,7 +53,7 @@ interface Draft {
  *
  * A press has one call: writing it again replaces the one it had.
  */
-export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertPedal>) => {
+export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
     const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls, removeCall } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
@@ -109,8 +110,8 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
 
     /** Writes a press's call, in place of the one it had. */
     const write = (options: InsertPedalOptions & { pedal: string }) => {
-        for (const call of calls) if (pressOfCall(call) === options.pedal) removeCall(call.id)
-        addTransformer(new InsertPedal(options))
+        for (const had of calls) if (pressOfCall(had) === options.pedal) removeCall(had.id)
+        addCall(call('InsertPedal', options))
     }
 
     /** Guides a press, from the guides it has or the movements it was given. */

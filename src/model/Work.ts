@@ -22,7 +22,7 @@ interface Work {
  */
 export interface Call {
     id: string;
-    /** The name of the transformer that made the call, as the registry knows it. */
+    /** The name of the transformer the call is of, as `TRANSFORMERS` lists it. */
     name: string;
     options: Record<string, unknown>;
 

@@ -5,7 +5,6 @@ import { deriveResidual } from '../../../src/fitting/residual';
 import { MakeChoice } from '../../../src/fitting/transformers/choice/MakeChoice';
 import { runFit } from '../../../src/fitting/fit';
 import { EMPTY_WORK } from '../../../src/model/workReducer';
-import '../../../src/fitting/transformers/Order';
 
 /** A recording still two recordings, before its base text is chosen: two rows under one id. */
 
@@ -54,7 +53,7 @@ describe('deriveResidual over readings that still stand', () => {
   // espressivo sounds a note at 100 without dynamics, so the second take's 60 reads -40
   test('answers the chosen take once a choice has been made', () => {
     const msm = twoTakes();
-    new MakeChoice({ prefer: 'hupfeld' }).run(msm, createMpm());
+    MakeChoice.run({ prefer: 'hupfeld' }, msm, createMpm());
 
     const derived = deriveResidual(msm, withTempo());
 

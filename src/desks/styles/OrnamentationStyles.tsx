@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { ScopedTransformerViewProps } from "../TransformerViewProps";
-import { StylizeOrnamentation } from "../../fitting/transformers/ornamentation/StylizeOrnamentation";
+import { DeskProps } from "../DeskProps";
+import { ornamentStylesOf } from "../../fitting/transformers/ornamentation/StylizeOrnamentation";
 import { FrameDomain } from "../../fitting/instructions";
 import { Stack, Box, Typography, Slider } from "@mui/material";
 import { Plot } from "./Plot";
@@ -11,7 +11,7 @@ import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
 import { DeleteOutline } from "@mui/icons-material";
 import { useCallSelection } from "../../hooks/CallSelection";
 import { useEditable } from "../../hooks/Editing";
-import { isCallOf } from "../../fitting/calls";
+import { call, isCallOf } from "../../fitting/calls";
 import { SilentOrnaments } from "../SilentOrnaments";
 import { GRACE_COLOUR } from "../arpeggiation/graceFigures";
 
@@ -67,24 +67,24 @@ const unitOf = (units: readonly FrameDomain[]): string =>
  * since the call clears the frames off the ornaments; at that call's tolerances. Without a call
  * the viewer clusters at the defaults. Silent ornaments are counted on the finished document.
  */
-export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: ScopedTransformerViewProps<StylizeOrnamentation>) => {
+export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) => {
     const { calls, removeCall } = useCallSelection()
     const editable = useEditable()
 
     // [knowledge] Found by name alone: `StylizeOrnamentationOptions` has no `scope`, as one call
     // covers the whole document.
-    const existingTransformer = calls.find(isCallOf('StylizeOrnamentation'))
+    const existingCall = calls.find(isCallOf('StylizeOrnamentation'))
     const [draftTick, setTickTolerance] = useState(DEFAULT_TOLERANCES.tickTolerance)
     const [draftIntensity, setIntensityTolerance] = useState(DEFAULT_TOLERANCES.intensityTolerance)
     const [draftGradient, setGradientTolerance] = useState(DEFAULT_TOLERANCES.gradientTolerance)
-    const { tickTolerance, intensityTolerance, gradientTolerance } = existingTransformer
-        ? { ...DEFAULT_TOLERANCES, ...existingTransformer.options }
+    const { tickTolerance, intensityTolerance, gradientTolerance } = existingCall
+        ? { ...DEFAULT_TOLERANCES, ...existingCall.options }
         : editable
             ? { tickTolerance: draftTick, intensityTolerance: draftIntensity, gradientTolerance: draftGradient }
             : DEFAULT_TOLERANCES
 
     const transformOrnaments = () => {
-        addTransformer(new StylizeOrnamentation({
+        addCall(call('StylizeOrnamentation', {
             tickTolerance,
             intensityTolerance,
             gradientTolerance
@@ -94,11 +94,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
     // Memoised: a slider drag repaints this desk on every frame.
     const plotted = found ?? mpm
     const styles = useMemo(
-        () => new StylizeOrnamentation({
-            tickTolerance,
-            intensityTolerance,
-            gradientTolerance
-        }).stylesOf(plotted, part),
+        () => ornamentStylesOf({ tickTolerance, intensityTolerance, gradientTolerance }, plotted, part),
         [plotted, part, tickTolerance, intensityTolerance, gradientTolerance]
     )
     const unit = unitOf(styles.units)
@@ -111,8 +107,8 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             primary
                             label='Stylize Ornaments'
-                            tooltip={existingTransformer ? 'Already stylized' : ''}
-                            disabled={existingTransformer !== undefined}
+                            tooltip={existingCall ? 'Already stylized' : ''}
+                            disabled={existingCall !== undefined}
                             onClick={transformOrnaments}
                         >
                             Stylize Ornaments
@@ -120,9 +116,9 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                         <ToolbarButton
                             icon={<DeleteOutline />}
                             label='Remove Style'
-                            tooltip={existingTransformer ? '' : 'Not stylized'}
-                            disabled={!existingTransformer}
-                            onClick={() => { if (existingTransformer) removeCall(existingTransformer.id) }}
+                            tooltip={existingCall ? '' : 'Not stylized'}
+                            disabled={!existingCall}
+                            onClick={() => { if (existingCall) removeCall(existingCall.id) }}
                         >
                             Remove Style
                         </ToolbarButton>
@@ -167,7 +163,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                 <Stack spacing={3} sx={{ width: 240 }}>
                     {!editable && (
                         <Typography variant='body2' color='text.secondary'>
-                            {existingTransformer
+                            {existingCall
                                 ? `Stylized: frame within ${tickTolerance} ${unit}, intensity within ${intensityTolerance}, gradient within ${gradientTolerance}`
                                 : 'Not stylized: clustered at the default tolerances'}
                         </Typography>
@@ -178,7 +174,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                             unit={unit}
                             value={tickTolerance}
                             onChange={setTickTolerance}
-                            disabled={existingTransformer !== undefined}
+                            disabled={existingCall !== undefined}
                             step={1}
                             min={1}
                             max={200}
@@ -187,7 +183,7 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                             label='Intensity'
                             value={intensityTolerance}
                             onChange={setIntensityTolerance}
-                            disabled={existingTransformer !== undefined}
+                            disabled={existingCall !== undefined}
                             step={0.05}
                             min={0}
                             max={2}
@@ -196,12 +192,12 @@ export const OrnamentationStyles = ({ mpm, found, addTransformer, part }: Scoped
                             label='Gradient'
                             value={gradientTolerance}
                             onChange={setGradientTolerance}
-                            disabled={existingTransformer !== undefined}
+                            disabled={existingCall !== undefined}
                             step={0.05}
                             min={0}
                             max={2}
                         />
-                        {existingTransformer && (
+                        {existingCall && (
                             <Typography variant='body2' color='text.secondary'>
                                 Remove Style to change the tolerances.
                             </Typography>

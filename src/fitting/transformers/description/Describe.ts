@@ -1,6 +1,6 @@
 import { Alignment } from '../../alignment';
 import type { Range } from '../range';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 
 /** What a remark was made about: the whole piece, a passage, a set of notes, or a direction. */
 export interface DescribedPlace {
@@ -21,7 +21,7 @@ export interface WrittenAt {
   step: number;
 }
 
-export interface DescribeOptions extends TransformationOptions {
+export interface DescribeOptions {
   /** The remark, in the words it was made in. */
   text: string;
   /**
@@ -49,42 +49,27 @@ export interface DescribeOptions extends TransformationOptions {
   pointsTo?: string[];
 }
 
-const NOTHING: DescribeOptions = {
-  text: '',
-  model: null,
-  date: null,
-  steps: [],
-  calls: [],
-};
-
 /**
  * A remark in words, the steps it was turned into, and the calls those resolve to. Writes
  * nothing; the calls it names do.
  */
-export class Describe extends AbstractTransformer<DescribeOptions> {
-  readonly name = 'Describe';
-  requires = [];
-
-  constructor(options?: DescribeOptions) {
-    super(options ?? NOTHING);
-  }
+export const Describe = transformer({
+  name: 'Describe',
 
   /** Where it was drawn; none for the whole piece, or for a remark drawn nowhere. */
-  range(): Range | undefined {
-    const { about } = this.options;
-    return !about || about.kind === 'piece' ? undefined : { from: about.from, to: about.to };
-  }
+  range: ({ about }: DescribeOptions): Range | undefined =>
+    !about || about.kind === 'piece' ? undefined : { from: about.from, to: about.to },
 
   /** The notes the remark was drawn over, the end of its passage excluded. */
-  evidence(msm: Alignment): string[] {
-    if (!this.options.about) return [];
-    const { kind, from, to, notes } = this.options.about;
+  evidence({ about }: DescribeOptions, msm: Alignment): string[] {
+    if (!about) return [];
+    const { kind, from, to, notes } = about;
     if (kind === 'piece') return [];
     if (kind === 'notes' || kind === 'box') return notes;
     return msm.allNotes.filter((note) => note.date >= from && note.date < to).map((note) => note['xml:id']);
-  }
+  },
 
-  protected transform(): void {
+  run(): void {
     // Nothing to write.
-  }
-}
+  },
+});

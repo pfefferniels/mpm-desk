@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { usePiano } from '../../performance/piano';
 import type { Alignment, AlignedNote } from '../../fitting/alignment';
-import type { Scope } from '../TransformerViewProps';
+import type { Scope } from '../DeskProps';
 import { useNotes } from '../../hooks/NotesProvider';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../hooks/useScrollRegistration';

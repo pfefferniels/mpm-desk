@@ -9,13 +9,7 @@ import {
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import { deriveResidual, type Residual } from '../../residual';
-import {
-  AbstractTransformer,
-  generateId,
-  idsOf,
-  type ScopedTransformationOptions,
-} from '../Transformer';
-import { InsertDynamics } from '../dynamics/index';
+import { generateId, idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { PULSES_PER_WHOLE } from '../../ppq';
 import { filterMap } from 'espressivo';
 import { type Range } from '../range';
@@ -43,168 +37,56 @@ interface FittedAccentuation {
   transitionTo: number;
 }
 
-export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetricalAccentuationOptions> {
-  readonly name = 'InsertMetricalAccentuation';
-  requires = [InsertDynamics];
+/**
+ * Fits an accentuation pattern to the cell from `from` to `to`, sampled every `beatLength`, and
+ * loops it over the cells after it while they keep its beat structure and their scale stays within
+ * `scaleTolerance` of the cell's. Fits what the dynamics leave unexplained.
+ */
+export const InsertMetricalAccentuation = transformer({
+  name: 'InsertMetricalAccentuation',
+  requires: ['InsertDynamics'],
 
-  constructor(options?: InsertMetricalAccentuationOptions) {
-    super(
-      options || {
-        scope: 'global',
-        name: 'my-accentuation',
-        from: 0,
-        to: 0,
-        beatLength: 0.25,
-        neutralEnd: false,
-        scaleTolerance: 0,
-      },
-    );
-  }
-
-  /**
-   * The dates a cell is sampled at: one per `beatLength`, from its start up to and including its
-   * end. None for a cell of no beat or of no length, which is no cycle to count in.
-   */
-  private beatDates({ from: start, to: end, beatLength }: InsertMetricalAccentuationOptions): number[] {
-    const dates: number[] = [];
-    if (beatLength <= 0 || end - start <= 0) return dates;
-    // [knowledge] Count beats as integers, each rounded to a tick: an accumulated triplet position
-    // drifts, and `notesAtDate` compares dates with `===`.
-    for (let index = 0; ; index++) {
-      const date = start + Math.round(index * beatLength * PULSES_PER_WHOLE);
-      if (date > end) break;
-      dates.push(date);
-    }
-    return dates;
-  }
+  range: ({ from, to }: InsertMetricalAccentuationOptions): Range => ({ from, to }),
 
   /** The chords on the beats the cell is sampled at, which are all the pattern is fitted to. */
-  override evidence(msm: Alignment): string[] {
-    const score = msm.in(this.options.scope);
-    return idsOf(this.beatDates(this.options).flatMap((date) => score.notesAtDate(date)));
-  }
+  evidence: (options: InsertMetricalAccentuationOptions, msm: Alignment): string[] => {
+    const score = msm.in(options.scope);
+    return idsOf(beatDates(options).flatMap((date) => score.notesAtDate(date)));
+  },
 
-  private extractVelocities(
-    options: InsertMetricalAccentuationOptions,
-    msm: Alignment,
-    residual: Residual,
-  ): Velocity[] {
-    const velocities: Velocity[] = [];
-    const dates = this.beatDates(options);
-    if (dates.length === 0) return velocities;
-    const { from: start, to: end } = options;
-
-    // [knowledge] No signature means 4/4, as `Alignment.build()` publishes and espressivo renders.
-    const signature = msm.timeSignatureAt(start);
-    const beatTicks = PULSES_PER_WHOLE / (signature?.denominator || 4);
-    const patternTicks = end - start;
-
-    for (const date of dates) {
-      const velocityChanges = filterMap(
-        msm.in(this.options.scope).notesAtDate(date),
-        (note) => residual.of(note)?.velocity ?? null,
-      );
-      if (velocityChanges.length === 0) continue;
-
-      const avgVelocityChange =
-        velocityChanges.reduce((acc, change) => acc + change, 0) / velocityChanges.length;
-
-      // [knowledge] Number beats exactly as espressivo does, from the time signature's date, not
-      // the cell's: `accentuationAt` matches beats with `===` (issue #42), and the phase is the
-      // signature's (issue #47).
-      velocities.push({
-        beat: 1 + (((date - (signature?.date ?? 0)) % patternTicks) / beatTicks),
-        avgVelocityChange,
-      });
-    }
-    return velocities;
-  }
-
-  private calculateScale(velocities: Velocity[]) {
-    return Math.max(...velocities.map((v) => Math.abs(v.avgVelocityChange)));
-  }
-
-  /**
-   * The samples as one cycle of the pattern: an accentuation per beat, ascending by beat as
-   * espressivo's `accentuationAt` requires, each ramping to the next. The last ramps to the
-   * closing sample, taken at the cell's end, or to the cycle's first beat where the cell wraps.
-   */
-  private calculateAccentuations(
-    velocities: Velocity[],
-    neutralEnd?: boolean,
-  ): FittedAccentuation[] {
-    const scale = this.calculateScale(velocities);
-    if (scale === 0) return [];
-
-    const cycle = velocities.slice(0, -1).sort((a, b) => a.beat - b.beat);
-    const closing = velocities[velocities.length - 1];
-    const first = cycle[0];
-    if (first === undefined || closing === undefined) return [];
-
-    const wrap = closing.beat === first.beat ? closing : first;
-
-    return cycle.map((sample, index) => {
-      const last = index === cycle.length - 1;
-      const next = cycle[index + 1] ?? wrap;
-      const scaled = sample.avgVelocityChange / scale;
-      return {
-        // [knowledge] Deterministic, not a uuid, so a chain writes the same document (issue #48).
-        id: `accentuation_${this.options.name}_${String(index)}`,
-        beat: sample.beat,
-        value: scaled,
-        transitionFrom: scaled,
-        transitionTo: last && neutralEnd ? 0 : next.avgVelocityChange / scale,
-      };
-    });
-  }
-
-  /** An `accentuationPatternDef` carrying these accentuations. */
-  private buildDef(
-    name: string,
-    length: number,
-    accentuations: readonly FittedAccentuation[],
-  ): DefOf<'accentuationPatternDef'> {
-    return { name, length, accentuations };
-  }
-
-  range(): Range {
-    return { from: this.options.from, to: this.options.to };
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
+  run(options: InsertMetricalAccentuationOptions, msm: Alignment, mpm: Mpm): void {
+    const { scope } = options;
     if (
-      !getDefinitions(mpm, 'accentuationPatternDef', this.options.scope).find(
-        (def) => def.name === 'neutral',
-      )
+      !getDefinitions(mpm, 'accentuationPatternDef', scope).find((def) => def.name === 'neutral')
     ) {
       insertDefinition(
         mpm,
         'accentuationPatternDef',
-        this.buildDef('neutral', 0.25, [{ beat: 1, value: 0, transitionFrom: 0, transitionTo: 0 }]),
-        this.options.scope,
+        buildDef('neutral', 0.25, [{ beat: 1, value: 0, transitionFrom: 0, transitionTo: 0 }]),
+        scope,
       );
     }
 
     const cell = {
-      start: this.options.from,
-      end: this.options.to,
-      name: this.options.name,
-      neutralEnd: this.options.neutralEnd,
+      start: options.from,
+      end: options.to,
+      name: options.name,
+      neutralEnd: options.neutralEnd,
     };
 
-    const nextCell = getInstructions(mpm, 'accentuationPattern', this.options.scope).find(
-      (c) => c.date > this.options.from,
+    const nextCell = getInstructions(mpm, 'accentuationPattern', scope).find(
+      (c) => c.date > options.from,
     );
 
     // What the dynamics curve leaves unexplained, accentuation held out since this fits it.
     const residual = deriveResidual(msm, mpm, { without: ['accentuationPattern'] });
 
-    const velocities = this.extractVelocities(this.options, msm, residual);
+    const velocities = extractVelocities(options, msm, residual);
 
     // [knowledge] Judge each repeat against the prototype's scale, not the running mean, which
     // drifts with the data.
-    const prototypeScale = this.calculateScale(velocities);
-    const accentuations = this.calculateAccentuations(velocities, this.options.neutralEnd);
+    const prototypeScale = calculateScale(velocities);
+    const accentuations = calculateAccentuations(options.name, velocities, options.neutralEnd);
 
     if (accentuations.length === 0 || prototypeScale === 0) return;
 
@@ -223,22 +105,18 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
       currentCell.start += cellLength;
       currentCell.end += cellLength;
 
-      const currentVelocities = this.extractVelocities(
-        {
-          ...this.options,
-          from: currentCell.start,
-          to: currentCell.end,
-          beatLength: this.options.beatLength,
-        },
+      const currentVelocities = extractVelocities(
+        { ...options, from: currentCell.start, to: currentCell.end },
         msm,
         residual,
       );
-      const currentScale = this.calculateScale(currentVelocities);
+      const currentScale = calculateScale(currentVelocities);
       if (currentScale === 0) break;
 
-      const currentAccentuations = this.calculateAccentuations(
+      const currentAccentuations = calculateAccentuations(
+        options.name,
         currentVelocities,
-        this.options.neutralEnd,
+        options.neutralEnd,
       );
 
       const hasSameBeatStructure = currentAccentuations.every((a) => {
@@ -249,8 +127,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
         return Math.round(a.value) === Math.round(corresp.value);
       });
 
-      const scaleWithinRange =
-        Math.abs(currentScale - prototypeScale) <= this.options.scaleTolerance;
+      const scaleWithinRange = Math.abs(currentScale - prototypeScale) <= options.scaleTolerance;
 
       if (!hasSameBeatStructure || !scaleWithinRange) {
         break;
@@ -261,17 +138,17 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
       acceptedThrough = currentCell.end;
     }
 
-    const accentuationPatternDef = this.buildDef(
-      this.options.name,
+    const accentuationPatternDef = buildDef(
+      options.name,
       ((cell.end - cell.start) / PULSES_PER_WHOLE) *
         (msm.timeSignatureAt(cell.start)?.denominator || 4),
       accentuations,
     );
 
-    insertDefinition(mpm, 'accentuationPatternDef', accentuationPatternDef, this.options.scope);
+    insertDefinition(mpm, 'accentuationPatternDef', accentuationPatternDef, scope);
 
     const loop = acceptedThrough > cell.end;
-    insertInstruction(mpm, 'accentuationPattern', this.options.scope, {
+    insertInstruction(mpm, 'accentuationPattern', scope, {
       accentuationPatternDefName: accentuationPatternDef.name,
       id: generateId('accentuationPattern', cell.start, mpm),
       date: cell.start,
@@ -283,7 +160,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     });
 
     if (loop) {
-      insertInstruction(mpm, 'accentuationPattern', this.options.scope, {
+      insertInstruction(mpm, 'accentuationPattern', scope, {
         accentuationPatternDefName: 'neutral',
         date: acceptedThrough,
         id: generateId('accentuationPattern', acceptedThrough, mpm),
@@ -293,6 +170,109 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
       });
     }
 
-    ensureDefaultStyle(mpm, 'accentuationPattern', this.options.scope);
+    ensureDefaultStyle(mpm, 'accentuationPattern', scope);
+  },
+});
+
+/**
+ * The dates a cell is sampled at: one per `beatLength`, from its start up to and including its
+ * end. None for a cell of no beat or of no length, which is no cycle to count in.
+ */
+function beatDates({
+  from: start,
+  to: end,
+  beatLength,
+}: InsertMetricalAccentuationOptions): number[] {
+  const dates: number[] = [];
+  if (beatLength <= 0 || end - start <= 0) return dates;
+  // [knowledge] Count beats as integers, each rounded to a tick: an accumulated triplet position
+  // drifts, and `notesAtDate` compares dates with `===`.
+  for (let index = 0; ; index++) {
+    const date = start + Math.round(index * beatLength * PULSES_PER_WHOLE);
+    if (date > end) break;
+    dates.push(date);
   }
+  return dates;
 }
+
+/** The mean residual velocity of the chord on each sampled beat that has one, by beat number. */
+function extractVelocities(
+  options: InsertMetricalAccentuationOptions,
+  msm: Alignment,
+  residual: Residual,
+): Velocity[] {
+  const velocities: Velocity[] = [];
+  const dates = beatDates(options);
+  if (dates.length === 0) return velocities;
+  const { from: start, to: end } = options;
+
+  // [knowledge] No signature means 4/4, as `Alignment.build()` publishes and espressivo renders.
+  const signature = msm.timeSignatureAt(start);
+  const beatTicks = PULSES_PER_WHOLE / (signature?.denominator || 4);
+  const patternTicks = end - start;
+
+  for (const date of dates) {
+    const velocityChanges = filterMap(
+      msm.in(options.scope).notesAtDate(date),
+      (note) => residual.of(note)?.velocity ?? null,
+    );
+    if (velocityChanges.length === 0) continue;
+
+    const avgVelocityChange =
+      velocityChanges.reduce((acc, change) => acc + change, 0) / velocityChanges.length;
+
+    // [knowledge] Number beats exactly as espressivo does, from the time signature's date, not
+    // the cell's: `accentuationAt` matches beats with `===` (issue #42), and the phase is the
+    // signature's (issue #47).
+    velocities.push({
+      beat: 1 + ((date - (signature?.date ?? 0)) % patternTicks) / beatTicks,
+      avgVelocityChange,
+    });
+  }
+  return velocities;
+}
+
+const calculateScale = (velocities: Velocity[]): number =>
+  Math.max(...velocities.map((v) => Math.abs(v.avgVelocityChange)));
+
+/**
+ * The samples as one cycle of the pattern named `name`: an accentuation per beat, ascending by
+ * beat as espressivo's `accentuationAt` requires, each ramping to the next. The last ramps to the
+ * closing sample, taken at the cell's end, or to the cycle's first beat where the cell wraps.
+ */
+function calculateAccentuations(
+  name: string,
+  velocities: Velocity[],
+  neutralEnd?: boolean,
+): FittedAccentuation[] {
+  const scale = calculateScale(velocities);
+  if (scale === 0) return [];
+
+  const cycle = velocities.slice(0, -1).sort((a, b) => a.beat - b.beat);
+  const closing = velocities[velocities.length - 1];
+  const first = cycle[0];
+  if (first === undefined || closing === undefined) return [];
+
+  const wrap = closing.beat === first.beat ? closing : first;
+
+  return cycle.map((sample, index) => {
+    const last = index === cycle.length - 1;
+    const next = cycle[index + 1] ?? wrap;
+    const scaled = sample.avgVelocityChange / scale;
+    return {
+      // [knowledge] Deterministic, not a uuid, so a chain writes the same document (issue #48).
+      id: `accentuation_${name}_${String(index)}`,
+      beat: sample.beat,
+      value: scaled,
+      transitionFrom: scaled,
+      transitionTo: last && neutralEnd ? 0 : next.avgVelocityChange / scale,
+    };
+  });
+}
+
+/** An `accentuationPatternDef` carrying these accentuations. */
+const buildDef = (
+  name: string,
+  length: number,
+  accentuations: readonly FittedAccentuation[],
+): DefOf<'accentuationPatternDef'> => ({ name, length, accentuations });

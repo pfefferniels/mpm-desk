@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { useMemo, useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import { InsertTempo } from '../../fitting/transformers/tempo/InsertTempo';
 import { scopeData } from './secondary';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -15,7 +14,8 @@ import { createMpm, insertInstruction } from '../../fitting/instructions/index';
 import type { Mpm } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import type { Scope } from '../../fitting/instructions/index';
-import type { SecondaryData } from '../TransformerViewProps';
+import type { SecondaryData } from '../DeskProps';
+import type { Call } from '../../model/Work';
 import { TempoDesk } from './TempoDesk';
 import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
 import { VERTICAL_SLIDER_WIDTH } from '../../components/ZoomControls';
@@ -60,7 +60,7 @@ const Desk = ({
     mpm,
     initial = {},
     bar,
-    addTransformer = vi.fn(),
+    addCall = vi.fn(),
     editable = true,
     selection = noSelection,
     follow,
@@ -69,7 +69,7 @@ const Desk = ({
     mpm: Mpm;
     initial?: SecondaryData;
     bar: HTMLElement;
-    addTransformer?: (transformer: InsertTempo) => void;
+    addCall?: (call: Call) => void;
     editable?: boolean;
     selection?: Selection;
     /** What the app hands the desk to follow a note back to Base Text with, in the viewer. */
@@ -114,7 +114,7 @@ const Desk = ({
                                     performanceXml=""
                                     secondary={secondary}
                                     setSecondary={setSecondary}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -138,7 +138,7 @@ const renderDesk = (
 ) => {
     const bar = document.createElement('div');
     document.body.appendChild(bar);
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     const { rerender, unmount } = render(
         <Desk
@@ -146,7 +146,7 @@ const renderDesk = (
             mpm={mpm}
             initial={secondary}
             bar={bar}
-            addTransformer={addTransformer}
+            addCall={addCall}
             editable={editable}
             selection={selection}
             follow={follow}
@@ -155,7 +155,7 @@ const renderDesk = (
 
     return {
         bar,
-        addTransformer,
+        addCall,
         /** The curves the skyline is drawing, against the ones the work file still holds. */
         drawn: () => document.querySelectorAll('g.drawnLine'),
         drawnLines: () => Number(screen.getByTestId('drawn').textContent),
@@ -169,7 +169,7 @@ const renderDesk = (
                     mpm={next}
                     initial={secondary}
                     bar={bar}
-                    addTransformer={addTransformer}
+                    addCall={addCall}
                     editable={editable}
                     selection={selection}
                     follow={follow}
@@ -440,7 +440,7 @@ describe('inserting the drawn curves', () => {
     };
 
     it('keeps the curve on the skyline until the fit carrying it lands', () => {
-        const { bar, addTransformer, drawn, drawnLines, fit, dispose } = renderDesk(
+        const { bar, addCall, drawn, drawnLines, fit, dispose } = renderDesk(
             0,
             oneDrawnLine,
             withOneTempo(),
@@ -448,8 +448,8 @@ describe('inserting the drawn curves', () => {
         expect(drawn()).toHaveLength(1);
 
         fireEvent.click(within(bar).getByRole('button', { name: 'Insert' }));
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        expect(addTransformer.mock.calls[0][0]).toBeInstanceOf(InsertTempo);
+        expect(addCall).toHaveBeenCalledTimes(1);
+        expect(addCall.mock.calls[0][0].name).toBe('InsertTempo');
 
         // The chain owns the curve now, but the skyline shows it until the fit lands.
         expect(drawnLines()).toBe(0);
@@ -507,7 +507,7 @@ describe('the desk in the viewer', () => {
     });
 
     it('neither selects, combines nor splits a box, and writes nothing back', () => {
-        const { storedBoxes, addTransformer, dispose } = renderDesk(0, {}, createMpm(), viewer);
+        const { storedBoxes, addCall, dispose } = renderDesk(0, {}, createMpm(), viewer);
         const boxes = document.querySelectorAll('polygon.box:not([data-derived])');
 
         fireEvent.click(boxes[0]);
@@ -521,7 +521,7 @@ describe('the desk in the viewer', () => {
         expect(storedBoxes()).toBe(0);
         expect(document.querySelectorAll('polygon.box:not([data-derived])')).toHaveLength(4);
         expect(document.querySelector('svg.skyline')).not.toHaveStyle({ cursor: 'crosshair' });
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
         dispose();
     });
 

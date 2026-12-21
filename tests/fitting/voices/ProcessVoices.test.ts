@@ -1,6 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
-import { ProcessVoices } from '../../../src/fitting/transformers/voices/index';
+import {
+  ProcessVoices,
+  type ProcessVoicesOptions,
+} from '../../../src/fitting/transformers/voices/index';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
+import { call } from '../../../src/fitting/calls';
 import { createMpm, getInstructions, performanceOf } from '../../../src/fitting/instructions/index';
 
 const note = (
@@ -42,7 +47,7 @@ describe('ProcessVoices', () => {
     const msm = score();
     const before = [...msm.allNotes];
 
-    new ProcessVoices().run(msm, createMpm());
+    ProcessVoices.run({ parts: [] }, msm, createMpm());
 
     // `toBe`: an untouched file must not reallocate, or every memo keyed on a note is invalidated
     expect(msm.allNotes).toHaveLength(before.length);
@@ -53,13 +58,13 @@ describe('ProcessVoices', () => {
 
   test('folds voices into the parts a layout names', () => {
     const msm = score();
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [
         { number: 1, name: 'melody', voices: ['1/1'] },
         { number: 2, name: 'accompaniment', voices: ['1/2', '2/1', '2/2'] },
       ],
       moves: [],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(partsOf(msm)).toEqual({ a1: 1, a2: 2, b1: 2, b2: 2 });
   });
@@ -81,33 +86,33 @@ describe('ProcessVoices', () => {
         'midi.pitch': 53,
       },
     ];
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [
         { number: 1, name: 'melody', voices: ['1/1'] },
         { number: 2, name: 'accompaniment', voices: ['1/2', '2/1', '2/2'] },
       ],
       moves: [],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(msm.tiedPrincipals.map((n) => n.part)).toEqual([2]);
   });
 
   test('a voice no part names keeps the part it was in', () => {
     const msm = score();
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [{ number: 3, name: '', voices: ['1/1'] }],
       moves: [],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(partsOf(msm)).toEqual({ a1: 3, a2: 1, b1: 2, b2: 2 });
   });
 
   test('a move by id overrides the voice layout', () => {
     const msm = score();
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [{ number: 1, name: '', voices: ['1/1', '1/2', '2/1', '2/2'] }],
       moves: [{ part: 1, select: { noteIDs: ['b1'] } }],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(partsOf(msm)).toEqual({ a1: 1, a2: 1, b1: 1, b2: 1 });
   });
@@ -121,20 +126,20 @@ describe('ProcessVoices', () => {
       note('other', '2', '1', 720),
     ]);
 
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [
         { number: 1, name: 'melody', voices: [] },
         { number: 2, name: '', voices: ['2/1', '2/2'] },
       ],
       moves: [{ part: 1, select: { voice: '2/2', from: 720, to: 1440 } }],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(partsOf(msm)).toEqual({ early: 2, inside: 1, late: 2, other: 2 });
   });
 
   test('the later of two moves over one note wins', () => {
     const msm = score();
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [
         { number: 1, name: '', voices: ['1/1', '1/2'] },
         { number: 2, name: '', voices: ['2/1', '2/2'] },
@@ -143,17 +148,17 @@ describe('ProcessVoices', () => {
         { part: 2, select: { noteIDs: ['a1'] } },
         { part: 1, select: { noteIDs: ['a1'] } },
       ],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     expect(partsOf(msm)['a1']).toBe(1);
   });
 
   test('leaves the notes sorted by date, which NotesProvider binary-searches', () => {
     const msm = score();
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [{ number: 1, name: '', voices: ['1/1', '1/2', '2/1', '2/2'] }],
       moves: [],
-    }).run(msm, createMpm());
+    }, msm, createMpm());
 
     const dates = msm.allNotes.map((n) => n.date);
     expect(dates).toEqual([...dates].sort((a, b) => a - b));
@@ -163,7 +168,7 @@ describe('ProcessVoices', () => {
     const msm = score();
     const mpm = createMpm();
 
-    new ProcessVoices({
+    ProcessVoices.run({
       parts: [
         { number: 1, name: 'melody', voices: ['1/1', '1/2'] },
         { number: 2, name: 'accompaniment', voices: ['2/1', '2/2'] },
@@ -171,7 +176,7 @@ describe('ProcessVoices', () => {
         { number: 4, name: 'nobody', voices: [] },
       ],
       moves: [],
-    }).run(msm, mpm);
+    }, msm, mpm);
 
     const part = (number: number) =>
       performanceOf(mpm.record)?.parts.find((candidate) => candidate.number === number);
@@ -183,32 +188,32 @@ describe('ProcessVoices', () => {
   test('is answerable for nothing: it writes no instruction', () => {
     const msm = score();
     const mpm = createMpm();
-    const call = new ProcessVoices({
+    const layout: ProcessVoicesOptions = {
       parts: [{ number: 1, name: 'melody', voices: ['1/1', '1/2', '2/1', '2/2'] }],
       moves: [],
-    });
+    };
 
-    // `run` diffs every instruction, and naming a part writes no instruction
-    call.run(msm, mpm);
+    // `runCall` diffs every instruction, and naming a part writes no instruction
+    const created = runCall(ProcessVoices, call('ProcessVoices', layout), msm, mpm);
 
-    expect(call.created).toEqual([]);
+    expect(created).toEqual([]);
     expect(getInstructions(mpm)).toEqual([]);
   });
 
   test('has no range — a layout is not a place in the score', () => {
     // Even with a move selecting notes: a call that writes no instruction is about no place
-    const call = new ProcessVoices({
+    const layout: ProcessVoicesOptions = {
       parts: [{ number: 1, name: '', voices: ['1/1'] }],
       moves: [{ part: 1, select: { noteIDs: ['a1'] } }],
-    });
+    };
 
-    expect(call.range()).toBeUndefined();
+    expect(ProcessVoices.range(layout, score())).toBeUndefined();
   });
 
   describe('reports a layout it will not repair', () => {
-    const layoutIsReported = (options: ConstructorParameters<typeof ProcessVoices>[0]) => {
+    const layoutIsReported = (options: ProcessVoicesOptions) => {
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      new ProcessVoices(options).run(score(), createMpm());
+      ProcessVoices.run(options, score(), createMpm());
       const said = errors.mock.calls.map((args) => String(args[0])).join('\n');
       errors.mockRestore();
       return said;

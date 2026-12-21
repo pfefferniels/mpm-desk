@@ -12,39 +12,28 @@ import {
 } from '../../../src/fitting/instructions/index';
 import { Alignment } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
-import {
-  AbstractTransformer,
-  type TransformationOptions,
-} from '../../../src/fitting/transformers/Transformer';
+import { runCall, transformer } from '../../../src/fitting/transformers/Transformer';
 
 /** mpmify never authors a non-finite attribute, but still reads one so old files open. */
 
-/** A transformer that writes exactly what it is told, so the guard is what is under test. */
-class WritesTempo extends AbstractTransformer<TransformationOptions> {
-  readonly name = 'WritesTempo';
-  readonly requires = [];
-  constructor(
-    private readonly bpm: number,
-    // Not `id`, which the base class has; no default, since one fires on an explicit `undefined`
-    private readonly elementId?: string,
-  ) {
-    super({});
-  }
-  range() {
-    return undefined;
-  }
-  protected transform(_msm: Alignment, mpm: Mpm) {
-    insertInstruction(mpm, 'tempo', 'global', {
-      id: this.elementId,
-      date: 0,
-      bpm: this.bpm,
-      beatLength: 0.25,
-    });
-  }
-}
+type WritesTempoOptions = { bpm: number; id?: string };
 
-const run = (transformer: AbstractTransformer<TransformationOptions>, mpm: Mpm) =>
-  transformer.run(new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]), mpm);
+/** A transformer that writes exactly what it is told, so the guard is what is under test. */
+const WritesTempo = transformer({
+  name: 'WritesTempo',
+  range: (): undefined => undefined,
+  run({ bpm, id }: WritesTempoOptions, _msm: Alignment, mpm: Mpm): void {
+    insertInstruction(mpm, 'tempo', 'global', { id, date: 0, bpm, beatLength: 0.25 });
+  },
+});
+
+const run = (options: WritesTempoOptions, mpm: Mpm) =>
+  runCall(
+    WritesTempo,
+    { options },
+    new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
+    mpm,
+  );
 
 /** A document an earlier version wrote, with `attributes` on its one `<tempo>`. */
 const read = (attributes: string) =>
@@ -59,7 +48,7 @@ describe('a non-finite number never survives a transformer', () => {
   test('NaN is refused, and the message names the transformer and the attribute', () => {
     const mpm = createMpm();
 
-    expect(() => run(new WritesTempo(NaN, 't1'), mpm)).toThrow(
+    expect(() => run({ bpm: NaN, id: 't1' }, mpm)).toThrow(
       /^WritesTempo wrote <tempo @bpm>="NaN"/,
     );
     // Refused, not written: the document is as it was before the write.
@@ -67,7 +56,7 @@ describe('a non-finite number never survives a transformer', () => {
   });
 
   test('an infinity is refused too', () => {
-    expect(() => run(new WritesTempo(Infinity, 't1'), createMpm())).toThrow(
+    expect(() => run({ bpm: Infinity, id: 't1' }, createMpm())).toThrow(
       /must be a finite number/,
     );
   });
@@ -90,7 +79,7 @@ describe('a non-finite number never survives a transformer', () => {
 
   test('an instruction with no xml:id is refused for the same reason', () => {
     // One without an id cannot be named in a call's `elements`
-    expect(() => run(new WritesTempo(60), createMpm())).toThrow(/^WritesTempo wrote <tempo> has no @xml:id/);
+    expect(() => run({ bpm: 60 }, createMpm())).toThrow(/^WritesTempo wrote <tempo> has no @xml:id/);
   });
 });
 

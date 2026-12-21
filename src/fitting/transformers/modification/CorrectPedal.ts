@@ -1,12 +1,12 @@
 import { v4 } from 'uuid';
 import { Alignment, redrawPress, type AlignedPedal } from '../../alignment';
 import { isPressTravel, returnToRest, type Travel } from '../../../performance/pedalTravel';
-import { AbstractTransformer, idsOf, type TransformationOptions } from '../Transformer';
+import { idsOf, transformer } from '../Transformer';
 import type { Residual } from '../../residual';
 import { type Range, rangeOfPress } from '../range';
 
 /** The press the correction is about, by the `xml:id` the alignment knows it under. */
-interface AboutPress extends TransformationOptions {
+interface AboutPress {
   pedal: string;
 }
 
@@ -52,27 +52,18 @@ export const pressOf = (added: AddedPress): AlignedPedal => ({
  * A correction to a recorded pedal's line: redraws it, adds a press the roll lacks, or removes
  * one the pianist did not make. Writes no instruction; it corrects the recording.
  */
-export class CorrectPedal extends AbstractTransformer<CorrectPedalOptions> {
-  readonly name = 'CorrectPedal';
-  requires = [];
-
-  constructor(options?: CorrectPedalOptions) {
-    super(options ?? { pedal: '', remove: true });
-  }
+export const CorrectPedal = transformer({
+  name: 'CorrectPedal',
 
   /** The press it is about, as the residual places it. */
-  range(msm: Alignment, residual?: Residual): Range | undefined {
-    return rangeOfPress(this.options.pedal, msm, residual);
-  }
+  range: ({ pedal }: CorrectPedalOptions, msm: Alignment, residual?: Residual): Range | undefined =>
+    rangeOfPress(pedal, msm, residual),
 
   /** The press it corrects, as the chain left it; nothing for one it removed. */
-  override evidence(msm: Alignment): string[] {
-    return idsOf(msm.pedals.filter((pedal) => pedal['xml:id'] === this.options.pedal));
-  }
+  evidence: (options: CorrectPedalOptions, msm: Alignment): string[] =>
+    idsOf(msm.pedals.filter((pedal) => pedal['xml:id'] === options.pedal)),
 
-  protected transform(msm: Alignment): void {
-    const options = this.options;
-
+  run(options: CorrectPedalOptions, msm: Alignment): void {
     if (isRemoval(options)) {
       msm.pedals = msm.pedals.filter((pedal) => pedal['xml:id'] !== options.pedal);
       return;
@@ -97,5 +88,5 @@ export class CorrectPedal extends AbstractTransformer<CorrectPedalOptions> {
     for (const pedal of msm.pedals.filter((p) => p['xml:id'] === options.pedal)) {
       redrawPress(pedal, options.travel);
     }
-  }
-}
+  },
+});

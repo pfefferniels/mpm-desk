@@ -6,122 +6,91 @@ import {
   type Mpm,
   type Scope,
 } from '../instructions/index';
-import { Alignment, type AlignedNote, type AlignedPedal } from '../alignment';
+import type { Alignment, AlignedNote, AlignedPedal } from '../alignment';
 import type { Residual } from '../residual';
 import type { Range } from './range';
-import { v4 } from 'uuid';
-
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface TransformationOptions {}
 
 /** Options naming the part a transformer applies to. */
-export interface ScopedTransformationOptions extends TransformationOptions {
+export interface ScopedTransformationOptions {
   scope: Scope;
 }
 
-/** The class of a transformer. */
-export type TransformerConstructor = new (...args: never[]) => Transformer;
-
-export interface Transformer {
-  id: string;
-  readonly name: string;
-  options: TransformationOptions;
-  /** The `xml:id`s of the MPM elements this call is answerable for, as of its last run. */
-  created: string[];
-  run(msm: Alignment, mpm: Mpm): void;
+/**
+ * A kind of call: what a call naming it writes, where it acts and what it was fitted to, each a
+ * function of the call's options. Holds no state.
+ */
+export interface Transformer<O = never, N extends string = string> {
+  /** The name a call is saved under. */
+  readonly name: N;
   /**
-   * The span of score this call acts on, or `undefined` for a call about no place in it.
-   *
-   * @param residual where the recording falls on the score grid; needed only by a call about a
-   * recorded press.
+   * Writes the call into `mpm`; a correction also edits `msm`. Returns the `xml:id`s it wrote
+   * but is not answerable for, such as an instruction it restored after displacing it.
    */
-  range(msm: Alignment, residual?: Residual): Range | undefined;
+  run(options: O, msm: Alignment, mpm: Mpm): readonly string[] | void;
   /**
-   * The `xml:id`s of the aligned notes or recorded presses this call was fitted to or corrects;
-   * empty for a call about no place.
-   *
-   * @param residual as for {@link range}.
+   * The span of score the call acts on, or `undefined` for a call about no place in it.
+   * `residual` places the recorded presses; only a call about one needs it.
    */
-  evidence(msm: Alignment, residual?: Residual): string[];
+  range(options: O, msm: Alignment, residual?: Residual): Range | undefined;
   /**
-   * Ranks this call among the calls of its own transformer: the lower runs first, and ties keep
-   * the order `compareTransformers` otherwise gives. Calls that do not commute must differ here.
+   * The `xml:id`s of the aligned notes or recorded presses the call was fitted to or corrects.
+   * Absent: the notes of its scope over its {@link range}.
    */
-  precedence(): number;
-  readonly requires: TransformerConstructor[];
+  evidence?(options: O, msm: Alignment, residual?: Residual): string[];
+  /**
+   * Ranks the call among those naming the same transformer: the lower runs first. Calls that do
+   * not commute must differ here. Absent: 0.
+   */
+  precedence?(options: O): number;
+  /** The transformers, by name, a call of this one needs earlier in the chain. */
+  readonly requires?: readonly string[];
 }
+
+/** `spec`, with its name kept as a literal type. */
+export const transformer = <const N extends string, O>(spec: Transformer<O, N>) => spec;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any transformer, whatever its options
+export type AnyTransformer = Transformer<any>;
 
 /** The ids of these notes or presses, once each: a note has a row per reading until a choice. */
 export const idsOf = (events: readonly (AlignedNote | AlignedPedal)[]): string[] => [
   ...new Set(events.map((event) => event['xml:id'])),
 ];
 
-/** The shared base of the transformers. */
-export abstract class AbstractTransformer<
-  OptionsType extends TransformationOptions,
-> implements Transformer {
-  id: string = v4();
-  abstract readonly name: string;
-  options: OptionsType;
-  created: string[] = [];
+/** {@link Transformer.evidence}, or its default. */
+export const evidenceOf = <O>(
+  spec: Transformer<O>,
+  options: O,
+  msm: Alignment,
+  residual?: Residual,
+): string[] => {
+  if (spec.evidence) return spec.evidence(options, msm, residual);
+  const range = spec.range(options, msm, residual);
+  if (!range) return [];
+  const scope = (options as Partial<ScopedTransformationOptions>).scope ?? 'global';
+  return idsOf(msm.in(scope).notesInRange(range.from, range.to ?? range.from));
+};
 
-  abstract readonly requires: TransformerConstructor[];
-
-  protected constructor(options: OptionsType) {
-    this.options = options;
-  }
-
-  /**
-   * Runs the transformer and sets `created` to the MPM elements it added or changed, less those
-   * it {@link disowned}.
-   *
-   * Throws an `AuthoringError` naming this transformer when it writes an invalid instruction.
-   * Override `transform`, not this.
-   */
-  public run(msm: Alignment, mpm: Mpm): void {
-    const before = mpm.record;
-    try {
-      this.transform(msm, mpm);
-    } catch (error) {
-      if (error instanceof AuthoringError) {
-        throw new AuthoringError(error.fault, `${this.name} wrote ${error.message}`);
-      }
-      throw error;
+/**
+ * Runs `call` and returns the `xml:id`s it is answerable for: those it added or changed, less
+ * those its transformer disowns.
+ *
+ * @throws {AuthoringError} naming the transformer, when it writes an invalid instruction.
+ */
+export const runCall = <O>(spec: Transformer<O>, call: { readonly options: O }, msm: Alignment, mpm: Mpm): string[] => {
+  const before = mpm.record;
+  let disowned: readonly string[] | void;
+  try {
+    disowned = spec.run(call.options, msm, mpm);
+  } catch (error) {
+    if (error instanceof AuthoringError) {
+      throw new AuthoringError(error.fault, `${spec.name} wrote ${error.message}`);
     }
-
-    const disowned = new Set(this.disowned());
-    this.created = changedIds(before, mpm.record).filter((id) => !disowned.has(id));
+    throw error;
   }
-
-  /** Returns 0: by default a transformer's calls commute. */
-  precedence(): number {
-    return 0;
-  }
-
-  /**
-   * The `xml:id`s the last `transform` wrote but this call is not answerable for, such as an
-   * instruction it restored after displacing it. They are left out of `created`.
-   */
-  protected disowned(): readonly string[] {
-    return [];
-  }
-
-  /** Required of every transformer, so that a call about no place says so. */
-  abstract range(msm: Alignment, residual?: Residual): Range | undefined;
-
-  /**
-   * By default, the notes of the call's scope from `range.from` to `range.to` inclusive, or at
-   * `range.from` alone when the range has no end.
-   */
-  evidence(msm: Alignment, residual?: Residual): string[] {
-    const range = this.range(msm, residual);
-    if (!range) return [];
-    const scope = (this.options as Partial<ScopedTransformationOptions>).scope ?? 'global';
-    return idsOf(msm.in(scope).notesInRange(range.from, range.to ?? range.from));
-  }
-
-  protected abstract transform(msm: Alignment, mpm: Mpm): void;
-}
+  const excluded = new Set(disowned ?? []);
+  return changedIds(before, mpm.record).filter((id) => !excluded.has(id));
+};
 
 /** An `xml:id` for a new instruction of `type` at `date` that nothing in `mpm` already uses. */
 export const generateId = (type: InstructionType, date: number, mpm: Mpm): string => {

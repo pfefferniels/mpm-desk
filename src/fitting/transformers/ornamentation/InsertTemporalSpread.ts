@@ -8,14 +8,9 @@ import {
   setOrnamentFit,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import type { Residual } from '../../residual';
 import { isDefined } from '../../utils';
 import { elementAt, pairwise } from 'espressivo';
-import {
-  AbstractTransformer,
-  generateId,
-  type ScopedTransformationOptions,
-} from '../Transformer';
+import { generateId, idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { noteOrderOf } from './noteOrder';
 import { type Range, rangeAt } from '../range';
 import { determineIntensity } from './intensity';
@@ -24,7 +19,6 @@ import { graceEvidence, spreadGraces } from './graceSpread';
 export { determineIntensity } from './intensity';
 
 export type ArpeggioPlacement = 'on-beat' | 'before-beat' | 'estimate' | 'none';
-export type DatedArpeggioPlacement = Map<number, ArpeggioPlacement>;
 
 /**
  * The roll of a chord: of the one on a date, or of every chord of the scope rolled wider than a
@@ -41,7 +35,7 @@ type ChordSpreadOptions = {
  */
 type GraceSpreadOptions = { group: string } | { graces: 'all' };
 
-export type InsertTemporalSpreadOptions = ScopedTransformationOptions &
+type InsertTemporalSpreadOptions = ScopedTransformationOptions &
   (ChordSpreadOptions | GraceSpreadOptions);
 
 /** Whether these options spread grace figures and not the rolls of chords. */
@@ -50,6 +44,10 @@ export const spreadsGraces = (
 ): options is ScopedTransformationOptions & GraceSpreadOptions =>
   'group' in options || 'graces' in options;
 
+/** The one group a call names, where it names one. */
+const groupOf = (options: InsertTemporalSpreadOptions): string | undefined =>
+  'group' in options ? options.group : undefined;
+
 /**
  * Fits how an ornament's notes are spread in time, off the recorded onsets: the frame they fall
  * in, measured from the beat, and the spacing within it, in milliseconds.
@@ -57,51 +55,31 @@ export const spreadsGraces = (
  * A chord's roll collapses the chord's recorded onsets onto one; a grace figure's lead
  * ({@link spreadsGraces}) subtracts nothing, since its notes have no time in the score.
  */
-export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpreadOptions> {
-  readonly name = 'InsertTemporalSpread';
-  requires = [];
+export const InsertTemporalSpread = transformer({
+  name: 'InsertTemporalSpread',
 
-  constructor(options?: InsertTemporalSpreadOptions) {
-    super(
-      options || {
-        durationThreshold: 35,
-        placement: 'estimate',
-        noteOffShiftTolerance: 500,
-        scope: 'global',
-      },
-    );
-  }
-
-  /** The one group a call names, where it names one. */
-  private group(): string | undefined {
-    return 'group' in this.options ? this.options.group : undefined;
-  }
-
-  range(msm: Alignment): Range | undefined {
-    if (spreadsGraces(this.options)) {
-      const group = this.group();
+  range: (options: InsertTemporalSpreadOptions, msm: Alignment): Range | undefined => {
+    if (spreadsGraces(options)) {
+      const group = groupOf(options);
       const row = group === undefined ? undefined : msm.graces.find((g) => g.group === group);
       return row === undefined ? undefined : rangeAt(row.date);
     }
-    return 'date' in this.options ? rangeAt(this.options.date) : undefined;
-  }
+    return 'date' in options ? rangeAt(options.date) : undefined;
+  },
 
-  /** For a grace figure, the notes it names; for a chord's roll, the default. */
-  override evidence(msm: Alignment, residual?: Residual): string[] {
-    return spreadsGraces(this.options)
-      ? graceEvidence(msm, this.options.scope, this.group())
-      : super.evidence(msm, residual);
-  }
+  /** For grace figures, the notes they name; for one chord's roll, its scope's notes at its date. */
+  evidence: (options: InsertTemporalSpreadOptions, msm: Alignment): string[] => {
+    if (spreadsGraces(options)) return graceEvidence(msm, options.scope, groupOf(options));
+    if (!('date' in options)) return [];
+    return idsOf(msm.in(options.scope).notesInRange(options.date, options.date));
+  },
 
   /** Rolls before grace figures: a roll moves the onset its principal's figure is measured from. */
-  override precedence(): number {
-    return spreadsGraces(this.options) ? 1 : 0;
-  }
+  precedence: (options: InsertTemporalSpreadOptions): number => (spreadsGraces(options) ? 1 : 0),
 
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const spread = this.options;
+  run(spread: InsertTemporalSpreadOptions, msm: Alignment, mpm: Mpm): void {
     if (spreadsGraces(spread)) {
-      spreadGraces(msm, mpm, spread.scope, this.group());
+      spreadGraces(msm, mpm, spread.scope, groupOf(spread));
       return;
     }
 
@@ -218,5 +196,5 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
     for (const { options, fit } of ornaments) {
       setOrnamentFit(mpm, fillInAt(mpm, 'ornament', spread.scope, options), fit);
     }
-  }
-}
+  },
+});

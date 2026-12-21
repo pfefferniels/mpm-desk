@@ -9,7 +9,7 @@ import {
   setOrnamentFit,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 import { type RubatoWarp, rubatoWarpOf } from '../rubato/rubatoMath';
 import { dateAtMilliseconds, millisecondsAt } from './tempoCalculations';
 import {
@@ -124,30 +124,18 @@ const figureFrame = (
 /**
  * Converts the `<ornament>` frames fitted in milliseconds into ticks, as the renderer will play
  * them: measured on the tempo map's own timeline (`PlacedTempo.renderedStartMs`), not the one
- * anchored on the recording, and allowing for the rubato. Writes nothing onto the notes.
+ * anchored on the recording, and allowing for the rubato. Writes nothing onto the notes. Takes no
+ * options; `buildChain` puts one in every chain.
+ *
+ * @todo Only ornaments are translated.
  */
-export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TransformationOptions> {
-  // [knowledge] Keep the name, though wider than the work: saved work files and `requires` name it.
-  readonly name = 'TranslatePhysicalTimeToTicks';
-  requires = [];
+// [knowledge] Keep the name, though wider than the work: saved work files name it.
+export const TranslatePhysicalTimeToTicks = transformer({
+  name: 'TranslatePhysicalTimeToTicks',
 
-  constructor() {
-    super({});
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    this.translatePhysicalMPMModifiers(mpm, msm);
-  }
-
-  /**
-   * Translates the physical attributes in the MPM into tick values.
-   * @todo Currently, only ornaments are taken into account.
-   */
-  translatePhysicalMPMModifiers(mpm: Mpm, msm: Alignment): void {
+  run(_options: Record<string, never>, msm: Alignment, mpm: Mpm): void {
     for (const scope of scopesOf(mpm)) {
       // [knowledge] Settle what to translate before placing tempos: this runs in every chain, and
       // placing the tempo map is the expensive half.
@@ -196,5 +184,5 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<Transforma
         });
       }
     }
-  }
-}
+  },
+});

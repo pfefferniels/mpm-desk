@@ -34,13 +34,8 @@ const generateNote = (position: number, duration: number, part = 1) => ({
   'midi.pitch': 67,
 });
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: TranslatePhysicalTimeToTicks, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
+/** The hinge: it takes no options. */
+const translate = (msm: Alignment, mpm: Mpm) => TranslatePhysicalTimeToTicks.run({}, msm, mpm);
 
 const msmFixture = new Alignment(
   [
@@ -129,8 +124,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     setOrnamentFit(mpm, fillInAt(mpm, 'ornament', 'global', options), fit);
   }
 
-  const translate = new TranslatePhysicalTimeToTicks();
-  callTransform(translate, msm, mpm);
+  translate(msm, mpm);
 
   const fits = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>
     ornamentFitOf(mpm, arpeggio),
@@ -184,11 +178,12 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
 
   /** The chain from the hinge on, and where the renderer then sounds each note, by id. */
   const perform = (msm: Alignment, mpm: Mpm, scope: Scope = 'global') => {
-    callTransform(new TranslatePhysicalTimeToTicks(), msm, mpm);
+    translate(msm, mpm);
     const fits = new Map(
       getInstructions(mpm, 'ornament', scope).map((o) => [o.id, ornamentFitOf(mpm, o)]),
     );
-    (new StylizeOrnamentation() as unknown as { transform(msm: Alignment, mpm: Mpm): void }).transform(
+    StylizeOrnamentation.run(
+      { tickTolerance: 10, intensityTolerance: 0.3, gradientTolerance: 0.1 },
       msm,
       mpm,
     );

@@ -17,22 +17,15 @@ import { InsertPedal } from './pedal/InsertPedal';
 import { RoundNumbers } from './rounding/RoundNumbers';
 import { InsertRubato } from './rubato/InsertRubato';
 import { CombineAdjacentRubatos } from './rubato/CombineAdjacentRubatos';
-import {
-  InsertTempo,
-  TranslatePhysicalTimeToTicks,
-} from './tempo/index';
+import { InsertTempo, TranslatePhysicalTimeToTicks } from './tempo/index';
 import { ProcessVoices } from './voices/index';
-import type { Transformer } from './Transformer';
-import {
-  getTransformerOrder,
-  isRegistered,
-  registerTransformer,
-} from './TransformerRegistry';
+import type { AnyTransformer } from './Transformer';
+import type { Call } from '../../model/Work';
 
-// Registered in reduction order: a chain runs in this order whatever order its calls were written.
-// [knowledge] Keep a transformer registered while a desk can reach it, even if no saved call uses
-// it (`CombineAdjacentRubatos`, `StylizeArticulation`, `MakeDefaultArticulation`).
-const REGISTERED = [
+/** Every transformer, in reduction order: a chain runs in this order whatever order its calls were written. */
+// [knowledge] Keep a transformer here while a desk can reach it, even if no saved call uses it
+// (`CombineAdjacentRubatos`, `StylizeArticulation`, `MakeDefaultArticulation`).
+export const TRANSFORMERS = [
   // [knowledge] First: later fitters select notes through `msm.in(scope)`, which filters on
   // `note.part`, so running them before the voice layout silently fits the wrong notes.
   ProcessVoices,
@@ -67,72 +60,78 @@ const REGISTERED = [
   MakeDefaultArticulation,
   InsertPedal,
   InsertMetadata,
-  // [knowledge] `Describe` and `Take` write nothing; they stay registered so that a saved remark or
-  // take is a known call rather than reported as unknown.
+  // [knowledge] `Describe` and `Take` write nothing; they are here so that a saved remark or take
+  // is a known call rather than reported as unknown.
   Describe,
   Take,
   // [knowledge] Last: it rewrites every number the calls before it wrote. Injected, like the hinge.
   RoundNumbers,
 ] as const;
 
-for (const transformer of REGISTERED) registerTransformer(transformer);
+/** A transformer this build can run a saved call of. */
+export type RegisteredTransformer = (typeof TRANSFORMERS)[number];
 
-/** A transformer this build can rebuild from a saved call. */
-export type RegisteredTransformer = InstanceType<(typeof REGISTERED)[number]>;
+const byName = new Map<string, AnyTransformer>(TRANSFORMERS.map((spec) => [spec.name, spec]));
 
-/** Orders transformers by registered rank, for `Array.sort`; unregistered names sort last. */
-export const compareTransformers = (a: Transformer, b: Transformer): number => {
-  const currentOrder = getTransformerOrder();
-  const rank = (name: string) => {
-    const index = currentOrder.indexOf(name);
-    return index === -1 ? currentOrder.length : index;
-  };
-  const aIndex = rank(a.name);
-  const bIndex = rank(b.name);
+/** The transformer saved as `name`, or `undefined` where this build has none. */
+export const transformerNamed = (name: string): AnyTransformer | undefined => byName.get(name);
 
-  if (aIndex === bIndex) {
-    const precedence = a.precedence() - b.precedence();
-    if (precedence !== 0) return precedence;
-
-    if (
-      'from' in a.options &&
-      'from' in b.options &&
-      typeof a.options.from === 'number' &&
-      typeof b.options.from === 'number'
-    ) {
-      return a.options.from - b.options.from;
-    }
-  }
-
-  return aIndex - bIndex;
+/** The transformer `call` names. Precondition: this build has one (see {@link transformerNamed}). */
+export const transformerOf = (call: Call): AnyTransformer => {
+  const spec = byName.get(call.name);
+  if (!spec) throw new Error(`No transformer is named ${call.name}`);
+  return spec;
 };
 
-export interface ValidationMessage {
+/** Position in {@link TRANSFORMERS}; an unknown name ranks after every known one. */
+export const rankOf = (name: string): number => {
+  const index = TRANSFORMERS.findIndex((spec) => spec.name === name);
+  return index === -1 ? TRANSFORMERS.length : index;
+};
+
+/**
+ * Orders calls for `Array.sort`: by transformer rank, then by `precedence`, then by `from`; ties
+ * keep their order.
+ */
+export const compareCalls = (a: Call, b: Call): number => {
+  const rank = rankOf(a.name) - rankOf(b.name);
+  if (rank !== 0) return rank;
+
+  const spec = transformerNamed(a.name);
+  const precedence = (spec?.precedence?.(a.options) ?? 0) - (spec?.precedence?.(b.options) ?? 0);
+  if (precedence !== 0) return precedence;
+
+  const { from: aFrom } = a.options;
+  const { from: bFrom } = b.options;
+  return typeof aFrom === 'number' && typeof bFrom === 'number' ? aFrom - bFrom : 0;
+};
+
+interface ValidationMessage {
   index: number;
   message: string;
 }
 
-export const validate = (chain: Transformer[]): ValidationMessage[] => {
+/** Calls naming no known transformer, and calls whose `requires` nothing before them meets. */
+export const validate = (chain: readonly Call[]): ValidationMessage[] => {
   const messages: ValidationMessage[] = [];
-  const done: string[] = [];
-  for (const t of chain) {
-    // [knowledge] The pipeline drops unregistered transformers silently, so report them here.
-    if (!isRegistered(t.name)) {
+  const done = new Set<string>();
+  chain.forEach((call, index) => {
+    const spec = transformerNamed(call.name);
+    if (!spec) {
       messages.push({
-        index: chain.indexOf(t),
-        message: `Transformer ${t.name} is not registered, so it cannot be ordered, saved or run`,
+        index,
+        message: `Transformer ${call.name} is not registered, so it cannot be ordered, saved or run`,
       });
     }
-    for (const required of t.requires) {
-      const instance = new required();
-      if (!done.includes(instance.name)) {
+    for (const required of spec?.requires ?? []) {
+      if (!done.has(required)) {
         messages.push({
-          index: chain.indexOf(t),
-          message: `Transformer ${t.name} requires ${instance.name} to be present in the chain`,
+          index,
+          message: `Transformer ${call.name} requires ${required} to be present in the chain`,
         });
       }
     }
-    done.push(t.name);
-  }
+    done.add(call.name);
+  });
   return messages;
 };

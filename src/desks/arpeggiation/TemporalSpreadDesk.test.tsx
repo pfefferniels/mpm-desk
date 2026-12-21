@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedGrace, type AlignedNote } from '../../fitting/alignment';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
@@ -17,7 +17,6 @@ import {
     NoteOffShift,
     type Scope,
 } from '../../fitting/instructions/index';
-import { InsertTemporalSpread } from '../../fitting/transformers/ornamentation/InsertTemporalSpread';
 import { GRACE_COLOUR } from './graceFigures';
 import type { Residual } from '../../fitting/residual';
 import { TemporalSpreadDesk } from './TemporalSpreadDesk';
@@ -138,7 +137,7 @@ const mount = (
 ) => {
     const setActiveCallIds = vi.fn();
     const onRemoveCalls = vi.fn();
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
@@ -175,7 +174,7 @@ const mount = (
                                 performanceXml=''
                                 secondary={{}}
                                 setSecondary={vi.fn()}
-                                addTransformer={addTransformer}
+                                addCall={addCall}
                             />
                         </DeskToolbarProvider>
                     </CallSelectionProvider>
@@ -185,7 +184,7 @@ const mount = (
     );
 
     return {
-        addTransformer,
+        addCall,
         setActiveCallIds,
         onRemoveCalls,
         /** One group per chord plotted. */
@@ -219,10 +218,10 @@ const type = (value: string) => {
     fireEvent.change(thresholdField(), { target: { value } });
 };
 
-const sentOptions = (addTransformer: ReturnType<typeof vi.fn>) => {
-    expect(addTransformer).toHaveBeenCalledTimes(1);
-    const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-    expect(sent).toBeInstanceOf(InsertTemporalSpread);
+const sentOptions = (addCall: Mock<(call: Call) => void>) => {
+    expect(addCall).toHaveBeenCalledTimes(1);
+    const sent = addCall.mock.calls[0][0];
+    expect(sent.name).toBe('InsertTemporalSpread');
     return sent.options;
 };
 
@@ -368,7 +367,7 @@ describe('the grace figures it plots', () => {
     });
 
     it('writes the selected figure as a spread over its group, with no dialog to pass', () => {
-        const { addTransformer, figures, dispose } = mount(1, { msm: withGraces() });
+        const { addCall, figures, dispose } = mount(1, { msm: withGraces() });
 
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
@@ -379,9 +378,9 @@ describe('the grace figures it plots', () => {
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-        expect(sent).toBeInstanceOf(InsertTemporalSpread);
+        expect(addCall).toHaveBeenCalledTimes(1);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, group: 'hh' });
         dispose();
     });
@@ -465,15 +464,15 @@ describe('every grace figure at once', () => {
     });
 
     it('is written by a call that names them all, with no dialog to pass', () => {
-        const { addTransformer, dispose } = mount(1, { msm: withGraces() });
+        const { addCall, dispose } = mount(1, { msm: withGraces() });
 
         act(() => {
             screen.getByRole('button', { name: 'Insert All' }).click();
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-        expect(sent).toBeInstanceOf(InsertTemporalSpread);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, graces: 'all' });
         dispose();
     });
@@ -514,7 +513,7 @@ describe('every grace figure at once', () => {
 
 describe('the default insert', () => {
     it('sends the threshold the dialog collected', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('120');
@@ -522,14 +521,14 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({
+        expect(sentOptions(addCall)).toMatchObject({
             scope: 'global',
             durationThreshold: 120,
         });
     });
 
     it('sends 35 where the field was left alone', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         expect(thresholdField().value).toBe('35');
@@ -537,11 +536,11 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 35 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 35 });
     });
 
     it('spreads every rolled chord at a threshold of zero', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('0');
@@ -549,12 +548,12 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 0 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 0 });
     });
 
     /** An empty box is no threshold at all; see `useNumberField`. */
     it('lets the box be cleared, and falls back while it is', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('');
@@ -565,13 +564,13 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 35 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 35 });
     });
 });
 
 describe('the single insert', () => {
     it('offers no threshold, having a date instead', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         const chord = document.querySelector('g.chord rect');
         if (!chord) throw new Error('no chord to select');
@@ -590,7 +589,7 @@ describe('the single insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ date: 0 });
+        expect(sentOptions(addCall)).toMatchObject({ date: 0 });
     });
 });
 
@@ -611,7 +610,7 @@ describe('in the viewer', () => {
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(desk.addTransformer).not.toHaveBeenCalled();
+        expect(desk.addCall).not.toHaveBeenCalled();
         desk.dispose();
     });
 });

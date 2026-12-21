@@ -5,8 +5,7 @@ import {
   Mpm,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
-import { AbstractTransformer, type ScopedTransformationOptions } from '../Transformer';
-import { TranslatePhysicalTimeToTicks } from '../tempo/index';
+import { transformer, type ScopedTransformationOptions } from '../Transformer';
 import { deriveResidual } from '../../residual';
 import { makeArticulationDef } from './InsertArticulation';
 
@@ -14,27 +13,16 @@ import { makeArticulationDef } from './InsertArticulation';
 interface MakeDefaultArticulationOptions extends ScopedTransformationOptions {}
 
 /** Writes the scope's default articulation, fitted to the notes no `<articulation>` covers. */
-export class MakeDefaultArticulation extends AbstractTransformer<MakeDefaultArticulationOptions> {
-  readonly name = 'MakeDefaultArticulation';
-  requires = [TranslatePhysicalTimeToTicks];
+export const MakeDefaultArticulation = transformer({
+  name: 'MakeDefaultArticulation',
 
-  constructor(options?: MakeDefaultArticulationOptions) {
-    super(
-      options || {
-        scope: 'global',
-      },
-    );
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
+  run({ scope }: MakeDefaultArticulationOptions, msm: Alignment, mpm: Mpm): void {
     // [knowledge] Take the notes from this call's scope only, or a part's default averages in
     // the other parts' notes (issue #44).
-    const notes: AlignedNote[] = msm.in(this.options.scope).notes();
-    for (const articulation of getInstructions(mpm, 'articulation', this.options.scope)) {
+    const notes: AlignedNote[] = msm.in(scope).notes();
+    for (const articulation of getInstructions(mpm, 'articulation', scope)) {
       if (articulation.noteid) {
         // [knowledge] One note reference, as the renderer reads it, not a list (issue #53).
         const noteId = articulation.noteid.slice(1);
@@ -44,7 +32,7 @@ export class MakeDefaultArticulation extends AbstractTransformer<MakeDefaultArti
         }
       } else {
         // An <articulation> without @noteid applies to every note at its date.
-        for (const note of msm.in(this.options.scope).notesAtDate(articulation.date)) {
+        for (const note of msm.in(scope).notesAtDate(articulation.date)) {
           const toDelete = notes.indexOf(note);
           if (toDelete !== -1) {
             notes.splice(toDelete, 1);
@@ -74,10 +62,10 @@ export class MakeDefaultArticulation extends AbstractTransformer<MakeDefaultArti
     const mean = relativeDurations.reduce((acc, curr) => acc + curr, 0) / relativeDurations.length;
 
     const def = makeArticulationDef('default articulation', { relativeDuration: mean });
-    insertDefinition(mpm, 'articulationDef', def, this.options.scope);
+    insertDefinition(mpm, 'articulationDef', def, scope);
 
-    ensureDefaultStyle(mpm, 'articulation', this.options.scope, {
+    ensureDefaultStyle(mpm, 'articulation', scope, {
       defaultArticulation: def.name,
     });
-  }
-}
+  },
+});

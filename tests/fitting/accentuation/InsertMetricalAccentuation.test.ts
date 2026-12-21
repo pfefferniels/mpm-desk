@@ -62,21 +62,19 @@ const fixture = (scales: number[], { closingDownbeat = true } = {}) => {
   return { msm, mpm };
 };
 
-/** Call the protected `transform` method for testing */
-const run = (msm: Alignment, mpm: Mpm, scaleTolerance: number) => {
-  const transformer = new InsertMetricalAccentuation({
-    scope: 'global',
-    name: 'metre',
-    from: 0,
-    to: 4 * PULSES_PER_QUARTER,
-    beatLength: 0.25,
-    scaleTolerance,
-  });
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
+const run = (msm: Alignment, mpm: Mpm, scaleTolerance: number) =>
+  InsertMetricalAccentuation.run(
+    {
+      scope: 'global',
+      name: 'metre',
+      from: 0,
+      to: 4 * PULSES_PER_QUARTER,
+      beatLength: 0.25,
+      scaleTolerance,
+    },
+    msm,
+    mpm,
+  );
 
 const fitted = (mpm: Mpm) =>
   getInstructions(mpm, 'accentuationPattern', 'global').find(
@@ -148,19 +146,19 @@ describe('a cell that starts mid-cycle', () => {
   test('numbers its beats on the cycle the renderer reads, and writes them ascending', () => {
     const { msm, mpm } = offsetFixture();
 
-    const transformer = new InsertMetricalAccentuation({
-      scope: 'global',
-      name: 'hemiola',
-      // A dotted quarter, starting an eighth after the signature: 360 ⇒ beat 1.5 of the cycle.
-      from: EIGHTH,
-      to: EIGHTH + 3 * EIGHTH,
-      beatLength: 0.125,
-      scaleTolerance: 0,
-    });
-    interface Transformable {
-      transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (transformer as unknown as Transformable).transform(msm, mpm);
+    InsertMetricalAccentuation.run(
+      {
+        scope: 'global',
+        name: 'hemiola',
+        // A dotted quarter, starting an eighth after the signature: 360 ⇒ beat 1.5 of the cycle.
+        from: EIGHTH,
+        to: EIGHTH + 3 * EIGHTH,
+        beatLength: 0.125,
+        scaleTolerance: 0,
+      },
+      msm,
+      mpm,
+    );
 
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
       (d) => d.name === 'hemiola',
@@ -303,18 +301,18 @@ describe('a beat grid that is not a power of two', () => {
   test('every beat of the cell reaches the pattern', () => {
     const { msm, mpm } = tripletFixture();
 
-    const transformer = new InsertMetricalAccentuation({
-      scope: 'global',
-      name: 'triplets',
-      from: 0,
-      to: 6 * TRIPLET_TICKS,
-      beatLength: TRIPLET,
-      scaleTolerance: 0,
-    });
-    interface Transformable {
-      transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (transformer as unknown as Transformable).transform(msm, mpm);
+    InsertMetricalAccentuation.run(
+      {
+        scope: 'global',
+        name: 'triplets',
+        from: 0,
+        to: 6 * TRIPLET_TICKS,
+        beatLength: TRIPLET,
+        scaleTolerance: 0,
+      },
+      msm,
+      mpm,
+    );
 
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
       (d) => d.name === 'triplets',

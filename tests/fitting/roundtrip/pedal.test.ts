@@ -1,15 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { performMsmToData } from 'espressivo';
 import { createMpm, exportMPM, getInstructions } from '../../../src/fitting/instructions/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
-import {
-  InsertTempo,
-  TranslatePhysicalTimeToTicks,
-} from '../../../src/fitting/transformers/tempo/index';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/Order';
+import { evidenceOf, runCall } from '../../../src/fitting/transformers/Transformer';
 import {
   InsertPedal,
   type InsertPedalOptions,
 } from '../../../src/fitting/transformers/pedal/InsertPedal';
+import { call } from '../../../src/fitting/calls';
 import type { AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
 import { buildScore, QUARTER } from './score';
@@ -56,17 +54,17 @@ const fitPedals = (score: ReturnType<typeof pedalledScore>, options: InsertPedal
   const mpm = createMpm();
   const chain = [
     // Stated, not fitted: `pedalledScore` lays the onsets out at 120 bpm
-    new InsertTempo({
+    call('InsertTempo', {
       scope: 'global',
       from: 0,
       to: 7 * QUARTER,
       bpm: 120,
       beatLength: 0.25,
     }),
-    new TranslatePhysicalTimeToTicks(),
-    new InsertPedal(options),
-  ].sort(compareTransformers);
-  for (const transformer of chain) transformer.run(score, mpm);
+    call('TranslatePhysicalTimeToTicks', {}),
+    call('InsertPedal', options),
+  ].sort(compareCalls);
+  for (const each of chain) runCall(transformerOf(each), each, score, mpm);
   return mpm;
 };
 
@@ -180,10 +178,10 @@ describe('a press guided through the points it is to pass', () => {
   });
 
   test('spans its guides, and was fitted to the press it names', () => {
-    const call = new InsertPedal(guided('ped1'));
+    const { options } = call('InsertPedal', guided('ped1'));
 
-    expect(call.range(switches())).toEqual({ from: -100, to: 1740 });
-    expect(call.evidence(switches())).toEqual(['ped1']);
+    expect(InsertPedal.range(options, switches())).toEqual({ from: -100, to: 1740 });
+    expect(evidenceOf(InsertPedal, options, switches())).toEqual(['ped1']);
   });
 
   test('is structurally sound, and renders as a sustain stream that holds at its depth', () => {

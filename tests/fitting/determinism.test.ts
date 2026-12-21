@@ -1,8 +1,10 @@
 import { describe, test, expect } from 'vitest';
 import { Alignment } from '../../src/fitting/alignment';
 import { createMpm, exportMPM, getInstructions } from '../../src/fitting/instructions/index';
-import { InsertDynamics } from '../../src/fitting/transformers/dynamics/InsertDynamics';
-import type { Transformer } from '../../src/fitting/transformers/Transformer';
+import { runCall } from '../../src/fitting/transformers/Transformer';
+import { transformerOf } from '../../src/fitting/transformers/Order';
+import { call } from '../../src/fitting/calls';
+import type { Call } from '../../src/model/Work';
 import { at } from '../support/at';
 
 /** The same chain over the same alignment folds to the same document. */
@@ -37,8 +39,8 @@ const buildMsm = () => {
 };
 
 /** The fitter over one span; `generateId` names minted ids by date, so folds compare exactly. */
-const chain = (): Transformer[] => [
-  new InsertDynamics({
+const chain = (): Call[] => [
+  call('InsertDynamics', {
     scope: 'global',
     from: 0,
     to: 16 * BEAT,
@@ -46,11 +48,11 @@ const chain = (): Transformer[] => [
   }),
 ];
 
-/** What the worker does: fresh MPM, cloned alignment, run every transformer, serialize. */
-const fold = (transformers: Transformer[]) => {
+/** What the worker does: fresh MPM, cloned alignment, run every call, serialize. */
+const fold = (calls: Call[]) => {
   const msm = buildMsm().deepClone();
   const mpm = createMpm();
-  for (const transformer of transformers) transformer.run(msm, mpm);
+  for (const each of calls) runCall(transformerOf(each), each, msm, mpm);
   return exportMPM(mpm);
 };
 
@@ -63,7 +65,8 @@ describe('the pipeline fold is a function of its inputs', () => {
     const curves = () => {
       const msm = buildMsm().deepClone();
       const mpm = createMpm();
-      at(chain(), 0, 'transformer').run(msm, mpm);
+      const first = at(chain(), 0, 'call');
+      runCall(transformerOf(first), first, msm, mpm);
       return getInstructions(mpm, 'dynamics', 'global').map((d) => [
         d.volume,
         d.transitionTo,

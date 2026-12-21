@@ -16,15 +16,16 @@ import {
   updateInstruction,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 import { dbscan, type IPoint } from '../../dbscan';
-import { InsertArticulation, makeArticulationDef } from './InsertArticulation';
+import { makeArticulationDef } from './InsertArticulation';
 import { deriveResidual, type Residual } from '../../residual';
 import { numberAt, zipWith } from 'espressivo';
 
 type Articulation = Instruction<'articulation'>;
 
-interface StylizeArticulationOptions extends TransformationOptions {
+/** How far apart two articulations may lie on each axis and still share a definition. */
+interface StylizeArticulationOptions {
   volumeTolerance: number;
   relativeDurationTolerance: number;
 }
@@ -44,151 +45,13 @@ interface EffectiveArticulation {
  * per cluster of what they articulate, its members pointed at it, and the largest cluster made
  * the map's `defaultArticulation` so that its instructions can go.
  */
-export class StylizeArticulation extends AbstractTransformer<StylizeArticulationOptions> {
-  readonly name = 'StylizeArticulation';
-  requires = [InsertArticulation];
+export const StylizeArticulation = transformer({
+  name: 'StylizeArticulation',
+  requires: ['InsertArticulation'],
 
-  // [knowledge] `??`, not `||`: a tolerance of 0 asks for exact matches (issue #33).
-  constructor(options?: Partial<StylizeArticulationOptions>) {
-    super({
-      volumeTolerance: options?.volumeTolerance ?? 0.01,
-      relativeDurationTolerance: options?.relativeDurationTolerance ?? 0.2,
-    });
-  }
+  range: (): undefined => undefined,
 
-  /**
-   * What an `<articulation>` actually articulates: what it says itself, and where it says
-   * nothing, what the `<articulationDef>` its `@name.ref` names says on its behalf.
-   */
-  private effectiveOf(articulation: Articulation, mpm: Mpm): EffectiveArticulation {
-    // [knowledge] Read through to the def: `InsertArticulation` states no modifier on the
-    // instruction itself (issue #25).
-    const def = getDefinition(mpm, 'articulationDef', articulation.nameRef);
-
-    return {
-      relativeDuration: articulation.relativeDuration ?? def?.relativeDuration,
-      relativeVelocity: articulation.relativeVelocity ?? def?.relativeVelocity,
-      absolute:
-        (articulation.absoluteDuration ?? def?.absoluteDuration) !== undefined ||
-        (articulation.absoluteDurationChange ?? def?.absoluteDurationChange) !== undefined,
-    };
-  }
-
-  private findConflicts(
-    withinNotes: AlignedNote[],
-    clusteredArticulations: Articulation[],
-    meanRelativeDuration: number,
-    residual: Residual,
-  ) {
-    const conflictList = new Set<Articulation>();
-
-    // [knowledge] A def without `relativeDuration` stretches nothing; a NaN mean would silently
-    // disable the check below.
-    if (!Number.isFinite(meanRelativeDuration)) return conflictList;
-
-    for (const articulation of clusteredArticulations) {
-      const date = articulation.date;
-      let targetNotes = withinNotes.filter((n) => n.date === date);
-      if (articulation.noteid) {
-        // [knowledge] `@noteid` names one note, as the renderer reads it (issue #53).
-        const id = articulation.noteid.replace(/^#/, '');
-        targetNotes = targetNotes.filter((n) => n['xml:id'] === id);
-      }
-
-      for (const note of targetNotes) {
-        // A note no `<tempo>` places can neither run into anything nor be run into.
-        const tickDate = residual.of(note)?.tickDate;
-        if (tickDate === undefined) continue;
-
-        const newDuration = note.duration * meanRelativeDuration;
-        const newEnd = tickDate + newDuration;
-        const conflicts = withinNotes.filter((n) => {
-          if (n['midi.pitch'] !== note['midi.pitch']) return false;
-          const otherTickDate = residual.of(n)?.tickDate;
-          if (otherTickDate === undefined) return false;
-
-          return tickDate < otherTickDate && newEnd > otherTickDate;
-        });
-        if (conflicts.length > 0) {
-          conflictList.add(articulation);
-        }
-      }
-    }
-
-    return conflictList;
-  }
-
-  /** The clusters this transformer would form over a document's articulations. */
-  clustersOf(articulations: readonly Articulation[], mpm: Mpm): IPoint[] {
-    return this.generateClusters(articulations.map((a) => this.effectiveOf(a, mpm)));
-  }
-
-  /**
-   * Where each articulation sits on the two ratio axes as the renderer reads it (an unstated
-   * ratio is 1), in the order given; undefined where an absolute duration is in force.
-   */
-  positionsOf(
-    articulations: readonly Articulation[],
-    mpm: Mpm,
-  ): (readonly [number, number] | undefined)[] {
-    return articulations.map((articulation) => {
-      const { relativeDuration, relativeVelocity, absolute } = this.effectiveOf(articulation, mpm);
-      return absolute ? undefined : [relativeDuration ?? 1, relativeVelocity ?? 1];
-    });
-  }
-
-  /**
-   * One point per articulation, in the same order, labelled with its cluster. An articulation
-   * without both relative values, or with an absolute one in force, is returned as noise.
-   */
-  generateClusters(effective: EffectiveArticulation[]): IPoint[] {
-    const coordinates: number[][] = [];
-    const placed: number[] = [];
-    effective.forEach(({ relativeDuration, relativeVelocity, absolute }, index) => {
-      if (relativeDuration === undefined || relativeVelocity === undefined) return;
-      if (absolute) return;
-      coordinates.push([relativeDuration, relativeVelocity]);
-      placed.push(index);
-    });
-
-    const points: IPoint[] = effective.map((_, index) => ({ index, value: [], label: -1 }));
-    dbscan(coordinates, {
-      epsilons: [this.options.relativeDurationTolerance, this.options.volumeTolerance],
-    }).forEach((point, i) => {
-      const index = numberAt(placed, i, 'the clustered articulations');
-      points[index] = { ...point, index };
-    });
-
-    return points;
-  }
-
-  /**
-   * Drops the definitions this scope's articulations pointed at before and that nothing, in any
-   * scope or style, references now.
-   */
-  private removeMergedDefs(mpm: Mpm, scope: Scope, previouslyReferenced: Set<string>) {
-    if (previouslyReferenced.size === 0) return;
-
-    const referenced = new Set<string>();
-    for (const one of scopesOf(mpm)) {
-      for (const articulation of getInstructions(mpm, 'articulation', one)) {
-        referenced.add(articulation.nameRef);
-      }
-      for (const style of getStyles(mpm, 'articulation', one)) {
-        if (style.defaultArticulation !== undefined) referenced.add(style.defaultArticulation);
-      }
-    }
-
-    getDefinitions(mpm, 'articulationDef', scope)
-      .filter((def) => previouslyReferenced.has(def.name) && !referenced.has(def.name))
-      .forEach((def) => removeDefinition(mpm, 'articulationDef', def.name, scope));
-  }
-
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
+  run(options: StylizeArticulationOptions, msm: Alignment, mpm: Mpm): void {
     // Where each note fell under everything the MPM explains apart from articulation. Derived
     // once: it does not vary by scope.
     const residual = deriveResidual(msm, mpm, { without: ['articulation'] });
@@ -198,8 +61,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
       if (!mapOf(mpm, 'articulation', scope)) continue;
 
       const articulations = getInstructions(mpm, 'articulation', scope);
-      const effective = articulations.map((a) => this.effectiveOf(a, mpm));
-      const points = this.generateClusters(effective);
+      const effective = articulations.map((a) => effectiveOf(a, mpm));
+      const points = generateClusters(options, effective);
 
       // Taken before any rewrite: only these can be orphaned by this transformer.
       const previouslyReferenced = new Set(articulations.map((a) => a.nameRef));
@@ -243,9 +106,7 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
       for (const [label, cluster] of Object.entries(labeledArticulations)) {
         const meanRelativeDuration = defs.get(label)?.relativeDuration;
         if (meanRelativeDuration === undefined) continue;
-        conflictList.push(
-          ...this.findConflicts(msm.allNotes, cluster, meanRelativeDuration, residual),
-        );
+        conflictList.push(...findConflicts(msm.allNotes, cluster, meanRelativeDuration, residual));
       }
 
       for (const { point, articulation } of zipWith(
@@ -281,7 +142,142 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         ensureDefaultStyle(mpm, 'articulation', scope);
       }
 
-      this.removeMergedDefs(mpm, scope, previouslyReferenced);
+      removeMergedDefs(mpm, scope, previouslyReferenced);
+    }
+  },
+});
+
+/**
+ * What an `<articulation>` actually articulates: what it says itself, and where it says
+ * nothing, what the `<articulationDef>` its `@name.ref` names says on its behalf.
+ */
+function effectiveOf(articulation: Articulation, mpm: Mpm): EffectiveArticulation {
+  // [knowledge] Read through to the def: `InsertArticulation` states no modifier on the
+  // instruction itself (issue #25).
+  const def = getDefinition(mpm, 'articulationDef', articulation.nameRef);
+
+  return {
+    relativeDuration: articulation.relativeDuration ?? def?.relativeDuration,
+    relativeVelocity: articulation.relativeVelocity ?? def?.relativeVelocity,
+    absolute:
+      (articulation.absoluteDuration ?? def?.absoluteDuration) !== undefined ||
+      (articulation.absoluteDurationChange ?? def?.absoluteDurationChange) !== undefined,
+  };
+}
+
+/**
+ * The clustered articulations that, at the cluster's mean relative duration, would run a note on
+ * past the next placed onset of its pitch.
+ */
+function findConflicts(
+  withinNotes: AlignedNote[],
+  clusteredArticulations: Articulation[],
+  meanRelativeDuration: number,
+  residual: Residual,
+): Set<Articulation> {
+  const conflictList = new Set<Articulation>();
+
+  // [knowledge] A def without `relativeDuration` stretches nothing; a NaN mean would silently
+  // disable the check below.
+  if (!Number.isFinite(meanRelativeDuration)) return conflictList;
+
+  for (const articulation of clusteredArticulations) {
+    const date = articulation.date;
+    let targetNotes = withinNotes.filter((n) => n.date === date);
+    if (articulation.noteid) {
+      // [knowledge] `@noteid` names one note, as the renderer reads it (issue #53).
+      const id = articulation.noteid.replace(/^#/, '');
+      targetNotes = targetNotes.filter((n) => n['xml:id'] === id);
+    }
+
+    for (const note of targetNotes) {
+      // A note no `<tempo>` places can neither run into anything nor be run into.
+      const tickDate = residual.of(note)?.tickDate;
+      if (tickDate === undefined) continue;
+
+      const newDuration = note.duration * meanRelativeDuration;
+      const newEnd = tickDate + newDuration;
+      const conflicts = withinNotes.filter((n) => {
+        if (n['midi.pitch'] !== note['midi.pitch']) return false;
+        const otherTickDate = residual.of(n)?.tickDate;
+        if (otherTickDate === undefined) return false;
+
+        return tickDate < otherTickDate && newEnd > otherTickDate;
+      });
+      if (conflicts.length > 0) {
+        conflictList.add(articulation);
+      }
     }
   }
+
+  return conflictList;
+}
+
+/** The clusters `StylizeArticulation` would form over a document's articulations. */
+export const clustersOf = (
+  options: StylizeArticulationOptions,
+  articulations: readonly Articulation[],
+  mpm: Mpm,
+): IPoint[] => generateClusters(options, articulations.map((a) => effectiveOf(a, mpm)));
+
+/**
+ * Where each articulation sits on the two ratio axes as the renderer reads it (an unstated
+ * ratio is 1), in the order given; undefined where an absolute duration is in force.
+ */
+export function positionsOf(
+  articulations: readonly Articulation[],
+  mpm: Mpm,
+): (readonly [number, number] | undefined)[] {
+  return articulations.map((articulation) => {
+    const { relativeDuration, relativeVelocity, absolute } = effectiveOf(articulation, mpm);
+    return absolute ? undefined : [relativeDuration ?? 1, relativeVelocity ?? 1];
+  });
+}
+
+/**
+ * One point per articulation, in the same order, labelled with its cluster. An articulation
+ * without both relative values, or with an absolute one in force, is returned as noise.
+ */
+function generateClusters(
+  { relativeDurationTolerance, volumeTolerance }: StylizeArticulationOptions,
+  effective: readonly EffectiveArticulation[],
+): IPoint[] {
+  const coordinates: number[][] = [];
+  const placed: number[] = [];
+  effective.forEach(({ relativeDuration, relativeVelocity, absolute }, index) => {
+    if (relativeDuration === undefined || relativeVelocity === undefined) return;
+    if (absolute) return;
+    coordinates.push([relativeDuration, relativeVelocity]);
+    placed.push(index);
+  });
+
+  const points: IPoint[] = effective.map((_, index) => ({ index, value: [], label: -1 }));
+  dbscan(coordinates, { epsilons: [relativeDurationTolerance, volumeTolerance] }).forEach((point, i) => {
+    const index = numberAt(placed, i, 'the clustered articulations');
+    points[index] = { ...point, index };
+  });
+
+  return points;
+}
+
+/**
+ * Drops the definitions this scope's articulations pointed at before and that nothing, in any
+ * scope or style, references now.
+ */
+function removeMergedDefs(mpm: Mpm, scope: Scope, previouslyReferenced: Set<string>): void {
+  if (previouslyReferenced.size === 0) return;
+
+  const referenced = new Set<string>();
+  for (const one of scopesOf(mpm)) {
+    for (const articulation of getInstructions(mpm, 'articulation', one)) {
+      referenced.add(articulation.nameRef);
+    }
+    for (const style of getStyles(mpm, 'articulation', one)) {
+      if (style.defaultArticulation !== undefined) referenced.add(style.defaultArticulation);
+    }
+  }
+
+  getDefinitions(mpm, 'articulationDef', scope)
+    .filter((def) => previouslyReferenced.has(def.name) && !referenced.has(def.name))
+    .forEach((def) => removeDefinition(mpm, 'articulationDef', def.name, scope));
 }

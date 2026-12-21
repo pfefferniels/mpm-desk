@@ -1,11 +1,10 @@
 import { lazy, type ComponentType } from 'react';
-import type { ScopedTransformerViewProps } from './TransformerViewProps';
-import type { Transformer } from '../fitting/transformers/Transformer';
+import type { DeskProps } from './DeskProps';
 import type { InstructionType } from '../fitting/instructions/index';
 import { AGREE_MS } from './choice/differences';
 
-/** A desk; one typed for its own transformer is assignable, since props are contravariant. */
-type DeskComponent = ComponentType<ScopedTransformerViewProps<Transformer>>;
+/** A desk; one that reads only some of these props is assignable, since props are contravariant. */
+type DeskComponent = ComponentType<DeskProps>;
 
 // [knowledge] Counts, not the alignment: the aspect menu imports this module before any desk opens.
 /** Counts off the document that say whether a desk has work to do. */
@@ -58,8 +57,8 @@ interface DeskMark {
 }
 
 interface DeskEntry {
-    // [knowledge] A name, not the class, to keep the fitting chain out of the registry's chunk;
-    // `DeskSwitch.test.ts` resolves every name against the transformer registry.
+    // [knowledge] A name, not the transformer, to keep the fitting chain out of the registry's
+    // chunk; `DeskSwitch.test.ts` resolves every name against `TRANSFORMERS`.
     /** The name of the transformer whose calls this desk makes. */
     transformerName?: string;
     aspect: string;

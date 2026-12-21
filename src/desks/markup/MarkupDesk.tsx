@@ -21,7 +21,7 @@ import { renderPerformance } from '../../utils/espressivo';
 import { documentSlug, downloadAsFile } from '../../utils/utils';
 import { indexMarkup } from './markupIndex';
 import { SilentOrnaments } from '../SilentOrnaments';
-import type { ViewProps } from '../TransformerViewProps';
+import type { ViewProps } from '../DeskProps';
 
 /** Which of the two documents is on screen. */
 type Pane = 'MPM' | 'MSM';

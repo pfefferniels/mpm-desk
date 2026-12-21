@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { runFit } from '../../../src/fitting/fit';
 import { buildChain } from '../../../src/fitting/chain';
 import { createMpm } from '../../../src/fitting/instructions/index';
+import { transformerOf } from '../../../src/fitting/transformers/Order';
 import {
     describe as runDescription,
     type DescribeRunOptions,
@@ -586,8 +587,8 @@ describe('what a description adds to the chain', () => {
         const ids = played.map((press) => press.id);
         expect(new Set(ids).size).toBe(played.length);
         const chosen = published.alignment.deepClone();
-        const choices = buildChain(choice).transformers;
-        for (const call of choices) call.run(chosen, createMpm());
+        const choices = buildChain(choice).calls;
+        for (const call of choices) transformerOf(call).run(call.options, chosen, createMpm());
         expect(ids.sort()).toEqual(chosen.pedals.map((pedal) => pedal['xml:id']).sort());
         const press = played.find(({ kind }) => kind === 'sustain')!;
         const alone = run([...choice, remark('r1', [step('InsertPedal', { pedal: press.id })])]);

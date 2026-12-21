@@ -4,8 +4,9 @@ import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { usePiano } from "../../performance/piano";
 import { useNotes } from "../../hooks/NotesProvider";
 import { asMIDI } from "../../utils/utils";
-import { ScopedTransformerViewProps } from "../TransformerViewProps";
-import { DynamicsWithEndDate, InsertDynamics } from "../../fitting/transformers/dynamics/InsertDynamics";
+import { DeskProps } from "../DeskProps";
+import type { DynamicsWithEndDate } from "../../fitting/transformers/dynamics/InsertDynamics";
+import { call } from "../../fitting/calls";
 import { AlignedNote } from "../../fitting/alignment";
 import { performedInstructions } from "../../fitting/instructions/index";
 import { Box, ToggleButton, ToggleButtonGroup } from "@mui/material";
@@ -52,9 +53,7 @@ const MIN_GRID_SPACING = 4;
  * guide is an anchor the curve passes through at a grid date, whether or not a note sounds
  * there. Selecting a curve marks the dots it was fitted over.
  */
-export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransformerViewProps<
-    InsertDynamics
->) => {
+export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
@@ -409,7 +408,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addTransformer }: ScopedTransform
                         onMouseUp={inserting ? () => {
                             if (dragFrom && dragTo) {
                                 setPendingInsert({ from: dragFrom.date, to: dragTo.date })
-                                addTransformer(new InsertDynamics({
+                                addCall(call('InsertDynamics', {
                                     from: dragFrom.date,
                                     to: dragTo.date,
                                     guides,

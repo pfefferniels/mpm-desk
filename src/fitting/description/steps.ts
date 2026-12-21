@@ -1,27 +1,18 @@
 /**
  * The fitted steps of a description: a tempo and a level read off the recording.
  *
- * Each runs the plain Desk call a drawn line would have made and keeps its options, so that a
- * document can hold that call in the step's place. Registered only where this module is loaded.
+ * Each runs the plain Desk call a drawn line would have made and returns that call, so that a
+ * document can hold it in the step's place.
  */
-import '../transformers/Order';
 import { Alignment } from '../alignment';
 import { changedIds, type Mpm, type Scope } from '../instructions/index';
 import { PULSES_PER_WHOLE } from '../ppq';
-import {
-    InsertDynamics,
-    type InsertDynamicsOptions,
-} from '../transformers/dynamics/InsertDynamics';
-import type { Range } from '../transformers/range';
+import { InsertDynamics } from '../transformers/dynamics/InsertDynamics';
 import { InsertTempo, type InsertTempoOptions } from '../transformers/tempo/InsertTempo';
 import { placeTempos } from '../transformers/tempo/placedTempos';
 import { millisecondsAt, resolveSpan } from '../transformers/tempo/tempoCalculations';
-import {
-    AbstractTransformer,
-    type ScopedTransformationOptions,
-    type Transformer,
-} from '../transformers/Transformer';
-import { registerTransformer } from '../transformers/TransformerRegistry';
+import { runCall, type ScopedTransformationOptions } from '../transformers/Transformer';
+import type { Call } from '../../model/Work';
 
 /** A score date, in ticks, and when it sounded, in ms. */
 interface Moment {
@@ -161,14 +152,27 @@ export const startOf = (
 };
 
 /**
- * Runs the plain call a fitted step makes, and returns the ids it changed without being
- * answerable for them: a tempo it wrote back at its span's end, which is another call's.
+ * Runs `InsertTempo` as a fitted step's own call. Returns the ids it is answerable for, and those
+ * it wrote besides: a tempo written back at its span's end, which is another call's.
  */
-const make = (call: Transformer, msm: Alignment, mpm: Mpm): string[] => {
+const insertTempo = (options: InsertTempoOptions, msm: Alignment, mpm: Mpm) => {
     const before = mpm.record;
-    call.run(msm, mpm);
-    return changedIds(before, mpm.record).filter((id) => !call.created.includes(id));
+    const created = runCall(InsertTempo, { options: { ...options } }, msm, mpm);
+    return {
+        created,
+        restored: changedIds(before, mpm.record).filter((id) => !created.includes(id)),
+    };
 };
+
+/** What a fitted step wrote besides its instructions. */
+export interface Fitted {
+    /** The plain calls it made, less their ids, in the order made: what a document holds for it. */
+    calls: Pick<Call, 'name' | 'options'>[];
+    /** What it read off the recording, with what it was asked: a line of its step's report. */
+    read: Record<string, unknown>;
+    /** The ids it wrote but is not answerable for: tempos written back at a span's end. */
+    restored: string[];
+}
 
 interface FitTempoOptions extends ScopedTransformationOptions {
     /** In ticks. */
@@ -183,91 +187,71 @@ interface FitTempoOptions extends ScopedTransformationOptions {
 /**
  * `InsertTempo` with the tempo read off the recorded onsets. A span that does not start on a
  * chord is measured from where the tempo before it ends.
+ *
+ * @throws where `to` does not lie after `from`, no chord sounds after `from` up to `to`, or the
+ * chords do not follow one another in time.
  */
-export class FitTempo extends AbstractTransformer<FitTempoOptions> {
-    readonly name = 'FitTempo';
-    readonly requires = [];
-    /** What the last run made: the tempo it fitted, as `InsertTempo` takes it, and how it lies. */
-    fitted?: InsertTempoOptions & { rmsMs: number; onsets: number };
-    /** The constant tempo a transition closed on the score's last chord is followed by. */
-    closing?: InsertTempoOptions;
-    private restored: string[] = [];
+export const fitTempo = (options: FitTempoOptions, msm: Alignment, mpm: Mpm): Fitted => {
+    msm.shiftToFirstOnset();
+    const { scope, from, beatLength, shape } = options;
+    let { to } = options;
+    if (!(to > from))
+        throw new Error(`FitTempo: "to" (${to}) has to lie after "from" (${from})`);
 
-    constructor(options?: FitTempoOptions) {
-        super(options ?? { scope: 'global', from: 0, to: 0, beatLength: 0.25, shape: 'steady' });
+    const inside = chordsOf(msm).filter((chord) => chord.date >= from && chord.date <= to);
+    const chords = inside.filter((chord) => chord.date > from);
+    const last = chords.at(-1);
+    const start = startOf(msm, mpm, scope, from, inside);
+    if (!last || !start) {
+        throw new Error(
+            `FitTempo: no chord sounds after tick ${from} up to tick ${to}, so there is no tempo ` +
+                'to read off. Widen the span.',
+        );
     }
 
-    range(): Range {
-        return { from: this.options.from, to: this.options.to };
+    // A transition needs a tempo to arrive at. At the score's end there is none to follow, so
+    // it stops on the last chord and a constant tempo takes over.
+    const closes = shape === 'transition' && to >= msm.end;
+    if (closes) to = last.date;
+
+    const fit =
+        shape === 'transition'
+            ? movingTempo(start, chords, to, beatLength)
+            : steadyTempo(start, chords, beatLength);
+    if (!fit) {
+        throw new Error(
+            `FitTempo: the chords between ticks ${from} and ${to} do not follow one another in time`,
+        );
     }
 
-    protected override disowned(): readonly string[] {
-        return this.restored;
-    }
+    const tempo: InsertTempoOptions = {
+        scope,
+        from,
+        to,
+        beatLength,
+        bpm: fit.bpm,
+        ...(fit.transitionTo !== undefined && {
+            transitionTo: fit.transitionTo,
+            meanTempoAt: fit.meanTempoAt,
+        }),
+    };
+    const { restored } = insertTempo(tempo, msm, mpm);
+    const made = { name: 'InsertTempo', options: { ...tempo } };
+    const read = { ...tempo, rmsMs: fit.rmsMs, onsets: fit.onsets };
+    if (!closes || fit.transitionTo === undefined) return { calls: [made], read, restored };
 
-    protected transform(msm: Alignment, mpm: Mpm): void {
-        this.fitted = undefined;
-        this.closing = undefined;
-        this.restored = [];
-        msm.shiftToFirstOnset();
-        const { scope, from, beatLength, shape } = this.options;
-        let { to } = this.options;
-        if (!(to > from))
-            throw new Error(`FitTempo: "to" (${to}) has to lie after "from" (${from})`);
-
-        const inside = chordsOf(msm).filter((chord) => chord.date >= from && chord.date <= to);
-        const chords = inside.filter((chord) => chord.date > from);
-        const last = chords.at(-1);
-        const start = startOf(msm, mpm, scope, from, inside);
-        if (!last || !start) {
-            throw new Error(
-                `FitTempo: no chord sounds after tick ${from} up to tick ${to}, so there is no tempo ` +
-                    'to read off. Widen the span.',
-            );
-        }
-
-        // A transition needs a tempo to arrive at. At the score's end there is none to follow, so
-        // it stops on the last chord and a constant tempo takes over.
-        const closes = shape === 'transition' && to >= msm.end;
-        if (closes) to = last.date;
-
-        const fit =
-            shape === 'transition'
-                ? movingTempo(start, chords, to, beatLength)
-                : steadyTempo(start, chords, beatLength);
-        if (!fit) {
-            throw new Error(
-                `FitTempo: the chords between ticks ${from} and ${to} do not follow one another in time`,
-            );
-        }
-
-        const options: InsertTempoOptions = {
-            scope,
-            from,
-            to,
-            beatLength,
-            bpm: fit.bpm,
-            ...(fit.transitionTo !== undefined && {
-                transitionTo: fit.transitionTo,
-                meanTempoAt: fit.meanTempoAt,
-            }),
-        };
-        this.restored.push(...make(new InsertTempo(options), msm, mpm));
-        this.fitted = { ...options, rmsMs: fit.rmsMs, onsets: fit.onsets };
-
-        if (closes && fit.transitionTo !== undefined) {
-            const closing = { scope, from: to, to: msm.end, beatLength, bpm: fit.transitionTo };
-            const follows = new InsertTempo(closing);
-            const more = make(follows, msm, mpm);
-            // It may stand where the first wrote one back, and that date is then its own.
-            this.restored = [
-                ...this.restored.filter((id) => !follows.created.includes(id)),
-                ...more,
-            ];
-            this.closing = closing;
-        }
-    }
-}
+    const closing = { scope, from: to, to: msm.end, beatLength, bpm: fit.transitionTo };
+    const follows = insertTempo(closing, msm, mpm);
+    return {
+        calls: [made, { name: 'InsertTempo', options: { ...closing } }],
+        read,
+        // It may stand where the first wrote one back, and that date is then its own.
+        restored: [
+            ...restored.filter((id) => !follows.created.includes(id)),
+            ...follows.restored,
+        ],
+    };
+};
 
 interface FitDynamicsOptions extends ScopedTransformationOptions {
     /** In ticks. */
@@ -276,40 +260,26 @@ interface FitDynamicsOptions extends ScopedTransformationOptions {
     to: number;
 }
 
-/** One level over a span: the mean of its chords' velocities, stated on its first date. */
-export class FitDynamics extends AbstractTransformer<FitDynamicsOptions> {
-    readonly name = 'FitDynamics';
-    readonly requires = [];
-    /** What the last run made: the call, as `InsertDynamics` takes it, and what it was read off. */
-    fitted?: { call: InsertDynamicsOptions; volume: number; chords: number };
-
-    constructor(options?: FitDynamicsOptions) {
-        super(options ?? { scope: 'global', from: 0, to: 0 });
+/**
+ * One level over a span: the mean of its chords' velocities, stated on its first date.
+ *
+ * @throws where no note of the scope lies in the span.
+ */
+export const fitDynamics = (options: FitDynamicsOptions, msm: Alignment, mpm: Mpm): Fitted => {
+    const { scope, from, to } = options;
+    const notes = msm.in(scope).notesInRange(from, to);
+    if (notes.length === 0) {
+        throw new Error(`FitDynamics: no note of this scope lies between ticks ${from} and ${to}`);
     }
-
-    range(): Range {
-        return { from: this.options.from, to: this.options.to };
-    }
-
-    protected transform(msm: Alignment, mpm: Mpm): void {
-        this.fitted = undefined;
-        const { scope, from, to } = this.options;
-        const notes = msm.in(scope).notesInRange(from, to);
-        if (notes.length === 0) {
-            throw new Error(
-                `FitDynamics: no note of this scope lies between ticks ${from} and ${to}`,
-            );
-        }
-        const means = [...Map.groupBy(notes, (note) => note.date).values()].map(
-            (chord) => chord.reduce((sum, note) => sum + note.velocity, 0) / chord.length,
-        );
-        const volume = means.reduce((a, b) => a + b, 0) / means.length;
-        const call = { scope, from, to: from, guides: new Map([[from, volume]]) };
-        new InsertDynamics(call).run(msm, mpm);
-        this.fitted = { call, volume, chords: means.length };
-    }
-}
-
-// Each just before the call it makes, so that a requirement the one meets the other meets too.
-registerTransformer(FitTempo, { before: 'InsertTempo' });
-registerTransformer(FitDynamics, { before: 'InsertDynamics' });
+    const means = [...Map.groupBy(notes, (note) => note.date).values()].map(
+        (chord) => chord.reduce((sum, note) => sum + note.velocity, 0) / chord.length,
+    );
+    const volume = means.reduce((a, b) => a + b, 0) / means.length;
+    const call = { scope, from, to: from, guides: new Map([[from, volume]]) };
+    runCall(InsertDynamics, { options: call }, msm, mpm);
+    return {
+        calls: [{ name: 'InsertDynamics', options: { ...call } }],
+        read: { ...options, volume, chords: means.length },
+        restored: [],
+    };
+};

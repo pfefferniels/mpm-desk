@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { Alignment } from '../../src/fitting/alignment';
 import { runFit } from '../../src/fitting/fit';
 import type { WorkFile } from '../../src/model/Work';
-import '../../src/fitting/transformers/Order';
 
 /**
  * What `runFit` keeps of the recording for the corrections desk: the recording as the corrections

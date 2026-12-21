@@ -1,10 +1,10 @@
 import type { MidiFile } from "midifile-ts";
-import { asSpans, type PedalSpan } from "../performance/midiSpans";
+import { asSpans } from "../performance/midiSpans";
 import { insertMetadata, parseMetadata } from "../mei/insertMetadata";
-import { insertPedals } from "../mei/insertPedals";
 import {
     insertDeletionWhen,
     insertInsertionWhen,
+    insertPedalWhen,
     insertRecording,
     insertSubstitutionWhen,
     insertWhen,
@@ -131,11 +131,9 @@ export function applyAlignment(
         }
     }
 
-    insertPedals(
-        spans.filter((span): span is PedalSpan => span.type !== "note"),
-        meiDoc,
-        source
-    );
+    for (const span of spans) {
+        if (span.type !== "note") insertPedalWhen(meiDoc, recording, span);
+    }
 
     return new XMLSerializer().serializeToString(meiDoc);
 }

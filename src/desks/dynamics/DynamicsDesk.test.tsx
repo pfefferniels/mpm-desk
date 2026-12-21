@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { Alignment, type AlignedNote } from '../../fitting/alignment';
 import type { CallOutcome } from '../../fitting/fit';
 import { createMpm, insertInstruction, type Mpm } from '../../fitting/instructions/index';
-import { InsertDynamics } from '../../fitting/transformers/dynamics/InsertDynamics';
+import type { Call } from '../../model/Work';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
@@ -66,7 +66,7 @@ const mount = ({
     const msm = new Alignment(
         (['a', 'b', 'c', 'd'] as const).map((id, i) => note(id, i * 720, velocities[i]!)),
     );
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
@@ -99,7 +99,7 @@ const mount = ({
                                     performanceXml=''
                                     secondary={{}}
                                     setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -109,7 +109,7 @@ const mount = ({
         </EditingContext>,
     );
 
-    return { addTransformer };
+    return { addCall };
 };
 
 /** The dot the plot draws for a chord, found by the date it is stamped with. */
@@ -129,19 +129,19 @@ const drag = (from: number, to: number) => {
 
 describe('drawing a curve', () => {
     it('writes one between the two dots a drag runs between', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         drag(0, 1440);
 
-        const sent = addTransformer.mock.calls[0]![0] as InsertDynamics;
-        expect(sent).toBeInstanceOf(InsertDynamics);
+        const sent = addCall.mock.calls[0]![0];
+        expect(sent.name).toBe('InsertDynamics');
         expect(sent.options).toMatchObject({ from: 0, to: 1440, scope: 'global' });
     });
 });
 
 describe('in the viewer', () => {
     it('offers no control that writes, and a drag draws nothing', () => {
-        const { addTransformer } = mount({ editable: false });
+        const { addCall } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Guide' })).toBeNull();
@@ -149,7 +149,7 @@ describe('in the viewer', () => {
 
         drag(0, 1440);
 
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
         expect(dotAt(0)).not.toHaveStyle({ cursor: 'crosshair' });
     });
 });

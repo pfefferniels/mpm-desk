@@ -4,10 +4,10 @@
 import { describe, it, expect } from 'vitest';
 import { correspondingDesks, PLOTTED_INPUTS, type DeskAction, type DocumentFacts } from './DeskSwitch';
 import { deskOfCall, TRANSFORMER_ALIASES } from './transformerAliases';
-import { getTransformerOrder, isRegistered } from '../fitting/transformers/TransformerRegistry';
+import { TRANSFORMERS, transformerNamed } from '../fitting/transformers/Order';
 
-// Fills the transformer registry as a side effect.
-import '../fitting/transformers/Order';
+/** Whether this build has a transformer saved as `name`. */
+const isRegistered = (name: string): boolean => transformerNamed(name) !== undefined;
 
 /** The keys that appear more than once. */
 const duplicates = (keys: readonly string[]): string[] => {
@@ -96,10 +96,6 @@ describe('the desk registry', () => {
     });
 
     describe('the transformer each desk claims', () => {
-        it('is a registry that actually loaded', () => {
-            expect(getTransformerOrder().length).toBeGreaterThan(0);
-        });
-
         it('is a registered transformer, for every desk that claims one', () => {
             const claimed = correspondingDesks.flatMap((entry) =>
                 entry.transformerName === undefined
@@ -117,7 +113,7 @@ describe('the desk registry', () => {
         });
 
         it('opens a desk the viewer offers, for every call the chain can run', () => {
-            const named = getTransformerOrder().filter(
+            const named = TRANSFORMERS.map(({ name }) => name).filter(
                 (name) => !NAMES_NO_CALL.has(name) && !EDITOR_SHOWS_ONLY.has(name),
             );
             expect(named.length).toBeGreaterThan(0);

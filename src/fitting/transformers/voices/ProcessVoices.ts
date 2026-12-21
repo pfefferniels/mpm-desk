@@ -1,7 +1,7 @@
 import { Alignment, type ScoreNote } from '../../alignment';
 import { voiceKey } from '../../voices';
 import { nameScope, type Mpm } from '../../instructions/index';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 
 /**
  * Which notes a move takes (the selector, not the destination): a list of `xml:id`s, or a voice
@@ -30,7 +30,7 @@ export interface PartLayout {
 }
 
 /** The whole layout. */
-interface ProcessVoicesOptions extends TransformationOptions {
+export interface ProcessVoicesOptions {
   parts: PartLayout[];
   moves?: VoiceMove[];
 }
@@ -45,24 +45,17 @@ const MIDI_CHANNELS = 16;
  * One call per document holds the whole layout and writes no instruction. Empty options leave
  * `note.part` as read: the staff.
  */
-export class ProcessVoices extends AbstractTransformer<ProcessVoicesOptions> {
-  readonly name = 'ProcessVoices';
-  requires = [];
+export const ProcessVoices = transformer({
+  name: 'ProcessVoices',
 
-  constructor(options?: ProcessVoicesOptions) {
-    super(options ?? { parts: [] });
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const parts = this.options.parts ?? [];
-    const moves = this.options.moves ?? [];
+  run(options: ProcessVoicesOptions, msm: Alignment, mpm: Mpm): void {
+    const parts = options.parts ?? [];
+    const moves = options.moves ?? [];
     if (parts.length === 0 && moves.length === 0) return;
 
-    this.report(parts, moves);
+    report(parts, moves);
 
     // voice ⇒ part. Of two parts claiming a voice, the last wins (reported above).
     const partOfVoice = new Map<string, number>();
@@ -101,53 +94,53 @@ export class ProcessVoices extends AbstractTransformer<ProcessVoicesOptions> {
       if (!part.name || !held.has(part.number - 1)) continue;
       nameScope(mpm, part.number - 1, part.name);
     }
+  },
+});
+
+/**
+ * Reports what is wrong with the layout, without renumbering: every other call names a part
+ * number as its `scope`.
+ */
+function report(parts: readonly PartLayout[], moves: readonly VoiceMove[]): void {
+  const seen = new Set<number>();
+  const claimedBy = new Map<string, number>();
+
+  for (const part of parts) {
+    if (!Number.isInteger(part.number) || part.number < 1) {
+      console.error(
+        `ProcessVoices: part number ${String(part.number)} is not a part. There is no scope ${String(part.number - 1)}.`,
+      );
+    }
+    // `Alignment.build` maps part n to MIDI channel n - 1 without skipping the drum channel.
+    if (part.number - 1 === DRUM_CHANNEL) {
+      console.error(
+        `ProcessVoices: part ${String(part.number)} lands on MIDI channel ${String(DRUM_CHANNEL)}, which is the drum channel`,
+      );
+    }
+    if (part.number > MIDI_CHANNELS) {
+      console.error(
+        `ProcessVoices: part ${String(part.number)} has no MIDI channel. There are only ${String(MIDI_CHANNELS)}.`,
+      );
+    }
+    if (seen.has(part.number)) {
+      console.error(`ProcessVoices: two parts are numbered ${String(part.number)}`);
+    }
+    seen.add(part.number);
+
+    for (const voice of part.voices) {
+      const other = claimedBy.get(voice);
+      if (other !== undefined) {
+        console.error(
+          `ProcessVoices: voice ${voice} is claimed by parts ${String(other)} and ${String(part.number)}; the later wins`,
+        );
+      }
+      claimedBy.set(voice, part.number);
+    }
   }
 
-  /**
-   * Reports what is wrong with the layout, without renumbering: every other call names a part
-   * number as its `scope`.
-   */
-  private report(parts: readonly PartLayout[], moves: readonly VoiceMove[]): void {
-    const seen = new Set<number>();
-    const claimedBy = new Map<string, number>();
-
-    for (const part of parts) {
-      if (!Number.isInteger(part.number) || part.number < 1) {
-        console.error(
-          `ProcessVoices: part number ${String(part.number)} is not a part. There is no scope ${String(part.number - 1)}.`,
-        );
-      }
-      // `Alignment.build` maps part n to MIDI channel n - 1 without skipping the drum channel.
-      if (part.number - 1 === DRUM_CHANNEL) {
-        console.error(
-          `ProcessVoices: part ${String(part.number)} lands on MIDI channel ${String(DRUM_CHANNEL)}, which is the drum channel`,
-        );
-      }
-      if (part.number > MIDI_CHANNELS) {
-        console.error(
-          `ProcessVoices: part ${String(part.number)} has no MIDI channel. There are only ${String(MIDI_CHANNELS)}.`,
-        );
-      }
-      if (seen.has(part.number)) {
-        console.error(`ProcessVoices: two parts are numbered ${String(part.number)}`);
-      }
-      seen.add(part.number);
-
-      for (const voice of part.voices) {
-        const other = claimedBy.get(voice);
-        if (other !== undefined) {
-          console.error(
-            `ProcessVoices: voice ${voice} is claimed by parts ${String(other)} and ${String(part.number)}; the later wins`,
-          );
-        }
-        claimedBy.set(voice, part.number);
-      }
-    }
-
-    for (const move of moves) {
-      if (!seen.has(move.part)) {
-        console.error(`ProcessVoices: a move names part ${String(move.part)}, which the layout has no entry for`);
-      }
+  for (const move of moves) {
+    if (!seen.has(move.part)) {
+      console.error(`ProcessVoices: a move names part ${String(move.part)}, which the layout has no entry for`);
     }
   }
 }

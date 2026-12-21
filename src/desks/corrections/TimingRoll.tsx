@@ -15,7 +15,7 @@ import {
     withVertex,
     type Travel,
 } from '../../performance/pedalTravel';
-import type { Scope } from '../TransformerViewProps';
+import type { Scope } from '../DeskProps';
 import { usePhysicalZoom } from '../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../hooks/useScrollRegistration';
 import { svgPoint, svgUnitsPerPixel } from '../../utils/svgPoint';

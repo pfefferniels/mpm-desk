@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { Mpm, createMpm } from '../../../src/fitting/instructions/index';
+import { createMpm } from '../../../src/fitting/instructions/index';
 import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
-import { MakeChoice } from '../../../src/fitting/transformers/choice/MakeChoice';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
+import { MakeChoice, type MakeChoiceOptions } from '../../../src/fitting/transformers/choice/MakeChoice';
+import { compareCalls } from '../../../src/fitting/transformers/index';
+import { call, type CallOf } from '../../../src/fitting/calls';
 import { only } from '../../support/at';
 
 /** `MakeChoice` collapses the several readings of a passage down to one. */
@@ -32,18 +33,24 @@ const pedal = (id: string, source: string): AlignedPedal => ({
   source,
 });
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: MakeChoice, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
+type Choice = CallOf<'MakeChoice'>;
+
+const choose = (options: MakeChoiceOptions, msm: Alignment): void => {
+  MakeChoice.run(options, msm, createMpm());
+};
+
+/** Where a choice ranks among the others: its `precedence`, or 0 where it states none. */
+const precedence = (choice: Choice): number => MakeChoice.precedence?.(choice.options) ?? 0;
+
+/** Runs the choices in the order a chain would. */
+const runInOrder = (msm: Alignment, choices: readonly Choice[]): void => {
+  for (const choice of [...choices].sort(compareCalls)) choose(choice.options, msm);
 };
 
 test('the notes of the rejected reading are gone, the chosen one kept once', () => {
   const msm = new Alignment([note('a', 'take1', 40), note('b', 'take2', 90)]);
 
-  callTransform(new MakeChoice({ scope: 'global', prefer: 'take2' }), msm, createMpm());
+  choose({ scope: 'global', prefer: 'take2' }, msm);
 
   expect(msm.allNotes).toHaveLength(1);
   expect(only(msm.allNotes, 'note').source).toBe('take2');
@@ -53,16 +60,7 @@ test('the notes of the rejected reading are gone, the chosen one kept once', () 
 test('a split preference takes the velocity from one reading and the timing from the other', () => {
   const msm = new Alignment([note('a', 'take1', 40), note('b', 'take2', 90)]);
 
-  callTransform(
-    new MakeChoice({
-      scope: 'global',
-      timing: 'take2',
-      velocity: 'take1',
-      pedalling: 'take2',
-    }),
-    msm,
-    createMpm(),
-  );
+  choose({ scope: 'global', timing: 'take2', velocity: 'take1', pedalling: 'take2' }, msm);
 
   expect(msm.allNotes).toHaveLength(1);
   expect(only(msm.allNotes, 'note').source).toBe('take2');
@@ -80,7 +78,7 @@ test('adjacent pedals from the rejected reading are both dropped', () => {
   ];
 
   // The choice of the whole piece: one over a range decides only the presses sounding in it.
-  callTransform(new MakeChoice({ scope: 'global', prefer: 'take2' }), msm, createMpm());
+  choose({ scope: 'global', prefer: 'take2' }, msm);
 
   expect(msm.pedals.map((p) => p['xml:id'])).toEqual(['p1', 'p4']);
 });
@@ -108,8 +106,8 @@ describe('a choice of the pedalling over a range', () => {
     'milliseconds.date.end': to,
     source,
   });
-  const ranged = (pedals?: AlignedPedal['type'][]): MakeChoice =>
-    new MakeChoice({
+  const ranged = (pedals?: AlignedPedal['type'][]): Choice =>
+    call('MakeChoice', {
       scope: 'global',
       from: 720,
       to: 1440,
@@ -118,9 +116,9 @@ describe('a choice of the pedalling over a range', () => {
       pedalling: 'take2',
       ...(pedals && { pedals }),
     });
-  const whole = new MakeChoice({ scope: 'global', prefer: 'take1' });
-  const run = (msm: Alignment, ...calls: MakeChoice[]): string[] => {
-    for (const call of [...calls].sort(compareTransformers)) callTransform(call, msm, createMpm());
+  const whole = call('MakeChoice', { scope: 'global', prefer: 'take1' });
+  const run = (msm: Alignment, ...choices: Choice[]): string[] => {
+    runInOrder(msm, choices);
     return msm.pedals.map((p) => `${p['xml:id']} ${p.source ?? ''}`).sort();
   };
 
@@ -138,8 +136,8 @@ describe('a choice of the pedalling over a range', () => {
   });
 
   test('runs before the choice of the whole piece, whatever order the calls were made in', () => {
-    expect([whole, ranged()].sort(compareTransformers)[0]).not.toBe(whole);
-    expect(ranged().precedence()).toBeLessThan(whole.precedence());
+    expect([whole, ranged()].sort(compareCalls)[0]).not.toBe(whole);
+    expect(precedence(ranged())).toBeLessThan(precedence(whole));
   });
 
   test('takes one press for another where the two readings release it apart', () => {
@@ -163,7 +161,7 @@ describe('a choice of the pedalling over a range', () => {
   test('marks the presses it takes, and only those', () => {
     const msm = new Alignment(notes());
     msm.pedals = [press('there', 'take2', 'sustain', 1300, 1700), press('after', 'take2', 'sustain', 2600, 3000)];
-    callTransform(ranged(), msm, createMpm());
+    choose(ranged().options, msm);
     expect(msm.pedals.map((p) => [p['xml:id'], p.chosen ?? false])).toEqual([
       ['there', true],
       ['after', false],
@@ -187,10 +185,10 @@ describe('a choice of one aspect', () => {
     prefer: string,
     aspect: 'velocity' | 'timing' | 'pedalling',
     range?: { from: number; to: number },
-  ): MakeChoice =>
-    new MakeChoice(range ? { scope: 'global', prefer, aspect, ...range } : { prefer, aspect });
-  const run = (msm: Alignment, ...calls: MakeChoice[]): Alignment => {
-    for (const call of [...calls].sort(compareTransformers)) callTransform(call, msm, createMpm());
+  ): Choice =>
+    call('MakeChoice', range ? { scope: 'global', prefer, aspect, ...range } : { prefer, aspect });
+  const run = (msm: Alignment, ...choices: Choice[]): Alignment => {
+    runInOrder(msm, choices);
     return msm;
   };
   /** Each note as the chain left it: the take its timing is from, and its velocity. */
@@ -245,23 +243,23 @@ describe('a choice of one aspect', () => {
     // The three-reading form: one call, all three named
     const msm = run(
       new Alignment(notes()),
-      new MakeChoice({ velocity: 'take2', timing: 'take1', pedalling: 'take1' }),
+      call('MakeChoice', { velocity: 'take2', timing: 'take1', pedalling: 'take1' }),
     );
     expect(played(msm)).toEqual(['n0 take1 90', 'n1 take1 91', 'n2 take1 92', 'n3 take1 93']);
   });
 
   test('stands narrower over wider and one aspect over all three, whatever order they were made in', () => {
-    const whole = new MakeChoice({ prefer: 'take1' });
+    const whole = call('MakeChoice', { prefer: 'take1' });
     const wholeTiming = choice('take1', 'timing');
     const wholeVelocity = choice('take1', 'velocity');
     const wholePedalling = choice('take1', 'pedalling');
-    const ranged = new MakeChoice({ scope: 'global', prefer: 'take2', from: 0, to: 720 });
+    const ranged = call('MakeChoice', { scope: 'global', prefer: 'take2', from: 0, to: 720 });
     const rangedVelocity = choice('take2', 'velocity', { from: 0, to: 720 });
-    const order = [whole, wholeTiming, wholeVelocity, ranged, rangedVelocity].sort(compareTransformers);
+    const order = [whole, wholeTiming, wholeVelocity, ranged, rangedVelocity].sort(compareCalls);
     expect(order.slice(0, 2)).toEqual([rangedVelocity, ranged]);
     expect(order.at(-1)).toBe(whole);
-    expect(wholeVelocity.precedence()).toBeLessThan(wholeTiming.precedence());
-    expect(wholePedalling.precedence()).toBeLessThan(wholeTiming.precedence());
+    expect(precedence(wholeVelocity)).toBeLessThan(precedence(wholeTiming));
+    expect(precedence(wholePedalling)).toBeLessThan(precedence(wholeTiming));
   });
 
   describe('of the pedalling', () => {

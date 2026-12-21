@@ -2,6 +2,7 @@ import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { computeMillisecondsAt } from "../../fitting/transformers/tempo/tempoCalculations"
 import type { TempoWithEndDate } from "../../fitting/transformers/tempo/tempoCalculations"
 import { InsertTempo } from "../../fitting/transformers/tempo/InsertTempo"
+import { call } from "../../fitting/calls"
 import { createMpm, getInstructions, insertInstruction, performedInstructions } from "../../fitting/instructions/index"
 import type { Mpm } from "../../fitting/instructions/index"
 import { useCallback, useMemo, useState } from "react"
@@ -14,8 +15,8 @@ import { scopeData, withScopeData } from "./secondary"
 import type { TempoScopeData } from "./secondary"
 import { VerticalScale } from "./VerticalScale"
 import { VERTICAL_SLIDER_WIDTH, ZoomControls } from "../../components/ZoomControls"
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
-import type { Scope } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
+import type { Scope } from "../DeskProps"
 import { Add, Merge } from "@mui/icons-material"
 import { ToolCheckbox } from "../../components/toolbar/ToolCheckbox"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
@@ -40,7 +41,7 @@ const noDrawnLines: DrawnLine[] = []
  *
  * With a call selected, the onsets it was fitted to and the boxes between them are marked.
  */
-export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecondary }: ScopedTransformerViewProps<InsertTempo>) => {
+export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: DeskProps) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection()
     const editable = useEditable()
     const tempoData = useMemo(() => scopeData(secondary.tempo, part), [secondary.tempo, part])
@@ -205,7 +206,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
         for (const line of shownLines) {
             if (line.startTick === undefined || line.endTick === undefined) continue
             const isTransition = Math.abs(line.from.bpm - line.to.bpm) > 0.01
-            const transformer = new InsertTempo({
+            InsertTempo.run({
                 from: line.startTick,
                 to: line.endTick,
                 bpm: line.from.bpm,
@@ -215,8 +216,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                     transitionTo: line.to.bpm,
                     meanTempoAt: line.meanTempoAt
                 } : {})
-            })
-            transformer.run(msm, scratchMPM)
+            }, msm, scratchMPM)
         }
 
         const tempos = getInstructions(scratchMPM, 'tempo', part)
@@ -299,7 +299,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
         for (const line of drawnLines) {
             if (line.startTick === undefined || line.endTick === undefined) continue
             const isTransition = Math.abs(line.from.bpm - line.to.bpm) > 0.01
-            addTransformer(new InsertTempo({
+            addCall(call('InsertTempo', {
                 from: line.startTick,
                 to: line.endTick,
                 bpm: line.from.bpm,

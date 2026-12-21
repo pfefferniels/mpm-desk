@@ -1,5 +1,5 @@
 import type { AlignedNote, Alignment } from '../../fitting/alignment';
-import type { Scope } from '../TransformerViewProps';
+import type { Scope } from '../DeskProps';
 import type { Range } from '../tempo/Tempo';
 
 /**

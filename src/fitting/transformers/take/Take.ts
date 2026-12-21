@@ -1,5 +1,5 @@
 import type { Range } from '../range';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 
 /** The bars a take was hummed over: as the roll counts them, and their score range in ticks. */
 export interface TakeSection {
@@ -10,7 +10,7 @@ export interface TakeSection {
   to: number;
 }
 
-export interface TakeOptions extends TransformationOptions {
+export interface TakeOptions {
   section: TakeSection;
   /** The roll's time, in seconds from its first note, at the voice's first sample. */
   start: number;
@@ -37,38 +37,16 @@ export interface TakeOptions extends TransformationOptions {
   calls: string[];
 }
 
-const NOTHING: TakeOptions = {
-  section: { firstBar: 1, lastBar: 1, from: 0, to: 0 },
-  start: 0,
-  taps: [],
-  pulse: 720,
-  sound: '',
-  smoothing: 0.6,
-  prominence: 2,
-  between: 1,
-  tapLead: null,
-  date: null,
-  calls: [],
-};
-
 /**
  * A take: a few bars hummed and tapped along with the recording, and the calls the voice was read
  * as against it. Writes nothing; the calls it names do.
  */
-export class Take extends AbstractTransformer<TakeOptions> {
-  readonly name = 'Take';
-  requires = [];
+export const Take = transformer({
+  name: 'Take',
 
-  constructor(options?: TakeOptions) {
-    super(options ?? NOTHING);
-  }
+  range: ({ section: { from, to } }: TakeOptions): Range => ({ from, to }),
 
-  range(): Range {
-    const { from, to } = this.options.section;
-    return { from, to };
-  }
-
-  protected transform(): void {
+  run(): void {
     // Nothing to write.
-  }
-}
+  },
+});

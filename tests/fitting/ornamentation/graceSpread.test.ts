@@ -23,7 +23,8 @@ import {
   MakeChoice,
   StylizeOrnamentation,
 } from '../../../src/fitting/transformers/index';
-import { compareTransformers } from '../../../src/fitting/transformers/Order';
+import { compareCalls } from '../../../src/fitting/transformers/Order';
+import { call } from '../../../src/fitting/calls';
 import { asMSM } from '../../../src/fitting/asMSM';
 import { runFit } from '../../../src/fitting/fit';
 import { parseWorkFile } from '../../../src/model/Work';
@@ -107,13 +108,7 @@ const alignment = (
   return msm;
 };
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: { name: string }, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
+const tolerances = { tickTolerance: 10, intensityTolerance: 0.3, gradientTolerance: 0.1 };
 
 /** The figure written for a principal: its ornament and the frame in its provisional def. */
 const figure = (mpm: Mpm, principal: string) => {
@@ -144,7 +139,7 @@ describe('an untied group', () => {
 
   test('is one ornament on its principal, the grace notes its pool, the principal last', () => {
     const mpm = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm(), mpm);
     const { ornament, pool, frame } = figure(mpm, 'p');
     expect(ornament.id).toBe('grace_gg');
     expect(ornament.date).toBe(720);
@@ -159,13 +154,13 @@ describe('an untied group', () => {
 
   test('leaves its frame in a def of its own, and sounds once the chain has stylized it', () => {
     const mpm = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm(), mpm);
     const fitted = figure(mpm, 'p').ornament;
     expect(fitted.nameRef).toBe(fitted.id);
     expect(getDefinition(mpm, 'ornamentDef', fitted.nameRef)?.name).toBe('grace_gg');
     expect(silentOrnaments(mpm).map((o) => o.id)).toEqual(['grace_gg']);
 
-    callTransform(new StylizeOrnamentation(), msm(), mpm);
+    StylizeOrnamentation.run(tolerances, msm(), mpm);
     const { ornament } = figure(mpm, 'p');
     expect(silentOrnaments(mpm)).toEqual([]);
     expect(ornamentFitOf(mpm, ornament)).toEqual({});
@@ -185,20 +180,20 @@ describe('an untied group', () => {
       [grace('g1', 'gg', 'p', 0, 74, 1700)],
     );
     const mpm = createMpm();
-    callTransform(
-      new InsertTemporalSpread({
+    InsertTemporalSpread.run(
+      {
         scope: 'global',
         placement: 'estimate',
         durationThreshold: 35,
         noteOffShiftTolerance: 2,
-      }),
+      },
       rolled,
       mpm,
     );
     expect(rolled.getByID('p')?.['milliseconds.date']).toBe(1940);
     expect(rolled.getByID('p')?.spread).toBe(60);
 
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), rolled, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, rolled, mpm);
     // From the collapsed onset: the grace 240 ms before it, the principal 60 ms after, as recorded.
     expect(figure(mpm, 'p').frame).toMatchObject({ start: -240, length: 300 });
   });
@@ -210,19 +205,19 @@ describe('an untied group', () => {
       [grace('g1', 'gg', 'p', 0, 74, 1700)],
     );
     const figureFirst = [
-      new InsertTemporalSpread({ scope: 'global', group: 'gg' }),
-      new InsertTemporalSpread({
+      call('InsertTemporalSpread', { scope: 'global', group: 'gg' }),
+      call('InsertTemporalSpread', {
         scope: 'global',
         placement: 'estimate',
         date: 720,
         noteOffShiftTolerance: 2,
       }),
     ];
-    const ordered = [...figureFirst].sort(compareTransformers);
+    const ordered = [...figureFirst].sort(compareCalls);
     expect(ordered).toEqual([figureFirst[1], figureFirst[0]]);
 
     const mpm = createMpm();
-    for (const transformer of ordered) callTransform(transformer, rolled, mpm);
+    for (const { options } of ordered) InsertTemporalSpread.run(options, rolled, mpm);
     expect(figure(mpm, 'p').frame).toMatchObject({ start: -240, length: 300 });
   });
 });
@@ -242,7 +237,7 @@ describe('a group tied into its principal', () => {
 
   test('drops the tied grace note from the pool and strikes the principal in its place', () => {
     const mpm = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm(), mpm);
     const { ornament, pool, frame } = figure(mpm, 'f3');
     expect(ornament.noteOrder).toBe('#bb #f3');
     expect(pool).toEqual([['bb', 46]]);
@@ -252,7 +247,7 @@ describe('a group tied into its principal', () => {
   test('is skipped when nothing recorded sounds on its date', () => {
     const mpm = createMpm();
     const lonely = alignment([], msm().graces, msm().tiedPrincipals);
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), lonely, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, lonely, mpm);
     expect(getInstructions(mpm, 'ornament', 'global')).toEqual([]);
   });
 
@@ -260,7 +255,7 @@ describe('a group tied into its principal', () => {
   test('is skipped when the score it is rendered against will not hold its principal', () => {
     const mpm = createMpm();
     const unstruck = alignment(msm().allNotes, msm().graces);
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), unstruck, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, unstruck, mpm);
     expect(getInstructions(mpm, 'ornament', 'global')).toEqual([]);
   });
 });
@@ -277,16 +272,16 @@ describe('which groups a call writes', () => {
 
   test('every group in the scope where it asks for all, only the named one with `group`', () => {
     const all = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), all);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm(), all);
     expect(getInstructions(all, 'ornament', 'global').map((o) => o.id)).toEqual([
       'grace_one',
       'grace_two',
     ]);
 
     const one = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', group: 'two' }), msm(), one);
+    InsertTemporalSpread.run({ scope: 'global', group: 'two' }, msm(), one);
     expect(getInstructions(one, 'ornament', 'global').map((o) => o.id)).toEqual(['grace_two']);
-    expect(new InsertTemporalSpread({ scope: 'global', group: 'two' }).range(msm())).toEqual({
+    expect(InsertTemporalSpread.range({ scope: 'global', group: 'two' }, msm())).toEqual({
       from: 1440,
     });
   });
@@ -297,10 +292,10 @@ describe('which groups a call writes', () => {
       grace('a', 'one', 'p1', 0, 74, 1810, { source: 'y' }),
     ]);
     const mpm = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), unchosen, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, unchosen, mpm);
     expect(getInstructions(mpm, 'ornament', 'global')).toEqual([]);
 
-    callTransform(new MakeChoice({ prefer: 'y' }), unchosen, mpm);
+    MakeChoice.run({ prefer: 'y' }, unchosen, mpm);
     expect(unchosen.graces.map((g) => g['milliseconds.date'])).toEqual([1810]);
   });
 });
@@ -313,7 +308,7 @@ describe('how loud a figure is', () => {
     return { scale: ornament.scale, from: transitionFrom, to: transitionTo };
   };
   const spreadGraces = (msm: Alignment, mpm: Mpm) =>
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm, mpm);
   const loud = <T extends { velocity: number }>(row: T, velocity: number): T => ({ ...row, velocity });
 
   // The renderer makes every grace note as loud as its principal, here 60. Played at 40, the
@@ -347,13 +342,13 @@ describe('how loud a figure is', () => {
       [loud(grace('g1', 'gg', 'p', 0, 74, 1700), 20)],
     );
     const mpm = createMpm();
-    callTransform(
-      new InsertDynamicsGradient({
+    InsertDynamicsGradient.run(
+      {
         scope: 'global',
         crescendo: { from: -1, to: 0 },
         decrescendo: { from: 0, to: -1 },
         sortVelocities: false,
-      }),
+      },
       msm,
       mpm,
     );
@@ -388,7 +383,7 @@ describe('how loud a figure is', () => {
     );
     const mpm = createMpm();
     spreadGraces(msm, mpm);
-    callTransform(new StylizeOrnamentation(), msm, mpm);
+    StylizeOrnamentation.run(tolerances, msm, mpm);
 
     const { ornament } = figure(mpm, 'p');
     expect(ornament.scale).toBe(20);
@@ -443,12 +438,12 @@ describe('the published transcription', () => {
   // Against the alignment's own score, as the app renders it, not the raw conversion
   test('plays bar 3’s B♭–F as the roll does: the F struck 108 ms after the B♭ and held', () => {
     const msm = asMSM(mei, movement.msm, movement.graces);
-    callTransform(new MakeChoice({ prefer: '#take-c9050e75-97a8-4862-9533-0f4b1439802b' }), msm, createMpm());
+    MakeChoice.run({ prefer: '#take-c9050e75-97a8-4862-9533-0f4b1439802b' }, msm, createMpm());
     const mpm = createMpm();
-    callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm, mpm);
+    InsertTemporalSpread.run({ scope: 'global', graces: 'all' }, msm, mpm);
     expect(getInstructions(mpm, 'ornament', 'global')).toHaveLength(8);
     // No tempo here for the hinge to convert along, so the frames are defined as measured.
-    callTransform(new StylizeOrnamentation(), msm, mpm);
+    StylizeOrnamentation.run(tolerances, msm, mpm);
 
     const played = performMsmToData({ msm: msm.serializeScore() ?? '', mpm: exportMPM(mpm) })
       .parts.flatMap((part) => part.notes)

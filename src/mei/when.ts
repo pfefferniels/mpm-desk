@@ -1,4 +1,5 @@
-import { AnySpan, NoteSpan } from "../performance/midiSpans";
+import type { AnySpan, NoteSpan, PedalSpan } from "../performance/midiSpans";
+import { formatTravel, sparseTravel } from "../performance/pedalTravel";
 
 const MEI_NS = "http://www.music-encoding.org/ns/mei";
 
@@ -33,46 +34,38 @@ export const insertRecording = (newMEI: Document, source: string) => {
     return recording
 }
 
-export const insertWhen = (newMEI: Document, recording: Element, midiSpan: AnySpan, scoreNote: string) => {
-    const when = newMEI.createElementNS('http://www.music-encoding.org/ns/mei', 'when');
+/** A `<when>` appended to `recording`, with these attributes in this order. */
+const whenElement = (doc: Document, recording: Element, attributes: [string, string][]): Element => {
+    const when = doc.createElementNS(MEI_NS, "when");
     recording.appendChild(when);
+    for (const [name, value] of attributes) when.setAttribute(name, value);
+    return when;
+};
 
-    when.setAttribute('absolute', midiSpan.onsetMs.toFixed(0) + 'ms');
-    when.setAttribute('abstype', 'smil');
-    when.setAttribute('corresp', midiSpan.link || midiSpan.id);
-    when.setAttribute('data', '#' + scoreNote);
-
-    if (midiSpan.type === 'note') {
-        const velocity = newMEI.createElementNS('http://www.music-encoding.org/ns/mei', 'extData');
-        velocity.setAttribute('type', 'velocity');
-        velocity.textContent = midiSpan.velocity.toString();
-        when.appendChild(velocity);
+/** `<extData>` children, in order; an entry without a value is left out. */
+const extData = (doc: Document, when: Element, entries: [string, string | undefined][]) => {
+    for (const [type, value] of entries) {
+        if (value === undefined) continue;
+        const element = doc.createElementNS(MEI_NS, "extData");
+        element.setAttribute("type", type);
+        element.textContent = value;
+        when.appendChild(element);
     }
-
-    const durationMs = newMEI.createElementNS('http://www.music-encoding.org/ns/mei', 'extData');
-    durationMs.setAttribute('type', 'duration');
-    durationMs.textContent = (midiSpan.offsetMs - midiSpan.onsetMs).toFixed(0) + 'ms';
-
-    const onsetTicks = newMEI.createElementNS('http://www.music-encoding.org/ns/mei', 'extData');
-    onsetTicks.setAttribute('type', 'onsetTicks');
-    onsetTicks.textContent = midiSpan.onset.toString();
-
-    const durationTicks = newMEI.createElementNS('http://www.music-encoding.org/ns/mei', 'extData');
-    durationTicks.setAttribute('type', 'durationTicks');
-    durationTicks.textContent = (midiSpan.offset - midiSpan.onset).toString();
-
-    when.appendChild(durationMs);
-    when.appendChild(onsetTicks);
-    when.appendChild(durationTicks);
 };
 
-/** One <extData type="..."> child, which is how a <when> carries anything extra. */
-const extData = (doc: Document, when: Element, type: string, value: string) => {
-    const element = doc.createElementNS(MEI_NS, "extData");
-    element.setAttribute("type", type);
-    element.textContent = value;
-    when.appendChild(element);
-};
+/** Where a played span sounded: `@absolute`, `@abstype` and `@corresp`. */
+const sounded = (span: AnySpan): [string, string][] => [
+    ["absolute", span.onsetMs.toFixed(0) + "ms"],
+    ["abstype", "smil"],
+    ["corresp", span.link || span.id],
+];
+
+/** How long a span sounded, and where it lies in ticks. */
+const timing = (span: AnySpan): [string, string][] => [
+    ["duration", (span.offsetMs - span.onsetMs).toFixed(0) + "ms"],
+    ["onsetTicks", span.onset.toString()],
+    ["durationTicks", (span.offset - span.onset).toString()],
+];
 
 /** What the reader made of a divergence: a judgement, with who made it and how sure. */
 interface WhenReading {
@@ -80,6 +73,19 @@ interface WhenReading {
     resp?: string;
     certainty?: string;
 }
+
+const readingData = (reading?: WhenReading): [string, string | undefined][] =>
+    reading
+        ? [["reading", reading.reading], ["resp", reading.resp || undefined], ["certainty", reading.certainty || undefined]]
+        : [];
+
+const fixed3 = (value?: number) => value?.toFixed(3);
+
+/** A written note played as recorded: `@data`, the span's timing and, for a note, its velocity. */
+export const insertWhen = (doc: Document, recording: Element, span: AnySpan, scoreNote: string) => {
+    const when = whenElement(doc, recording, [...sounded(span), ["data", "#" + scoreNote]]);
+    extData(doc, when, [["velocity", span.type === "note" ? span.velocity.toString() : undefined], ...timing(span)]);
+};
 
 /**
  * A played note with no note in the score: no `@data`, and everything needed to find or draw it
@@ -101,39 +107,21 @@ export const insertInsertionWhen = (
         reading?: WhenReading;
     } = {}
 ) => {
-    const when = doc.createElementNS(MEI_NS, "when");
-    recording.appendChild(when);
-
-    when.setAttribute("absolute", span.onsetMs.toFixed(0) + "ms");
-    when.setAttribute("abstype", "smil");
-    when.setAttribute("corresp", span.link || span.id);
-    when.setAttribute("type", "insertion");
-
-    extData(doc, when, "pitch", span.pitch.toString());
-    extData(doc, when, "velocity", span.velocity.toString());
-    extData(doc, when, "duration", (span.offsetMs - span.onsetMs).toFixed(0) + "ms");
-    extData(doc, when, "onsetTicks", span.onset.toString());
-    extData(doc, when, "durationTicks", (span.offset - span.onset).toString());
-
-    if (extra.confidence !== undefined) {
-        extData(doc, when, "confidence", extra.confidence.toFixed(3));
-    }
-    if (extra.ornamentAnchor) {
-        extData(doc, when, "ornamentAnchor", "#" + extra.ornamentAnchor);
-    }
-    // The anchor's source: the model, the timing, or the model settled by a sign on that note.
-    if (extra.ornamentAnchor && extra.ornamentAnchorFrom) {
-        extData(doc, when, "ornamentAnchorFrom", extra.ornamentAnchorFrom);
-    }
-    // [knowledge] Never write the confidence without the token naming its quantity.
-    if (extra.ornamentAnchorConfidence !== undefined) {
-        extData(doc, when, "ornamentAnchorConfidence", extra.ornamentAnchorConfidence.toFixed(3));
-    }
-    if (extra.ornamentSlot !== undefined) {
-        extData(doc, when, "ornamentSlot", extra.ornamentSlot.toString());
-    }
-
-    applyReading(doc, when, extra.reading);
+    const when = whenElement(doc, recording, [...sounded(span), ["type", "insertion"]]);
+    const anchor = extra.ornamentAnchor || undefined;
+    extData(doc, when, [
+        ["pitch", span.pitch.toString()],
+        ["velocity", span.velocity.toString()],
+        ...timing(span),
+        ["confidence", fixed3(extra.confidence)],
+        ["ornamentAnchor", anchor && "#" + anchor],
+        // The anchor's source: the model, the timing, or the model settled by a sign on that note.
+        ["ornamentAnchorFrom", (anchor && extra.ornamentAnchorFrom) || undefined],
+        // [knowledge] Never write the confidence without the token naming its quantity.
+        ["ornamentAnchorConfidence", fixed3(extra.ornamentAnchorConfidence)],
+        ["ornamentSlot", extra.ornamentSlot?.toString()],
+        ...readingData(extra.reading),
+    ]);
 };
 
 /**
@@ -146,17 +134,8 @@ export const insertDeletionWhen = (
     scoreId: string,
     extra: { confidence?: number; reading?: WhenReading } = {}
 ) => {
-    const when = doc.createElementNS(MEI_NS, "when");
-    recording.appendChild(when);
-
-    when.setAttribute("data", "#" + scoreId);
-    when.setAttribute("type", "deletion");
-
-    if (extra.confidence !== undefined) {
-        extData(doc, when, "confidence", extra.confidence.toFixed(3));
-    }
-
-    applyReading(doc, when, extra.reading);
+    const when = whenElement(doc, recording, [["data", "#" + scoreId], ["type", "deletion"]]);
+    extData(doc, when, [["confidence", fixed3(extra.confidence)], ...readingData(extra.reading)]);
 };
 
 /**
@@ -170,35 +149,20 @@ export const insertSubstitutionWhen = (
     span: NoteSpan,
     extra: { writtenPitch?: number; confidence?: number; reading?: WhenReading } = {}
 ) => {
-    const when = doc.createElementNS(MEI_NS, "when");
-    recording.appendChild(when);
-
-    when.setAttribute("absolute", span.onsetMs.toFixed(0) + "ms");
-    when.setAttribute("abstype", "smil");
-    when.setAttribute("corresp", span.link || span.id);
-    when.setAttribute("data", "#" + scoreId);
-    when.setAttribute("type", "substitution");
-
-    extData(doc, when, "pitch", span.pitch.toString());
-    if (extra.writtenPitch !== undefined) {
-        extData(doc, when, "writtenPitch", extra.writtenPitch.toString());
-    }
-    extData(doc, when, "velocity", span.velocity.toString());
-    extData(doc, when, "duration", (span.offsetMs - span.onsetMs).toFixed(0) + "ms");
-    extData(doc, when, "onsetTicks", span.onset.toString());
-    extData(doc, when, "durationTicks", (span.offset - span.onset).toString());
-
-    if (extra.confidence !== undefined) {
-        extData(doc, when, "confidence", extra.confidence.toFixed(3));
-    }
-
-    applyReading(doc, when, extra.reading);
+    const when = whenElement(doc, recording, [...sounded(span), ["data", "#" + scoreId], ["type", "substitution"]]);
+    extData(doc, when, [
+        ["pitch", span.pitch.toString()],
+        ["writtenPitch", extra.writtenPitch?.toString()],
+        ["velocity", span.velocity.toString()],
+        ...timing(span),
+        ["confidence", fixed3(extra.confidence)],
+        ...readingData(extra.reading),
+    ]);
 };
 
-function applyReading(doc: Document, when: Element, reading?: WhenReading) {
-    if (!reading) return;
-
-    extData(doc, when, "reading", reading.reading);
-    if (reading.resp) extData(doc, when, "resp", reading.resp);
-    if (reading.certainty) extData(doc, when, "certainty", reading.certainty);
-}
+/** A recorded press of a pedal: its span, and the line the pedal drew. */
+export const insertPedalWhen = (doc: Document, recording: Element, pedal: PedalSpan) => {
+    const when = whenElement(doc, recording, [...sounded(pedal), ["type", pedal.type]]);
+    const [duration, ...ticks] = timing(pedal);
+    extData(doc, when, [duration, ["travel", formatTravel(sparseTravel(pedal.travel))], ...ticks]);
+};

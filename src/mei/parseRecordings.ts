@@ -91,44 +91,33 @@ export function parseRecordings(mei: string): {
             const dataAttr = when.getAttribute("data");
             const type = when.getAttribute("type");
 
-            const extDatas = when.getElementsByTagNameNS(ns, "extData");
-            let velocity = 64;
-            let durationMs = 0;
-            let onsetTicks = 0;
-            let durationTicks = 0;
-            let pitch: number | undefined;
-            let confidence: number | undefined;
-            let reading: string | undefined;
-            let resp: string | undefined;
-            let certainty: string | undefined;
-            let ornamentAnchor: string | undefined;
-            let ornamentSlot: number | undefined;
-            let writtenPitch: number | undefined;
-            let ornamentAnchorFrom: string | undefined;
-            let ornamentAnchorConfidence: number | undefined;
-            let travel: Travel | undefined;
-
-            for (let i = 0; i < extDatas.length; i++) {
-                const ext = extDatas[i];
-                const etype = ext.getAttribute("type");
-                const text = ext.textContent || "";
-                if (etype === "velocity") velocity = parseInt(text, 10);
-                else if (etype === "duration") durationMs = parseInt(text, 10);
-                else if (etype === "travel") travel = parseTravel(text);
-                else if (etype === "onsetTicks") onsetTicks = parseInt(text, 10);
-                else if (etype === "durationTicks") durationTicks = parseInt(text, 10);
-                else if (etype === "pitch") pitch = parseInt(text, 10);
-                else if (etype === "confidence") confidence = parseFloat(text);
-                else if (etype === "reading") reading = text;
-                else if (etype === "resp") resp = text;
-                else if (etype === "certainty") certainty = text;
-                else if (etype === "ornamentAnchor") ornamentAnchor = text.replace(/^#/, "");
-                else if (etype === "ornamentSlot") ornamentSlot = parseInt(text, 10);
-                else if (etype === "writtenPitch") writtenPitch = parseInt(text, 10);
-                else if (etype === "ornamentAnchorFrom") ornamentAnchorFrom = text;
-                else if (etype === "ornamentAnchorConfidence")
-                    ornamentAnchorConfidence = parseFloat(text);
+            // Each `<extData>` by type, as text; of two of a type, the later.
+            const ext = new Map<string | null, string>();
+            for (const data of when.getElementsByTagNameNS(ns, "extData")) {
+                ext.set(data.getAttribute("type"), data.textContent || "");
             }
+            const parsed = (key: string, parse: (text: string) => number) => {
+                const text = ext.get(key);
+                return text === undefined ? undefined : parse(text);
+            };
+            const int = (key: string) => parsed(key, (text) => parseInt(text, 10));
+            const float = (key: string) => parsed(key, parseFloat);
+            const velocity = int("velocity") ?? 64;
+            const durationMs = int("duration") ?? 0;
+            const onsetTicks = int("onsetTicks") ?? 0;
+            const durationTicks = int("durationTicks") ?? 0;
+            const pitch = int("pitch");
+            const writtenPitch = int("writtenPitch");
+            const confidence = float("confidence");
+            const reading = ext.get("reading");
+            const resp = ext.get("resp");
+            const certainty = ext.get("certainty");
+            const ornamentAnchor = ext.get("ornamentAnchor")?.replace(/^#/, "");
+            const ornamentAnchorFrom = ext.get("ornamentAnchorFrom");
+            const ornamentAnchorConfidence = float("ornamentAnchorConfidence");
+            const ornamentSlot = int("ornamentSlot");
+            const travelText = ext.get("travel");
+            const travel = travelText === undefined ? undefined : parseTravel(travelText);
 
             // A written note that was never played: a note and no moment.
             if (type === "deletion" && dataAttr) {

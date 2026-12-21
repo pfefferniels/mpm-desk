@@ -6,7 +6,7 @@ import {
   type PerformedAttributes,
 } from '../../alignment';
 import { releaseShifted } from '../../../performance/pedalTravel';
-import { AbstractTransformer, idsOf, type ScopedTransformationOptions } from '../Transformer';
+import { idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { type Range, rangeOfNotes } from '../range';
 import { expansion, type ExpansionPoint } from '../../expansion';
 
@@ -94,71 +94,30 @@ export const restretchPress = (pedal: AlignedPedal, change: number): void => {
  * of a global call every pedal too. Moving the earliest onset moves the recording's zero, since
  * `InsertTempo` later subtracts it.
  */
-export class Modify extends AbstractTransformer<ModifyOptions> {
-  readonly name = 'Modify';
-  requires = [];
-
-  constructor(options?: ModifyOptions) {
-    super(
-      options || {
-        scope: 'global',
-        aspect: 'velocity',
-        change: 0,
-        from: 0,
-        to: 0,
-      },
-    );
-  }
+export const Modify = transformer({
+  name: 'Modify',
 
   /** Expansions before shifts, so a correction by hand applies on the opened scale. */
-  override precedence(): number {
-    return isExpansion(this.options) ? 0 : 1;
-  }
+  precedence: (options: ModifyOptions): number => (isExpansion(options) ? 0 : 1),
 
   /**
    * A press has no symbolic date, so a correction made by `pedalIDs` is about no place in the
    * score, and neither is one without a selector.
    */
-  range(msm: Alignment): Range | undefined {
-    const options = this.options;
+  range(options: ModifyOptions, msm: Alignment): Range | undefined {
     if ('from' in options && options.from !== undefined && options.to !== undefined)
       return { from: options.from, to: options.to };
     if ('noteIDs' in options && options.noteIDs) return rangeOfNotes(options.noteIDs, msm);
     return undefined;
-  }
+  },
 
   /** What it corrects: the presses or the notes it names, every reading of each. */
-  override evidence(msm: Alignment): string[] {
-    const { notes, pedals } = this.events(msm);
+  evidence(options: ModifyOptions, msm: Alignment): string[] {
+    const { notes, pedals } = eventsOf(options, msm);
     return idsOf([...notes, ...pedals]);
-  }
+  },
 
-  /** The notes and the pedals the call is about. */
-  private events(msm: Alignment): { notes: AlignedNote[]; pedals: AlignedPedal[] } {
-    const options = this.options;
-
-    if ('noteIDs' in options && options.noteIDs) {
-      // [knowledge] Every note under the id, not `getByID`'s first: until a choice, each source
-      // has one.
-      const ids = new Set(options.noteIDs);
-      return { notes: msm.allNotes.filter((note) => ids.has(note['xml:id'])), pedals: [] };
-    }
-    if ('pedalIDs' in options && options.pedalIDs) {
-      const ids = new Set(options.pedalIDs);
-      return { notes: [], pedals: msm.pedals.filter((pedal) => ids.has(pedal['xml:id'])) };
-    }
-    if ('from' in options && options.from !== undefined && options.to !== undefined) {
-      return { notes: msm.in(options.scope).notesInRange(options.from, options.to), pedals: [] };
-    }
-    return {
-      notes: msm.in(options.scope).notes(),
-      // A pedal has no velocity, and belongs to no part.
-      pedals: options.aspect !== 'velocity' && options.scope === 'global' ? msm.pedals : [],
-    };
-  }
-
-  protected transform(msm: Alignment): void {
-    const options = this.options;
+  run(options: ModifyOptions, msm: Alignment): void {
     const { aspect } = options;
 
     let map: ((value: number) => number) | undefined;
@@ -180,7 +139,7 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
       return;
     }
 
-    const { notes, pedals } = this.events(msm);
+    const { notes, pedals } = eventsOf(options, msm);
 
     switch (aspect) {
       case 'velocity':
@@ -221,5 +180,30 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
       default:
         console.error(`Unknown aspect: ${String(aspect)}`);
     }
+  },
+});
+
+/** The notes and the pedals the call is about. */
+function eventsOf(
+  options: ModifyOptions,
+  msm: Alignment,
+): { notes: AlignedNote[]; pedals: AlignedPedal[] } {
+  if ('noteIDs' in options && options.noteIDs) {
+    // [knowledge] Every note under the id, not `getByID`'s first: until a choice, each source
+    // has one.
+    const ids = new Set(options.noteIDs);
+    return { notes: msm.allNotes.filter((note) => ids.has(note['xml:id'])), pedals: [] };
   }
+  if ('pedalIDs' in options && options.pedalIDs) {
+    const ids = new Set(options.pedalIDs);
+    return { notes: [], pedals: msm.pedals.filter((pedal) => ids.has(pedal['xml:id'])) };
+  }
+  if ('from' in options && options.from !== undefined && options.to !== undefined) {
+    return { notes: msm.in(options.scope).notesInRange(options.from, options.to), pedals: [] };
+  }
+  return {
+    notes: msm.in(options.scope).notes(),
+    // A pedal has no velocity, and belongs to no part.
+    pedals: options.aspect !== 'velocity' && options.scope === 'global' ? msm.pedals : [],
+  };
 }

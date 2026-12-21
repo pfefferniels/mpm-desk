@@ -26,7 +26,6 @@ import { SAMPLE_RATE } from '../../../src/fitting/take/units';
 import { VtlEngine } from '../../../src/fitting/take/vtl/engine';
 import type { CreateVtl } from '../../../src/fitting/take/vtl/module';
 import { decodeWav, encodeWav, resample } from '../../../src/fitting/take/wav';
-import '../../../src/fitting/transformers/Order';
 import type { Call } from '../../../src/model/Work';
 import { readFileSync } from 'node:fs';
 import { loadPublished, type Published } from '../description/published';

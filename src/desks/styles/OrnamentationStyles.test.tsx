@@ -30,7 +30,7 @@ interface DeskOptions {
 const renderDesk = ({ editable = true, calls = [], mpm = createMpm(), found }: DeskOptions = {}) => {
     const bar = document.createElement('div');
     document.body.appendChild(bar);
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     const { container } = render(
         <EditingContext value={editable}>
@@ -52,14 +52,14 @@ const renderDesk = ({ editable = true, calls = [], mpm = createMpm(), found }: D
                         performanceXml=''
                         secondary={{}}
                         setSecondary={vi.fn()}
-                        addTransformer={addTransformer}
+                        addCall={addCall}
                     />
                 </DeskToolbarProvider>
             </CallSelectionProvider>
         </EditingContext>,
     );
 
-    return { addTransformer, points: () => container.querySelectorAll('circle').length };
+    return { addCall, points: () => container.querySelectorAll('circle').length };
 };
 
 /**

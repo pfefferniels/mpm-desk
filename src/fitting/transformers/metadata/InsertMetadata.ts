@@ -1,7 +1,7 @@
 import { setMetadata, type MetadataChildRecord, type MetadataRecord } from 'espressivo';
 import { Mpm, unwrap } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
+import { transformer } from '../Transformer';
 
 export interface AuthorOptions {
   number: number;
@@ -17,7 +17,7 @@ export interface RelatedResourceOptions {
   type: string;
 }
 
-export interface InsertMetadataOptions extends TransformationOptions {
+export interface InsertMetadataOptions {
   authors?: AuthorOptions[];
   comments?: CommentOptions[];
   relatedResources?: RelatedResourceOptions[];
@@ -64,23 +64,16 @@ const metadataOf = ({
  * Writes the document's `<metadata>`: who made this performance description, what they said
  * about it, and which files it relates to.
  */
-export class InsertMetadata extends AbstractTransformer<InsertMetadataOptions> {
-  readonly name = 'InsertMetadata';
-  requires = [];
+export const InsertMetadata = transformer({
+  name: 'InsertMetadata',
 
-  constructor(options?: InsertMetadataOptions) {
-    super(options || {});
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(_msm: Alignment, mpm: Mpm): void {
-    const metadata = metadataOf(this.options);
+  run(options: InsertMetadataOptions, _msm: Alignment, mpm: Mpm): void {
+    const metadata = metadataOf(options);
     if (metadata === null) return;
 
     // [knowledge] Replace rather than add to: a chain run twice must list each author once.
     mpm.record = unwrap(setMetadata(mpm.record, metadata));
-  }
-}
+  },
+});

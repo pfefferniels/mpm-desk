@@ -44,22 +44,14 @@ const msmFixture = () =>
     [{ date: 0, numerator: 1, denominator: 4 }],
   );
 
-/** Call the protected `transform` method for testing */
-const callTransform = (transformer: InsertTemporalSpread, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
-
 const run = (msm: Alignment, mpm: Mpm) =>
-  callTransform(
-    new InsertTemporalSpread({
+  InsertTemporalSpread.run(
+    {
       scope: 'global',
       placement: 'estimate',
       durationThreshold: 200,
       noteOffShiftTolerance: 0.2,
-    }),
+    },
     msm,
     mpm,
   );

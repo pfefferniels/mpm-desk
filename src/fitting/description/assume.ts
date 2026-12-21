@@ -9,61 +9,48 @@ import type { Call } from '../../model/Work';
 import { InsertDynamics } from '../transformers/dynamics/InsertDynamics';
 import type { Range } from '../transformers/range';
 import { InsertTempo } from '../transformers/tempo/InsertTempo';
-import { AbstractTransformer, type ScopedTransformationOptions } from '../transformers/Transformer';
-import { registerTransformer } from '../transformers/TransformerRegistry';
+import { runCall } from '../transformers/Transformer';
 import { STYLIZE } from './complete';
 import { DYNAMICS, TEMPO } from './settle';
 import { chordsOf, startOf, steadyTempo } from './steps';
 
 const BEAT_LENGTH = 0.25;
 
-interface AssumeTempoOptions extends ScopedTransformationOptions {
+/** A global span, in ticks, `to` exclusive. */
+export interface AssumeTempoOptions {
     from: number;
     to: number;
 }
 
-/** A steady tempo over a span no call states one for, read off the recording as `FitTempo` does. */
-export class AssumeTempo extends AbstractTransformer<AssumeTempoOptions> {
-    readonly name = 'AssumeTempo';
-    readonly requires = [];
-    /** The tempo the last run assumed. */
-    bpm?: number;
+/**
+ * A steady global tempo over a span no call states one for, read off the recording as `FitTempo`
+ * does; where the span gives none, the whole piece's, and failing that 60 bpm. Returns the span
+ * with the tempo.
+ */
+export const assumeTempo = (
+    { from, to }: AssumeTempoOptions,
+    msm: Alignment,
+    mpm: Mpm,
+): { from: number; to: number; bpm: number } => {
+    msm.shiftToFirstOnset();
+    const all = chordsOf(msm);
+    const inside = all.filter((chord) => chord.date >= from && chord.date <= to);
+    const start = startOf(msm, mpm, 'global', from, inside);
+    const fit =
+        start &&
+        steadyTempo(
+            start,
+            inside.filter((chord) => chord.date > from),
+            BEAT_LENGTH,
+        );
+    // A span without chords still needs a tempo, to end the one before it: the whole piece's.
+    const whole = all[0] && steadyTempo(all[0], all.slice(1), BEAT_LENGTH);
 
-    constructor(options?: AssumeTempoOptions) {
-        super(options ?? { scope: 'global', from: 0, to: 0 });
-    }
-
-    range(): undefined {
-        return undefined;
-    }
-
-    override evidence(): string[] {
-        return [];
-    }
-
-    protected transform(msm: Alignment, mpm: Mpm): void {
-        this.bpm = undefined;
-        msm.shiftToFirstOnset();
-        const { scope, from, to } = this.options;
-
-        const all = chordsOf(msm);
-        const inside = all.filter((chord) => chord.date >= from && chord.date <= to);
-        const start = startOf(msm, mpm, scope, from, inside);
-        const fit =
-            start &&
-            steadyTempo(
-                start,
-                inside.filter((chord) => chord.date > from),
-                BEAT_LENGTH,
-            );
-        // A span without chords still needs a tempo, to end the one before it: the whole piece's.
-        const whole = all[0] && steadyTempo(all[0], all.slice(1), BEAT_LENGTH);
-
-        const bpm = fit?.bpm ?? whole?.bpm ?? 60;
-        new InsertTempo({ scope, from, to, beatLength: BEAT_LENGTH, bpm }).run(msm, mpm);
-        this.bpm = bpm;
-    }
-}
+    const bpm = fit?.bpm ?? whole?.bpm ?? 60;
+    const options = { scope: 'global' as const, from, to, beatLength: BEAT_LENGTH, bpm };
+    runCall(InsertTempo, { options }, msm, mpm);
+    return { from, to, bpm };
+};
 
 const median = (values: number[]): number => {
     if (values.length === 0) return 64;
@@ -76,56 +63,23 @@ const median = (values: number[]): number => {
 export const levelOf = (msm: Alignment): number =>
     Math.round(median(msm.allNotes.map((note) => note.velocity)));
 
-interface AssumeLevelOptions extends ScopedTransformationOptions {
+export interface AssumeLevelOptions {
     /** Where the level is stated: the first chord of every stretch without dynamics. */
     dates: number[];
 }
 
-/** One level wherever no dynamics are described, the same in every gap. */
-export class AssumeLevel extends AbstractTransformer<AssumeLevelOptions> {
-    readonly name = 'AssumeLevel';
-    readonly requires = [];
-    /** The level the last run assumed. */
-    level?: number;
-
-    constructor(options?: AssumeLevelOptions) {
-        super(options ?? { scope: 'global', dates: [] });
+/**
+ * One level, {@link levelOf} the recording, stated globally on each of `dates`. Returns the level.
+ */
+export const assumeLevel = ({ dates }: AssumeLevelOptions, msm: Alignment, mpm: Mpm): number => {
+    const level = levelOf(msm);
+    for (const date of dates) {
+        const guides = new Map([[date, level]]);
+        const options = { scope: 'global' as const, from: date, to: date, guides };
+        runCall(InsertDynamics, { options }, msm, mpm);
     }
-
-    range(): undefined {
-        return undefined;
-    }
-
-    override evidence(): string[] {
-        return [];
-    }
-
-    protected transform(msm: Alignment, mpm: Mpm): void {
-        const level = levelOf(msm);
-        this.level = level;
-        for (const date of this.options.dates) {
-            new InsertDynamics({
-                scope: 'global',
-                from: date,
-                to: date,
-                guides: new Map([[date, level]]),
-            }).run(msm, mpm);
-        }
-    }
-}
-
-// Before the fitted steps, and so before the calls those make: what is described is written
-// over what is assumed, never the other way round.
-registerTransformer(AssumeTempo, { before: 'FitTempo' });
-registerTransformer(AssumeLevel, { before: 'FitDynamics' });
-
-/** The built-in transformer an assumption or a fitted step runs: what meets a `requires`. */
-export const STANDS_FOR = new Map([
-    ['AssumeTempo', 'InsertTempo'],
-    ['FitTempo', 'InsertTempo'],
-    ['AssumeLevel', 'InsertDynamics'],
-    ['FitDynamics', 'InsertDynamics'],
-]);
+    return level;
+};
 
 /** The global span a call states, if it states one. */
 const spanOf = ({ options }: Call): [number, number] | undefined => {
@@ -166,7 +120,7 @@ export const assume = (calls: readonly Call[], piece: Alignment): Call[] => {
     const tempos = gaps(spansOf(calls, TEMPO), 0, piece.end).map((gap, index) => ({
         id: `assume-tempo-${index}`,
         name: 'AssumeTempo',
-        options: { scope: 'global', from: gap.from, to: gap.to },
+        options: { from: gap.from, to: gap.to },
     }));
 
     // A dynamics span holds the chord on its last date, so a gap starts on the chord after it.
@@ -177,7 +131,6 @@ export const assume = (calls: readonly Call[], piece: Alignment): Call[] => {
         id: 'assume-level',
         name: 'AssumeLevel',
         options: {
-            scope: 'global',
             dates: dates.filter(
                 (date, index) => !described(date) && (index === 0 || described(dates[index - 1]!)),
             ),

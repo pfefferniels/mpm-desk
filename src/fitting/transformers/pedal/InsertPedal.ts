@@ -1,8 +1,7 @@
 import type { Normalized } from 'espressivo';
 import { insertInstruction, type Mpm } from '../../instructions/index';
 import { Alignment, type AlignedPedal } from '../../alignment';
-import { AbstractTransformer, idsOf, type TransformationOptions } from '../Transformer';
-import { TranslatePhysicalTimeToTicks } from '../tempo/index';
+import { idsOf, transformer } from '../Transformer';
 import { deriveResidual, type Residual } from '../../residual';
 import { filterMap } from 'espressivo';
 import type { TickVertex } from '../tempo/tickTimes';
@@ -13,7 +12,7 @@ import { type Range, rangeOfPress } from '../range';
 const normalized = (value: number) => value as Normalized;
 
 /** The press whose line is written; every press the residual can place, when absent. */
-export interface FitPedalOptions extends TransformationOptions {
+export interface FitPedalOptions {
   pedal?: string;
 }
 
@@ -35,7 +34,7 @@ export interface PedalRampOptions extends FitPedalOptions {
  * The press's curve stated rather than read: the points it is to pass through, by score date in
  * ticks, at a position in [0..1]. The record's line is not read where a call states guides.
  */
-export interface GuidedPedalOptions extends TransformationOptions {
+export interface GuidedPedalOptions {
   pedal: string;
   guides: Map<number, number>;
 }
@@ -132,36 +131,26 @@ const guidesOf = ({ guides }: GuidedPedalOptions) =>
  * score grid by the residual; a press without a line becomes two constants. With guides, the
  * curve passes through them and needs no residual. A call stating `direction` writes its ramp.
  */
-export class InsertPedal extends AbstractTransformer<InsertPedalOptions> {
-  readonly name = 'InsertPedal';
-  requires = [TranslatePhysicalTimeToTicks];
-
-  constructor(options?: InsertPedalOptions) {
-    super(options ?? {});
-  }
+export const InsertPedal = transformer({
+  name: 'InsertPedal',
 
   /**
    * From its first guide to its last; otherwise the press it writes, or every press the residual
    * can place when it names none.
    */
-  range(msm: Alignment, residual?: Residual): Range | undefined {
-    const options = this.options;
+  range: (options: InsertPedalOptions, msm: Alignment, residual?: Residual): Range | undefined => {
     if (isGuided(options)) {
       const dates = [...options.guides.keys()];
       return dates.length === 0 ? undefined : { from: Math.min(...dates), to: Math.max(...dates) };
     }
     return rangeOfPress(options.pedal, msm, residual, isRamp(options) ? options : undefined);
-  }
+  },
 
   /** The recorded press it writes, or every press where it names none. */
-  override evidence(msm: Alignment): string[] {
-    const { pedal } = this.options;
-    return idsOf(msm.pedals.filter((p) => pedal === undefined || p['xml:id'] === pedal));
-  }
+  evidence: ({ pedal }: InsertPedalOptions, msm: Alignment): string[] =>
+    idsOf(msm.pedals.filter((p) => pedal === undefined || p['xml:id'] === pedal)),
 
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const options = this.options;
-
+  run(options: InsertPedalOptions, msm: Alignment, mpm: Mpm): void {
     if (isGuided(options)) {
       const pedal = msm.pedals.find((p) => p['xml:id'] === options.pedal);
       if (!pedal) {
@@ -179,5 +168,5 @@ export class InsertPedal extends AbstractTransformer<InsertPedalOptions> {
       if (isRamp(options)) writeRamp(mpm, press, options);
       else if (press.tickTravel) writeMovements(mpm, press.pedal, approximateMovements(press.tickTravel));
     }
-  }
-}
+  },
+});

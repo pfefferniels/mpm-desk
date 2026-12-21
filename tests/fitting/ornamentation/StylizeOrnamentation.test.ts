@@ -14,30 +14,20 @@ import {
   setOrnamentFit,
 } from '../../../src/fitting/instructions/index';
 import {
-  InsertDynamicsGradient,
-  InsertTemporalSpread,
   StylizeOrnamentation,
-  TranslatePhysicalTimeToTicks,
+  ornamentStylesOf,
 } from '../../../src/fitting/transformers/index';
 import { validate } from '../../../src/fitting/transformers/Order';
+import { call } from '../../../src/fitting/calls';
 import { only } from '../../support/at';
 
 /** `StylizeOrnamentation` moves an ornament's fitted fields into an `<ornamentDef>` it names. */
 
-const callTransform = (transformer: StylizeOrnamentation, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
+const tolerances = { tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 };
 
 const run = (mpm: Mpm) =>
-  callTransform(
-    new StylizeOrnamentation({
-      tickTolerance: 10,
-      gradientTolerance: 0.1,
-      intensityTolerance: 0.3,
-    }),
+  StylizeOrnamentation.run(
+    tolerances,
     new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
     mpm,
   );
@@ -207,7 +197,7 @@ describe('the styles it previews', () => {
       );
     }
 
-    const styles = new StylizeOrnamentation().stylesOf(mpm, 'global');
+    const styles = ornamentStylesOf(tolerances, mpm, 'global');
 
     expect(styles.points).toHaveLength(3);
     expect([...styles.units].sort()).toEqual([FrameDomain.Milliseconds, FrameDomain.Ticks]);
@@ -217,12 +207,34 @@ describe('the styles it previews', () => {
 /** Either fitter's provisional def is enough to stylize. */
 describe('what a chain needs before it can stylize', () => {
   test.each([
-    ['rolls', () => new InsertTemporalSpread()],
-    ['gradients', () => new InsertDynamicsGradient()],
-    ['grace figures', () => new InsertTemporalSpread({ scope: 'global', graces: 'all' })],
+    [
+      'rolls',
+      () =>
+        call('InsertTemporalSpread', {
+          scope: 'global',
+          placement: 'estimate',
+          durationThreshold: 35,
+          noteOffShiftTolerance: 500,
+        }),
+    ],
+    [
+      'gradients',
+      () =>
+        call('InsertDynamicsGradient', {
+          scope: 'global',
+          crescendo: { from: -1, to: 0 },
+          decrescendo: { from: 0, to: -1 },
+          sortVelocities: false,
+        }),
+    ],
+    ['grace figures', () => call('InsertTemporalSpread', { scope: 'global', graces: 'all' })],
   ])('%s alone will do', (_, fitter) => {
     expect(
-      validate([fitter(), new TranslatePhysicalTimeToTicks(), new StylizeOrnamentation()]),
+      validate([
+        fitter(),
+        call('TranslatePhysicalTimeToTicks', {}),
+        call('StylizeOrnamentation', tolerances),
+      ]),
     ).toEqual([]);
   });
 });

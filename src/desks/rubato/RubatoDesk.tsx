@@ -1,11 +1,10 @@
 
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
 import { useMemo, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
-import { CombineAdjacentRubatos } from "../../fitting/transformers/rubato/CombineAdjacentRubatos"
-import { InsertRubato } from "../../fitting/transformers/rubato/InsertRubato"
 import type { InsertRubatoOptions } from "../../fitting/transformers/rubato/InsertRubato"
+import { call } from "../../fitting/calls"
 import { performedInstructions } from "../../fitting/instructions/index"
 import { RubatoInstruction } from "./RubatoInstruction"
 import { DatesRow, Frame } from "./DatesRow"
@@ -25,7 +24,7 @@ import { usePiano } from "../../performance/piano"
  *
  * With a call selected, the dates it was fitted to are marked.
  */
-export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedTransformerViewProps<InsertRubato | CombineAdjacentRubatos>) => {
+export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
@@ -44,14 +43,14 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
     const handleInsertRubato = () => {
         if (!frame || !frame.length) return
 
-        addTransformer(new InsertRubato({
+        addCall(call('InsertRubato', {
             scope: part,
             ...(frame as Omit<InsertRubatoOptions, 'scope'>)
         }))
     }
 
     const handleCombine = () => {
-        addTransformer(new CombineAdjacentRubatos({
+        addCall(call('CombineAdjacentRubatos', {
             intensityTolerance: 0.2,
             compressionTolerance: 0.2,
             scope: part

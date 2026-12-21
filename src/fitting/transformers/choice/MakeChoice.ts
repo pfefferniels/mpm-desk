@@ -5,7 +5,7 @@ import {
   type AlignedPedal,
   type SetAsideReading,
 } from '../../alignment';
-import { AbstractTransformer, idsOf, type ScopedTransformationOptions } from '../Transformer';
+import { idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { type Range, rangeOfNotes } from '../range';
 
 /** Which of the two pedals a choice of the pedalling decides; both where it names neither. */
@@ -22,8 +22,6 @@ export interface RangeChoice extends PedalChoice {
 export interface NoteChoice {
   noteIDs: string[];
 }
-
-export type AnyChoice = RangeChoice | NoteChoice;
 
 /**
  * What of a reading a choice takes: the velocities of its notes, where its notes fall and how long
@@ -81,50 +79,41 @@ const takesOf = (options: MakeChoiceOptions): Takes => {
  * pedalling keeps the reading's presses over the stretch and drops the others'.
  *
  * The first choice to settle a note's velocity, timing or a press wins, so narrower choices run
- * first ({@link precedence}).
+ * first (its `precedence`).
  */
-export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
-  readonly name = 'MakeChoice';
-  requires = [];
-
-  constructor(options?: MakeChoiceOptions) {
-    super(
-      options || {
-        prefer: '',
-        scope: 'global',
-      },
-    );
-  }
+export const MakeChoice = transformer({
+  name: 'MakeChoice',
 
   /**
    * Narrower choices first, and one aspect before all three. Of the whole piece, timing runs after
    * velocity and pedalling, since it takes the pedalling they leave.
    */
-  override precedence(): number {
-    const aspect = aspectOf(this.options);
-    if (isScoped(this.options)) return aspect ? 0 : 1;
+  precedence(options: MakeChoiceOptions): number {
+    const aspect = aspectOf(options);
+    if (isScoped(options)) return aspect ? 0 : 1;
     if (aspect === 'velocity' || aspect === 'pedalling') return 2;
     return aspect === 'timing' ? 3 : 4;
-  }
+  },
 
   /** The default choice, made for the whole piece, is about no one place in it. */
-  range(msm: Alignment): Range | undefined {
-    const options = this.options;
+  range(options: MakeChoiceOptions, msm: Alignment): Range | undefined {
     if ('from' in options) return { from: options.from, to: options.to };
     if ('noteIDs' in options) return rangeOfNotes(options.noteIDs, msm);
     return undefined;
-  }
+  },
 
   /** The notes it names, where it names them; otherwise its scope over its range. */
-  override evidence(msm: Alignment): string[] {
-    const options = this.options;
-    if (!('noteIDs' in options)) return super.evidence(msm);
-    const ids = new Set(options.noteIDs);
-    return idsOf(msm.allNotes.filter((note) => ids.has(note['xml:id'])));
-  }
+  evidence(options: MakeChoiceOptions, msm: Alignment): string[] {
+    if ('noteIDs' in options) {
+      const ids = new Set(options.noteIDs);
+      return idsOf(msm.allNotes.filter((note) => ids.has(note['xml:id'])));
+    }
+    if (!('from' in options)) return [];
+    // [knowledge] A stretch can be saved without `scope` (the union admits it): read it as global.
+    return idsOf(msm.in(options.scope ?? 'global').notesInRange(options.from, options.to));
+  },
 
-  protected transform(msm: Alignment): void {
-    const options = this.options;
+  run(options: MakeChoiceOptions, msm: Alignment): void {
     const takes = takesOf(options);
 
     // The rows of the notes the choice is about: of a stretch or of some notes, those a reading
@@ -150,26 +139,25 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
       else chooseAllPedalling(msm, takes.pedalling, pedals);
     }
 
-    this.chooseGraces(msm, takes);
-  }
+    chooseGraces(options, msm, takes);
+  },
+});
 
-  /**
-   * Chooses grace notes over the choice's stretch (by principal date, or by principal for a note
-   * list), grouped by id since a grace note has no date or duration of its own.
-   */
-  private chooseGraces(msm: Alignment, takes: Takes): void {
-    const options = this.options;
-    const covers = (grace: AlignedGrace): boolean => {
-      if (!grace.source) return false;
-      if ('from' in options) return grace.date >= options.from && grace.date <= options.to;
-      if ('noteIDs' in options) return options.noteIDs.includes(grace.principal);
-      return true;
-    };
-    const graces = (): AlignedGrace[] => msm.graces.filter(covers);
-    const byId = (grace: AlignedGrace): string => grace['xml:id'];
-    if (takes.velocity) chooseVelocity(groupsOf(graces(), byId), takes.velocity);
-    if (takes.timing) msm.graces = chooseTiming(msm.graces, groupsOf(graces(), byId), takes.timing);
-  }
+/**
+ * Chooses grace notes over the choice's stretch (by principal date, or by principal for a note
+ * list), grouped by id since a grace note has no date or duration of its own.
+ */
+function chooseGraces(options: MakeChoiceOptions, msm: Alignment, takes: Takes): void {
+  const covers = (grace: AlignedGrace): boolean => {
+    if (!grace.source) return false;
+    if ('from' in options) return grace.date >= options.from && grace.date <= options.to;
+    if ('noteIDs' in options) return options.noteIDs.includes(grace.principal);
+    return true;
+  };
+  const graces = (): AlignedGrace[] => msm.graces.filter(covers);
+  const byId = (grace: AlignedGrace): string => grace['xml:id'];
+  if (takes.velocity) chooseVelocity(groupsOf(graces(), byId), takes.velocity);
+  if (takes.timing) msm.graces = chooseTiming(msm.graces, groupsOf(graces(), byId), takes.timing);
 }
 
 /** A note or a grace note: what has a velocity and a reading to take it from. */

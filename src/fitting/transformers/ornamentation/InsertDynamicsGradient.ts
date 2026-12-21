@@ -6,11 +6,7 @@ import {
 } from '../../instructions/index';
 import { Alignment, type AlignedNote, type ScoreNote } from '../../alignment';
 import { isDefined } from '../../utils';
-import {
-  AbstractTransformer,
-  generateId,
-  type ScopedTransformationOptions,
-} from '../Transformer';
+import { generateId, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { head, isNonEmpty, last, numberAt } from 'espressivo';
 import { noteOrderOf } from './noteOrder';
 import { type Range, rangeAt } from '../range';
@@ -19,7 +15,7 @@ import { type Range, rangeAt } from '../range';
  * The velocity ramp across an arpeggio, as a `<dynamicsGradient>`'s `transition.from` and
  * `transition.to`: relative, within [-1, 1]. The `<ornament>`'s `@scale` makes them velocities.
  */
-export interface GradientRange {
+interface GradientRange {
   from: number;
   to: number;
 }
@@ -38,7 +34,7 @@ const isSingleGradient = (
   gradient: SingleGradient | DefaultGradients,
 ): gradient is SingleGradient => 'date' in gradient && 'gradient' in gradient;
 
-export type InsertDynamicsGradientOptions = ScopedTransformationOptions &
+type InsertDynamicsGradientOptions = ScopedTransformationOptions &
   (SingleGradient | DefaultGradients) & {
     /**
      * Whether to redeal the chord's velocities so that they rise or fall monotonically along
@@ -47,7 +43,7 @@ export type InsertDynamicsGradientOptions = ScopedTransformationOptions &
     sortVelocities: boolean;
   };
 
-export type ArpeggioDirection = 'crescendo' | 'decrescendo';
+type ArpeggioDirection = 'crescendo' | 'decrescendo';
 
 /** The chord's sounded notes in the order they were struck. A copy: the chord is the map's. */
 const struckOrder = (chord: readonly AlignedNote[]): AlignedNote[] =>
@@ -121,96 +117,84 @@ const requireWithinSpec = ({ from, to }: GradientRange): void => {
 };
 
 /**
+ * Fits one chord: writes the `<ornament>` whose gradient, chosen by `gradientFor` from the
+ * chord's direction, explains the velocity difference between the first and last note struck,
+ * and leaves every note of the chord at the remaining standard velocity.
+ */
+const applyGradient = (
+  { scope, sortVelocities }: InsertDynamicsGradientOptions,
+  mpm: Mpm,
+  date: number,
+  chord: AlignedNote[],
+  unseen: readonly ScoreNote[],
+  gradientFor: (direction: ArpeggioDirection) => GradientRange,
+) => {
+  const struck = struckOrder(chord);
+  if (struck.length === 0) return;
+
+  // [knowledge] Read the direction before the sort below, which makes every chord a crescendo.
+  const gradient = gradientFor(directionOf(struck));
+  requireWithinSpec(gradient);
+
+  const ramp = rampVelocities(struck, sortVelocities);
+  if (sortVelocities) {
+    struck.forEach((note, i) => {
+      note.velocity = numberAt(ramp, i, 'the sorted velocities');
+    });
+  }
+
+  const firstVel = numberAt(ramp, 0, 'the ramp');
+  const lastVel = numberAt(ramp, ramp.length - 1, 'the ramp');
+  const diffVel = lastVel - firstVel;
+  if (diffVel === 0) return;
+
+  const scale = diffVel / (gradient.to - gradient.from);
+  const standard = firstVel - gradient.from * scale;
+
+  // [knowledge] `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` writes the other
+  // half of this `<ornament>`.
+  const id = generateId('ornament', date, mpm);
+  const options: Fields<'ornament'> = {
+    id,
+    date,
+    // The name of its provisional def.
+    nameRef: id,
+    scale,
+    // [knowledge] Written here too: a spread is not always fitted over the same chord.
+    noteOrder: noteOrderOf(struck, unseen),
+  };
+  const ornament = fillInAt(mpm, 'ornament', scope, options);
+
+  // The ramp's ends wait on the provisional def until `StylizeOrnamentation` assigns defs.
+  setOrnamentFit(mpm, ornament, {
+    transitionFrom: gradient.from,
+    transitionTo: gradient.to,
+  });
+
+  struck.forEach((note) => {
+    note.velocity = standard;
+  });
+};
+
+/**
  * Fits the velocity ramp across each arpeggiated chord as an `<ornament>`'s dynamics gradient,
  * leaving the chord's notes at the standard velocity that remains.
  */
-export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGradientOptions> {
-  readonly name = 'InsertDynamicsGradient';
-  requires = [];
+export const InsertDynamicsGradient = transformer({
+  name: 'InsertDynamicsGradient',
 
-  constructor(options?: InsertDynamicsGradientOptions) {
-    super(
-      options || {
-        scope: 'global',
-        crescendo: { from: -1, to: 0 },
-        decrescendo: { from: 0, to: -1 },
-        sortVelocities: false,
-      },
-    );
-  }
+  range: (options: InsertDynamicsGradientOptions): Range | undefined =>
+    isSingleGradient(options) ? rangeAt(options.date) : undefined,
 
-  /**
-   * Fits one chord: writes the `<ornament>` whose gradient, chosen by `gradientFor` from the
-   * chord's direction, explains the velocity difference between the first and last note struck,
-   * and leaves every note of the chord at the remaining standard velocity.
-   */
-  private readonly applyGradient = (
-    mpm: Mpm,
-    date: number,
-    chord: AlignedNote[],
-    unseen: readonly ScoreNote[],
-    gradientFor: (direction: ArpeggioDirection) => GradientRange,
-  ) => {
-    const struck = struckOrder(chord);
-    if (struck.length === 0) return;
-
-    // [knowledge] Read the direction before the sort below, which makes every chord a crescendo.
-    const gradient = gradientFor(directionOf(struck));
-    requireWithinSpec(gradient);
-
-    const ramp = rampVelocities(struck, this.options.sortVelocities);
-    if (this.options.sortVelocities) {
-      struck.forEach((note, i) => {
-        note.velocity = numberAt(ramp, i, 'the sorted velocities');
-      });
-    }
-
-    const firstVel = numberAt(ramp, 0, 'the ramp');
-    const lastVel = numberAt(ramp, ramp.length - 1, 'the ramp');
-    const diffVel = lastVel - firstVel;
-    if (diffVel === 0) return;
-
-    const scale = diffVel / (gradient.to - gradient.from);
-    const standard = firstVel - gradient.from * scale;
-
-    // [knowledge] `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` writes the other
-    // half of this `<ornament>`.
-    const id = generateId('ornament', date, mpm);
-    const options: Fields<'ornament'> = {
-      id,
-      date,
-      // The name of its provisional def.
-      nameRef: id,
-      scale,
-      // [knowledge] Written here too: a spread is not always fitted over the same chord.
-      noteOrder: noteOrderOf(struck, unseen),
-    };
-    const ornament = fillInAt(mpm, 'ornament', this.options.scope, options);
-
-    // The ramp's ends wait on the provisional def until `StylizeOrnamentation` assigns defs.
-    setOrnamentFit(mpm, ornament, {
-      transitionFrom: gradient.from,
-      transitionTo: gradient.to,
-    });
-
-    struck.forEach((note) => {
-      note.velocity = standard;
-    });
-  };
-
-  range(): Range | undefined {
-    return isSingleGradient(this.options) ? rangeAt(this.options.date) : undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const score = msm.in(this.options.scope);
+  run(options: InsertDynamicsGradientOptions, msm: Alignment, mpm: Mpm): void {
+    const score = msm.in(options.scope);
     const chords = score.chords();
-    const options = this.options;
 
     if (isSingleGradient(options)) {
       const chord = chords.get(options.date);
       if (!chord) return;
-      this.applyGradient(
+      applyGradient(
+        options,
         mpm,
         options.date,
         chord,
@@ -220,7 +204,8 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
     } else {
       for (const [date, chord] of chords) {
         if (chord.length === 1) continue;
-        this.applyGradient(
+        applyGradient(
+          options,
           mpm,
           date,
           chord,
@@ -229,5 +214,5 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
         );
       }
     }
-  }
-}
+  },
+});

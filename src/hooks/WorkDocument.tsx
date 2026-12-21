@@ -18,7 +18,7 @@ import type { Call } from '../model/Work';
 /**
  * The document, and the ways it changes, for the desks that need more than the fit.
  *
- * Selection, `addTransformer` and `secondary` are not here. The value changes only when the
+ * Selection, `addCall` and `secondary` are not here. The value changes only when the
  * document does.
  */
 interface WorkDocumentValue {

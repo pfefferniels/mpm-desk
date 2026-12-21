@@ -6,13 +6,9 @@ import {
   getDefinitions,
   getInstructions,
 } from '../../../src/fitting/instructions/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
-import {
-  InsertTempo,
-  TranslatePhysicalTimeToTicks,
-} from '../../../src/fitting/transformers/tempo/index';
-import { InsertDynamics } from '../../../src/fitting/transformers/dynamics/index';
-import { InsertArticulation } from '../../../src/fitting/transformers/articulation/InsertArticulation';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/Order';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
+import { call } from '../../../src/fitting/calls';
 import { at, only } from '../../support/at';
 import { buildScore, QUARTER } from './score';
 import { truthMpm } from './truth';
@@ -88,31 +84,30 @@ describe('the articulation fitter recovers its own ratios', () => {
     const mpm = createMpm();
     const chain = [
       // The truth's flat 120 bpm, stated back so `TranslatePhysicalTimeToTicks` has a tempo map
-      new InsertTempo({
+      call('InsertTempo', {
         scope: 'global',
         from: 0,
         to: 7 * QUARTER,
         bpm: 120,
         beatLength: 0.25,
       }),
-      new TranslatePhysicalTimeToTicks(),
-      new InsertDynamics({
+      call('TranslatePhysicalTimeToTicks', {}),
+      call('InsertDynamics', {
         scope: 'global',
         from: 0,
         to: 7 * QUARTER,
         guides: new Map(),
       }),
-      ...performed.allNotes.map(
-        (note) =>
-          new InsertArticulation({
-            scope: 'global',
-            noteIDs: [note['xml:id']],
-            aspects: new Set(['relativeVelocity' as const]),
-            name: `unit_${note['xml:id']}`,
-          }),
+      ...performed.allNotes.map((note) =>
+        call('InsertArticulation', {
+          scope: 'global',
+          noteIDs: [note['xml:id']],
+          aspects: new Set(['relativeVelocity' as const]),
+          name: `unit_${note['xml:id']}`,
+        }),
       ),
-    ].sort(compareTransformers);
-    for (const transformer of chain) transformer.run(performed, mpm);
+    ].sort(compareCalls);
+    for (const each of chain) runCall(transformerOf(each), each, performed, mpm);
 
     const refit = performMsmToData({ msm: scoreXml, mpm: exportMPM(mpm) });
     const truthVelocities = notesOf(truthPerformance).map((note) => note.velocity);

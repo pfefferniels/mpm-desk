@@ -1,11 +1,12 @@
 
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
 import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
 import { MouseEventHandler, SVGProps, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { asMIDI } from "../../utils/utils"
-import { ArticulationProperty, InsertArticulation, MakeDefaultArticulation } from "../../fitting/transformers/articulation/index"
+import type { ArticulationProperty } from "../../fitting/transformers/articulation/index"
+import { call } from "../../fitting/calls"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
 import { performedInstructions, getDefinition, type DefOf } from "../../fitting/instructions/index"
 import type { Residual } from "../../fitting/residual"
@@ -160,7 +161,7 @@ export type UnitWithDef = {
  * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a
  * written articulation marks the notes of its unit.
  */
-export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: ScopedTransformerViewProps<InsertArticulation | MakeDefaultArticulation>) => {
+export const ArticulationDesk = ({ msm, mpm, residual, part, addCall }: DeskProps) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const { forElement } = useCallMenu()
     const editable = useEditable()
@@ -172,7 +173,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     const scrollContainerRef = useScrollRegistration('articulation-desk', 'symbolic');
 
     const insert = (unit: UnitWithDef) => {
-        addTransformer(new InsertArticulation({
+        addCall(call('InsertArticulation', {
             scope: part,
             noteIDs: unit.notes.map(n => n["xml:id"]),
             aspects: unit.aspects,
@@ -181,7 +182,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
     }
 
     const makeDefault = () => {
-        addTransformer(new MakeDefaultArticulation({
+        addCall(call('MakeDefaultArticulation', {
             scope: part
         }))
     }

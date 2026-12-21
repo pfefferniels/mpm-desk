@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box, GlobalStyles, Menu, MenuItem, MenuList } from '@mui/material';
-import type { ViewProps } from '../TransformerViewProps';
+import type { ViewProps } from '../DeskProps';
 import { useScoreDocument } from '../../hooks/ScoreDocument';
 import { useWorkDocument } from '../../hooks/WorkDocument';
 import { voiceKey, voicesOf } from '../../fitting/voices';

@@ -1,9 +1,6 @@
 import type { Mpm } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import { AbstractTransformer, type TransformationOptions } from '../Transformer';
-
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-interface RoundNumbersOptions extends TransformationOptions {}
+import { transformer } from '../Transformer';
 
 /** Digits kept after the decimal point, for every attribute, dates included. */
 // [knowledge] Do not lower: `@meanTempoAt` error accumulates over a whole tempo segment, and two
@@ -105,31 +102,19 @@ const roundSubtree = (value: unknown, restated: string[]): unknown => {
 
 /**
  * Rounds every measured attribute in the document to {@link DECIMALS} places. Takes no options;
- * `buildChain` puts one at the end of every chain. Answerable for nothing it rounds
- * ({@link disowned}).
+ * `buildChain` puts one at the end of every chain. Disowns every instruction it rounds: it
+ * restates them, and is answerable for none.
  */
-export class RoundNumbers extends AbstractTransformer<RoundNumbersOptions> {
-  readonly name = 'RoundNumbers';
-  requires = [];
+export const RoundNumbers = transformer({
+  name: 'RoundNumbers',
 
-  private restated: string[] = [];
+  range: (): undefined => undefined,
 
-  constructor() {
-    super({});
-  }
-
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(_msm: Alignment, mpm: Mpm): void {
-    this.restated = [];
+  run(_options: Record<string, never>, _msm: Alignment, mpm: Mpm): string[] {
+    const restated: string[] = [];
     // [knowledge] Round dates too, but never snap them to ticks: MPM dates are real-valued.
     // Rounding is monotone, so every map stays in date order.
-    mpm.record = roundSubtree(mpm.record, this.restated) as Mpm['record'];
-  }
-
-  protected override disowned(): readonly string[] {
-    return this.restated;
-  }
-}
+    mpm.record = roundSubtree(mpm.record, restated) as Mpm['record'];
+    return restated;
+  },
+});

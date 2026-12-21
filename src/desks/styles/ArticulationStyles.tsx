@@ -1,16 +1,16 @@
 import { Slider, Stack, Typography } from "@mui/material"
 import { DeleteOutline } from "@mui/icons-material"
 import { useMemo, useState } from "react"
-import { StylizeArticulation } from "../../fitting/transformers/articulation/StylizeArticulation"
+import { clustersOf, positionsOf } from "../../fitting/transformers/articulation/StylizeArticulation"
 import { getInstructions, scopesOf } from "../../fitting/instructions/index"
 import type { IPoint } from "../../fitting/dbscan"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useEditable } from "../../hooks/Editing"
-import { isCallOf } from "../../fitting/calls"
+import { call, isCallOf } from "../../fitting/calls"
 import { Plot } from "./Plot"
 import type { Axis } from "./axis"
 
@@ -19,9 +19,6 @@ import type { Axis } from "./axis"
  * its length counts articulations, not placed points.
  */
 const placeable = (points: readonly IPoint[]) => points.filter(point => point.value.length > 0)
-
-/** For the placement questions, which depend on no tolerance; it carries the defaults. */
-const placement = new StylizeArticulation()
 
 /** Where the sliders start, and what the viewer clusters at where the chain stylizes nothing. */
 const DEFAULT_TOLERANCES = { volumeTolerance: 0.05, relativeDurationTolerance: 0.15 }
@@ -50,7 +47,7 @@ const spanning = (axis: Axis, values: readonly number[]): Axis => {
  * the chain's `StylizeArticulation` call found, where there is one, at that call's tolerances.
  * Without a call the viewer clusters at the defaults.
  */
-export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedTransformerViewProps<StylizeArticulation>) => {
+export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => {
     const editable = useEditable()
     const { calls, removeCall } = useCallSelection()
     const written = calls.find(isCallOf('StylizeArticulation'))
@@ -65,7 +62,7 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
     const { volumeTolerance, relativeDurationTolerance } = shown
 
     const transformArticulations = () => {
-        addTransformer(new StylizeArticulation({
+        addCall(call('StylizeArticulation', {
             volumeTolerance,
             relativeDurationTolerance
         }))
@@ -76,24 +73,22 @@ export const ArticulationStyles = ({ mpm, found, addTransformer, part }: ScopedT
 
     // Memoised: a slider drag repaints this desk on every frame.
     const clusters = useMemo(
-        () => new StylizeArticulation({
-            relativeDurationTolerance,
-            volumeTolerance
-        }).clustersOf(articulations, plotted),
+        () => clustersOf({ relativeDurationTolerance, volumeTolerance }, articulations, plotted),
         [articulations, plotted, relativeDurationTolerance, volumeTolerance]
     )
 
     // The clustering's labels at the renderer's positions, slot for slot. One with no position
     // keeps `[]`, which `Plot` skips.
-    const positions = useMemo(() => placement.positionsOf(articulations, plotted), [articulations, plotted])
+    const positions = useMemo(() => positionsOf(articulations, plotted), [articulations, plotted])
     const points = clusters.map((point, index) => ({ ...point, value: [...(positions[index] ?? [])] }))
     const drawn = points.filter(point => point.value.length > 0)
     const absolute = points.length - drawn.length
 
-    // [knowledge] Over the whole document, not `part`: `transform` restyles every scope it finds.
+    // [knowledge] Over the whole document, not `part`: the call restyles every scope it finds.
+    // Which points are placed depends on no tolerance, so any will do.
     const canStylize = useMemo(
         () => scopesOf(mpm).some(scope =>
-            placeable(placement.clustersOf(getInstructions(mpm, 'articulation', scope), mpm)).length > 0),
+            placeable(clustersOf(DEFAULT_TOLERANCES, getInstructions(mpm, 'articulation', scope), mpm)).length > 0),
         [mpm]
     )
 

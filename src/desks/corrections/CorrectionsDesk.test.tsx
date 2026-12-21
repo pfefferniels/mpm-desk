@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useReducer, useState } from 'react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
@@ -16,8 +16,8 @@ import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { createMpm } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
-import { Modify, isExpansion } from '../../fitting/transformers/modification/Modify';
-import { CorrectPedal } from '../../fitting/transformers/modification/CorrectPedal';
+import { isExpansion } from '../../fitting/transformers/modification/Modify';
+import { isCallOf } from '../../fitting/calls';
 import type { Travel } from '../../performance/pedalTravel';
 import { CorrectionsDesk } from './CorrectionsDesk';
 import { defaultPress } from './lineDraft';
@@ -100,7 +100,7 @@ let transport: HTMLElement;
 const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, notes }: MountOptions = {}) => {
     const msm = alignment(notes);
     const mpm = createMpm();
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     // The app bar's second row: under a null target a desk renders no toolbar.
     const bar = document.createElement('div');
@@ -152,16 +152,9 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
                                         performanceXml=""
                                         secondary={{}}
                                         setSecondary={vi.fn()}
-                                        addTransformer={(transformer) => {
-                                            addTransformer(transformer);
-                                            dispatch({
-                                                type: 'add-call',
-                                                call: {
-                                                    id: transformer.id,
-                                                    name: transformer.name,
-                                                    options: transformer.options as unknown as Record<string, unknown>,
-                                                },
-                                            });
+                                        addCall={(call) => {
+                                            addCall(call);
+                                            dispatch({ type: 'add-call', call });
                                         }}
                                     />
                                 </DeskToolbarProvider>
@@ -177,7 +170,7 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
 
     render(<Harness />);
 
-    return { msm, addTransformer, state };
+    return { msm, addCall, state };
 };
 
 /** The hollow ghost rings on the plot, leaving out the transport's loading ring. */
@@ -257,10 +250,10 @@ const drag = (
 };
 
 /** The one call the desk sent, unwrapped. */
-const sentOptions = (addTransformer: ReturnType<typeof vi.fn>) => {
-    expect(addTransformer).toHaveBeenCalledTimes(1);
-    const sent: unknown = addTransformer.mock.calls[0]?.[0];
-    if (!(sent instanceof Modify) && !(sent instanceof CorrectPedal)) throw new Error('not a correction');
+const sentOptions = (addCall: Mock<(call: Call) => void>) => {
+    expect(addCall).toHaveBeenCalledTimes(1);
+    const sent = addCall.mock.calls[0]?.[0];
+    if (!sent || !(isCallOf('Modify')(sent) || isCallOf('CorrectPedal')(sent))) throw new Error('not a correction');
     return sent.options;
 };
 
@@ -272,7 +265,7 @@ describe('the velocity plot', () => {
     });
 
     it('draws a chord struck at two velocities as two dots, and a dot moves every note under it', () => {
-        const { addTransformer } = mount([], {
+        const { addCall } = mount([], {
             notes: [
                 note('a', 0, { velocity: 50 }),
                 note('b', 0, { velocity: 50, 'midi.pitch': 64 }),
@@ -290,7 +283,7 @@ describe('the velocity plot', () => {
         drag(soft, { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
         clickToolbarButton('Apply +5 to 2 notes');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             noteIDs: ['a', 'b'],
             scope: 'global',
             aspect: 'velocity',
@@ -299,13 +292,13 @@ describe('the velocity plot', () => {
     });
 
     it('sends nothing until a selected dot has actually been dragged', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pressDot(0);
 
         // Selected, but not moved: the button names the notes and stays disabled.
         expect(screen.getByRole('button', { name: 'Apply to 1 note' })).toBeDisabled();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     it('marks a velocity the chain already corrected', () => {
@@ -557,13 +550,13 @@ describe('a dot of several notes', () => {
     });
 
     it('drags one of its notes on its own', () => {
-        const { addTransformer } = mount([], { notes: chord() });
+        const { addCall } = mount([], { notes: chord() });
 
         restOn(0);
         drag(slot('b'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
         clickToolbarButton('Apply +5 to 1 note');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             noteIDs: ['b'],
             scope: 'global',
             aspect: 'velocity',
@@ -572,13 +565,13 @@ describe('a dot of several notes', () => {
     });
 
     it('drags every note by the slot of the dot itself', () => {
-        const { addTransformer } = mount([], { notes: chord() });
+        const { addCall } = mount([], { notes: chord() });
 
         restOn(0);
         drag(slot('all'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(5) });
         clickToolbarButton('Apply +5 to 3 notes');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             noteIDs: ['a', 'b', 'c'],
             scope: 'global',
             aspect: 'velocity',
@@ -614,7 +607,7 @@ describe('a dot of several notes', () => {
     });
 
     it('opens in the viewer too, where its notes are named and nothing more', () => {
-        const { addTransformer } = mount([], { editable: false, notes: chord() });
+        const { addCall } = mount([], { editable: false, notes: chord() });
 
         restOn(0);
         expect(opened()).not.toBeNull();
@@ -622,20 +615,20 @@ describe('a dot of several notes', () => {
         drag(slot('b'), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 40 });
 
         expect(slot('b').querySelector('circle')?.getAttribute('stroke-width')).toBe('1');
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 });
 
 describe('what a gesture turns into', () => {
     it('a velocity drag becomes a Modify on the notes that were selected', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         // Ten velocity steps up, as far as the scale puts 70 above 60.
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(10) });
 
         clickToolbarButton('Apply +10 to 1 note');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             noteIDs: ['a'],
             scope: 'global',
             aspect: 'velocity',
@@ -644,7 +637,7 @@ describe('what a gesture turns into', () => {
     });
 
     it('a drag on the body of a note on the roll becomes an onset correction', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
 
         // 20 user units at a physical zoom of 20 is one second of recording.
@@ -652,7 +645,7 @@ describe('what a gesture turns into', () => {
 
         clickToolbarButton('Apply +1000 ms to 1 note');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             noteIDs: ['b'],
             scope: 'global',
             aspect: 'onset',
@@ -661,7 +654,7 @@ describe('what a gesture turns into', () => {
     });
 
     it('a drag on the lift edge of a pedal becomes a duration correction on that pedal', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
 
         // Grabbed by the box behind the line: the lift at 2 s is at 40, within six of the grab.
@@ -669,7 +662,7 @@ describe('what a gesture turns into', () => {
 
         clickToolbarButton('Apply +1000 ms to 1 pedal');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedalIDs: ['p1'],
             scope: 'global',
             aspect: 'duration',
@@ -679,7 +672,7 @@ describe('what a gesture turns into', () => {
 
     it('a stretch selected by shift-click is sent as a stretch, not as the notes it happens to hold', () => {
         // A range re-resolves against the alignment when the chain runs.
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pressDot(0);
         pressDot(720, { shiftKey: true });
@@ -688,7 +681,7 @@ describe('what a gesture turns into', () => {
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 + stepsUp(3) });
         clickToolbarButton('Apply -3 to ticks 0–720');
 
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             from: 0,
             to: 720,
             scope: 'global',
@@ -698,12 +691,12 @@ describe('what a gesture turns into', () => {
     });
 
     it('forgets the selection once the correction is sent, and keeps drawing it until the fit answers', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 100 - stepsUp(10) });
         clickToolbarButton('Apply +10 to 1 note');
 
-        expect(addTransformer).toHaveBeenCalledTimes(1);
+        expect(addCall).toHaveBeenCalledTimes(1);
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
         // Previewed once: the blue ghost, and no grey one double-counting the call in the chain.
         const ghosts = plotGhosts();
@@ -717,14 +710,14 @@ describe('what a gesture on the pedal line turns into', () => {
     const selectPress = (id: string) => press(element(`rect[data-id="${id}"]`), { clientX: 80, clientY: 400 });
 
     it('a dragged handle moves that vertex, in time and in position', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
         selectPress('p2');
 
         drag(element('circle[data-vertex="1"]'), { clientX: 70, clientY: 432 }, { clientX: 75, clientY: 388 });
 
         clickToolbarButton('Apply line to 1 pedal');
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedal: 'p2',
             travel: [
                 { ms: 0, position: 0.5 },
@@ -736,14 +729,14 @@ describe('what a gesture on the pedal line turns into', () => {
     });
 
     it('a dragged flat run raises or lowers the hold, both ends together', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
         selectPress('p2');
 
         drag(element('line[data-plateau="1"]'), { clientX: 80, clientY: 432 }, { clientX: 80, clientY: 410 });
 
         clickToolbarButton('Apply line to 1 pedal');
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedal: 'p2',
             travel: [
                 { ms: 0, position: 0.5 },
@@ -755,7 +748,7 @@ describe('what a gesture on the pedal line turns into', () => {
     });
 
     it('an alt-press on the line adds a vertex there, which the same gesture drags', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
 
         drag(
@@ -766,7 +759,7 @@ describe('what a gesture on the pedal line turns into', () => {
         );
 
         clickToolbarButton('Apply line to 1 pedal');
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedal: 'p2',
             travel: [
                 { ms: 0, position: 0.5 },
@@ -779,7 +772,7 @@ describe('what a gesture on the pedal line turns into', () => {
     });
 
     it('a shift-alt-press on a handle drops that vertex, but never an end', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
         selectPress('p2');
 
@@ -789,7 +782,7 @@ describe('what a gesture on the pedal line turns into', () => {
         press(element('circle[data-vertex="1"]'), { clientX: 70, clientY: 432, shiftKey: true, altKey: true });
 
         clickToolbarButton('Apply line to 1 pedal');
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedal: 'p2',
             travel: [
                 { ms: 0, position: 0.5 },
@@ -800,14 +793,14 @@ describe('what a gesture on the pedal line turns into', () => {
     });
 
     it('an alt-press on an empty stretch of a lane adds a press there', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
 
         press(element('rect[data-lane="sustain"]'), { clientX: 200, clientY: 400, altKey: true });
 
         expect(document.querySelector('g[data-press^="pedal-"]')).toBeInTheDocument();
         clickToolbarButton('Add 1 sustain pedal');
-        expect(sentOptions(addTransformer)).toEqual({
+        expect(sentOptions(addCall)).toEqual({
             pedal: expect.stringMatching(/^pedal-/) as string,
             type: 'sustain',
             onsetMs: 10000,
@@ -816,7 +809,7 @@ describe('what a gesture on the pedal line turns into', () => {
     });
 
     it('a shift-alt-press on a press drops it, leaving its ghost', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         showRoll();
 
         press(element('rect[data-id="p1"]'), { clientX: 5, clientY: 400, shiftKey: true, altKey: true });
@@ -824,7 +817,7 @@ describe('what a gesture on the pedal line turns into', () => {
         expect(document.querySelector('polyline[data-line="p1"]')).not.toBeInTheDocument();
         expect(element('polyline[data-ghost="p1"]').getAttribute('stroke')).toBe('hsl(220, 60%, 50%)');
         clickToolbarButton('Remove 1 pedal');
-        expect(sentOptions(addTransformer)).toEqual({ pedal: 'p1', remove: true });
+        expect(sentOptions(addCall)).toEqual({ pedal: 'p1', remove: true });
     });
 
     it('keeps drawing the sent line, over a blue ghost of the old one, until the fit answers', () => {
@@ -860,10 +853,10 @@ describe('what a gesture on the pedal line turns into', () => {
 
 describe('an expansion', () => {
     /** The one expansion the desk sent, unwrapped: a `Modify` that states points. */
-    const sentExpansion = (addTransformer: ReturnType<typeof vi.fn>) => {
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        const sent: unknown = addTransformer.mock.calls[0]?.[0];
-        if (!(sent instanceof Modify) || !isExpansion(sent.options)) throw new Error('not an expansion');
+    const sentExpansion = (addCall: Mock<(call: Call) => void>) => {
+        expect(addCall).toHaveBeenCalledTimes(1);
+        const sent = addCall.mock.calls[0]?.[0];
+        if (!sent || !isCallOf('Modify')(sent) || !isExpansion(sent.options)) throw new Error('not an expansion');
         return sent.options;
     };
 
@@ -876,24 +869,24 @@ describe('an expansion', () => {
     };
 
     it('opens on the identity over the recorded velocities, and sends nothing for it', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         clickToolbarButton('Expand…');
 
         const recorded = screen.getAllByLabelText('Recorded (velocity)') as HTMLInputElement[];
         expect(recorded.map((field) => field.value)).toEqual(['64', '80']);
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     it('with nothing selected, expands every note over the points typed', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         clickToolbarButton('Expand…');
         type('New (velocity)', 0, '30');
         act(() => {
             screen.getByRole('button', { name: 'Apply' }).click();
         });
 
-        expect(sentExpansion(addTransformer)).toEqual({
+        expect(sentExpansion(addCall)).toEqual({
             scope: 'global',
             aspect: 'velocity',
             points: [
@@ -904,7 +897,7 @@ describe('an expansion', () => {
     });
 
     it('takes the selection as its selector', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
         pressDot(0);
         clickToolbarButton('Expand…');
         type('New (velocity)', 1, '60');
@@ -912,7 +905,7 @@ describe('an expansion', () => {
             screen.getByRole('button', { name: 'Apply' }).click();
         });
 
-        expect(sentExpansion(addTransformer)).toMatchObject({ noteIDs: ['a'], aspect: 'velocity' });
+        expect(sentExpansion(addCall)).toMatchObject({ noteIDs: ['a'], aspect: 'velocity' });
     });
 
     it('refuses points whose recorded values do not rise', () => {
@@ -946,16 +939,16 @@ describe('in the viewer', () => {
     });
 
     it('selects and drags nothing on the velocity plot', () => {
-        const { addTransformer } = mount([], { editable: false });
+        const { addCall } = mount([], { editable: false });
 
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: 40 });
 
         expect(dotAt(0).getAttribute('stroke-width')).toBe('1');
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     it('offers no handle, no drag and no new press on the roll', () => {
-        const { addTransformer } = mount([], { editable: false });
+        const { addCall } = mount([], { editable: false });
         showRoll();
 
         drag(element('rect[data-id="b"]'), { clientX: 5, clientY: 5 }, { clientX: 25, clientY: 5 });
@@ -964,7 +957,7 @@ describe('in the viewer', () => {
         expect(document.querySelectorAll('circle[data-vertex]')).toHaveLength(0);
         expect(document.querySelector('rect[data-lane]')).toBeNull();
         expect(element('rect[data-id="b"]').getAttribute('style')).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 });
 
@@ -1148,7 +1141,7 @@ describe('the corrections already made', () => {
     });
 
     it('changes the amount of a shift where it stands, under its id', () => {
-        const { state, addTransformer } = mount([shift, expansion], reported);
+        const { state, addCall } = mount([shift, expansion], reported);
 
         clickIn(rowOf('shift'), /^-6 velocity/);
         clickIn(rowOf('shift'), /^Edit/);
@@ -1163,7 +1156,7 @@ describe('the corrections already made', () => {
 
         expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
         expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
         expect(markOf('shift', '-4 velocity on 1 note')).toBeInTheDocument();
     });
 

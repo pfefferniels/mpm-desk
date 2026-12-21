@@ -37,7 +37,8 @@ describe('deriveResidual caching', () => {
     it('answers a repeated question from cache, without deriving again', () => {
         const msm = buildAlignment();
         const mpm = createMpm();
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 },
             msm,
             mpm,
         );
@@ -53,14 +54,16 @@ describe('deriveResidual caching', () => {
     it('does NOT reuse a residual once the tempo has changed', () => {
         const msm = buildAlignment();
         const mpm = createMpm();
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 },
             msm,
             mpm,
         );
         const at120 = deriveResidual(msm, mpm, { without: ['rubato'] });
         const ticksAt120 = at120.notes.map((n) => n.tickDate);
 
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 60, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 60, beatLength: 0.25 },
             msm,
             mpm,
         );
@@ -74,29 +77,30 @@ describe('deriveResidual caching', () => {
         // `InsertMetricalAccentuation` writes a header def: the probe changes, tempo maps do not.
         const msm = buildAlignment();
         const mpm = createMpm();
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 },
             msm,
             mpm,
         );
-        new InsertDynamics({
+        InsertDynamics.run({
             scope: 'global',
             from: 0,
             to: 16 * BEAT,
             guides: new Map(),
-        }).run(msm, mpm);
+        }, msm, mpm);
 
         deriveResidual(msm, mpm, { without: ['accentuationPattern'] });
         const ticksBefore = residualStats.ticksMs;
         const tickHitsBefore = residualStats.tickHits;
 
-        new InsertMetricalAccentuation({
+        InsertMetricalAccentuation.run({
             scope: 'global',
             name: 'first',
             from: 0,
             to: 4 * BEAT,
             beatLength: 0.25,
             scaleTolerance: 0.5,
-        }).run(msm, mpm);
+        }, msm, mpm);
 
         deriveResidual(msm, mpm, { without: ['accentuationPattern'] });
 
@@ -110,7 +114,8 @@ describe('deriveResidual caching', () => {
     it('does not answer one alignment from another alignment’s cache', () => {
         const mpm = createMpm();
         const a = buildAlignment();
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 },
             a,
             mpm,
         );
@@ -126,7 +131,8 @@ describe('deriveResidual caching', () => {
     it('clearResidualCache forgets the document and zeroes the counters', () => {
         const msm = buildAlignment();
         const mpm = createMpm();
-        new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
+        InsertTempo.run(
+            { scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 },
             msm,
             mpm,
         );

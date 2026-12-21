@@ -3,9 +3,8 @@ import { useScrollRegistration } from "../../hooks/useScrollRegistration";
 import { usePiano } from "../../performance/piano";
 import { useNotes } from "../../hooks/NotesProvider";
 import { asMIDI } from "../../utils/utils";
-import { Scope, ScopedTransformerViewProps } from "../TransformerViewProps";
-import { InsertMetricalAccentuation } from "../../fitting/transformers/accentuation/InsertMetricalAccentuation";
-import { MergeMetricalAccentuations } from "../../fitting/transformers/accentuation/MergeMetricalAccentuations";
+import { Scope, DeskProps } from "../DeskProps";
+import { call } from "../../fitting/calls";
 import { accentuationTuplesOf, DEFAULT_PATTERN_LENGTH, getDefinition, performedInstructions, Instruction } from "../../fitting/instructions/index";
 import { Alignment, AlignedNote } from "../../fitting/alignment";
 import { bars as barsOf } from "../../fitting/timeSignature";
@@ -78,7 +77,7 @@ const extractDynamicsSegments = (msm: Alignment, part: Scope, residual: Residual
  * Each dot is a chord's residual velocity: recorded minus rendered, with this desk's own
  * dimension held out. Selecting a pattern marks the beats it sampled.
  */
-export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertMetricalAccentuation | MergeMetricalAccentuations>) => {
+export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProps) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
@@ -166,7 +165,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
     if (!residual) return null
 
     const handleInsert = (cell: Cell, newScaleTolerance: number) => {
-        addTransformer(new InsertMetricalAccentuation({
+        addCall(call('InsertMetricalAccentuation', {
             ...cell,
             scaleTolerance: newScaleTolerance,
             scope: part,
@@ -177,7 +176,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addTransformer }: S
     }
 
     const handleMerge = (name: string) => {
-        addTransformer(new MergeMetricalAccentuations({
+        addCall(call('MergeMetricalAccentuations', {
             // `@name.ref` is required on an `<accentuationPattern>`, so every pattern names a def.
             names: selectedPatterns.map(c => c.accentuationPatternDefName),
             into: name,

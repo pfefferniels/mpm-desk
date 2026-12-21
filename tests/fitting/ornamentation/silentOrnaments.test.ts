@@ -16,20 +16,13 @@ import { StylizeOrnamentation } from '../../../src/fitting/transformers/index';
 
 /** `silentOrnaments` names ornaments whose `@name.ref` reaches no `<ornamentDef>`. */
 
-const callTransform = (transformer: StylizeOrnamentation, msm: Alignment, mpm: Mpm) => {
-  interface Transformable {
-    transform(msm: Alignment, mpm: Mpm): void;
-  }
-  (transformer as unknown as Transformable).transform(msm, mpm);
-};
-
 const stylize = (mpm: Mpm) =>
-  callTransform(
-    new StylizeOrnamentation({
+  StylizeOrnamentation.run(
+    {
       tickTolerance: 10,
       gradientTolerance: 0.1,
       intensityTolerance: 0.3,
-    }),
+    },
     new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
     mpm,
   );

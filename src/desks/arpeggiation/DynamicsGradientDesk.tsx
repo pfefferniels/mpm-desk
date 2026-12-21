@@ -1,8 +1,8 @@
-import { gradientThrough, InsertDynamicsGradient, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
+import { gradientThrough, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
 import type { AlignedNote, ScopedScore } from "../../fitting/alignment"
 import { performedInstructions, ornamentFitOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
 import { onsetSeconds, releaseSeconds } from "../noteTiming"
-import type { ScopedTransformerViewProps } from "../TransformerViewProps"
+import type { DeskProps } from "../DeskProps"
 import { useRef, useState, type MouseEvent } from "react"
 import { usePhysicalZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
@@ -16,7 +16,7 @@ import { useNotes } from "../../hooks/NotesProvider"
 import { asMIDI } from "../../utils/utils"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useCallMenu } from "../../components/CallMenu"
-import { isCallOf } from "../../fitting/calls"
+import { call, isCallOf } from "../../fitting/calls"
 import { SilentOrnaments } from "../SilentOrnaments"
 import { useEditable } from "../../hooks/Editing"
 import { EVIDENCE_COLOUR } from "../evidence"
@@ -290,7 +290,7 @@ const GradientInstruction = ({ notes, ramp, getY, active, onClick }: GradientIns
 /**
  * How loud each note of a rolled chord was against the others, with the ramps written for them.
  */
-export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertDynamicsGradient>) => {
+export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
     const editable = useEditable()
     const [sortVelocities, setSortVelocities] = useState(true)
     const stretchX = usePhysicalZoom()
@@ -320,7 +320,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
             mpm,
             dates: prev.mpm === mpm ? new Set(prev.dates).add(date) : new Set([date])
         }))
-        addTransformer(new InsertDynamicsGradient({
+        addCall(call('InsertDynamicsGradient', {
             scope: part,
             date,
             // Where the standard sits on the ramp the transformer will fit, from the first note
@@ -331,7 +331,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
     }
 
     const transformDefault = () => {
-        addTransformer(new InsertDynamicsGradient({
+        addCall(call('InsertDynamicsGradient', {
             scope: part,
             crescendo: { from: -1, to: 0 },
             decrescendo: { from: 0, to: -1 },

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createMpm, type Mpm } from '../../../src/fitting/instructions/index';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
-import { Modify } from '../../../src/fitting/transformers/modification/Modify';
+import { Modify, type ModifyOptions } from '../../../src/fitting/transformers/modification/Modify';
 import { only } from '../../support/at';
 
 /** `Modify` corrects the recording: what the roll scan read, not what the performance did. */
@@ -34,12 +34,8 @@ const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
     ...over,
 });
 
-/** Call the protected `transform` method for testing */
-const run = (transformer: Modify, msm: Alignment, mpm: Mpm = createMpm()) => {
-    interface Transformable {
-        transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (transformer as unknown as Transformable).transform(msm, mpm);
+const run = (options: ModifyOptions, msm: Alignment, mpm: Mpm = createMpm()): void => {
+    Modify.run(options, msm, mpm);
 };
 
 describe('velocity, the shape that is on disk', () => {
@@ -51,7 +47,7 @@ describe('velocity, the shape that is on disk', () => {
             note('b', { date: 720, velocity: 90 }),
         ]);
 
-        run(new Modify({ scope: 'global', aspect: 'velocity', change: -3, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'velocity', change: -3, noteIDs: ['a'] }, msm);
 
         expect(msm.allNotes.map((n) => n.velocity)).toEqual([37, 47, 90]);
     });
@@ -63,7 +59,7 @@ describe('velocity, the shape that is on disk', () => {
             note('c', { date: 1440 }),
         ]);
 
-        run(new Modify({ scope: 'global', aspect: 'velocity', change: 5, from: 0, to: 720 }), msm);
+        run({ scope: 'global', aspect: 'velocity', change: 5, from: 0, to: 720 }, msm);
 
         expect(msm.allNotes.map((n) => n.velocity)).toEqual([69, 69, 64]);
     });
@@ -71,7 +67,7 @@ describe('velocity, the shape that is on disk', () => {
     test('a correction cannot push a velocity below zero', () => {
         const msm = new Alignment([note('a', { velocity: 2 })]);
 
-        run(new Modify({ scope: 'global', aspect: 'velocity', change: -10, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'velocity', change: -10, noteIDs: ['a'] }, msm);
 
         expect(only(msm.allNotes, 'note').velocity).toBe(0);
     });
@@ -82,7 +78,7 @@ describe('onset', () => {
         // The end is absolute, not a length
         const msm = new Alignment([note('a')]);
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }, msm);
 
         const corrected = only(msm.allNotes, 'note');
         expect(corrected['milliseconds.date']).toBe(1250);
@@ -92,7 +88,7 @@ describe('onset', () => {
     test('a note cannot be dragged before the start of the recording, and keeps its length there', () => {
         const msm = new Alignment([note('a')]);
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: -5000, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: -5000, noteIDs: ['a'] }, msm);
 
         const corrected = only(msm.allNotes, 'note');
         expect(corrected['milliseconds.date']).toBe(0);
@@ -104,7 +100,7 @@ describe('onset', () => {
         // A non-finite onset says it never sounded, which `NaN` arithmetic would lose
         const msm = new Alignment([note('a', { 'milliseconds.date': NaN, 'milliseconds.date.end': NaN })]);
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }, msm);
 
         expect(only(msm.allNotes, 'note')['milliseconds.date']).toBeNaN();
     });
@@ -114,7 +110,7 @@ describe('duration', () => {
     test('only the release moves', () => {
         const msm = new Alignment([note('a')]);
 
-        run(new Modify({ scope: 'global', aspect: 'duration', change: -300, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'duration', change: -300, noteIDs: ['a'] }, msm);
 
         const corrected = only(msm.allNotes, 'note');
         expect(corrected['milliseconds.date']).toBe(1000);
@@ -124,7 +120,7 @@ describe('duration', () => {
     test('a release cannot be dragged back past its own onset', () => {
         const msm = new Alignment([note('a')]);
 
-        run(new Modify({ scope: 'global', aspect: 'duration', change: -5000, noteIDs: ['a'] }), msm);
+        run({ scope: 'global', aspect: 'duration', change: -5000, noteIDs: ['a'] }, msm);
 
         expect(only(msm.allNotes, 'note')['milliseconds.date.end']).toBe(1000);
     });
@@ -140,7 +136,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
     test('an onset correction displaces the depression and the release together', () => {
         const msm = withPedals();
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: -400, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: -400, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(600);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(2600);
@@ -151,7 +147,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
     test('a duration correction moves only the release', () => {
         const msm = withPedals();
 
-        run(new Modify({ scope: 'global', aspect: 'duration', change: 500, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'duration', change: 500, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1000);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(3500);
@@ -160,7 +156,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
     test('the notes are left alone by a pedal correction', () => {
         const msm = withPedals();
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: 400, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: 400, pedalIDs: ['p1'] }, msm);
 
         expect(only(msm.allNotes, 'note')['milliseconds.date']).toBe(1000);
     });
@@ -169,7 +165,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
         const msm = withPedals();
         const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        run(new Modify({ scope: 'global', aspect: 'velocity', change: 5, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'velocity', change: 5, pedalIDs: ['p1'] }, msm);
 
         expect(reported).toHaveBeenCalled();
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1000);
@@ -179,7 +175,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
     test('a pedal id nobody has is skipped rather than throwing', () => {
         const msm = withPedals();
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: 100, pedalIDs: ['p1', 'gone'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: 100, pedalIDs: ['p1', 'gone'] }, msm);
 
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1100);
     });
@@ -188,7 +184,7 @@ describe('pedals, which have no place on the score to be selected by', () => {
         const msm = new Alignment([note('a')]);
         msm.pedals = [pedal('p1', { source: 'take1' }), pedal('p1', { source: 'take2' })];
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: -400, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: -400, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals.map((p) => p['milliseconds.date'])).toEqual([600, 600]);
     });
@@ -209,7 +205,7 @@ describe('a press that carries its line', () => {
     test('a duration correction moves the release along the line, and the end with it', () => {
         const msm = withLine();
 
-        run(new Modify({ scope: 'global', aspect: 'duration', change: 500, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'duration', change: 500, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals[0]?.travel?.map((v) => v.ms)).toEqual([0, 2000, 2500]);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(3500);
@@ -218,7 +214,7 @@ describe('a press that carries its line', () => {
     test('the release cannot be dragged back past the last rise of the line', () => {
         const msm = withLine();
 
-        run(new Modify({ scope: 'global', aspect: 'duration', change: -5000, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'duration', change: -5000, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals[0]?.travel?.map((v) => v.ms)).toEqual([0, 1, 501]);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(1501);
@@ -227,7 +223,7 @@ describe('a press that carries its line', () => {
     test('an onset correction leaves the line as it was', () => {
         const msm = withLine();
 
-        run(new Modify({ scope: 'global', aspect: 'onset', change: 250, pedalIDs: ['p1'] }), msm);
+        run({ scope: 'global', aspect: 'onset', change: 250, pedalIDs: ['p1'] }, msm);
 
         expect(msm.pedals[0]?.travel).toBe(line);
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1250);

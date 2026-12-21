@@ -2,15 +2,13 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
-import type { ScopedTransformerViewProps } from '../TransformerViewProps';
-import {
-    Modify,
-    type ExpansionOptions,
-    type ModifyOptions,
-    type ModifySelector,
-    type ShiftOptions,
+import type { DeskProps } from '../DeskProps';
+import type {
+    ExpansionOptions,
+    ModifyOptions,
+    ModifySelector,
+    ShiftOptions,
 } from '../../fitting/transformers/modification/Modify';
-import { CorrectPedal } from '../../fitting/transformers/modification/CorrectPedal';
 import { sameTravel } from '../../performance/pedalTravel';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
@@ -31,7 +29,7 @@ import { correctionsOf, type Correction } from './describeCorrection';
 import { useEditable } from '../../hooks/Editing';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useWorkDocument } from '../../hooks/WorkDocument';
-import { isCallOf } from '../../fitting/calls';
+import { call, isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
 import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { withDraft } from './lineDraft';
@@ -119,8 +117,8 @@ export const CorrectionsDesk = ({
     part,
     msm,
     chosen,
-    addTransformer,
-}: ScopedTransformerViewProps<Modify | CorrectPedal>) => {
+    addCall,
+}: DeskProps) => {
     const editable = useEditable();
     const { activeEvidence, activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } =
         useCallSelection();
@@ -203,7 +201,7 @@ export const CorrectionsDesk = ({
 
     const commit = () => {
         if (line) {
-            addTransformer(new CorrectPedal(line.change));
+            addCall(call('CorrectPedal', line.change));
             setPending({ call: 'line', draft: line });
             setDraft(undefined);
             clear();
@@ -218,7 +216,7 @@ export const CorrectionsDesk = ({
             change: shift.change,
         };
 
-        addTransformer(new Modify(options));
+        addCall(call('Modify', options));
         setPending({ call: 'shift', options });
         setDraft(undefined);
         clear();
@@ -259,10 +257,10 @@ export const CorrectionsDesk = ({
     };
 
     const expand = (aspect: ModifyOptions['aspect'], points: ExpansionOptions['points']) => {
-        const call = new Modify({ ...(selection ?? {}), scope: part, aspect, points });
-        addTransformer(call);
+        const expansion = call('Modify', { ...(selection ?? {}), scope: part, aspect, points });
+        addCall(expansion);
         // Not drawn ahead of the fit, unlike a shift: where each event lands depends on the map.
-        setPending({ call: 'expansion', id: call.id });
+        setPending({ call: 'expansion', id: expansion.id });
         setExpanding(false);
         setDraft(undefined);
         clear();

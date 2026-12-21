@@ -9,7 +9,7 @@ import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
 import { createMpm } from '../../fitting/instructions/index';
-import { InsertMetricalAccentuation } from '../../fitting/transformers/accentuation/InsertMetricalAccentuation';
+import type { Call } from '../../model/Work';
 import type { Residual } from '../../fitting/residual';
 import { AccentuationDesk } from './AccentuationDesk';
 
@@ -80,7 +80,7 @@ interface MountOptions {
 
 const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOptions = {}) => {
     const msm = alignment();
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
@@ -118,7 +118,7 @@ const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOpti
                                     performanceXml=''
                                     secondary={{}}
                                     setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -128,7 +128,7 @@ const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOpti
         </EditingContext>,
     );
 
-    return { addTransformer };
+    return { addCall };
 };
 
 /** The plot's hit surface, which every gesture below is aimed at rather than at a dot on it. */
@@ -217,7 +217,7 @@ describe('marking a candidate', () => {
     });
 
     it('marks the same stretch drawn backwards', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(2160), 'click');
         pointAt(at(0), 'click');
@@ -230,8 +230,8 @@ describe('marking a candidate', () => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
 
-        const sent = addTransformer.mock.calls[0][0] as InsertMetricalAccentuation;
-        expect(sent).toBeInstanceOf(InsertMetricalAccentuation);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertMetricalAccentuation');
         expect(sent.options).toMatchObject({ scope: 'global', from: 0, to: 2160 });
     });
 
@@ -271,7 +271,7 @@ describe('marking a candidate', () => {
 
 describe('in the viewer', () => {
     it('offers no control that writes, and marks no candidate', () => {
-        const { addTransformer } = mount({ editable: false });
+        const { addCall } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
@@ -282,7 +282,7 @@ describe('in the viewer', () => {
 
         expect(pending()).toBeNull();
         expect(closed()).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 });
 

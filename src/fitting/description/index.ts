@@ -1,5 +1,6 @@
 /** A description resolved against a recording: the engine of the describe desk. */
-// [knowledge] Importing this registers the fitted steps; the page takes `client.ts` instead.
+// [knowledge] This loads the engine, which runs in `description.worker.ts`; the page takes
+// `client.ts` instead.
 export { describe } from './run';
 export type { DescribeRunOptions, DescriptionRun, RemarkReport, StepReport } from './run';
 export type { Roll, RollNote } from './roll';

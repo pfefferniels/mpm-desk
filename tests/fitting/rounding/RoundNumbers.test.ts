@@ -8,6 +8,7 @@ import { publishedPath } from '../../../src/test/published';
 import { Alignment } from '../../../src/fitting/alignment';
 import { exportMPM, getInstructions, parseMPM } from '../../../src/fitting/instructions/index';
 import { RoundNumbers } from '../../../src/fitting/transformers/rounding/RoundNumbers';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
 import { buildChain } from '../../../src/fitting/chain';
 import { at } from '../../support/at';
 
@@ -16,7 +17,7 @@ const source = readFileSync('src/test/fixtures/performance.mpm', 'utf-8');
 /** The transformer, run the way the chain runs it. `RoundNumbers` reads no note. */
 const rounded = (xml: string): string => {
   const mpm = parseMPM(xml);
-  new RoundNumbers().run(new Alignment([]), mpm);
+  runCall(RoundNumbers, { options: {} }, new Alignment([]), mpm);
   return exportMPM(mpm);
 };
 
@@ -128,24 +129,21 @@ describe('RoundNumbers', () => {
 
   test('is answerable for nothing it restates', () => {
     const mpm = parseMPM(source);
-    const transformer = new RoundNumbers();
-    transformer.run(new Alignment([]), mpm);
-    // Otherwise `AbstractTransformer.run` credits this call with every instruction it rewrote
+    const created = runCall(RoundNumbers, { options: {} }, new Alignment([]), mpm);
+    // Otherwise `runCall` credits this call with every instruction it rewrote
     expect(getInstructions(mpm).length).toBeGreaterThan(0);
-    expect(transformer.created).toEqual([]);
+    expect(created).toEqual([]);
   });
 
   test('the chain runs it last, and runs it whether or not a file asked for it', () => {
-    const names = buildChain([]).transformers.map((transformer) => transformer.name);
+    const names = buildChain([]).calls.map((call) => call.name);
     expect(names).toContain('RoundNumbers');
     expect(names.at(-1)).toBe('RoundNumbers');
   });
 
   test('a saved call naming it is dropped rather than run twice', () => {
-    const { transformers } = buildChain([
-      { id: 'saved', name: 'RoundNumbers', options: {} },
-    ]);
-    expect(transformers.filter((t) => t.name === 'RoundNumbers')).toHaveLength(1);
-    expect(transformers.map((t) => t.id)).not.toContain('saved');
+    const { calls } = buildChain([{ id: 'saved', name: 'RoundNumbers', options: {} }]);
+    expect(calls.filter((call) => call.name === 'RoundNumbers')).toHaveLength(1);
+    expect(calls.map((call) => call.id)).not.toContain('saved');
   });
 });

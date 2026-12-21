@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import type { ScopedTransformerViewProps } from "../TransformerViewProps";
-import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
+import type { DeskProps } from "../DeskProps";
+import { type ArpeggioPlacement, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import type { OrnamentSpread } from "espressivo";
 import { ornamentDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
 import { frameIn } from "./spreadFrame";
@@ -22,7 +22,7 @@ import { TemporalSpreadInstruction } from "./TemporalSpreadInstruction";
 import { useTimeMapping } from "../../hooks/useTimeMapping";
 import { useCallSelection } from "../../hooks/CallSelection";
 import { useCallMenu } from "../../components/CallMenu";
-import { isCallOf } from "../../fitting/calls";;
+import { call, isCallOf } from "../../fitting/calls";
 import { useNumberField } from "../../hooks/useNumberField";
 import { SilentOrnaments } from "../SilentOrnaments";
 import { useEditable } from "../../hooks/Editing";
@@ -34,7 +34,7 @@ import { useEditable } from "../../hooks/Editing";
  * Insert writes the selected chord or figure as an `InsertTemporalSpread`, over a date or a
  * group. Rolls and grace figures each have a default of their own.
  */
-export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertTemporalSpread>) => {
+export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
     const editable = useEditable()
 
     /**
@@ -110,7 +110,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
         // [knowledge] Branch on `insert`, not on `currentDate`: "Insert Default" must write the
         // default while a chord is still selected.
         if (insert === 'chord' && currentDate !== undefined) {
-            addTransformer(new InsertTemporalSpread({
+            addCall(call('InsertTemporalSpread', {
                 scope: part,
                 placement,
                 noteOffShiftTolerance: 2,
@@ -118,7 +118,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
             }))
         }
         else {
-            addTransformer(new InsertTemporalSpread({
+            addCall(call('InsertTemporalSpread', {
                 scope: part,
                 placement,
                 noteOffShiftTolerance: 2,
@@ -206,7 +206,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 onClick={() => {
                                     // A figure is written as played, so it has no dialog.
                                     if (selectedFigure !== undefined) {
-                                        addTransformer(new InsertTemporalSpread({ scope: part, group: selectedFigure.group }))
+                                        addCall(call('InsertTemporalSpread', { scope: part, group: selectedFigure.group }))
                                         setCurrentGroup(undefined)
                                     }
                                     else setInsert('chord')
@@ -241,7 +241,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                 label='Insert All'
                                 tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
                                 disabled={defaultFiguresCall !== undefined || !hasFigures}
-                                onClick={() => addTransformer(new InsertTemporalSpread({ scope: part, graces: 'all' }))}
+                                onClick={() => addCall(call('InsertTemporalSpread', { scope: part, graces: 'all' }))}
                             >
                                 Insert All
                             </ToolbarButton>

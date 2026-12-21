@@ -11,7 +11,7 @@ export interface DynamicsPoints {
   velocity: number;
 }
 
-export interface InnerControlPoints {
+interface InnerControlPoints {
   x1: number;
   x2: number;
 }

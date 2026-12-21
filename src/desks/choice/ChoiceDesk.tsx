@@ -2,8 +2,8 @@ import { Clear } from "@mui/icons-material"
 import { Box } from "@mui/material"
 import { useMemo, useState, type MouseEvent } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
-import { MakeChoice } from "../../fitting/transformers/choice/MakeChoice"
+import { DeskProps } from "../DeskProps"
+import { call } from "../../fitting/calls"
 import type { MakeChoiceOptions, NoteChoice, RangeChoice } from "../../fitting/transformers/choice/MakeChoice"
 import { rowId, type AlignedNote, type AlignedPedal } from "../../fitting/alignment"
 import { DeskToolbar } from "../../components/DeskToolbar"
@@ -65,7 +65,7 @@ const BASE_TEXT = 'base text'
  * marked. Each reading, and the base text once every note has one, can be heard. In the viewer
  * nothing is chosen, and a click on a note opens the symbol of the roll that sounds it.
  */
-export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
+export const ChoiceDesk = ({ msm, chosen, addCall }: DeskProps) => {
     const editable = useEditable()
     const { calls, activeEvidence } = useCallSelection()
     const { pristine } = useScoreDocument()
@@ -162,7 +162,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
                 ? { scope: 'global', noteIDs: scope.noteIDs }
                 : { scope: 'global', from: scope.from, to: scope.to }
         }
-        addTransformer(new MakeChoice({ ...where, prefer, aspect } as MakeChoiceOptions))
+        addCall(call('MakeChoice', { ...where, prefer, aspect } as MakeChoiceOptions))
         setChoosing(false)
         setScope(undefined)
     }

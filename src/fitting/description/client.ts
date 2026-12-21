@@ -1,5 +1,6 @@
 /** The describe desk's side of `description.worker.ts`. */
-// [knowledge] Import none of the engine here, so the fitted steps stay out of the page's registry.
+// [knowledge] Import only types of the engine here: it runs in the worker, and the page need not
+// load it.
 import type { Call } from '../../model/Work';
 import type { AlignmentData } from '../fit.worker';
 import type { DescriptionReply, DescriptionRequest } from './description.worker';

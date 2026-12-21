@@ -2,28 +2,11 @@ import { performMsmToData } from 'espressivo';
 import type { PerformanceData, PerformedNote } from 'espressivo';
 import { Alignment } from '../../../src/fitting/alignment';
 import { createMpm, exportMPM, Mpm } from '../../../src/fitting/instructions/index';
-import type { Transformer } from '../../../src/fitting/transformers/Transformer';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
-import {
-  InsertTempo,
-  TranslatePhysicalTimeToTicks,
-} from '../../../src/fitting/transformers/tempo/index';
-import { InsertDynamics } from '../../../src/fitting/transformers/dynamics/index';
-import { InsertRubato } from '../../../src/fitting/transformers/rubato/InsertRubato';
-import {
-  InsertTemporalSpread,
-  InsertDynamicsGradient,
-  StylizeOrnamentation,
-} from '../../../src/fitting/transformers/ornamentation/index';
-
-import {
-  InsertArticulation,
-  type ArticulationProperty,
-} from '../../../src/fitting/transformers/articulation/InsertArticulation';
-import {
-  InsertMetricalAccentuation,
-  MergeMetricalAccentuations,
-} from '../../../src/fitting/transformers/accentuation/index';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/Order';
+import type { ArticulationProperty } from '../../../src/fitting/transformers/articulation/InsertArticulation';
+import { call } from '../../../src/fitting/calls';
+import type { Call } from '../../../src/model/Work';
 import { at } from '../../support/at';
 import { buildScore, COMMON_TIME, PPQ, type ScoreSpec } from './score';
 import { type Truth, truthMpm } from './truth';
@@ -89,6 +72,11 @@ export const EMPTY_MPM =
   '<performance name="empty" pulsesPerQuarter="720">' +
   '<global><header/><dated/></global></performance></mpm>';
 
+/** A call of the chain, with the `xml:id`s it was answerable for when it ran. */
+export interface RanCall extends Call {
+  created: string[];
+}
+
 export interface RoundTripResult {
   score: Alignment;
   scoreXml: string;
@@ -100,7 +88,8 @@ export interface RoundTripResult {
   fittedXml: string;
   refitPerformance: PerformanceData;
   errors: Errors;
-  transformers: Transformer[];
+  /** The chain, in the order it ran. */
+  calls: RanCall[];
   /** How far the truth performance departs from the score rendered under an empty MPM. */
   exercised: Errors;
 }
@@ -122,8 +111,10 @@ export const roundTrip = (spec: Case): RoundTripResult => {
   const performed = withPerformance(buildScore(spec.score), truthPerformance);
 
   const fitted = createMpm();
-  const transformers = chainFor(spec, performed);
-  for (const transformer of transformers) transformer.run(performed, fitted);
+  const calls = chainFor(spec, performed).map((each) => ({
+    ...each,
+    created: runCall(transformerOf(each), each, performed, fitted),
+  }));
 
   const fittedXml = exportMPM(fitted);
   const refitPerformance = performMsmToData({ msm: scoreXml, mpm: fittedXml });
@@ -140,7 +131,7 @@ export const roundTrip = (spec: Case): RoundTripResult => {
     refitPerformance,
     errors: compare(truthPerformance, refitPerformance),
     exercised: compare(truthPerformance, baseline),
-    transformers,
+    calls,
   };
 };
 
@@ -162,9 +153,9 @@ const withPerformance = (score: Alignment, performance: PerformanceData): Alignm
   return score;
 };
 
-/** The transformer chain a case runs, derived mechanically from its truth, never hand-picked. */
-const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
-  const transformers: Transformer[] = [];
+/** The chain a case runs, derived mechanically from its truth, never hand-picked. */
+const chainFor = (spec: Case, msm: Alignment): Call[] => {
+  const calls: Call[] = [];
   const end = msm.lastDate();
 
   // Tempo is stated, not fitted: the truth's map is the substrate the other aspects are
@@ -172,8 +163,8 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   const tempo = spec.truth.tempo;
   if (tempo?.length) {
     tempo.forEach((span, index) =>
-      transformers.push(
-        new InsertTempo({
+      calls.push(
+        call('InsertTempo', {
           scope: 'global',
           from: span.date,
           to: tempo[index + 1]?.date ?? end,
@@ -187,7 +178,7 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   }
 
   if (spec.truth.tempo?.length || spec.truth.rubato?.length || spec.truth.articulation) {
-    transformers.push(new TranslatePhysicalTimeToTicks());
+    calls.push(call('TranslatePhysicalTimeToTicks', {}));
   }
 
   for (const frame of spec.truth.rubato ?? []) {
@@ -196,8 +187,8 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
       ? Math.max(1, Math.ceil((end - frame.date) / frame.frameLength))
       : 1;
     for (let repetition = 0; repetition < repetitions; repetition++) {
-      transformers.push(
-        new InsertRubato({
+      calls.push(
+        call('InsertRubato', {
           scope: 'global',
           date: frame.date + repetition * frame.frameLength,
           length: frame.frameLength,
@@ -209,7 +200,7 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   }
 
   if (spec.truth.ornamentation) {
-    transformers.push(...ornamentationCalls(spec));
+    calls.push(...ornamentationCalls(spec));
   }
 
   if (spec.truth.dynamics?.length) {
@@ -218,8 +209,8 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
       end,
     );
     for (const window of windows) {
-      transformers.push(
-        new InsertDynamics({
+      calls.push(
+        call('InsertDynamics', {
           scope: 'global',
           from: window.from,
           to: window.to,
@@ -230,27 +221,27 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   }
 
   if (spec.truth.accentuation) {
-    transformers.push(...accentuationCalls(spec, end));
+    calls.push(...accentuationCalls(spec, end));
   }
 
   if (spec.truth.articulation) {
-    transformers.push(...articulationCalls(spec, msm));
+    calls.push(...articulationCalls(spec, msm));
   }
 
-  return transformers.sort(compareTransformers);
+  return calls.sort(compareCalls);
 };
 
 /**
  * The ornamentation chain: the families the truth uses, then `StylizeOrnamentation`, which writes
  * the `<ornamentDef>` their references resolve to.
  */
-const ornamentationCalls = (spec: Case): Transformer[] => {
+const ornamentationCalls = (spec: Case): Call[] => {
   const ornamentation = spec.truth.ornamentation!;
-  const calls: Transformer[] = [];
+  const calls: Call[] = [];
 
   if (ornamentation.defs.some((def) => def.dynamicsGradient)) {
     calls.push(
-      new InsertDynamicsGradient({
+      call('InsertDynamicsGradient', {
         scope: 'global',
         crescendo: { from: -1, to: 0 },
         decrescendo: { from: 0, to: -1 },
@@ -261,7 +252,7 @@ const ornamentationCalls = (spec: Case): Transformer[] => {
 
   if (ornamentation.defs.some((def) => def.temporalSpread)) {
     calls.push(
-      new InsertTemporalSpread({
+      call('InsertTemporalSpread', {
         scope: 'global',
         placement: 'estimate',
         durationThreshold: 35,
@@ -271,7 +262,7 @@ const ornamentationCalls = (spec: Case): Transformer[] => {
   }
 
   calls.push(
-    new StylizeOrnamentation({
+    call('StylizeOrnamentation', {
       tickTolerance: 10,
       gradientTolerance: 0.1,
       intensityTolerance: 0.3,
@@ -285,19 +276,19 @@ const ornamentationCalls = (spec: Case): Transformer[] => {
  * One `InsertMetricalAccentuation` per bar, each cell closing on the next bar's downbeat, then the
  * merge.
  */
-const accentuationCalls = (spec: Case, end: number): Transformer[] => {
+const accentuationCalls = (spec: Case, end: number): Call[] => {
   const accentuation = spec.truth.accentuation!;
   const signature = spec.score.timeSignature ?? COMMON_TIME;
   const beatTicks = (4 * PPQ) / signature.denominator;
   const measureTicks = signature.numerator * beatTicks;
 
   const names: string[] = [];
-  const calls: Transformer[] = [];
+  const calls: Call[] = [];
   for (let from = accentuation.date; from + measureTicks <= end; from += measureTicks) {
     const name = `fitted_accentuation_${from}`;
     names.push(name);
     calls.push(
-      new InsertMetricalAccentuation({
+      call('InsertMetricalAccentuation', {
         scope: 'global',
         name,
         from,
@@ -310,7 +301,7 @@ const accentuationCalls = (spec: Case, end: number): Transformer[] => {
 
   if (names.length > 1) {
     calls.push(
-      new MergeMetricalAccentuations({
+      call('MergeMetricalAccentuations', {
         scope: 'global',
         names,
         into: 'fitted_accentuation',
@@ -325,7 +316,7 @@ const accentuationCalls = (spec: Case, end: number): Transformer[] => {
  * One `InsertArticulation` per group of notes that shares an articulation, since one call
  * averages its notes into one `<articulationDef>`.
  */
-const articulationCalls = (spec: Case, msm: Alignment): Transformer[] => {
+const articulationCalls = (spec: Case, msm: Alignment): Call[] => {
   const articulation = spec.truth.articulation!;
   const aspects = new Set<ArticulationProperty>();
   for (const def of articulation.defs) {
@@ -338,7 +329,7 @@ const articulationCalls = (spec: Case, msm: Alignment): Transformer[] => {
 
   if (!pattern?.length) {
     return [
-      new InsertArticulation({
+      call('InsertArticulation', {
         scope: 'global',
         noteIDs: noteIds,
         aspects,
@@ -357,7 +348,7 @@ const articulationCalls = (spec: Case, msm: Alignment): Transformer[] => {
 
   return Array.from(groups.entries()).map(
     ([name, ids]) =>
-      new InsertArticulation({
+      call('InsertArticulation', {
         scope: 'global',
         noteIDs: ids,
         aspects,

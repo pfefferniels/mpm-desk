@@ -6,15 +6,10 @@ import {
   removeInstruction,
   updateInstruction,
 } from '../../instructions/index';
-import {
-  AbstractTransformer,
-  generateId,
-  type ScopedTransformationOptions,
-} from '../Transformer';
-import { InsertRubato } from './InsertRubato';
+import { generateId, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { Alignment } from '../../alignment';
 
-export interface CombineAdjacentRubatoOptions extends ScopedTransformationOptions {
+interface CombineAdjacentRubatoOptions extends ScopedTransformationOptions {
   /** How far two adjacent rubatos' `@intensity` may differ and still merge. */
   intensityTolerance: number;
 
@@ -27,26 +22,14 @@ export interface CombineAdjacentRubatoOptions extends ScopedTransformationOption
  * `<rubato>` with their mean @intensity, @lateStart and @earlyEnd, closed by a neutral `<rubato>`
  * where the run stops.
  */
-export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentRubatoOptions> {
-  readonly name = 'CombineAdjacentRubatos';
-  requires = [InsertRubato];
+export const CombineAdjacentRubatos = transformer({
+  name: 'CombineAdjacentRubatos',
+  requires: ['InsertRubato'],
 
-  constructor(options?: CombineAdjacentRubatoOptions) {
-    super(
-      options || {
-        intensityTolerance: 0.2,
-        compressionTolerance: 0.1,
-        scope: 'global',
-      },
-    );
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const rubatos = getInstructions(mpm, 'rubato', this.options.scope);
+  run(options: CombineAdjacentRubatoOptions, msm: Alignment, mpm: Mpm): void {
+    const rubatos = getInstructions(mpm, 'rubato', options.scope);
     if (rubatos.length <= 1) return;
 
     const lastDate = msm.lastDate();
@@ -75,11 +58,11 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
           current &&
           ((refIntensity < 1 && currentIntensity < 1) ||
             (refIntensity > 1 && currentIntensity > 1)) &&
-          Math.abs(currentIntensity - refIntensity) < this.options.intensityTolerance &&
+          Math.abs(currentIntensity - refIntensity) < options.intensityTolerance &&
           Math.abs((current.lateStart || 0) - (ref.lateStart || 0)) <
-            this.options.compressionTolerance &&
+            options.compressionTolerance &&
           Math.abs((current.earlyEnd || 1) - (ref.earlyEnd || 1)) <
-            this.options.compressionTolerance
+            options.compressionTolerance
         ) {
           const count = (date - ref.date) / frameLength;
 
@@ -106,12 +89,12 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
 
       // [knowledge] Ask the document, not `rubatos`, whether a `<rubato>` already stands at
       // `stoppedAt`: `insertInstruction` appends, and an earlier pass may have written a closer.
-      const alreadyStopped = getInstructions(mpm, 'rubato', this.options.scope).some(
+      const alreadyStopped = getInstructions(mpm, 'rubato', options.scope).some(
         ({ date }) => date === stoppedAt,
       );
 
       if (ref.loop && !alreadyStopped) {
-        insertInstruction(mpm, 'rubato', this.options.scope, {
+        insertInstruction(mpm, 'rubato', options.scope, {
           date: stoppedAt,
           frameLength,
           id: generateId('rubato', stoppedAt, mpm),
@@ -120,5 +103,5 @@ export class CombineAdjacentRubatos extends AbstractTransformer<CombineAdjacentR
 
       next = rubatos.find((r) => r.date > stoppedAt);
     }
-  }
-}
+  },
+});

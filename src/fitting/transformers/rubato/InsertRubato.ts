@@ -1,19 +1,11 @@
 import { insertInstruction, type Mpm, type Fields } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
-import {
-  AbstractTransformer,
-  generateId,
-  idsOf,
-  type ScopedTransformationOptions,
-} from '../Transformer';
+import { generateId, idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { clamp } from '../../utils';
-import { PULSES_PER_QUARTER } from '../../ppq';
 import { determineIntensity } from '../ornamentation/index';
 import { deriveResidual, type Residual } from '../../residual';
 import { head, isNonEmpty, numberAt } from 'espressivo';
 import { type Range, rangeAt } from '../range';
-
-export { calculateRubatoOnDate } from './rubatoMath';
 
 /**
  * Where a chord fell under the tempo, averaged over its notes, or `undefined` when the residual
@@ -35,41 +27,23 @@ export interface InsertRubatoOptions extends ScopedTransformationOptions {
 }
 
 /** Interpolates <rubato> elements. */
-export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
-  readonly name = 'InsertRubato';
+// [knowledge] Must not require `TranslatePhysicalTimeToTicks`, which runs after this.
+export const InsertRubato = transformer({
+  name: 'InsertRubato',
 
-  // [knowledge] Must not require `TranslatePhysicalTimeToTicks`, which runs after this.
-  requires = [];
-
-  constructor(options?: InsertRubatoOptions) {
-    super(
-      options || {
-        scope: 'global',
-        date: 0,
-        length: PULSES_PER_QUARTER,
-      },
-    );
-  }
-
-  range(): Range {
-    return rangeAt(this.options.date, this.options.length);
-  }
+  range: (options: InsertRubatoOptions): Range => rangeAt(options.date, options.length),
 
   /** The chords the frame is fitted to: from its date up to its end, and not the one at it. */
-  override evidence(msm: Alignment): string[] {
-    const { scope, date, length } = this.options;
-    return idsOf(
-      msm.in(scope).notes().filter((note) => note.date >= date && note.date < date + length),
-    );
-  }
+  evidence: ({ scope, date, length }: InsertRubatoOptions, msm: Alignment): string[] =>
+    idsOf(msm.in(scope).notes().filter((note) => note.date >= date && note.date < date + length)),
 
-  protected transform(msm: Alignment, mpm: Mpm): void {
+  run(options: InsertRubatoOptions, msm: Alignment, mpm: Mpm): void {
     // [knowledge] Hold rubato out, so a second call over a looping frame reads the raw positions
     // rather than ones the first call compensated.
     const residual = deriveResidual(msm, mpm, { without: ['rubato'] });
 
-    const frame = { date: this.options.date, length: this.options.length };
-    const chords = [...msm.in(this.options.scope).chords().entries()].filter(
+    const frame = { date: options.date, length: options.length };
+    const chords = [...msm.in(options.scope).chords().entries()].filter(
       ([date]) => date >= frame.date && date < frame.date + frame.length,
     );
 
@@ -90,14 +64,14 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
     // A chord on the frame's first date gives a late start; otherwise there is none.
     const [firstChordDate] = head(chords);
     const startDate =
-      firstChordDate === this.options.date
+      firstChordDate === options.date
         ? numberAt(meanTickDates, 0, 'the chord mean tick dates')
-        : this.options.date;
+        : options.date;
     // 0 is the renderer's default @lateStart, so it is omitted.
     let lateStart: number | undefined = clamp((startDate - frame.date) / frame.length, 0, 0.9);
     if (lateStart === 0) lateStart = undefined;
 
-    const endDate = this.options.date + this.options.length;
+    const endDate = options.date + options.length;
 
     const scaledDates = meanTickDates.map(
       (realDate) => (realDate - startDate) / (endDate - startDate),
@@ -121,6 +95,6 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
       lateStart,
     };
 
-    insertInstruction(mpm, 'rubato', this.options.scope, rubato);
-  }
-}
+    insertInstruction(mpm, 'rubato', options.scope, rubato);
+  },
+});

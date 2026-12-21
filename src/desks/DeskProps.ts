@@ -2,7 +2,7 @@ import type { Alignment } from '../fitting/alignment';
 import type { Mpm } from '../fitting/instructions/index';
 import type { Residual } from '../fitting/residual';
 import type { Scope } from '../fitting/instructions/index';
-import type { Transformer } from '../fitting/transformers/Transformer';
+import type { Call } from '../model/Work';
 import type { TempoSecondaryData } from './tempo/secondary';
 
 export interface SecondaryData {
@@ -49,13 +49,13 @@ export interface ViewProps {
     setSecondary: React.Dispatch<React.SetStateAction<SecondaryData>>;
 }
 
-interface TransformerViewProps<T extends Transformer> extends ViewProps {
-    addTransformer: (transformer: T, override?: boolean) => void;
-}
-
 export type { Scope };
 
-export interface ScopedTransformerViewProps<T extends Transformer>
-    extends TransformerViewProps<T> {
+/** What a desk that makes calls is handed: the fit, the part it works on, and a way to add a call. */
+export interface DeskProps extends ViewProps {
+    /** The part the picker names, which the desk's calls apply to. */
     part: Scope;
+
+    /** Adds `call` to the document; the editor selects it. */
+    addCall: (call: Call) => void;
 }

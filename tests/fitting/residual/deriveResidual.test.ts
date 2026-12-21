@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import {
-  type Mpm,
   createMpm,
   getInstructions,
   insertInstruction,
@@ -138,24 +137,21 @@ describe('deriveResidual, ornamentation', () => {
   /** The two transformers that between them write one `<ornament>` and its definition. */
   const fitArpeggio = (msm: Alignment) => {
     const mpm = createMpm();
-    interface Transformable {
-      transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (
-      new InsertDynamicsGradient({
+    InsertDynamicsGradient.run(
+      {
         scope: 'global',
         crescendo: { from: -1, to: 0 },
         decrescendo: { from: 0, to: -1 },
         sortVelocities: true,
-      }) as unknown as Transformable
-    ).transform(msm, mpm);
-    (
-      new StylizeOrnamentation({
-        tickTolerance: 10,
-        gradientTolerance: 0.1,
-        intensityTolerance: 0.3,
-      }) as unknown as Transformable
-    ).transform(msm, mpm);
+      },
+      msm,
+      mpm,
+    );
+    StylizeOrnamentation.run(
+      { tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 },
+      msm,
+      mpm,
+    );
     return mpm;
   };
 

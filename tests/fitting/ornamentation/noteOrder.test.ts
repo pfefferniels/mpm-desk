@@ -58,27 +58,29 @@ const principal = (id: string, pitch: number, date = 0): ScoreNote => ({
 const chord = (notes: AlignedNote[]) =>
   new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
 
-interface Transformable {
-  transform(msm: Alignment, mpm: Mpm): void;
-}
-const callTransform = (transformer: unknown, msm: Alignment, mpm: Mpm) =>
-  (transformer as Transformable).transform(msm, mpm);
+const gradient = (msm: Alignment, mpm: Mpm) =>
+  InsertDynamicsGradient.run(
+    {
+      scope: 'global',
+      crescendo: { from: -1, to: 0 },
+      decrescendo: { from: 0, to: -1 },
+      sortVelocities: false,
+    },
+    msm,
+    mpm,
+  );
 
-const gradient = () =>
-  new InsertDynamicsGradient({
-    scope: 'global',
-    crescendo: { from: -1, to: 0 },
-    decrescendo: { from: 0, to: -1 },
-    sortVelocities: false,
-  });
-
-const spread = () =>
-  new InsertTemporalSpread({
-    scope: 'global',
-    placement: 'estimate',
-    durationThreshold: 0,
-    noteOffShiftTolerance: 500,
-  });
+const spread = (msm: Alignment, mpm: Mpm) =>
+  InsertTemporalSpread.run(
+    {
+      scope: 'global',
+      placement: 'estimate',
+      durationThreshold: 0,
+      noteOffShiftTolerance: 500,
+    },
+    msm,
+    mpm,
+  );
 
 const orderOf = (mpm: Mpm) => only(getInstructions(mpm, 'ornament', 'global'), 'ornament').noteOrder;
 
@@ -153,22 +155,21 @@ describe('sequenceOf', () => {
 describe('the ornament states the sequence its ramp was measured along', () => {
   test('a gradient with no temporal spread over it still says how the chord rolled', () => {
     const mpm = createMpm();
-    callTransform(gradient(), chord([note('a', 60, 1000, 40), note('b', 67, 1100, 50)]), mpm);
+    gradient(chord([note('a', 60, 1000, 40), note('b', 67, 1100, 50)]), mpm);
 
     expect(orderOf(mpm)).toBe('ascending pitch');
   });
 
   test('a chord rolled from the top says so, rather than being left to default upwards', () => {
     const mpm = createMpm();
-    callTransform(gradient(), chord([note('a', 67, 1000, 50), note('b', 60, 1100, 40)]), mpm);
+    gradient(chord([note('a', 67, 1000, 50), note('b', 60, 1100, 40)]), mpm);
 
     expect(orderOf(mpm)).toBe('descending pitch');
   });
 
   test('a roll that turns is named note by note', () => {
     const mpm = createMpm();
-    callTransform(
-      gradient(),
+    gradient(
       chord([note('a', 60, 1000, 40), note('b', 72, 1100, 45), note('c', 64, 1200, 50)]),
       mpm,
     );
@@ -182,11 +183,11 @@ describe('the ornament states the sequence its ramp was measured along', () => {
 
     const both = createMpm();
     const msm = chord(notes());
-    callTransform(gradient(), msm, both);
-    callTransform(spread(), msm, both);
+    gradient(msm, both);
+    spread(msm, both);
 
     const spreadOnly = createMpm();
-    callTransform(spread(), chord(notes()), spreadOnly);
+    spread(chord(notes()), spreadOnly);
 
     expect(getInstructions(both, 'ornament', 'global')).toHaveLength(1);
     expect(orderOf(both)).toBe(orderOf(spreadOnly));
@@ -205,13 +206,13 @@ describe('the performed ramp follows the roll', () => {
       note('d', 67, 1150, 55),
     ]);
     const mpm = createMpm();
-    callTransform(gradient(), msm, mpm);
-    callTransform(
-      new StylizeOrnamentation({
+    gradient(msm, mpm);
+    StylizeOrnamentation.run(
+      {
         tickTolerance: 10,
         gradientTolerance: 0.1,
         intensityTolerance: 0.3,
-      }),
+      },
       msm,
       mpm,
     );
@@ -255,14 +256,14 @@ describe('a tied principal on the date of a rolled chord', () => {
   test('is left out of the roll, which names the notes it measured', () => {
     const msm = rolled();
     const mpm = createMpm();
-    callTransform(gradient(), msm, mpm);
-    callTransform(spread(), msm, mpm);
-    callTransform(
-      new StylizeOrnamentation({
+    gradient(msm, mpm);
+    spread(msm, mpm);
+    StylizeOrnamentation.run(
+      {
         tickTolerance: 10,
         gradientTolerance: 0.1,
         intensityTolerance: 0.3,
-      }),
+      },
       msm,
       mpm,
     );
@@ -296,8 +297,12 @@ describe('a hand with nothing on the date of a chord rolled in the other', () =>
       { ...note('next', 48, 1500, 45, 720), part: 2 },
     ]);
 
-  const stylize = () =>
-    new StylizeOrnamentation({ tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 });
+  const stylize = (msm: Alignment, mpm: Mpm) =>
+    StylizeOrnamentation.run(
+      { tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 },
+      msm,
+      mpm,
+    );
 
   const onsets = (msm: Alignment, mpm: string) =>
     new Map(
@@ -317,9 +322,9 @@ describe('a hand with nothing on the date of a chord rolled in the other', () =>
   test('the roll names its two notes, and the other hand\'s note stays where it is', () => {
     const msm = hands();
     const mpm = createMpm();
-    callTransform(gradient(), msm, mpm);
-    callTransform(spread(), msm, mpm);
-    callTransform(stylize(), msm, mpm);
+    gradient(msm, mpm);
+    spread(msm, mpm);
+    stylize(msm, mpm);
     expect(orderOf(mpm)).toBe('#a #b');
 
     const xml = exportMPM(mpm);
@@ -342,13 +347,13 @@ describe('a hand with nothing on the date of a chord rolled in the other', () =>
   test('a roll written for one hand keeps its keyword', () => {
     const msm = hands();
     const mpm = createMpm();
-    callTransform(
-      new InsertTemporalSpread({
+    InsertTemporalSpread.run(
+      {
         scope: 0,
         placement: 'estimate',
         durationThreshold: 0,
         noteOffShiftTolerance: 500,
-      }),
+      },
       msm,
       mpm,
     );

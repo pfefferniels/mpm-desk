@@ -9,7 +9,6 @@ import {
   getTempoAt,
   millisecondsAt as millisecondsAtPpq,
   resolveSpan,
-  ticksForConstantTempo as ticksForConstantTempoAtPpq,
   type WithEndDate,
 } from 'espressivo';
 import type { Fields } from '../../instructions/index';
@@ -29,12 +28,6 @@ export const millisecondsAt = (date: number, tempo: ResolvedTempo): number =>
 /** Elapsed milliseconds from the start of `tempo`'s span to `date`, at 720 ppq. */
 export const computeMillisecondsAt = (date: number, tempo: TempoWithEndDate): number =>
   computeMillisecondsAtPpq(date, tempo, PULSES_PER_QUARTER);
-
-/** The tick span a millisecond span covers at a constant tempo, at 720 ppq. */
-export const ticksForConstantTempo = (
-  milliseconds: number,
-  tempo: Pick<Fields<'tempo'>, 'bpm' | 'beatLength'>,
-): number => ticksForConstantTempoAtPpq(milliseconds, tempo, PULSES_PER_QUARTER);
 
 /** The exact inverse of {@link millisecondsAt}, at 720 ppq. */
 export const dateAtMilliseconds = (targetMilliseconds: number, tempo: ResolvedTempo): number =>
@@ -97,7 +90,7 @@ export function fitMeanTempoAt(
  * Computes elapsed milliseconds for a tempo segment of `segLengthBeats` beats, transitioning from
  * `startBpm` to `endBpm` with the given `meanTempoAt` curve shape.
  */
-export function computeElapsedMs(
+function computeElapsedMs(
   startBpm: number,
   endBpm: number,
   meanTempoAt: number,

@@ -6,8 +6,8 @@ import {
   type Call,
   type WorkFile,
 } from '../../src/model/Work';
-import { buildChain, validateChain } from '../../src/fitting/chain';
-import '../../src/fitting/transformers/Order';
+import { buildChain } from '../../src/fitting/chain';
+import { validate } from '../../src/fitting/transformers/Order';
 import { at } from '../support/at';
 
 /** The work file (`src/model/Work.ts`) and the chain built from it (`src/fitting/chain.ts`). */
@@ -237,19 +237,19 @@ describe('the chain built from it', () => {
   test('comes back as the chain it went out as', () => {
     const json = serializeWorkFile(file([choice(), rubato()]));
     const read = parseWorkFile(json);
-    const { transformers, unknown } = buildChain(read.provenance);
+    const { calls, unknown } = buildChain(read.provenance);
 
     expect(unknown).toEqual([]);
     // Three of the five the file never asked for, sorted into reduction order
-    expect(transformers.map((t) => t.name)).toEqual([
+    expect(calls.map((c) => c.name)).toEqual([
       'MakeChoice',
       'InsertRubato',
       'TranslatePhysicalTimeToTicks',
       'InsertMetadata',
       'RoundNumbers',
     ]);
-    expect(at(transformers, 1, 'transformer').id).toBe('call-InsertRubato');
-    expect(at(transformers, 1, 'transformer').options).toEqual({
+    expect(at(calls, 1, 'call').id).toBe('call-InsertRubato');
+    expect(at(calls, 1, 'call').options).toEqual({
       scope: 'global',
       date: 0,
       length: 2880,
@@ -261,20 +261,20 @@ describe('the chain built from it', () => {
       authors: [{ number: 0, text: 'Niels Pfeffer' }],
       comments: [{ text: 'Träumerei' }],
     });
-    const { transformers } = buildChain([metadata, rubato()]);
+    const { calls } = buildChain([metadata, rubato()]);
 
     // Rebuilt, not reused: the call in the chain is not the one the file described.
-    const rebuilt = transformers.filter((t) => t.name === 'InsertMetadata');
+    const rebuilt = calls.filter((c) => c.name === 'InsertMetadata');
     expect(rebuilt).toHaveLength(1);
-    expect(at(rebuilt, 0, 'transformer').id).not.toBe(metadata.id);
-    expect(at(rebuilt, 0, 'transformer').options).toEqual({
+    expect(at(rebuilt, 0, 'call').id).not.toBe(metadata.id);
+    expect(at(rebuilt, 0, 'call').options).toEqual({
       authors: [{ number: 0, text: 'Niels Pfeffer' }],
       comments: [{ text: 'Träumerei' }],
     });
   });
 
   test('reports a call this build cannot run rather than dropping it silently', () => {
-    const { transformers, unknown } = buildChain([
+    const { calls, unknown } = buildChain([
       rubato(),
       call('InsertAsynchrony', {}),
       call('InventASonata', {}),
@@ -282,7 +282,7 @@ describe('the chain built from it', () => {
 
     // A real espressivo fitter this build lacks, and a name that never existed
     expect(unknown.map((c) => c.name)).toEqual(['InsertAsynchrony', 'InventASonata']);
-    expect(transformers.map((t) => t.name)).toEqual([
+    expect(calls.map((c) => c.name)).toEqual([
       'InsertRubato',
       'TranslatePhysicalTimeToTicks',
       'InsertMetadata',
@@ -293,41 +293,41 @@ describe('the chain built from it', () => {
   /** A file naming an injected call gets it once: two would credit one with every ornament. */
   test('substitutes rather than repeats the injected call', () => {
     const name = 'TranslatePhysicalTimeToTicks';
-    const { transformers, unknown } = buildChain([call(name, {}), rubato()]);
+    const { calls, unknown } = buildChain([call(name, {}), rubato()]);
 
     expect(unknown).toEqual([]);
-    expect(transformers.map((t) => t.name)).toEqual([
+    expect(calls.map((c) => c.name)).toEqual([
       'InsertRubato',
       'TranslatePhysicalTimeToTicks',
       'InsertMetadata',
       'RoundNumbers',
     ]);
     // Rebuilt, not reused: it is not in the document at all
-    expect(at(transformers, 1, 'transformer').id).not.toBe(`call-${name}`);
-    expect(at(transformers, 1, 'transformer').options).toEqual({});
+    expect(at(calls, 1, 'call').id).not.toBe(`call-${name}`);
+    expect(at(calls, 1, 'call').options).toEqual({});
   });
 
-  /** Without `TranslatePhysicalTimeToTicks`, `runFit` throws for the three that require it. */
-  test('a chain that never mentions it still satisfies what requires it', () => {
-    const { transformers } = buildChain([
+  /** `TranslatePhysicalTimeToTicks` is injected, so no call needs a file to name it. */
+  test('a chain that never mentions the hinge validates clean', () => {
+    const { calls } = buildChain([
       call('InsertRubato', { scope: 'global', date: 0, length: 2880 }),
       call('InsertPedal', { scope: 'global', date: 0 }),
       call('InsertArticulation', { scope: 'global', date: 0 }),
       call('MakeDefaultArticulation', { scope: 'global' }),
     ]);
 
-    expect(validateChain(transformers)).toEqual([]);
+    expect(validate(calls)).toEqual([]);
   });
 
   /** `AlignSource` is applied to the MEI before conversion, so the fold has nothing to run. */
   test('leaves an AlignSource to the document: neither run, nor reported as unknown', () => {
-    const { transformers, unknown } = buildChain([
+    const { calls, unknown } = buildChain([
       call('AlignSource', { source: 'take-1', midi: 'take-1.mid' }),
       rubato(),
     ]);
 
     expect(unknown).toEqual([]);
-    expect(transformers.map((t) => t.name)).toEqual([
+    expect(calls.map((c) => c.name)).toEqual([
       'InsertRubato',
       'TranslatePhysicalTimeToTicks',
       'InsertMetadata',

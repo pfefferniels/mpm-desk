@@ -4,7 +4,9 @@ import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import type { PerformanceData, PerformedNote } from 'espressivo';
 import { Alignment } from '../../../src/fitting/alignment';
 import { createMpm, exportMPM } from '../../../src/fitting/instructions/index';
-import { buildChain, isDocumentCall, isInjectedCall, validateChain } from '../../../src/fitting/chain';
+import { buildChain, isDocumentCall, isInjectedCall } from '../../../src/fitting/chain';
+import { transformerOf, validate } from '../../../src/fitting/transformers/Order';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
 import { parseWorkFile } from '../../../src/model/Work';
 import { at } from '../../support/at';
 import { deserializeAlignment, parseAlignmentFixture } from './alignmentFixture';
@@ -50,16 +52,16 @@ export interface AlignedRun {
 
 /** Builds a saved chain and runs it as the desk does; throws on a transformer this build lacks. */
 const runChain = (alignment: Alignment, json: string) => {
-  const { transformers, unknown } = buildChain(parseWorkFile(json).provenance);
+  const { calls, unknown } = buildChain(parseWorkFile(json).provenance);
   if (unknown.length)
     throw new Error(`chain names transformers this build has no: ${unknown.map((c) => c.name).join(', ')}`);
 
-  const problems = validateChain(transformers);
+  const problems = validate(calls);
   if (problems.length) throw new Error(problems.map((p) => p.message).join('\n'));
 
   const mpm = createMpm();
-  for (const transformer of transformers) transformer.run(alignment, mpm);
-  return { transformers, mpmXml: exportMPM(mpm) };
+  for (const call of calls) runCall(transformerOf(call), call, alignment, mpm);
+  return { calls, mpmXml: exportMPM(mpm) };
 };
 
 export const runAligned = (): AlignedRun => {
@@ -70,7 +72,7 @@ export const runAligned = (): AlignedRun => {
   const scoreMsm = at(movements, 0, 'movement').msm;
 
   // Its own alignment: the recording has to survive the run unedited to be a target
-  const { mpmXml, transformers } = runChain(fromFixture(), info);
+  const { mpmXml, calls } = runChain(fromFixture(), info);
 
   const rendered = performMsmToData({ msm: scoreMsm, mpm: mpmXml });
   const bare = performMsmToData({ msm: scoreMsm, mpm: EMPTY_MPM });
@@ -93,7 +95,7 @@ export const runAligned = (): AlignedRun => {
     },
     calls: {
       declared: declaredCalls(info),
-      ran: transformers.filter((t) => !isInjectedCall(t.name)).length,
+      ran: calls.filter(({ name }) => !isInjectedCall(name)).length,
     },
   };
 };
@@ -105,12 +107,12 @@ export const runAligned = (): AlignedRun => {
  */
 const recording = (info: string): Alignment => {
   const observed = fromFixture();
-  const { transformers } = buildChain(parseWorkFile(info).provenance);
+  const { calls } = buildChain(parseWorkFile(info).provenance);
   const scratch = createMpm();
 
-  for (const transformer of transformers) {
-    if (['MakeChoice', 'CorrectPedal', 'Modify'].includes(transformer.name)) {
-      transformer.run(observed, scratch);
+  for (const call of calls) {
+    if (['MakeChoice', 'CorrectPedal', 'Modify'].includes(call.name)) {
+      runCall(transformerOf(call), call, observed, scratch);
     }
   }
 

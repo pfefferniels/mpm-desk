@@ -3,7 +3,6 @@ import { createMpm } from '../../../src/fitting/instructions/index';
 import type { AlignedPedal } from '../../../src/fitting/alignment';
 import { InsertPedal } from '../../../src/fitting/transformers/pedal/InsertPedal';
 import { InsertTempo, TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { buildScore, QUARTER } from '../roundtrip/score';
 
@@ -26,31 +25,28 @@ describe('where a pedal call is placed', () => {
         }
         score.pedals = [press('ped0', 0, 1000), press('ped1', 1500, 2500)];
         const mpm = createMpm();
-        const chain = [
-            new InsertTempo({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
-            new TranslatePhysicalTimeToTicks(),
-        ].sort(compareTransformers);
-        for (const transformer of chain) transformer.run(score, mpm);
+        InsertTempo.run({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }, score, mpm);
+        TranslatePhysicalTimeToTicks.run({}, score, mpm);
         return { score, residual: deriveResidual(score, mpm) };
     };
 
     test('a call naming a press spans that press', () => {
         const { score, residual } = placedScore();
 
-        expect(new InsertPedal({ pedal: 'ped1' }).range(score, residual))
+        expect(InsertPedal.range({ pedal: 'ped1' }, score, residual))
             .toEqual({ from: 3 * QUARTER, to: 5 * QUARTER });
     });
 
     test('a call naming no press spans every press', () => {
         const { score, residual } = placedScore();
 
-        expect(new InsertPedal().range(score, residual)).toEqual({ from: 0, to: 5 * QUARTER });
+        expect(InsertPedal.range({}, score, residual)).toEqual({ from: 0, to: 5 * QUARTER });
     });
 
     test('a ramp spans the ramp, hung on the end it names', () => {
         const { score, residual } = placedScore();
-        const ramp = new InsertPedal({ pedal: 'ped0', start: 10, duration: 100, direction: 'up' });
+        const ramp = { pedal: 'ped0', start: 10, duration: 100, direction: 'up' } as const;
 
-        expect(ramp.range(score, residual)).toEqual({ from: 2 * QUARTER + 10, to: 2 * QUARTER + 110 });
+        expect(InsertPedal.range(ramp, score, residual)).toEqual({ from: 2 * QUARTER + 10, to: 2 * QUARTER + 110 });
     });
 });

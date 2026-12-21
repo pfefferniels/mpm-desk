@@ -61,7 +61,7 @@ const renderDesk = (
 ) => {
     const bar = document.createElement('div');
     document.body.appendChild(bar);
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
 
     const { container } = render(
         <EditingContext value={editable}>
@@ -83,7 +83,7 @@ const renderDesk = (
                         performanceXml=''
                         secondary={{}}
                         setSecondary={vi.fn()}
-                        addTransformer={addTransformer}
+                        addCall={addCall}
                     />
                 </DeskToolbarProvider>
             </CallSelectionProvider>
@@ -91,7 +91,7 @@ const renderDesk = (
     );
 
     return {
-        addTransformer,
+        addCall,
         plot: () => container.querySelector('svg'),
         points: () => [...container.querySelectorAll('circle')],
         emptyNote: () => container.querySelector('[data-empty]'),
@@ -174,11 +174,11 @@ describe('the button', () => {
     });
 
     it('commits the tolerances the sliders carry', () => {
-        const { button, addTransformer } = renderDesk(articulate('global', clusterable));
+        const { button, addCall } = renderDesk(articulate('global', clusterable));
 
         button().click();
 
-        expect(addTransformer).toHaveBeenCalledWith(
+        expect(addCall).toHaveBeenCalledWith(
             expect.objectContaining({
                 options: expect.objectContaining({
                     volumeTolerance: 0.05,

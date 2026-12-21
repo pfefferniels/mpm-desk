@@ -7,9 +7,10 @@ import {
     type CorrectPedalOptions,
 } from '../../../src/fitting/transformers/modification/CorrectPedal';
 import { Modify } from '../../../src/fitting/transformers/modification/Modify';
-import { InsertTempo, TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/index';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
 import { buildChain } from '../../../src/fitting/chain';
+import { call } from '../../../src/fitting/calls';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { parseWorkFile, serializeWorkFile, type WorkFile } from '../../../src/model/Work';
 import type { Travel } from '../../../src/performance/pedalTravel';
@@ -65,19 +66,15 @@ const withPresses = () => {
     return msm;
 };
 
-/** Call the protected `transform` method for testing */
-const run = (transformer: CorrectPedal | Modify, msm: Alignment, mpm: Mpm = createMpm()) => {
-    interface Transformable {
-        transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (transformer as unknown as Transformable).transform(msm, mpm);
+const run = (options: CorrectPedalOptions, msm: Alignment, mpm: Mpm = createMpm()): void => {
+    CorrectPedal.run(options, msm, mpm);
 };
 
 describe('redrawing a press', () => {
     test('replaces its line and moves its release to where the line comes down', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), msm);
+        run({ pedal: 'p1', travel: redrawn }, msm);
 
         expect(msm.pedals[0]?.travel).toBe(redrawn);
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1000);
@@ -89,7 +86,7 @@ describe('redrawing a press', () => {
         const msm = new Alignment([note('a')]);
         msm.pedals = [pedal('p1', { source: 'take1' }), pedal('p1', { source: 'take2' })];
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), msm);
+        run({ pedal: 'p1', travel: redrawn }, msm);
 
         expect(msm.pedals.every((p) => p.travel === redrawn)).toBe(true);
     });
@@ -99,7 +96,7 @@ describe('redrawing a press', () => {
         const pristine = withPresses();
         const fitted = pristine.deepClone();
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), fitted);
+        run({ pedal: 'p1', travel: redrawn }, fitted);
 
         expect(pristine.pedals[0]?.travel).toBe(line);
         expect(line).toHaveLength(3);
@@ -109,7 +106,7 @@ describe('redrawing a press', () => {
     test('skips an id nobody has', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'gone', travel: redrawn }), msm);
+        run({ pedal: 'gone', travel: redrawn }, msm);
 
         expect(msm.pedals.map((p) => p.travel)).toEqual([line, line]);
     });
@@ -118,7 +115,7 @@ describe('redrawing a press', () => {
         const msm = withPresses();
         const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        run(new CorrectPedal({ pedal: 'p1', travel: [{ ms: 0, position: 1 }] }), msm);
+        run({ pedal: 'p1', travel: [{ ms: 0, position: 1 }] }, msm);
 
         expect(reported).toHaveBeenCalled();
         expect(msm.pedals[0]?.travel).toBe(line);
@@ -134,7 +131,7 @@ describe('redrawing a press', () => {
             { ms: 2500, position: 0 },
         ];
 
-        run(new CorrectPedal({ pedal: 'p1', travel: retaken }), msm);
+        run({ pedal: 'p1', travel: retaken }, msm);
 
         expect(msm.pedals).toHaveLength(2);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(3500);
@@ -145,7 +142,7 @@ describe('removing a press', () => {
     test('drops it and leaves its neighbour', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'p1', remove: true }), msm);
+        run({ pedal: 'p1', remove: true }, msm);
 
         expect(msm.pedals.map((p) => p['xml:id'])).toEqual(['p2']);
     });
@@ -165,7 +162,7 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const options = added();
 
-        run(new CorrectPedal(options), msm);
+        run(options, msm);
 
         const press = msm.pedals.at(-1);
         expect(press?.['xml:id']).toBe(options.pedal);
@@ -179,7 +176,7 @@ describe('adding a press the roll lacks', () => {
     test('counts it under no take when none is given', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal(added({ source: undefined })), msm);
+        run(added({ source: undefined }), msm);
 
         expect('source' in (msm.pedals.at(-1) ?? {})).toBe(false);
     });
@@ -193,7 +190,7 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        run(new CorrectPedal(added({ pedal: 'p1' })), msm);
+        run(added({ pedal: 'p1' }), msm);
 
         expect(reported).toHaveBeenCalled();
         expect(msm.pedals).toHaveLength(2);
@@ -204,8 +201,8 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const options = added();
 
-        run(new CorrectPedal(options), msm);
-        run(new Modify({ scope: 'global', aspect: 'onset', change: -500, pedalIDs: [options.pedal] }), msm);
+        run(options, msm);
+        Modify.run({ scope: 'global', aspect: 'onset', change: -500, pedalIDs: [options.pedal] }, msm, createMpm());
 
         expect(msm.pedals.at(-1)?.['milliseconds.date']).toBe(6500);
         expect(msm.pedals.at(-1)?.['milliseconds.date.end']).toBe(9500);
@@ -215,21 +212,20 @@ describe('adding a press the roll lacks', () => {
 describe('its place in the chain', () => {
     test('is after the choice and before a displacement, whatever order the file lists them in', () => {
         const options = { pedal: newPressId(), type: 'sustain', onsetMs: 7000, travel: redrawn };
-        const { transformers } = buildChain([
+        const { calls } = buildChain([
             { id: 'modify', name: 'Modify', options: { scope: 'global', aspect: 'onset', change: 1, pedalIDs: [options.pedal] } },
             { id: 'add', name: 'CorrectPedal', options },
             { id: 'choice', name: 'MakeChoice', options: { prefer: 'take1' } },
         ]);
 
-        const corrections = transformers
-            .map((transformer) => transformer.name)
+        const corrections = calls
+            .map(({ name }) => name)
             .filter((name) => ['MakeChoice', 'CorrectPedal', 'Modify'].includes(name));
         expect(corrections).toEqual(['MakeChoice', 'CorrectPedal', 'Modify']);
     });
 
     test('a call survives the work file with its vertices', () => {
-        const call = new CorrectPedal({ pedal: 'p1', travel: redrawn });
-        const work = { provenance: [{ id: call.id, name: call.name, options: call.options }] };
+        const work = { provenance: [call('CorrectPedal', { pedal: 'p1', travel: redrawn })] };
 
         const reopened = parseWorkFile(serializeWorkFile(work as unknown as WorkFile));
 
@@ -250,32 +246,32 @@ describe('where a correction is placed', () => {
         score.pedals = [pedal('ped0', { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, travel: [{ ms: 0, position: 1 }, { ms: 1000, position: 0 }] })];
         const mpm = createMpm();
         const chain = [
-            new InsertTempo({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
-            new TranslatePhysicalTimeToTicks(),
-        ].sort(compareTransformers);
-        for (const transformer of chain) transformer.run(score, mpm);
+            call('InsertTempo', { scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
+            call('TranslatePhysicalTimeToTicks', {}),
+        ].sort(compareCalls);
+        for (const each of chain) runCall(transformerOf(each), each, score, mpm);
         return { score, residual: deriveResidual(score, mpm) };
     };
 
     test('a redraw spans the press it is about', () => {
         const { score, residual } = placedScore();
 
-        expect(new CorrectPedal({ pedal: 'ped0', travel: redrawn }).range(score, residual))
+        expect(CorrectPedal.range({ pedal: 'ped0', travel: redrawn }, score, residual))
             .toEqual({ from: 0, to: 2 * QUARTER });
     });
 
     test('a removal has no press left to be placed by', () => {
         // Placed as the fit places every call: over the recording as the chain left it.
         const { score, residual } = placedScore();
-        const removal = new CorrectPedal({ pedal: 'ped0', remove: true });
+        const removal: CorrectPedalOptions = { pedal: 'ped0', remove: true };
         run(removal, score);
 
-        expect(removal.range(score, residual)).toBeUndefined();
+        expect(CorrectPedal.range(removal, score, residual)).toBeUndefined();
     });
 
     test('there is no place before a base text is chosen, and no error either', () => {
         const { score } = placedScore();
 
-        expect(new CorrectPedal({ pedal: 'ped0', travel: redrawn }).range(score)).toBeUndefined();
+        expect(CorrectPedal.range({ pedal: 'ped0', travel: redrawn }, score)).toBeUndefined();
     });
 });

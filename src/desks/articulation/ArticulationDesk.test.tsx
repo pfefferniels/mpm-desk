@@ -7,6 +7,7 @@ import { asMSM } from '../../fitting/asMSM';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
 import type { CallOutcome } from '../../fitting/fit';
+import type { Call } from '../../model/Work';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { NotesProvider } from '../../hooks/NotesProvider';
 import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
@@ -66,7 +67,7 @@ const renderDesk = (
     // `deriveResidual` refuses readings that still stand; the editor hands the desk null too.
     const residual = score.unchosenNotes() === 0 ? deriveResidual(score, mpm) : null;
 
-    const addTransformer = vi.fn();
+    const addCall = vi.fn<(call: Call) => void>();
     const { unmount } = render(
         <EditingContext value={editable}>
             <ZoomContext
@@ -96,7 +97,7 @@ const renderDesk = (
                                     performanceXml=""
                                     secondary={{}}
                                     setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
+                                    addCall={addCall}
                                 />
                             </DeskToolbarProvider>
                         </CallSelectionProvider>
@@ -107,7 +108,7 @@ const renderDesk = (
     );
 
     return {
-        addTransformer,
+        addCall,
         /** The bars drawn with the unit's outline: the notes a unit in progress holds. */
         inUnit: () => document.querySelectorAll('svg rect[data-date][stroke-width="2"]:not([data-evidence])'),
         /** The bars marked as what a selected call was fitted to. */
@@ -290,7 +291,7 @@ describe('in the viewer', () => {
 
         fireEvent.click(document.querySelector('svg rect[data-date]')!);
         expect(viewer.inUnit()).toHaveLength(0);
-        expect(viewer.addTransformer).not.toHaveBeenCalled();
+        expect(viewer.addCall).not.toHaveBeenCalled();
         viewer.dispose();
     });
 });

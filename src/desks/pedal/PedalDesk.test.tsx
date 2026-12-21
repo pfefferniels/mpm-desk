@@ -122,7 +122,7 @@ const renderDesk = (
 ) => {
     const msm = new Alignment([note('n1', 0), note('n2', 720)])
     msm.pedals = [...pedals]
-    const addTransformer = vi.fn()
+    const addCall = vi.fn<(call: Call) => void>()
     const removeCalls = vi.fn()
 
     // The app bar's second row, which the toolbar is portalled into.
@@ -157,7 +157,7 @@ const renderDesk = (
                             performanceXml=''
                             secondary={{}}
                             setSecondary={vi.fn()}
-                            addTransformer={addTransformer}
+                            addCall={addCall}
                         />
                       </DeskToolbarProvider>
                     </CallSelectionProvider>
@@ -166,7 +166,7 @@ const renderDesk = (
         </EditingContext>,
     )
 
-    return Object.assign(addTransformer, { removeCalls })
+    return Object.assign(addCall, { removeCalls })
 }
 
 /** Everything the plot and its gutter have written, which is one name per row and lane. */
@@ -215,12 +215,12 @@ describe('PedalDesk', () => {
     })
 
     it('writes the line of the press that was clicked, and nothing else', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
+        const addCall = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         fireEvent.click(document.querySelector('[data-press="sustain_0"]')!)
 
-        expect(addTransformer).toHaveBeenCalledOnce()
-        expect(addTransformer.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
+        expect(addCall).toHaveBeenCalledOnce()
+        expect(addCall.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
     })
 
     // A movement lasts until the next one (issue #33).
@@ -240,14 +240,14 @@ describe('PedalDesk', () => {
     })
 
     it('writes nothing on a click in the viewer, where a press is no target', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0)], createMpm(), undefined, {
+        const addCall = renderDesk([pedal('sustain', 0)], createMpm(), undefined, {
             editable: false,
         })
         const press = document.querySelector('[data-press="sustain_0"]')!
 
         fireEvent.click(press)
 
-        expect(addTransformer).not.toHaveBeenCalled()
+        expect(addCall).not.toHaveBeenCalled()
         expect(press).not.toHaveStyle({ cursor: 'pointer' })
     })
 
@@ -293,7 +293,7 @@ describe('PedalDesk, guiding a press', () => {
     })
 
     it('pencils guides into the lane of the press picked, and Apply writes the curve through them', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
+        const addCall = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         guideMode()
         pick('sustain_0')
@@ -303,8 +303,8 @@ describe('PedalDesk, guiding a press', () => {
         expect(drafted()).toEqual([[-100, 0], [100, 1], [600, 1], [800, 0]])
         apply()
 
-        expect(addTransformer).toHaveBeenCalledOnce()
-        expect(addTransformer.mock.calls[0][0].options).toEqual({
+        expect(addCall).toHaveBeenCalledOnce()
+        expect(addCall.mock.calls[0][0].options).toEqual({
             pedal: 'sustain_0',
             guides: new Map([[-100, 0], [100, 1], [600, 1], [800, 0]]),
         })
@@ -328,12 +328,12 @@ describe('PedalDesk, guiding a press', () => {
     })
 
     it('writes nothing on a click in Guide mode, which picks the press', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0)], createMpm())
+        const addCall = renderDesk([pedal('sustain', 0)], createMpm())
 
         guideMode()
         pick('sustain_0')
 
-        expect(addTransformer).not.toHaveBeenCalled()
+        expect(addCall).not.toHaveBeenCalled()
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
     })
 
