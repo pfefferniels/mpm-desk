@@ -2,10 +2,10 @@ import {
   FrameDomain,
   type Mpm,
   NoteOffShift,
-  type OrnamentDraft,
-  type OrnamentOptions,
+  type OrnamentFit,
+  type Fields,
   fillInAt,
-  setOrnamentDraft,
+  setOrnamentFit,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import type { Residual } from '../../residual';
@@ -129,9 +129,9 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
     }
 
     // Each ornament is written in two goes: what MPM lets an `<ornament>` say, and the
-    // `<temporalSpread>` fields that have no place on one and are kept in its draft for
+    // `<temporalSpread>` fields that have no place on one, written into its provisional def for
     // `StylizeOrnamentation` to collect.
-    const ornaments: { options: OrnamentOptions; draft: OrnamentDraft }[] = [];
+    const ornaments: { options: Fields<'ornament'>; fit: OrnamentFit }[] = [];
 
     const score = msm.in(spread.scope);
     const chords = score.chords();
@@ -229,14 +229,10 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
 
       const intensity = determineIntensity(normalizedOnsets);
 
+      const id = generateId('ornament', date, mpm);
       ornaments.push({
-        options: {
-          id: generateId('ornament', date, mpm),
-          date,
-          nameRef: 'neutralArpeggio',
-          noteOrder,
-        },
-        draft: {
+        options: { id, date, nameRef: id, noteOrder },
+        fit: {
           noteOffShift,
           frameStart,
           frameLength,
@@ -258,8 +254,8 @@ export class InsertTemporalSpread extends AbstractTransformer<InsertTemporalSpre
 
     // `fillInAt`, not `insertInstruction`: `InsertDynamicsGradient` may already have written
     // the ornament at this date, and the two describe one element between them.
-    for (const { options, draft } of ornaments) {
-      setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', spread.scope, options), draft);
+    for (const { options, fit } of ornaments) {
+      setOrnamentFit(mpm, fillInAt(mpm, 'ornament', spread.scope, options), fit);
     }
   }
 }

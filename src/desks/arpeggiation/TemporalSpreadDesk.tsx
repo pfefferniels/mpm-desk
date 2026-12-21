@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import type { ScopedTransformerViewProps } from "../TransformerViewProps";
 import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
-import { getDefinition, performedInstructions, type Instruction, type TemporalSpreadOptions } from "../../fitting/instructions/index";
+import type { OrnamentSpread } from "espressivo";
+import { ornamentDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
 import { frameIn } from "./spreadFrame";
 import { onsetSeconds, releaseSeconds } from "../noteTiming";
 import { ChordSpread } from "./ChordSpread";
@@ -125,14 +126,11 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
     // the group that leads to its principal.
     const temporalSpreads = useMemo(
         () => performedInstructions(mpm, 'ornament', part)
-            .map(ornament => {
-                const def = getDefinition(mpm, 'ornamentDef', ornament.nameRef)
-                return {
-                    ...ornament,
-                    def: def?.temporalSpread
-                }
-            })
-            .filter((spread): spread is (Instruction<'ornament'> & { def: TemporalSpreadOptions }) => spread.def !== undefined),
+            .map(ornament => ({
+                ...ornament,
+                def: ornamentDefinition(mpm, ornament.nameRef)?.spread ?? undefined
+            }))
+            .filter((spread): spread is (Instruction<'ornament'> & { def: OrnamentSpread }) => spread.def !== undefined),
         [mpm, part]
     )
 

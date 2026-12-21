@@ -4,7 +4,7 @@ import { runFit } from '../../src/fitting/fit';
 import {
   getInstructions,
   type Mpm,
-  ornamentDraftOf,
+  ornamentFitOf,
 } from '../../src/fitting/instructions/index';
 import type { WorkFile } from '../../src/model/Work';
 import { only } from '../support/at';
@@ -77,7 +77,7 @@ const work: WorkFile = {
 const frameOf = (mpm: Mpm | undefined) => {
   if (mpm === undefined) throw new Error('nothing was kept');
   const ornament = only(getInstructions(mpm, 'ornament', 'global'), 'ornament');
-  return ornamentDraftOf(mpm, ornament);
+  return ornamentFitOf(mpm, ornament);
 };
 
 describe('the document as a call found it', () => {

@@ -6,7 +6,7 @@ import {
   volumeAtDate,
 } from '../../../src/fitting/transformers/dynamics/Approximation';
 import type { DynamicsWithEndDate } from '../../../src/fitting/transformers/dynamics/InsertDynamics';
-import type { InstructionOptions } from '../../../src/fitting/instructions/index';
+import type { Fields } from '../../../src/fitting/instructions/index';
 
 /**
  * A `@transition.to` of **0** is a target, not an absence.
@@ -37,7 +37,7 @@ const fadeToSilence: DynamicsWithEndDate & typeof straightRamp = {
   ...straightRamp,
 };
 
-const pedalFullyUp: InstructionOptions<'movement'> & {
+const pedalFullyUp: Fields<'movement'> & {
   position: Normalized;
   endDate: number;
 } & typeof straightRamp = {

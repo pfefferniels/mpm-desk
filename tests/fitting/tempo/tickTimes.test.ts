@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import {
-  type InstructionOptions,
+  type Fields,
   createMpm,
   insertInstruction,
 } from '../../../src/fitting/instructions/index';
@@ -166,7 +166,7 @@ describe('every recorded event gets a position', () => {
  * `@meanTempoAt` of 0 handed on as `meanTempoAt ? ... : null` becomes a linear ramp again.
  */
 describe('the walk reads an instruction the way the renderer resolves it', () => {
-  const under = (tempo: Partial<InstructionOptions<'tempo'>>) => {
+  const under = (tempo: Partial<Fields<'tempo'>>) => {
     const mpm = createMpm();
     insertInstruction(mpm, 'tempo', 'global', {
       id: 't',

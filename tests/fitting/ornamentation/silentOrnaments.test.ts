@@ -2,19 +2,17 @@ import { describe, expect, test } from 'vitest';
 import { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
-  type InstructionOptions,
+  type Fields,
   Mpm,
   NoteOffShift,
-  type OrnamentDraft,
+  type OrnamentFit,
   type Scope,
   createMpm,
   fillInAt,
-  findInstructionById,
-  setOrnamentDraft,
+  setOrnamentFit,
   silentOrnaments,
 } from '../../../src/fitting/instructions/index';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/index';
-import { only } from '../../support/at';
 
 /**
  * `silentOrnaments` says which ornaments the renderer will pass over, and the claim it makes is
@@ -42,15 +40,15 @@ const stylize = (mpm: Mpm) =>
     mpm,
   );
 
-/** An `<ornament>` as the fitters leave one: the placeholder reference, the values kept as its draft. */
+/** An `<ornament>` with what the fitters measured for it, in a provisional def no style reaches. */
 const insertOrnament = (
   mpm: Mpm,
   scope: Scope,
-  options: InstructionOptions<'ornament'>,
-  draft: OrnamentDraft,
+  options: Fields<'ornament'>,
+  fit: OrnamentFit,
 ) => {
   const ornament = fillInAt(mpm, 'ornament', scope, options);
-  setOrnamentDraft(mpm, ornament, draft);
+  setOrnamentFit(mpm, ornament, fit);
   return ornament;
 };
 
@@ -62,7 +60,7 @@ const roll = {
   noteOffShift: NoteOffShift.False,
   transitionFrom: -1,
   transitionTo: 0,
-} satisfies OrnamentDraft;
+} satisfies OrnamentFit;
 
 const ids = (mpm: Mpm, scope?: Scope) => silentOrnaments(mpm, scope).map((o) => o.id);
 
@@ -71,28 +69,12 @@ describe('the ornaments the renderer passes over', () => {
     const mpm = createMpm();
     insertOrnament(mpm, 'global', { id: 'roll', date: 0, nameRef: 'neutralArpeggio' }, roll);
 
-    // `neutralArpeggio` is what both fitters write, and no definition ever carries it.
+    // `neutralArpeggio` names no definition.
     expect(ids(mpm)).toEqual(['roll']);
 
     stylize(mpm);
 
     expect(silentOrnaments(mpm)).toHaveLength(0);
-  });
-
-  test('an ornament whose frame did not survive translation stays silent after a run', () => {
-    const mpm = createMpm();
-    insertOrnament(mpm, 'global', { id: 'roll', date: 0, nameRef: 'neutralArpeggio' }, roll);
-    insertOrnament(mpm, 'global', { id: 'unusable', date: 1440, nameRef: 'neutralArpeggio' }, roll);
-    // No transformer writes a `NaN` frame; a file some earlier version saved does. See the
-    // note on `spoilFrame` in `StylizeOrnamentation.test.ts` — that ornament is given no
-    // definition, so it keeps the placeholder and remains unheard.
-    const unusable = findInstructionById(mpm, 'unusable');
-    if (!unusable) throw new Error('no ornament #unusable to spoil');
-    setOrnamentDraft(mpm, unusable, { frameStart: NaN, frameLength: NaN });
-
-    stylize(mpm);
-
-    expect(only(silentOrnaments(mpm), 'silent ornament').id).toBe('unusable');
   });
 
   test('a scope is answered for on its own', () => {

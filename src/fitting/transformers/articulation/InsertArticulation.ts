@@ -1,5 +1,5 @@
 import {
-  type ArticulationDefOptions,
+  type DefOf,
   ensureDefaultStyle,
   insertDefinition,
   insertInstruction,
@@ -44,7 +44,7 @@ const isArticulationProperty = (key: string): key is ArticulationProperty =>
 export const makeArticulationDef = (
   name: string,
   modifiers: ArticulationModifiers,
-): ArticulationDefOptions => {
+): DefOf<'articulationDef'> => {
   // The value is read back off `modifiers` rather than taken from the entry: `Object.entries`
   // types an optional property as present, and a caller that states a modifier as `undefined` —
   // which is how a `MeasuredArticulation` says "not measured" — would state it as absent here

@@ -7,7 +7,7 @@ import {
   exportMPM,
   getInstructions,
   insertInstruction,
-  ornamentDraftOf,
+  ornamentFitOf,
 } from '../../../src/fitting/instructions/index';
 import {
   InsertDynamicsGradient,
@@ -78,13 +78,13 @@ const callTransform = (transformer: InsertDynamicsGradient | StylizeOrnamentatio
 };
 
 /**
- * The ramp the transformer fitted, read off the draft it kept for the ornament.
+ * The ramp the transformer fitted, read off the provisional def it wrote for the ornament.
  *
  * The two ends are `<dynamicsGradient>` fields, not `<ornament>` attributes, so they are not part
- * of the instruction and are read through the draft rather than off the options record.
+ * of the instruction and are read through the provisional def rather than off the options record.
  */
 const gradientOf = (mpm: Mpm, index: number) =>
-  ornamentDraftOf(mpm, at(getInstructions(mpm, 'ornament', 'global'), index, 'ornament'));
+  ornamentFitOf(mpm, at(getInstructions(mpm, 'ornament', 'global'), index, 'ornament'));
 
 test('it fits a rising chord to the crescendo gradient and flattens the velocities', () => {
   const msm = msmFixture();
@@ -243,8 +243,8 @@ describe('gradientThrough', () => {
  * straight line a `<dynamicsGradient>` draws. The recording is left flattened at that standard,
  * which is what a dynamics instruction then has to say.
  *
- * `StylizeOrnamentation` has to run: the ramp is kept as the ornament's draft until it has an
- * `<ornamentDef>` to live on, and an ornament naming `neutralArpeggio` is one the renderer skips.
+ * `StylizeOrnamentation` has to run: the ramp sits in the ornament's provisional def, which no
+ * style switch reaches until that call defines the ornament for good.
  */
 describe('the performed ramp meets the recorded ends', () => {
   const stylize = () =>

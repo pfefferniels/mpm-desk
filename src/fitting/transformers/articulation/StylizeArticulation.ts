@@ -1,6 +1,5 @@
 import {
-  type ArticulationDefOptions,
-  type ArticulationModifierOptions,
+  type DefOf,
   ensureDefaultStyle,
   getDefinition,
   getDefinitions,
@@ -29,22 +28,6 @@ interface StylizeArticulationOptions extends TransformationOptions {
   volumeTolerance: number;
   relativeDurationTolerance: number;
 }
-
-/**
- * What an `<articulationDef>` *states* about one modifier, or `undefined` where it states
- * nothing.
- *
- * Not what the renderer will do: a def that mentions no duration renders at a relative duration
- * of 1.0. Silence is exactly the distinction this transformer turns on — an articulation whose
- * def states no relative pair has no position in the clustering space, and one whose def states
- * an absolute attribute is no candidate for a shared def at all, since the defs written here
- * carry only the relative two. The options read back say what the document says, absence
- * included.
- */
-const statedNumber = (
-  def: ArticulationDefOptions | null,
-  modifier: keyof ArticulationModifierOptions,
-): number | undefined => def?.[modifier];
 
 /**
  * What an `<articulation>` articulates once the definition it points at has had its say.
@@ -98,15 +81,17 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
    * never lost, only moved one reference away, which is where they are read from now.
    */
   private effectiveOf(articulation: Articulation, mpm: Mpm): EffectiveArticulation {
+    // What the def *states*, absence included: one that states no relative pair has no
+    // position in the clustering space, and one stating an absolute attribute is no candidate
+    // for a shared def, since the defs written here carry only the relative two.
     const def = getDefinition(mpm, 'articulationDef', articulation.nameRef);
 
     return {
-      relativeDuration: articulation.relativeDuration ?? statedNumber(def, 'relativeDuration'),
-      relativeVelocity: articulation.relativeVelocity ?? statedNumber(def, 'relativeVelocity'),
+      relativeDuration: articulation.relativeDuration ?? def?.relativeDuration,
+      relativeVelocity: articulation.relativeVelocity ?? def?.relativeVelocity,
       absolute:
-        (articulation.absoluteDuration ?? statedNumber(def, 'absoluteDuration')) !== undefined ||
-        (articulation.absoluteDurationChange ?? statedNumber(def, 'absoluteDurationChange')) !==
-          undefined,
+        (articulation.absoluteDuration ?? def?.absoluteDuration) !== undefined ||
+        (articulation.absoluteDurationChange ?? def?.absoluteDurationChange) !== undefined,
     };
   }
 
@@ -294,8 +279,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         .filter(([label]) => label !== '-1')
         .map(([label, cluster = []]) => [label, cluster]);
 
-      const defs = new Map<string, ArticulationDefOptions>(
-        clusters.map(([label, cluster]): [string, ArticulationDefOptions] => {
+      const defs = new Map<string, DefOf<'articulationDef'>>(
+        clusters.map(([label, cluster]): [string, DefOf<'articulationDef'>] => {
           // every point in a labelled cluster came through `placed`, so it carries the two
           // coordinates `generateClusters` measured; the unplaced ones stay at label -1 and
           // were filtered out above.

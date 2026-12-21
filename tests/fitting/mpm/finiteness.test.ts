@@ -107,7 +107,7 @@ describe('a non-finite number never survives a transformer', () => {
     // Not about finiteness, but the same guard and the same moment: one without an id
     // cannot be named in a call's `elements`, so the call that wrote it goes unattributed and
     // the editor cannot select it from the plot.
-    expect(() => run(new WritesTempo(60), createMpm())).toThrow(/^WritesTempo wrote .*no xml:id/);
+    expect(() => run(new WritesTempo(60), createMpm())).toThrow(/^WritesTempo wrote <tempo> has no @xml:id/);
   });
 });
 

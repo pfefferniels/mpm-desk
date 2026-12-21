@@ -2,18 +2,16 @@ import { describe, expect, test } from 'vitest';
 import { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
-  type InstructionOptions,
+  type Fields,
   Mpm,
   NoteOffShift,
-  type OrnamentDraft,
+  type OrnamentFit,
   createMpm,
   exportMPM,
   fillInAt,
-  findInstructionById,
   getDefinitions,
   getInstructions,
-  ornamentDraftOf,
-  setOrnamentDraft,
+  setOrnamentFit,
 } from '../../../src/fitting/instructions/index';
 import {
   InsertDynamicsGradient,
@@ -22,7 +20,7 @@ import {
   TranslatePhysicalTimeToTicks,
 } from '../../../src/fitting/transformers/index';
 import { validate } from '../../../src/fitting/transformers/Order';
-import { at, only } from '../../support/at';
+import { only } from '../../support/at';
 
 /**
  * `StylizeOrnamentation` moves the def fields an ornament was fitted with into an
@@ -62,17 +60,17 @@ const ornaments = (mpm: Mpm) => getInstructions(mpm, 'ornament', 'global');
  *
  * What MPM lets the instruction say goes through `fillInAt`, which is what the fitters
  * themselves write through; the frame, the ramp and the intensity are `<ornamentDef>` fields with
- * no place on an `<ornament>`, so they are kept in the ornament's draft for `StylizeOrnamentation`
- * to collect. Both halves are the fixture, and a test that stated only the first would describe
- * an ornament nothing had fitted.
+ * no place on an `<ornament>`, so they are kept in the ornament's provisional def for
+ * `StylizeOrnamentation` to collect. Both halves are the fixture, and a test that stated only
+ * the first would describe an ornament nothing had fitted.
  */
 const insertOrnament = (
   mpm: Mpm,
-  options: InstructionOptions<'ornament'>,
-  draft: OrnamentDraft,
+  options: Fields<'ornament'>,
+  fit: OrnamentFit,
 ) => {
   const ornament = fillInAt(mpm, 'ornament', 'global', options);
-  setOrnamentDraft(mpm, ornament, draft);
+  setOrnamentFit(mpm, ornament, fit);
   return ornament;
 };
 
@@ -82,57 +80,7 @@ const writtenSpread = (mpm: Mpm) => {
   return only([...document.getElementsByTagName('temporalSpread')], 'temporalSpread');
 };
 
-/**
- * Give an ornament already in the document a frame of literal `NaN`.
- *
- * No transformer can produce one: the document refuses a non-finite number at the write, and
- * `AbstractTransformer.run` names the transformer that tried, so nothing an ornament *says*
- * survives as NaN. Its draft can, the draft being no part of the document, so the write never
- * looks at it. That is where issue #28's corpus
- * ornaments came from, which makes parking `NaN` the faithful fixture rather than a workaround.
- *
- * The branch under test is `StylizeOrnamentation`'s "frame present but not a number", which it
- * treats differently from "no frame at all", so both figures have to be there and have to be NaN.
- * The check below stops a fixture that quietly stopped writing a frame from moving these tests
- * onto the ramp-only path.
- */
-const spoilFrame = (mpm: Mpm, id: string) => {
-  const instruction = findInstructionById(mpm, id);
-  if (!instruction) throw new Error(`no ornament #${id} to spoil`);
-
-  const fitted = ornamentDraftOf(mpm, instruction);
-  if (fitted.frameStart === undefined || fitted.frameLength === undefined) {
-    throw new Error(`ornament #${id} has no frame to spoil`);
-  }
-  setOrnamentDraft(mpm, instruction, { frameStart: NaN, frameLength: NaN });
-};
-
 describe('an ornament and its definition do not come apart (#28)', () => {
-  test('an unusable frame leaves the ornament untouched rather than half-processed', () => {
-    const mpm = createMpm();
-    insertOrnament(
-      mpm,
-      { id: 'orn_broken', date: 0, nameRef: 'neutralArpeggio', scale: 25 },
-      {
-        frameStart: -360,
-        frameLength: 720,
-        frameDomain: FrameDomain.Ticks,
-        transitionFrom: -1,
-        transitionTo: 0,
-      },
-    );
-    spoilFrame(mpm, 'orn_broken');
-
-    run(mpm);
-
-    // No definition, so no reference to it — and the fit it arrived with is still there to
-    // be read. Stripping those while writing no definition is what left the real corpus
-    // with three unresolvable @name.ref in one run.
-    expect(defNames(mpm)).toHaveLength(0);
-    expect(ornamentDraftOf(mpm, at(ornaments(mpm), 0, 'ornament')).transitionFrom).toBe(-1);
-    expect(ornamentDraftOf(mpm, at(ornaments(mpm), 0, 'ornament')).transitionTo).toBe(0);
-  });
-
   test('an ornament with a ramp and no roll still gets a definition', () => {
     const mpm = createMpm();
     for (const date of [0, 1440]) {
@@ -146,14 +94,13 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     run(mpm);
 
     // `InsertDynamicsGradient` fits exactly this shape. Clustering keys on the frame, so
-    // these used to fall out of it and keep pointing at `neutralArpeggio`, a name no
-    // definition carries.
+    // these used to fall out of it and keep pointing at a name no definition carried.
     const defs = getDefinitions(mpm, 'ornamentDef', 'global');
     expect(defs).toHaveLength(1);
-    expect(only(defs, 'ornamentDef').dynamicsGradient).toBeDefined();
-    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionFrom).toBeCloseTo(-1, 10);
-    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionTo).toBeCloseTo(0, 10);
-    expect(only(defs, 'ornamentDef').temporalSpread).toBeUndefined();
+    expect(only(defs, 'ornamentDef').dynamicsGradients).toHaveLength(1);
+    expect(only(defs, 'ornamentDef').dynamicsGradients?.[0]?.transitionFrom).toBeCloseTo(-1, 10);
+    expect(only(defs, 'ornamentDef').dynamicsGradients?.[0]?.transitionTo).toBeCloseTo(0, 10);
+    expect(only(defs, 'ornamentDef').temporalSpreads).toBeUndefined();
 
     for (const ornament of ornaments(mpm)) {
       expect(ornament.nameRef).toBe(only(defs, 'ornamentDef').name);
@@ -162,7 +109,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
 
   test('every @name.ref a run writes resolves to a definition it wrote', () => {
     const mpm = createMpm();
-    // A mixture: two rolls that cluster, one ramp-only, and one that cannot be used.
+    // A mixture: two rolls that cluster, and one ramp-only.
     for (const date of [0, 1440]) {
       insertOrnament(
         mpm,
@@ -183,23 +130,12 @@ describe('an ornament and its definition do not come apart (#28)', () => {
       { id: 'ramp_only', date: 2880, nameRef: 'neutralArpeggio', scale: 12 },
       { transitionFrom: 0, transitionTo: -1 },
     );
-    insertOrnament(
-      mpm,
-      { id: 'unusable', date: 4320, nameRef: 'neutralArpeggio' },
-      { frameStart: -360, frameLength: 720, frameDomain: FrameDomain.Ticks },
-    );
-    spoilFrame(mpm, 'unusable');
 
     run(mpm);
 
     const written = new Set(defNames(mpm));
     for (const ornament of ornaments(mpm)) {
       const reference = ornament.nameRef;
-      if (reference === 'neutralArpeggio') {
-        // Only the one that got no definition may still carry the fitter's placeholder.
-        expect(ornament.id).toBe('unusable');
-        continue;
-      }
       expect(written.has(reference), `${ornament.id} names ${reference}`).toBe(true);
     }
   });
@@ -225,8 +161,8 @@ describe('an ornament and its definition do not come apart (#28)', () => {
 
     const defs = getDefinitions(mpm, 'ornamentDef', 'global');
     expect(defs).toHaveLength(1);
-    expect(only(defs, 'ornamentDef').dynamicsGradient).toBeDefined();
-    expect(only(defs, 'ornamentDef').dynamicsGradient!.transitionTo).toBe(0);
+    expect(only(defs, 'ornamentDef').dynamicsGradients).toHaveLength(1);
+    expect(only(defs, 'ornamentDef').dynamicsGradients?.[0]?.transitionTo).toBe(0);
   });
 });
 
@@ -301,10 +237,10 @@ describe('the styles it previews', () => {
 });
 
 /**
- * Two fitters park a draft for this to collect, one of them for a roll and for a grace figure,
- * and any one of the three is enough to stylize. It used to `require` both fitters by name,
- * which asks for both: a chain could not stylize its rolls, or its grace figures, without also
- * fitting a gradient.
+ * Two fitters write a provisional def for this to collect, one of them for a roll and for a
+ * grace figure, and any one of the three is enough to stylize. It used to `require` both fitters
+ * by name, which asks for both: a chain could not stylize its rolls, or its grace figures,
+ * without also fitting a gradient.
  */
 describe('what a chain needs before it can stylize', () => {
   test.each([

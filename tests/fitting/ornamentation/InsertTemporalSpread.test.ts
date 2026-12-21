@@ -5,7 +5,7 @@ import {
   Mpm,
   createMpm,
   getInstructions,
-  ornamentDraftOf,
+  ornamentFitOf,
 } from '../../../src/fitting/instructions/index';
 import { InsertTemporalSpread } from '../../../src/fitting/transformers/index';
 import { at, only } from '../../support/at';
@@ -77,10 +77,10 @@ test('it describes the roll as an <ornament> in milliseconds around the estimate
   expect(arpeggios).toHaveLength(1);
   expect(only(arpeggios, 'ornament').noteOrder).toEqual('ascending pitch');
 
-  // The frame belongs on the `<temporalSpread>` of a def that does not exist yet, so it is
-  // kept as the ornament's draft rather than said by the instruction. `StylizeOrnamentation` is
-  // what eventually moves it.
-  const frame = ornamentDraftOf(mpm, only(arpeggios, 'ornament'));
+  // The frame belongs on the `<temporalSpread>` of a def, so it is in the ornament's provisional
+  // def rather than said by the instruction. `StylizeOrnamentation` is what eventually moves it
+  // into a shared one.
+  const frame = ornamentFitOf(mpm, only(arpeggios, 'ornament'));
   expect(frame.frameStart).toEqual(-500);
   expect(frame.frameLength).toEqual(1000);
   expect(frame.frameDomain).toEqual(FrameDomain.Milliseconds);

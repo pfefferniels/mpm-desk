@@ -1,10 +1,9 @@
 /**
  * Writing instructions: each write replaces the cell's document with a new one.
  *
- * espressivo's authoring refuses what a document must not say — an instruction with no
- * `@xml:id`, a number that is NaN or infinite — at the write, so a transformer that computes one
- * stops right there, with the element and the attribute named, rather than several steps later
- * in a renderer. The two refusals are explained here in the words a transformer's author needs.
+ * espressivo's authoring refuses what a document must not say — an `xml:id` another element has,
+ * a number that is NaN or infinite — at the write, so a transformer that computes one stops right
+ * there, with the element and the attribute named, rather than several steps later in a renderer.
  */
 import {
   findInstruction,
@@ -16,8 +15,8 @@ import {
   type InstructionRecord,
   type Result,
 } from 'espressivo';
-import { dateOfNode, fromRecord, keyOfNode, patchRecord, toRecord } from './convert';
-import { datedEntriesOf } from './read';
+import { datedEntriesOf, instructionOf } from './read';
+import { dateOfNode, keyOfNode, nodeOf, patched, plain } from './record';
 import {
   AuthoringError,
   describeFault,
@@ -26,13 +25,7 @@ import {
   type Mpm,
   placeOf,
 } from './scope';
-import {
-  type Instruction,
-  type InstructionOptions,
-  type InstructionType,
-  mapNames,
-  type Scope,
-} from './types';
+import { type Fields, type Instruction, type InstructionType, mapNames, type Scope } from './types';
 
 /** The first number in a node, at any depth, that is NaN or infinite, as it would be spelled. */
 const nonFiniteIn = (node: unknown): string | undefined => {
@@ -47,18 +40,8 @@ const nonFiniteIn = (node: unknown): string | undefined => {
 
 /** The node a write was refused over, described for the transformer that wrote it. */
 const explain = (fault: AuthoringFault, node: InstructionRecord): string => {
-  const date = dateOfNode(node);
-  if (fault.kind === 'missingAttribute' && fault.attribute === 'xml:id') {
-    return (
-      `<${fault.element}> at ${String(date)} with no xml:id: one without an id cannot be ` +
-      'attributed to the transformer that wrote it. Pass `id` in the options.'
-    );
-  }
   if (fault.kind === 'idTaken') {
     return `<${node.kind}> with the xml:id "${fault.id}", which another element of the document has`;
-  }
-  if (fault.kind === 'missingAttribute') {
-    return `<${fault.element}> with no @${fault.attribute}`;
   }
   if (fault.kind === 'nonFiniteNumber') {
     return (
@@ -77,41 +60,39 @@ const written = <T>(result: Result<T, AuthoringFault>, node: InstructionRecord):
 };
 
 /** The node a key names, or an {@link AuthoringError}. */
-const nodeOf = (mpm: Mpm, key: InstructionKey): InstructionRecord => {
+const nodeAt = (mpm: Mpm, key: InstructionKey): InstructionRecord => {
   const found = findInstruction(mpm.record, key);
   if (!found.ok) throw new AuthoringError(found.error);
   return found.value.instruction;
 };
 
-/** The snapshot of the instruction a key names, as it now reads. */
+/** The instruction a key names, as it now reads. */
 const readBack = <K extends InstructionType>(
   mpm: Mpm,
-  type: K,
+  kind: K,
   scope: Scope,
   key: InstructionKey,
 ): Instruction<K> => {
-  const node = nodeOf(mpm, key);
-  const options = fromRecord(type, node, dateOfNode(node) ?? NaN);
-  if (options === null) {
-    throw new Error(`the <${type}> just written does not read back as one: ${String(key)}`);
-  }
-  return { ...options, type, key, scope } as Instruction<K>;
+  const node = nodeAt(mpm, key);
+  const found = instructionOf(kind, { node, date: dateOfNode(node) ?? NaN }, scope);
+  if (!found) throw new Error(`the <${kind}> just written does not read back as one: ${String(key)}`);
+  return found as Instruction<K>;
 };
 
 /**
- * Put a node into the map of an instruction type, creating the part, the `<dated>` and the map
+ * Put a node into the map of an instruction kind, creating the part, the `<dated>` and the map
  * where they are not there yet. A `<style>` switch goes before everything at its date, an
  * instruction after.
  */
 export const insertNode = (
   mpm: Mpm,
-  type: InstructionType,
+  kind: InstructionType,
   scope: Scope,
   node: InstructionRecord,
 ): void => {
   ensurePerformance(mpm);
   mpm.record = written(
-    insertInstructionOf(mpm.record, placeOf(scope, true), mapNames[type], node),
+    insertInstructionOf(mpm.record, placeOf(scope, true), mapNames[kind], node),
     node,
   );
 };
@@ -124,26 +105,25 @@ export const replaceNode = (mpm: Mpm, node: InstructionRecord, next: Instruction
 };
 
 /**
- * Add an instruction to its map in a scope, after every instruction at its date or before.
+ * Add an instruction to its map in a scope, after every instruction at its date or before. It
+ * needs an `id`: one without cannot be attributed to the transformer that wrote it, and the
+ * document refuses it.
  *
- * @returns the instruction as it now reads, which is as given but for what the document clamps
- * or spells by absence
+ * @returns the instruction as it now reads
  */
 export const insertInstruction = <K extends InstructionType>(
   mpm: Mpm,
-  type: K,
+  kind: K,
   scope: Scope,
-  options: InstructionOptions<K>,
+  fields: Fields<K>,
 ): Instruction<K> => {
-  const node = toRecord(type, options);
-  insertNode(mpm, type, scope, node);
-  // Inserted, so it has an id.
-  return readBack(mpm, type, scope, options.id ?? '');
+  insertNode(mpm, kind, scope, nodeOf(kind, fields));
+  return readBack(mpm, kind, scope, fields.id ?? '');
 };
 
-/** What names an instruction: a snapshot of it. */
+/** What names an instruction: one a query found. */
 interface InstructionRef<K extends InstructionType> {
-  readonly type: K;
+  readonly kind: K;
   readonly key: InstructionKey;
   readonly scope: Scope;
 }
@@ -158,34 +138,19 @@ interface InstructionRef<K extends InstructionType> {
 export const updateInstruction = <K extends InstructionType>(
   mpm: Mpm,
   instruction: InstructionRef<K>,
-  patch: Partial<InstructionOptions<K>>,
+  patch: Partial<Fields<K>>,
 ): Instruction<K> => {
-  const node = nodeOf(mpm, instruction.key);
-  const next = patchRecord<K>(node, patch);
+  const node = nodeAt(mpm, instruction.key);
+  const next = patched(node, patch);
   mpm.record = written(replaceInstruction(mpm.record, instruction.key, next), next);
-
-  // An instruction keeps the ref it was read with, and is named by its id where it has one.
-  const key = next.id ?? node.ref ?? instruction.key;
-  const draft = mpm.drafts.get(instruction.key);
-  if (key !== instruction.key && draft !== undefined) {
-    const drafts = new Map(mpm.drafts);
-    drafts.delete(instruction.key);
-    drafts.set(key, draft);
-    mpm.drafts = drafts;
-  }
-  return readBack(mpm, instruction.type, instruction.scope, key);
+  return readBack(mpm, instruction.kind, instruction.scope, next.id ?? node.ref ?? instruction.key);
 };
 
-/** Remove the instruction this snapshot stands for, wherever in the document it is. */
+/** Remove the instruction a query found, wherever in the document it is. */
 export const removeInstruction = (mpm: Mpm, instruction: { readonly key: InstructionKey }): void => {
-  const found = removeInstructionOf(mpm.record, instruction.key);
-  if (!found.ok) throw new AuthoringError(found.error);
-  mpm.record = found.value;
-  if (mpm.drafts.has(instruction.key)) {
-    const drafts = new Map(mpm.drafts);
-    drafts.delete(instruction.key);
-    mpm.drafts = drafts;
-  }
+  const removed = removeInstructionOf(mpm.record, instruction.key);
+  if (!removed.ok) throw new AuthoringError(removed.error);
+  mpm.record = removed.value;
 };
 
 /**
@@ -212,32 +177,26 @@ export const removeInstruction = (mpm: Mpm, instruction: { readonly key: Instruc
  */
 export const fillInAt = <K extends InstructionType>(
   mpm: Mpm,
-  type: K,
+  kind: K,
   scope: Scope,
-  options: InstructionOptions<K> & { readonly noteid?: string },
+  fields: Fields<K> & { readonly noteid?: string },
 ): Instruction<K> => {
-  const map = mapOf(mpm, type, scope);
+  const map = mapOf(mpm, kind, scope);
   const existing = map
     ? datedEntriesOf(map).find(
         ({ node, date }) =>
-          // The kind, so a `<style>` switch sharing the date is not filled in.
-          node.kind === type &&
-          date === options.date &&
-          ('noteid' in node ? (node.noteid ?? undefined) : undefined) === options.noteid,
+          node.kind === kind &&
+          date === fields.date &&
+          ('noteid' in node ? (node.noteid ?? undefined) : undefined) === fields.noteid,
       )
     : undefined;
-  if (!existing) return insertInstruction(mpm, type, scope, options);
+  if (!existing) return insertInstruction(mpm, kind, scope, fields);
 
-  const current = fromRecord(type, existing.node, existing.date) as Record<string, unknown> | null;
-  const patch: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(options)) {
-    // `!== undefined`, not truthiness: a field the earlier transformer deliberately set to
-    // `0` is set, and `0` is not exotic here — a diminuendo al niente is a `<dynamics>` whose
-    // `volume` is exactly that, and the next segment's fit lands on it (issue #46).
-    if (current?.[key] !== undefined) continue;
-    patch[key] = value;
-  }
   const key = keyOfNode(existing.node);
-  if (key === null) throw new Error(`a <${type}> with neither an xml:id nor a ref`);
-  return updateInstruction(mpm, { type, key, scope }, patch as Partial<InstructionOptions<K>>);
+  if (key === null) throw new Error(`a <${kind}> with neither an xml:id nor a ref`);
+  const said = plain(existing.node) as Record<string, unknown>;
+  const patch = Object.fromEntries(
+    Object.entries(fields).filter(([name]) => said[name] === undefined),
+  ) as Partial<Fields<K>>;
+  return updateInstruction(mpm, { kind, key, scope }, patch);
 };

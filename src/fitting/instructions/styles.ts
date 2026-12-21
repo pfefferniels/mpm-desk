@@ -6,25 +6,15 @@
  */
 import {
   insertDef,
+  ornamentDefinitionOf,
   removeDef,
-  type AccentuationPatternDefRecord,
-  type ArticulationDefRecord,
-  type DefRecord,
+  type AccentuationTuple,
   type NamedDefRecord,
-  type OrnamentDefRecord,
+  type OrnamentDefinition,
   type StyleSwitchRecord,
 } from 'espressivo';
-import {
-  accentuationPatternDefOf,
-  accentuationPatternDefRecord,
-  articulationDefOf,
-  articulationDefRecord,
-  ornamentDefOf,
-  ornamentDefRecord,
-  styleOf,
-  styleRecord,
-} from './convert';
 import { datedEntriesOf } from './read';
+import { nodeOf, plain } from './record';
 import {
   environmentOf,
   ensurePerformance,
@@ -36,6 +26,7 @@ import {
 } from './scope';
 import {
   DEFAULT_STYLE_NAME,
+  type DefNodeOf,
   type DefOf,
   type DefinitionType,
   type InstructionType,
@@ -45,39 +36,15 @@ import {
 } from './types';
 import { insertNode, replaceNode } from './write';
 
-/** How each definition type is written and read. */
-const DEFINITIONS: {
-  readonly [T in DefinitionType]: {
-    readonly toRecord: (def: DefOf<T>) => NamedDefRecord;
-    readonly fromRecord: (record: DefRecordOf<T>) => DefOf<T>;
-  };
-} = {
-  articulationDef: { toRecord: articulationDefRecord, fromRecord: articulationDefOf },
-  ornamentDef: { toRecord: ornamentDefRecord, fromRecord: ornamentDefOf },
-  accentuationPatternDef: {
-    toRecord: accentuationPatternDefRecord,
-    fromRecord: accentuationPatternDefOf,
-  },
-};
-
-interface DefRecordOfType {
-  articulationDef: ArticulationDefRecord;
-  ornamentDef: OrnamentDefRecord;
-  accentuationPatternDef: AccentuationPatternDefRecord;
-}
-type DefRecordOf<T extends DefinitionType> = DefRecordOfType[T];
-
-const isDefOf = <T extends DefinitionType>(type: T, def: DefRecord): def is DefRecordOf<T> =>
-  def.kind === type;
-
-/** The `<style>` switches of a map, in date order. */
-const switchesOf = (mpm: Mpm, instructionType: InstructionType, scope: Scope) => {
-  const map = mapOf(mpm, instructionType, scope);
+const switchesOf = (mpm: Mpm, kind: InstructionType, scope: Scope): StyleSwitchRecord[] => {
+  const map = mapOf(mpm, kind, scope);
   if (!map) return [];
   return datedEntriesOf(map)
     .map(({ node }) => node)
     .filter((node): node is StyleSwitchRecord => node.kind === 'style');
 };
+
+const styleOf = (node: StyleSwitchRecord): Style => ({ id: '', date: 0, nameRef: '', ...plain(node) });
 
 /**
  * Add a `<style>` switch to an instruction map.
@@ -87,14 +54,9 @@ const switchesOf = (mpm: Mpm, instructionType: InstructionType, scope: Scope) =>
  * renderer's backwards scan for the style in force finding nothing, and every `@name.ref` in that
  * map unresolvable.
  */
-export const insertStyle = (
-  mpm: Mpm,
-  style: Style,
-  instructionType: InstructionType,
-  scope: Scope,
-): Style => {
-  const node = styleRecord(style);
-  insertNode(mpm, instructionType, scope, node);
+export const insertStyle = (mpm: Mpm, style: Style, kind: InstructionType, scope: Scope): Style => {
+  const node = nodeOf('style', style);
+  insertNode(mpm, kind, scope, node);
   return styleOf(node);
 };
 
@@ -113,53 +75,42 @@ export const insertStyle = (
  */
 export const ensureDefaultStyle = (
   mpm: Mpm,
-  instructionType: InstructionType,
+  kind: InstructionType,
   scope: Scope,
   extras: Pick<Style, 'defaultArticulation'> = {},
 ): Style => {
-  const existing = switchesOf(mpm, instructionType, scope).find(
+  const existing = switchesOf(mpm, kind, scope).find(
     (node) => node.date === 0 && node.nameRef === DEFAULT_STYLE_NAME,
   );
-
   if (!existing) {
-    return insertStyle(
-      mpm,
-      {
-        // One switch per map, at date 0, so the map it is in names it (issue #48).
-        'xml:id': `style_${instructionType}_${String(scope)}`,
-        date: 0,
-        'name.ref': DEFAULT_STYLE_NAME,
-        ...extras,
-      },
-      instructionType,
-      scope,
-    );
+    // One switch per map, at date 0, so the map it is in names it (issue #48).
+    const id = `style_${kind}_${String(scope)}`;
+    return insertStyle(mpm, { id, date: 0, nameRef: DEFAULT_STYLE_NAME, ...extras }, kind, scope);
   }
-
   if (extras.defaultArticulation === undefined) return styleOf(existing);
-  const amended: StyleSwitchRecord = {
-    ...existing,
-    defaultArticulation: extras.defaultArticulation,
-  };
+  const amended = { ...existing, defaultArticulation: extras.defaultArticulation };
   replaceNode(mpm, existing, amended);
   return styleOf(amended);
 };
 
-export const getStyles = (mpm: Mpm, instructionType: InstructionType, scope: Scope): Style[] =>
-  switchesOf(mpm, instructionType, scope).map(styleOf);
+/** The `<style>` switches of a map, in date order. */
+export const getStyles = (mpm: Mpm, kind: InstructionType, scope: Scope): Style[] =>
+  switchesOf(mpm, kind, scope).map(styleOf);
 
-/** The definitions of a type a scope's header holds, in document order. */
+/** The definitions of a kind a scope's header holds, in document order. */
 const definitionsIn = <T extends DefinitionType>(
   mpm: Mpm,
-  type: T,
+  kind: T,
   scope: Scope,
-): DefRecordOf<T>[] => {
-  const collection = environmentOf(mpm.record, scope)?.styleCollections.get(styleCollections[type]);
-  if (!collection) return [];
-  return collection.styleDefs.flatMap((styleDef) =>
-    styleDef.defs.filter((def): def is DefRecordOf<T> => isDefOf(type, def)),
+): DefNodeOf<T>[] => {
+  const collection = environmentOf(mpm.record, scope)?.styleCollections.get(styleCollections[kind]);
+  return (collection?.styleDefs ?? []).flatMap((styleDef) =>
+    styleDef.defs.filter((def): def is DefNodeOf<T> => def.kind === kind),
   );
 };
+
+const defOf = <T extends DefinitionType>(node: DefNodeOf<T>): DefOf<T> =>
+  ({ name: '', ...plain(node) }) as DefOf<T>;
 
 /**
  * Put a definition into the `<styleDef>` of its collection, replacing any of the same name: the
@@ -167,50 +118,78 @@ const definitionsIn = <T extends DefinitionType>(
  */
 export const insertDefinition = <T extends DefinitionType>(
   mpm: Mpm,
-  type: T,
+  kind: T,
   definition: DefOf<T>,
   scope: Scope,
 ): void => {
   ensurePerformance(mpm);
-  if (definitionsIn(mpm, type, scope).some((def) => def.name === definition.name)) {
-    removeDefinition(mpm, type, definition.name, scope);
+  if (getDefinitions(mpm, kind, scope).some((def) => def.name === definition.name)) {
+    removeDefinition(mpm, kind, definition.name, scope);
   }
   mpm.record = unwrap(
     insertDef(
       mpm.record,
       placeOf(scope, true),
-      styleCollections[type],
+      styleCollections[kind],
       DEFAULT_STYLE_NAME,
-      DEFINITIONS[type].toRecord(definition),
+      nodeOf(kind, definition) as NamedDefRecord,
     ),
   );
 };
 
+/** The definitions of a kind, in a scope or in every one. */
 export const getDefinitions = <T extends DefinitionType>(
   mpm: Mpm,
-  type: T,
+  kind: T,
   scope?: Scope,
-): DefOf<T>[] => {
-  const scopes: Scope[] = scope !== undefined ? [scope] : scopesOf(mpm);
-  const { fromRecord } = DEFINITIONS[type];
-  return scopes.flatMap((one) => definitionsIn(mpm, type, one).map((def) => fromRecord(def)));
-};
+): DefOf<T>[] =>
+  (scope !== undefined ? [scope] : scopesOf(mpm)).flatMap((one) =>
+    definitionsIn(mpm, kind, one).map(defOf),
+  );
 
-/** The first definition of this type with this name, in any scope. */
+/** The first definition of this kind with this name, in any scope. */
 export const getDefinition = <T extends DefinitionType>(
   mpm: Mpm,
-  type: T,
+  kind: T,
   name: string,
-): DefOf<T> | null => getDefinitions(mpm, type).find((def) => def.name === name) ?? null;
+): DefOf<T> | null => getDefinitions(mpm, kind).find((def) => def.name === name) ?? null;
+
+/**
+ * The `<ornamentDef>` of this name, in any scope, as the renderer reads it: its frame, intensity,
+ * note-off shift and ramp resolved, every absence read as MPM reads it.
+ */
+export const ornamentDefinition = (mpm: Mpm, name: string): OrnamentDefinition | null => {
+  for (const scope of scopesOf(mpm)) {
+    const def = definitionsIn(mpm, 'ornamentDef', scope).find((one) => one.name === name);
+    if (def) return ornamentDefinitionOf(def);
+  }
+  return null;
+};
 
 /** Remove the definition of this name from the `<styleDef>` of its collection in a scope. */
-export const removeDefinition = <T extends DefinitionType>(
+export const removeDefinition = (
   mpm: Mpm,
-  type: T,
+  kind: DefinitionType,
   name: string,
   scope: Scope,
 ): void => {
   mpm.record = unwrap(
-    removeDef(mpm.record, placeOf(scope, false), styleCollections[type], DEFAULT_STYLE_NAME, name),
+    removeDef(mpm.record, placeOf(scope, false), styleCollections[kind], DEFAULT_STYLE_NAME, name),
   );
 };
+
+/** MPM's `@length` on an `<accentuationPatternDef>` that states none, in beats. */
+export const DEFAULT_PATTERN_LENGTH = 4;
+
+/**
+ * A pattern's accentuations as the renderer reads them: by beat, each with its value and the two
+ * ends of its transition — `@transition.from` the value where absent, `@transition.to` the
+ * `@transition.from` where absent.
+ */
+export const accentuationTuplesOf = (def: DefOf<'accentuationPatternDef'>): AccentuationTuple[] =>
+  (def.accentuations ?? []).flatMap(({ beat, value = 0, transitionFrom, transitionTo }) => {
+    if (beat === undefined) return [];
+    const from = transitionFrom ?? value;
+    return [[beat, value, from, transitionTo ?? from] satisfies AccentuationTuple];
+  })
+    .sort((a, b) => a[0] - b[0]);

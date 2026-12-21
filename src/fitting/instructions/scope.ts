@@ -24,7 +24,6 @@ import {
   type AnyResult,
   type AuthoringFault,
   type EnvironmentView,
-  type InstructionKey,
   type MapRecord,
   type MpmLayout,
   type MpmRecord,
@@ -33,7 +32,6 @@ import {
   type Place,
 } from 'espressivo';
 import { PULSES_PER_QUARTER } from '../ppq';
-import type { OrnamentDraft } from './ornamentDraft';
 import { type InstructionType, mapNames, type Scope } from './types';
 
 /**
@@ -46,11 +44,6 @@ import { type InstructionType, mapNames, type Scope } from './types';
 export interface Mpm {
   /** The document. */
   record: MpmRecord;
-  /**
-   * The ornament drafts, by the key of the `<ornament>` each belongs to: the def values a fitter
-   * has measured for one ornament before any def holds them. Not MPM; see `ornamentDraft.ts`.
-   */
-  drafts: ReadonlyMap<InstructionKey, OrnamentDraft>;
   /**
    * How the source of a document read from text lays it out, for writing it back as it was read:
    * a node the record still holds is written into its element, an attribute the record does not
@@ -136,7 +129,6 @@ export const unwrap = <R extends AnyResult>(result: R): OkOf<R> => {
 /** An empty MPM with the one `<performance>` written into, at this application's PPQ. */
 export const createMpm = (): Mpm => ({
   record: unwrap(emptyMpm(PERFORMANCE_NAME, PULSES_PER_QUARTER)),
-  drafts: new Map(),
 });
 
 /** A copy of the cell, sharing the document: what a snapshot of it is. */
@@ -146,13 +138,12 @@ export const snapshotOf = (mpm: Mpm): Mpm => ({ ...mpm });
 export const parseMPM = (xml: string): Mpm => {
   const read = readMpm(xml);
   if (!read.ok) throw new Error(`not an MPM document: ${JSON.stringify(read.error)}`);
-  return { record: read.value.record, drafts: new Map(), layout: read.value.layout };
+  return { record: read.value.record, layout: read.value.layout };
 };
 
 /**
  * Serialize an MPM document: one read from text laid out as it was read, but for what was
- * written since. The ornament drafts are not MPM and are not written: a finished document
- * carries none.
+ * written since.
  */
 export const exportMPM = (mpm: Mpm): string => writeMpm(mpm.record, mpm.layout);
 

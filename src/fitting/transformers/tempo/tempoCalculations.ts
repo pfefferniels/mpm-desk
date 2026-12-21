@@ -27,7 +27,7 @@ import {
   ticksForConstantTempo as ticksForConstantTempoAtPpq,
   type WithEndDate,
 } from 'espressivo';
-import type { InstructionOptions } from '../../instructions/index';
+import type { Fields } from '../../instructions/index';
 import { beatLengthInTicks, PULSES_PER_QUARTER } from '../../ppq';
 
 /**
@@ -42,7 +42,7 @@ export type { WithEndDate };
  * A `<tempo>` as this application reads it, `@xml:id` included, plus the date the next one takes
  * over: what espressivo's timing functions evaluate, and what the desks trace back to a call.
  */
-export type TempoWithEndDate = InstructionOptions<'tempo'> & WithEndDate;
+export type TempoWithEndDate = Fields<'tempo'> & WithEndDate;
 
 /** Elapsed milliseconds from the start of an already-resolved span to `date`, at 720 ppq. */
 export const millisecondsAt = (date: number, tempo: ResolvedTempo): number =>
@@ -55,7 +55,7 @@ export const computeMillisecondsAt = (date: number, tempo: TempoWithEndDate): nu
 /** The tick span a millisecond span covers at a constant tempo, at 720 ppq. */
 export const ticksForConstantTempo = (
   milliseconds: number,
-  tempo: Pick<InstructionOptions<'tempo'>, 'bpm' | 'beatLength'>,
+  tempo: Pick<Fields<'tempo'>, 'bpm' | 'beatLength'>,
 ): number => ticksForConstantTempoAtPpq(milliseconds, tempo, PULSES_PER_QUARTER);
 
 /** The exact inverse of {@link millisecondsAt}, at 720 ppq. */

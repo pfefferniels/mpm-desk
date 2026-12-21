@@ -166,7 +166,7 @@ interface DeskEntry {
      * document as it stood just before that call ran, as `found`, beside the finished one.
      *
      * For the two style desks, whose call moves what the fitters measured into shared definitions
-     * and takes it off the instructions — `StylizeOrnamentation` clears every ornament's draft,
+     * and takes it off the instructions — `StylizeOrnamentation` removes every ornament's provisional def,
      * `StylizeArticulation` repoints each articulation at its cluster's mean and drops the largest
      * cluster's instructions for a `defaultArticulation`. Plotted over the finished document, the
      * reconstruction's 97 fitted spreads drew as no ornament at all.

@@ -1,4 +1,4 @@
-import { insertInstruction, type Mpm, type RubatoOptions } from '../../instructions/index';
+import { insertInstruction, type Mpm, type Fields } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
 import {
   AbstractTransformer,
@@ -133,7 +133,7 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
 
     const intensity = determineIntensity(scaledDates);
 
-    const rubato: RubatoOptions = {
+    const rubato: Fields<'rubato'> = {
       id: generateId('rubato', frame.date, mpm),
       date: frame.date,
       frameLength: frame.length,

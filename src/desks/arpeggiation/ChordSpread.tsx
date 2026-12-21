@@ -4,13 +4,13 @@ import { asMIDI } from "../../utils/utils";
 import { onsetSeconds } from "../noteTiming";
 import type { ArpeggioPlacement } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { rowId, type AlignedNote } from "../../fitting/alignment";
-import type { TemporalSpreadOptions } from "../../fitting/instructions";
+import type { OrnamentSpread } from "espressivo";
 import { EVIDENCE_COLOUR } from "../evidence";
 import { frameIn } from "./spreadFrame";
 
 interface ChordSpreadProps {
     notes: AlignedNote[];
-    spread?: TemporalSpreadOptions;
+    spread?: OrnamentSpread;
     placement?: ArpeggioPlacement;
     /** Selects the chord for an insert. Absent in the viewer, where a chord is only heard. */
     onClick?: () => void;

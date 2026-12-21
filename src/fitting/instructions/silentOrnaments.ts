@@ -4,10 +4,10 @@
  * An ornament carries no performance data of its own. The roll and the ramp live on the
  * `<ornamentDef>` its `@name.ref` points at, so an ornament whose reference reaches no definition
  * is well-formed, plainly visible in the markup, and silent. That is the state the fitters leave
- * their ornaments in: `InsertTemporalSpread` and `InsertDynamicsGradient`
- * write `@name.ref="neutralArpeggio"` and keep the fitted values as a draft (see
- * `ornamentDraft.ts`), and `StylizeOrnamentation` is what turns those into definitions and
- * repoints the ornaments at them. Until it has run, an arpeggiation desk shows a fit that changes
+ * their ornaments in: `InsertTemporalSpread` and `InsertDynamicsGradient` point each at a
+ * provisional def of its own (see `ornamentFit.ts`) that no `<style>` puts in scope, and
+ * `StylizeOrnamentation` is what turns those into shared definitions, in scope, and repoints the
+ * ornaments at them. Until it has run, an arpeggiation desk shows a fit that changes
  * nothing in the sound.
  */
 import { findStyleDef, globalEnvironmentOf, ORNAMENTATION_STYLE } from 'espressivo';

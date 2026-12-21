@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   createMpm,
-  type InstructionOptions,
+  type Fields,
   insertDefinition,
   insertInstruction,
   instructionsEffectiveAtDate,
@@ -9,20 +9,20 @@ import {
 import { PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
 import { only } from '../../support/at';
 
-const withTempo = (...tempos: InstructionOptions<'tempo'>[]) => {
+const withTempo = (...tempos: Fields<'tempo'>[]) => {
   const mpm = createMpm();
   for (const tempo of tempos) insertInstruction(mpm, 'tempo', 'global', tempo);
   return mpm;
 };
 
-const tempo = (date: number, bpm: number): InstructionOptions<'tempo'> => ({
+const tempo = (date: number, bpm: number): Fields<'tempo'> => ({
   id: `tempo_${date}`,
   date,
   bpm,
   beatLength: 0.25,
 });
 
-const withRubato = (over: Partial<InstructionOptions<'rubato'>> = {}) => {
+const withRubato = (over: Partial<Fields<'rubato'>> = {}) => {
   const mpm = createMpm();
   insertInstruction(mpm, 'rubato', 'global', {
     id: 'rubato_0',

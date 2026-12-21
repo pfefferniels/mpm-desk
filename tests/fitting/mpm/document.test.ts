@@ -2,39 +2,38 @@ import { describe, expect, test } from 'vitest';
 import { tempoAt, tempoReadingsOf } from 'espressivo';
 import {
   accentuationTuplesOf,
-  clearOrnamentDraft,
+  clearOrnamentFit,
   createMpm,
   ensureDefaultStyle,
   environmentOf,
   exportMPM,
   fillInAt,
-  fingerprintInstructions,
+  changedIds,
   FrameDomain,
   getDefinition,
   getDefinitions,
   getInstructions,
   getStyles,
-  type InstructionOptions,
+  type Fields,
   insertDefinition,
   insertInstruction,
   insertStyle,
   mapOf,
   type Mpm,
   NoteOffShift,
-  ornamentDraftOf,
+  ornamentFitOf,
   parseMPM,
   performedInstructions,
   removeDefinition,
   removeInstruction,
-  sameFingerprint,
   scopesOf,
-  setOrnamentDraft,
+  setOrnamentFit,
   snapshotOf,
   updateInstruction,
 } from '../../../src/fitting/instructions/index';
 import { at, only } from '../../support/at';
 
-const tempo = (date: number, bpm: number, id = `tempo_${date}`): InstructionOptions<'tempo'> => ({
+const tempo = (date: number, bpm: number, id = `tempo_${date}`): Fields<'tempo'> => ({
   id,
   date,
   bpm,
@@ -83,7 +82,7 @@ describe('instructions', () => {
     // The key is the `@xml:id` wherever there is one, which every instruction written here has.
     expect(inserted.key).toBe('tempo_0');
     expect(inserted.scope).toBe('global');
-    expect(inserted.type).toBe('tempo');
+    expect(inserted.kind).toBe('tempo');
   });
 
   test('do not change when the document is written after they were read', () => {
@@ -116,7 +115,7 @@ describe('instructions', () => {
  * landing inside the first's rather than beside it.
  */
 describe('filling in at a date', () => {
-  const fillIn = (mpm: Mpm, options: InstructionOptions<'dynamics'>) =>
+  const fillIn = (mpm: Mpm, options: Fields<'dynamics'>) =>
     fillInAt(mpm, 'dynamics', 'global', options);
 
   test('a second instruction at the same date fills the first in', () => {
@@ -158,7 +157,7 @@ describe('filling in at a date', () => {
     const mpm = createMpm();
     insertStyle(
       mpm,
-      { 'xml:id': 'style_0', date: 0, 'name.ref': 'performance_style' },
+      { id: 'style_0', date: 0, nameRef: 'performance_style' },
       'dynamics',
       'global',
     );
@@ -196,26 +195,26 @@ describe('mapOf and the writes', () => {
 });
 
 /**
- * What `AbstractTransformer.run` relies on: a fingerprint per named instruction, and a document
- * that refuses an instruction it could not attribute or render.
+ * What `AbstractTransformer.run` relies on: the instructions a write changed, by id, and a
+ * document that refuses an instruction it could not attribute or render.
  */
-describe('fingerprints and refusals', () => {
-  test('fingerprint every instruction that has an id', () => {
+describe('changes and refusals', () => {
+  test('name every instruction a write added', () => {
     const mpm = createMpm();
+    const before = mpm.record;
     insertInstruction(mpm, 'tempo', 'global', tempo(0, 60, 't1'));
 
-    const fingerprints = fingerprintInstructions(mpm);
-    expect([...fingerprints.keys()]).toEqual(['t1']);
-    expect(fingerprints.get('t1')?.node).toMatchObject({ kind: 'tempo', bpm: 60 });
+    expect(changedIds(before, mpm.record)).toEqual(['t1']);
   });
 
   test('an instruction written without an xml:id is refused, and named', () => {
     const mpm = createMpm();
+    const before = mpm.record;
 
     expect(() =>
       insertInstruction(mpm, 'tempo', 'global', { date: 720, bpm: 60, beatLength: 0.25 }),
-    ).toThrow(/<tempo> at 720 with no xml:id/);
-    expect(fingerprintInstructions(mpm).size).toBe(0);
+    ).toThrow('<tempo> has no @xml:id');
+    expect(changedIds(before, mpm.record)).toEqual([]);
     expect(getInstructions(mpm, 'tempo', 'global')).toEqual([]);
   });
 
@@ -234,16 +233,29 @@ describe('fingerprints and refusals', () => {
     expect(getInstructions(mpm, 'tempo', 'global')).toEqual([]);
   });
 
-  test('the fingerprint changes when an instruction is edited, not only when one is added', () => {
+  test('name an instruction a write edited, not only one it added', () => {
     const mpm = createMpm();
     const inserted = insertInstruction(mpm, 'tempo', 'global', tempo(0, 60, 't1'));
-    const before = fingerprintInstructions(mpm);
+    const before = mpm.record;
 
     updateInstruction(mpm, inserted, { bpm: 90 });
 
-    const after = fingerprintInstructions(mpm).get('t1')!;
-    expect(sameFingerprint(before.get('t1'), after)).toBe(false);
-    expect(sameFingerprint(before.get('t1'), before.get('t1')!)).toBe(true);
+    expect(changedIds(before, mpm.record)).toEqual(['t1']);
+    expect(changedIds(before, before)).toEqual([]);
+  });
+
+  test("name an ornament whose provisional def a write changed", () => {
+    const mpm = createMpm();
+    const ornament = insertInstruction(mpm, 'ornament', 'global', {
+      id: 'o1',
+      date: 0,
+      nameRef: 'o1',
+    });
+    const before = mpm.record;
+
+    setOrnamentFit(mpm, ornament, { transitionFrom: -1, transitionTo: 0 });
+
+    expect(changedIds(before, mpm.record)).toEqual(['o1']);
   });
 });
 
@@ -254,7 +266,7 @@ describe('style switches', () => {
     insertInstruction(mpm, 'tempo', 'global', tempo(720, 90));
     insertStyle(
       mpm,
-      { 'xml:id': 'style_0', date: 0, 'name.ref': 'performance_style' },
+      { id: 'style_0', date: 0, nameRef: 'performance_style' },
       'tempo',
       'global',
     );
@@ -270,9 +282,9 @@ describe('style switches', () => {
     insertStyle(
       mpm,
       {
-        'xml:id': 'style_0',
+        id: 'style_0',
         date: 0,
-        'name.ref': 'performance_style',
+        nameRef: 'performance_style',
         defaultArticulation: 'legato',
       },
       'articulation',
@@ -323,7 +335,7 @@ describe('definitions', () => {
     );
 
     const found = getDefinition(mpm, 'accentuationPatternDef', 'downbeat')!;
-    expect(found.accentuations.map((a) => a.beat)).toEqual([1, 3]);
+    expect(found.accentuations?.map((a) => a.beat)).toEqual([1, 3]);
   });
 
   test('are values: one of the same name inserted again takes the place of the first', () => {
@@ -336,26 +348,26 @@ describe('definitions', () => {
       'ornamentDef',
       {
         name: 'roll',
-        temporalSpread: {
-          format: 'v2',
-          frameStart: -100,
-          frameLength: 200,
-          frameDomain: FrameDomain.Milliseconds,
-          intensity: 1,
-          noteOffShift: NoteOffShift.Monophonic,
-        },
+        temporalSpreads: [
+          {
+            frameStart: { value: -100, suffix: '' },
+            frameLength: { value: 200, suffix: '' },
+            timeUnit: 'milliseconds',
+            noteoffShift: NoteOffShift.Monophonic,
+          },
+        ],
       },
       'global',
     );
 
     expect(getDefinitions(mpm, 'ornamentDef', 'global')).toHaveLength(1);
     const found = getDefinition(mpm, 'ornamentDef', 'roll')!;
-    expect(found.temporalSpread?.noteOffShift).toBe(NoteOffShift.Monophonic);
-    expect(found.temporalSpread?.frameLength).toBe(200);
-    expect(found.dynamicsGradient).toBeUndefined();
+    expect(found.temporalSpreads?.[0]?.noteoffShift).toBe(NoteOffShift.Monophonic);
+    expect(found.temporalSpreads?.[0]?.frameLength?.value).toBe(200);
+    expect(found.dynamicsGradients).toBeUndefined();
     expect(exportMPM(mpm)).toContain('noteoff.shift="monophonic"');
     // What was read before is what was there then.
-    expect(first.temporalSpread).toBeUndefined();
+    expect(first.temporalSpreads).toBeUndefined();
   });
 
   test('can be removed by name', () => {
@@ -491,7 +503,29 @@ describe('round trip', () => {
   });
 });
 
-describe('the ornament draft', () => {
+describe('the provisional ornament def', () => {
+  test('is a def named after the ornament', () => {
+    const mpm = createMpm();
+    const ornament = insertInstruction(mpm, 'ornament', 'global', {
+      id: 'o1',
+      date: 0,
+      nameRef: 'o1',
+    });
+    setOrnamentFit(mpm, ornament, {
+      frameStart: -100,
+      frameLength: 200,
+      frameDomain: FrameDomain.Milliseconds,
+    });
+
+    expect(getDefinition(mpm, 'ornamentDef', 'o1')?.temporalSpreads).toEqual([
+      {
+        frameStart: { value: -100, suffix: '' },
+        frameLength: { value: 200, suffix: '' },
+        timeUnit: 'milliseconds',
+      },
+    ]);
+  });
+
   test('is not part of the instruction, and survives a patch of one', () => {
     const mpm = createMpm();
     const ornament = insertInstruction(mpm, 'ornament', 'global', {
@@ -499,7 +533,7 @@ describe('the ornament draft', () => {
       date: 0,
       nameRef: 'roll',
     });
-    setOrnamentDraft(mpm, ornament, {
+    setOrnamentFit(mpm, ornament, {
       frameStart: -100,
       frameLength: 200,
       frameDomain: FrameDomain.Milliseconds,
@@ -507,7 +541,7 @@ describe('the ornament draft', () => {
 
     updateInstruction(mpm, ornament, { scale: 0.5 });
 
-    expect(ornamentDraftOf(mpm, ornament).frameStart).toBe(-100);
+    expect(ornamentFitOf(mpm, ornament).frameStart).toBe(-100);
     expect(at(getInstructions(mpm, 'ornament', 'global'), 0, 'ornament')).not.toHaveProperty(
       'frameStart',
     );
@@ -520,7 +554,7 @@ describe('the ornament draft', () => {
       date: 0,
       nameRef: 'roll',
     });
-    setOrnamentDraft(mpm, ornament, {
+    setOrnamentFit(mpm, ornament, {
       transitionFrom: 0,
       transitionTo: 1,
       frameStart: -100,
@@ -530,11 +564,11 @@ describe('the ornament draft', () => {
       intensity: 0.5,
     });
 
-    clearOrnamentDraft(mpm, ornament);
+    clearOrnamentFit(mpm, ornament);
 
-    expect(ornamentDraftOf(mpm, ornament)).toEqual({});
+    expect(ornamentFitOf(mpm, ornament)).toEqual({});
     expect(exportMPM(mpm)).toContain('<ornament');
-    for (const gone of ['transition.from', 'frame.start', 'time.unit', 'noteoff.shift']) {
+    for (const gone of ['ornamentDef', 'transition.from', 'frame.start', 'noteoff.shift']) {
       expect(exportMPM(mpm)).not.toContain(gone);
     }
   });

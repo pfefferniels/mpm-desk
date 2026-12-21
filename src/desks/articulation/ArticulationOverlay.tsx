@@ -1,13 +1,13 @@
 import { useState } from "react"
 import type { AlignedNote } from "../../fitting/alignment"
-import type { ArticulationDefOptions, Instruction } from "../../fitting/instructions/index"
+import type { DefOf, Instruction } from "../../fitting/instructions/index"
 import type { Residual } from "../../fitting/residual"
 import { convexHull } from "../../utils/convexHull"
 import { barThickness } from "./barThickness"
 
 interface ArticulationOverlayProps {
     instruction: Instruction<'articulation'>
-    def?: ArticulationDefOptions
+    def?: DefOf<'articulationDef'>
     notes: AlignedNote[]
     /** Where each note's recorded span sits on the tick grid — the same figures the notes are drawn from. */
     residual: Residual

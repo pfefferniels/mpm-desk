@@ -1,8 +1,8 @@
 import {
-  type InstructionOptions,
+  type Fields,
   type Mpm,
   fillInAt,
-  setOrnamentDraft,
+  setOrnamentFit,
 } from '../../instructions/index';
 import { Alignment, type AlignedNote, type ScoreNote } from '../../alignment';
 import { isDefined } from '../../utils';
@@ -202,10 +202,12 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
 
     // `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` describes the other half of
     // this same `<ornament>`, and whichever runs second has to find the first's element.
-    const options: InstructionOptions<'ornament'> = {
-      id: generateId('ornament', date, mpm),
+    const id = generateId('ornament', date, mpm);
+    const options: Fields<'ornament'> = {
+      id,
       date,
-      nameRef: 'neutralArpeggio',
+      // Its provisional def's name: see `ornamentFit.ts`.
+      nameRef: id,
       scale,
       // The ramp above was measured from the first note struck to the last, so the element has
       // to say which notes those were. Left off, espressivo does not abstain: it walks the chord
@@ -216,10 +218,10 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
     };
     const ornament = fillInAt(mpm, 'ornament', this.options.scope, options);
 
-    // The ramp's two ends belong on the `<dynamicsGradient>` of the def this ornament will
-    // come to name, and MPM has no place for them on the instruction. They travel as a draft
-    // until `StylizeOrnamentation` decides which ornaments share a definition.
-    setOrnamentDraft(mpm, ornament, {
+    // The ramp's two ends belong on the `<dynamicsGradient>` of a def, and MPM has no place for
+    // them on the instruction. The ornament's provisional def holds them until
+    // `StylizeOrnamentation` decides which ornaments share a definition.
+    setOrnamentFit(mpm, ornament, {
       transitionFrom: gradient.from,
       transitionTo: gradient.to,
     });

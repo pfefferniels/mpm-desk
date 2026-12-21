@@ -18,7 +18,7 @@ export const oneCallPerInstruction = (mpm: Mpm): { calls: Call[]; outcomes: Call
     );
     const calls: Call[] = named.map((instruction) => ({
         id: `call:${instruction.id}`,
-        name: `Insert:${instruction.type}`,
+        name: `Insert:${instruction.kind}`,
         options: {},
         elements: [instruction.id],
         range: { from: instruction.date, to: null },

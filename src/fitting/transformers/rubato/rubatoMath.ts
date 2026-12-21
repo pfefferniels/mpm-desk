@@ -23,7 +23,7 @@ import {
   instructionsEffectiveAtDate,
   mapOf,
   type Mpm,
-  type RubatoOptions,
+  type Fields,
   type Scope,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
@@ -33,12 +33,12 @@ import type { TickTimes } from '../tempo/tickTimes';
  * What this module needs a `<rubato>` to say: where its first frame begins, and the five
  * parameters the warp is built from.
  *
- * Narrower than the whole of `RubatoOptions` on purpose — `@name.ref` and `@xml:id` say
+ * Narrower than the whole of `Fields<'rubato'>` on purpose — `@name.ref` and `@xml:id` say
  * nothing about where a date lands, and naming only the fields that do lets a caller hand in
  * anything shaped like a frame, which is what the tests do.
  */
 export type RubatoFrame = Pick<
-  RubatoOptions,
+  Fields<'rubato'>,
   'date' | 'frameLength' | 'intensity' | 'lateStart' | 'earlyEnd' | 'loop'
 >;
 

@@ -1,5 +1,5 @@
 import {
-  type AccentuationPatternDefOptions,
+  type DefOf,
   ensureDefaultStyle,
   getDefinitions,
   getInstructions,
@@ -207,7 +207,7 @@ export class InsertMetricalAccentuation extends AbstractTransformer<InsertMetric
     name: string,
     length: number,
     accentuations: readonly FittedAccentuation[],
-  ): AccentuationPatternDefOptions {
+  ): DefOf<'accentuationPatternDef'> {
     return { name, length, accentuations };
   }
 

@@ -1,7 +1,7 @@
 import {
   getInstructions,
   insertInstruction,
-  type InstructionOptions,
+  type Fields,
   type Mpm,
   removeInstruction,
   type Scope,
@@ -66,7 +66,7 @@ export class InsertTempo extends AbstractTransformer<InsertTempoOptions> {
 
     this.removeAffectedTempoInstructions(mpm, scope, from, to);
 
-    const tempo: InstructionOptions<'tempo'> = {
+    const tempo: Fields<'tempo'> = {
       id: generateId('tempo', from, mpm),
       date: from,
       bpm,
@@ -96,7 +96,7 @@ export class InsertTempo extends AbstractTransformer<InsertTempoOptions> {
       if (effectiveIndex !== -1) {
         const effectiveTempo = elementAt(existing, effectiveIndex, 'the sorted tempo instructions');
         if (isCovered(effectiveTempo.date)) {
-          const restore: InstructionOptions<'tempo'> = {
+          const restore: Fields<'tempo'> = {
             id: generateId('tempo', boundary, mpm),
             date: boundary,
             beatLength: effectiveTempo.beatLength,

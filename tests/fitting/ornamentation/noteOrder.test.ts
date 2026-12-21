@@ -214,8 +214,8 @@ describe('the ornament states the sequence its ramp was measured along', () => {
  * The end of the argument: what espressivo does with the document, rather than what it says.
  *
  * `StylizeOrnamentation` has to run, because the ramp lives on the `<ornamentDef>` the ornament
- * comes to name and is kept in the ornament's draft until then — an ornament pointing at
- * `neutralArpeggio` is one the renderer skips.
+ * names, and until then that is a provisional def no `<style>` puts in scope — an ornament whose
+ * def is out of scope is one the renderer skips.
  */
 describe('the performed ramp follows the roll', () => {
   test('a chord that turns is ramped in onset order, not in pitch order', () => {

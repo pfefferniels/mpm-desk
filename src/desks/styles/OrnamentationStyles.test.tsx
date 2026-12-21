@@ -11,9 +11,9 @@ import {
   fillInAt,
   FrameDomain,
   insertInstruction,
-  type InstructionOptions,
+  type Fields,
   type Mpm,
-  setOrnamentDraft,
+  setOrnamentFit,
 } from '../../fitting/instructions/index';
 import { DeskToolbarProvider } from '../../components/DeskToolbar';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
@@ -67,9 +67,9 @@ const renderDesk = ({ editable = true, calls = [], mpm = createMpm(), found }: D
 };
 
 /**
- * Rolled chords as the fitters leave them: an `<ornament>` per chord, the frame kept in its draft
- * for the style call to collect. Two with one frame, which share a definition at any tolerance,
- * and a third far from both.
+ * Rolled chords as the fitters leave them: an `<ornament>` per chord, the frame kept in its
+ * provisional def for the style call to collect. Two with one frame, which share a definition at
+ * any tolerance, and a third far from both.
  */
 const fitted = (frameDomain: FrameDomain = FrameDomain.Ticks) => {
     const mpm = createMpm();
@@ -78,14 +78,14 @@ const fitted = (frameDomain: FrameDomain = FrameDomain.Ticks) => {
         { date: 720, frameStart: -90, frameLength: 90 },
         { date: 1440, frameStart: 0, frameLength: 300 },
     ].forEach(({ date, ...frame }) => {
-        const options: InstructionOptions<'ornament'> = {
+        const options: Fields<'ornament'> = {
             id: `ornament_${date}`,
             date,
             nameRef: 'neutralArpeggio',
             scale: 0,
         };
         const ornament = fillInAt(mpm, 'ornament', 'global', options);
-        setOrnamentDraft(mpm, ornament, { ...frame, frameDomain });
+        setOrnamentFit(mpm, ornament, { ...frame, frameDomain });
     });
     return mpm;
 };
@@ -157,9 +157,9 @@ describe('the plot', () => {
             nameRef: 'neutralArpeggio',
             noteid: '#p',
             noteOrder: '#g #p',
-            notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 67 } }],
+            notes: [{ id: 'g', midiPitch: 67 }],
         });
-        setOrnamentDraft(mpm, ornament, { frameStart: -90, frameLength: 90, frameDomain: FrameDomain.Ticks });
+        setOrnamentFit(mpm, ornament, { frameStart: -90, frameLength: 90, frameDomain: FrameDomain.Ticks });
 
         const { points } = renderDesk({ mpm });
 

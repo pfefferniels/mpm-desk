@@ -1,10 +1,9 @@
 import {
   AuthoringError,
-  fingerprintInstructions,
+  changedIds,
   getInstructions,
   type InstructionType,
   type Mpm,
-  sameFingerprint,
   type Scope,
 } from '../instructions/index';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../alignment';
@@ -94,8 +93,8 @@ export abstract class AbstractTransformer<
   /**
    * Run the transformer and record which MPM elements it is answerable for.
    *
-   * `created` is **derived**, by fingerprinting every instruction before and after — the same
-   * move `src/fitting/residual.ts` made, and for the same reason. Nothing intercepts a write. The
+   * `created` is **derived**, by comparing the document before and after — the same move
+   * `src/fitting/residual.ts` made, and for the same reason. Nothing intercepts a write. The
    * document is a value, so an instruction no write reached is the same node after as before,
    * and the comparison costs nothing for it.
    *
@@ -110,7 +109,7 @@ export abstract class AbstractTransformer<
    * so through {@link AbstractTransformer.disowned}.
    */
   public run(msm: Alignment, mpm: Mpm): void {
-    const before = fingerprintInstructions(mpm);
+    const before = mpm.record;
     try {
       this.transform(msm, mpm);
     } catch (error) {
@@ -121,9 +120,7 @@ export abstract class AbstractTransformer<
     }
 
     const disowned = new Set(this.disowned());
-    this.created = [...fingerprintInstructions(mpm)]
-      .filter(([id, after]) => !sameFingerprint(before.get(id), after) && !disowned.has(id))
-      .map(([id]) => id);
+    this.created = changedIds(before, mpm.record).filter((id) => !disowned.has(id));
   }
 
   /** Alike, by default: most transformers' calls are about different places, and commute. */
@@ -174,7 +171,7 @@ export abstract class AbstractTransformer<
  * agree only while nothing has been removed: once `tempo_0` is gone and `tempo_0_1`, `tempo_0_2`
  * remain, the count is 2 and `tempo_0_2` is taken (issue #30). Removal is ordinary operation, and
  * a duplicate id is not cosmetic: the document refuses a second element with an id one already
- * carries, and {@link AbstractTransformer.run} derives `created` by fingerprinting instructions
+ * carries, and {@link AbstractTransformer.run} derives `created` by comparing instructions
  * *by id*.
  *
  * The scan is over every instruction of the type rather than only those at the date, because an

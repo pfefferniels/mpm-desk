@@ -7,7 +7,7 @@ import { useHotkeys } from "react-hotkeys-hook"
 import { asMIDI } from "../../utils/utils"
 import { ArticulationProperty, InsertArticulation, MakeDefaultArticulation } from "../../fitting/transformers/articulation/index"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
-import { performedInstructions, getDefinition, type ArticulationDefOptions } from "../../fitting/instructions/index"
+import { performedInstructions, getDefinition, type DefOf } from "../../fitting/instructions/index"
 import type { Residual } from "../../fitting/residual"
 import { v4 } from "uuid"
 import { UnitDialog } from "./UnitDialog"
@@ -154,7 +154,7 @@ export type UnitWithDef = {
     notes: AlignedNote[]
     aspects: Set<ArticulationProperty>
     name: string
-    def?: ArticulationDefOptions
+    def?: DefOf<'articulationDef'>
 }
 
 /**

@@ -3,10 +3,10 @@ import {
   getInstructions,
   type Instruction,
   type Mpm,
-  ornamentDraftOf,
+  ornamentFitOf,
   type Scope,
   scopesOf,
-  setOrnamentDraft,
+  setOrnamentFit,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
 import { AbstractTransformer, type TransformationOptions } from '../Transformer';
@@ -245,28 +245,27 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
       // Which ornaments have something to translate is settled before the tempo map is built,
       // because the map is the expensive half — `placeTempos` walks the tempo list and looks up
       // the anchoring note at every boundary — and this transformer runs on every chain now,
-      // including the many that hold no ornament at all. Reading the drafts costs one pass over
+      // including the many that hold no ornament at all. Reading the fits costs one pass over
       // the scope's ornaments, and that pass is then the whole cost of a chain with nothing to do.
       // `flatMap` rather than a filter, so that the two guards below also narrow the frame away
       // from `number | undefined` — the arithmetic downstream is the reason they are here.
       const pending = getInstructions(mpm, 'ornament', scope).flatMap((ornament) => {
         // The frame is not an `<ornament>` attribute and never was — it belongs to the
-        // `<temporalSpread>` of the def `StylizeOrnamentation` will build, and until then
-        // it is kept beside the document as a draft. So it is read and written there rather
-        // than through the instruction, which MPM has no attribute for.
-        const draft = ornamentDraftOf(mpm, ornament);
+        // `<temporalSpread>` of a def, and until `StylizeOrnamentation` builds the shared one
+        // it is in the ornament's provisional def. So it is read and written there.
+        const fit = ornamentFitOf(mpm, ornament);
 
         // the job is done already
-        if (draft.frameDomain === FrameDomain.Ticks) return [];
+        if (fit.frameDomain === FrameDomain.Ticks) return [];
 
         // An ornament fitted by `InsertDynamicsGradient` carries a velocity ramp and no
         // frame at all. There is nothing physical on it to translate, and translating the
         // absence wrote a `NaN` frame plus a unit claiming it had been converted —
         // which is what turned every gradient-only ornament into one that
         // `StylizeOrnamentation` would go on to discard.
-        if (draft.frameStart === undefined || draft.frameLength === undefined) return [];
+        if (fit.frameStart === undefined || fit.frameLength === undefined) return [];
 
-        return [{ ornament, frameStart: draft.frameStart, frameLength: draft.frameLength }];
+        return [{ ornament, frameStart: fit.frameStart, frameLength: fit.frameLength }];
       });
 
       if (pending.length === 0) continue;
@@ -298,7 +297,7 @@ export class TranslatePhysicalTimeToTicks extends AbstractTransformer<TranslateP
         // a `NaN` one does not.
         if (frame === undefined) continue;
 
-        setOrnamentDraft(mpm, ornament, {
+        setOrnamentFit(mpm, ornament, {
           frameStart: frame.start,
           frameLength: frame.length,
           frameDomain: FrameDomain.Ticks,

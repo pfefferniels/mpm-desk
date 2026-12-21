@@ -4,8 +4,8 @@ import {
   NoteOffShift,
   getInstructions,
   insertInstruction,
-  ornamentDraftOf,
-  setOrnamentDraft,
+  ornamentFitOf,
+  setOrnamentFit,
 } from '../../instructions/index';
 import type { Scope } from '../../instructions/index';
 import type { AlignedGrace, AlignedNote, Alignment } from '../../alignment';
@@ -27,7 +27,8 @@ const mean = (values: readonly number[]): number =>
  * The velocity a chord's roll adds to one of its notes, as espressivo ramps a v2 gradient: from
  * `transition.from × @scale` at the first note of `@note.order` to `transition.to × @scale` at
  * the last, or `transition.to × @scale` for a roll of one. Read off the gradient
- * `InsertDynamicsGradient` kept for the roll, which is still a draft while the chain fits; nothing where the date has no roll, or the roll does not visit the note.
+ * `InsertDynamicsGradient` kept for the roll, which is in its provisional def while the chain
+ * fits; nothing where the date has no roll, or the roll does not visit the note.
  */
 const rollOffsetOf = (
   mpm: Mpm,
@@ -39,7 +40,7 @@ const rollOffsetOf = (
     (ornament) => ornament.date === note.date && ornament.noteid === undefined,
   );
   if (roll === undefined) return 0;
-  const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, roll);
+  const { transitionFrom, transitionTo } = ornamentFitOf(mpm, roll);
   if (transitionFrom === undefined || transitionTo === undefined) return 0;
 
   const sequence = sequenceOf(roll.noteOrder, atDate);
@@ -140,11 +141,11 @@ export const graceEvidence = (msm: Alignment, scope: Scope, group?: string): str
  *
  * ## What becomes of the frame
  *
- * What a roll's does. The frame is measured here, in milliseconds, and parked on the
- * `<ornament>` as a draft (`ornamentDraft.ts`); `TranslatePhysicalTimeToTicks` puts it into ticks
+ * What a roll's does. The frame is measured here, in milliseconds, and written into the
+ * figure's provisional def (`ornamentFit.ts`); `TranslatePhysicalTimeToTicks` puts it into ticks
  * and `StylizeOrnamentation` gives the figure a definition, its own or one it shares with every
- * ornament framed alike. Until that has run the figure names no definition and is silent, as an
- * unstylized arpeggio is.
+ * ornament framed alike. Until that has run no style puts the provisional def in scope, and the
+ * figure is silent, as an unstylized arpeggio is.
  *
  * It did not always go that way. A grace note's lead reaches back from its principal across the
  * beat before, often across a barline and so across a `<tempo>`, and the hinge used to convert a
@@ -273,23 +274,20 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
     ]);
 
     // Written in two goes, as `InsertTemporalSpread` writes an arpeggio: what MPM lets an
-    // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, kept as a
-    // draft for the hinge to translate and `StylizeOrnamentation` to collect. Not through
-    // `fillInAt`: the figure is an element of its own, beside whatever roll its date has.
+    // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, in its
+    // provisional def for the hinge to translate and `StylizeOrnamentation` to collect. Not
+    // through `fillInAt`: the figure is an element of its own, beside whatever roll its date has.
+    const id = ornamentIdFor(group, mpm);
     const ornament = insertInstruction(mpm, 'ornament', scope, {
-      id: ornamentIdFor(group, mpm),
+      id,
       date,
-      // The name no definition carries, which both arpeggio fitters leave too.
-      nameRef: 'neutralArpeggio',
+      nameRef: id,
       noteid: `#${principalId}`,
       noteOrder: order,
       ...(gradient && { scale: gradient.scale }),
-      notes: pool.map((row) => ({
-        id: row['xml:id'],
-        pitchSpec: { kind: 'midi', value: row['midi.pitch'] },
-      })),
+      notes: pool.map((row) => ({ id: row['xml:id'], midiPitch: row['midi.pitch'] })),
     });
-    setOrnamentDraft(mpm, ornament, {
+    setOrnamentFit(mpm, ornament, {
       noteOffShift: NoteOffShift.Monophonic,
       frameStart: start - reference,
       frameLength: length,

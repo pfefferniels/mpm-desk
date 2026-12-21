@@ -261,13 +261,11 @@ describe('the spreads it draws as written', () => {
             'ornamentDef',
             {
                 name,
-                temporalSpread: {
-                    format: 'v3',
-                    frameOffset: { value: offset, domain: 'ticks' },
-                    frameLength: { value: length, domain: 'ticks' },
-                    intensity: 1,
-                    noteOffShift: NoteOffShift.Monophonic,
-                },
+                temporalSpreads: [{
+                    frameOffset: { value: offset, suffix: 'ticks' },
+                    frameLength: { value: length, suffix: 'ticks' },
+                    noteoffShift: NoteOffShift.Monophonic,
+                }],
             },
             'global',
         );
@@ -281,7 +279,7 @@ describe('the spreads it draws as written', () => {
             nameRef: 'figure',
             noteid: '#d',
             noteOrder: '#g1 #d',
-            notes: [{ id: 'g1', pitchSpec: { kind: 'midi', value: 67 } }],
+            notes: [{ id: 'g1', midiPitch: 67 }],
         });
 
     /** The chord at tick 720 with its roll written, and the grace figure before its `d`. */

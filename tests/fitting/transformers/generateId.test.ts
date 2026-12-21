@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import {
   createMpm,
-  type InstructionOptions,
+  type Fields,
   insertInstruction,
   type Mpm,
 } from '../../../src/fitting/instructions/index';
 import { generateId } from '../../../src/fitting/transformers/Transformer';
 
-const tempo = (date: number, id: string): InstructionOptions<'tempo'> => ({
+const tempo = (date: number, id: string): Fields<'tempo'> => ({
   id,
   date,
   bpm: 60,

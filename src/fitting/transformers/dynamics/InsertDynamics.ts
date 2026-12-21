@@ -1,8 +1,7 @@
 import {
-  type DynamicsOptions,
+  type Fields,
   getInstructions,
   insertInstruction,
-  type InstructionOptions,
   type Mpm,
   type Scope,
   fillInAt,
@@ -20,11 +19,11 @@ import { type Range } from '../range';
 /**
  * A fitted `<dynamics>` plus the window it was fitted over.
  *
- * `endDate` is not an MPM attribute and is not in `DynamicsOptions`; it travels with the fit
+ * `endDate` is not an MPM attribute and is not in `Fields<'dynamics'>`; it travels with the fit
  * only as far as {@link InsertDynamics.transform}, which takes it back off before the
  * record reaches the document.
  */
-export type DynamicsWithEndDate = DynamicsOptions & WithEndDate;
+export type DynamicsWithEndDate = Fields<'dynamics'> & WithEndDate;
 
 export interface InsertDynamicsOptions extends ScopedTransformationOptions {
   from: number;
@@ -65,7 +64,7 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
     //
     // Taken off here, so the options handed on say what the element says and nothing else.
     const { endDate: fittingWindow, ...fit } = fitted;
-    const instruction: InstructionOptions<'dynamics'> = {
+    const instruction: Fields<'dynamics'> = {
       ...fit,
       id: generateId('dynamics', fit.date, mpm),
     };
@@ -91,7 +90,7 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
    * An instruction already at that date already closes the span — in a chain each segment is
    * closed by the next — and is left alone.
    */
-  private closeTransition(mpm: Mpm, instruction: DynamicsOptions, endDate: number) {
+  private closeTransition(mpm: Mpm, instruction: Fields<'dynamics'>, endDate: number) {
     const target = instruction.transitionTo;
     if (target === undefined || endDate <= instruction.date) return;
 

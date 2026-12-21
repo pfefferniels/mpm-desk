@@ -1,6 +1,6 @@
 import {
   accentuationTuplesOf,
-  type AccentuationPatternDefOptions,
+  type DefOf,
   DEFAULT_PATTERN_LENGTH,
   getDefinitions,
   getInstructions,
@@ -78,9 +78,9 @@ export class MergeMetricalAccentuations extends AbstractTransformer<MergeMetrica
    * defaults filled in, and the definition built once at the end.
    */
   private mergePatterns(
-    patterns: AccentuationPatternDefOptions[],
+    patterns: DefOf<'accentuationPatternDef'>[],
     into: string,
-  ): AccentuationPatternDefOptions {
+  ): DefOf<'accentuationPatternDef'> {
     if (patterns.length <= 1) {
       throw new Error('Cannot merge less than two patterns');
     }

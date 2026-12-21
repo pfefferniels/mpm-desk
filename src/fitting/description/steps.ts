@@ -10,7 +10,7 @@
  */
 import '../transformers/Order';
 import { Alignment } from '../alignment';
-import { fingerprintInstructions, type Mpm, type Scope } from '../instructions/index';
+import { changedIds, type Mpm, type Scope } from '../instructions/index';
 import { PULSES_PER_WHOLE } from '../ppq';
 import {
     InsertDynamics,
@@ -169,11 +169,9 @@ export const startOf = (
  * call's and must not be credited to the step.
  */
 const make = (call: Transformer, msm: Alignment, mpm: Mpm): string[] => {
-    const before = fingerprintInstructions(mpm);
+    const before = mpm.record;
     call.run(msm, mpm);
-    return [...fingerprintInstructions(mpm)]
-        .filter(([id, xml]) => before.get(id) !== xml && !call.created.includes(id))
-        .map(([id]) => id);
+    return changedIds(before, mpm.record).filter((id) => !call.created.includes(id));
 };
 
 interface FitTempoOptions extends ScopedTransformationOptions {

@@ -1,6 +1,6 @@
 import { gradientThrough, InsertDynamicsGradient, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
 import type { AlignedNote, ScopedScore } from "../../fitting/alignment"
-import { performedInstructions, ornamentDraftOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
+import { performedInstructions, ornamentFitOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
 import { onsetSeconds, releaseSeconds } from "../noteTiming"
 import type { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { useRef, useState, type MouseEvent } from "react"
@@ -369,12 +369,12 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addTransformer }: ScopedT
         if (!instruction) return
 
         // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on
-        // the `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient`
-        // keeps them in the ornament's draft until `StylizeOrnamentation` moves them into a real
-        // def, and that draft is what this desk reads. Only an ornament whose draft carries both
-        // ends is a gradient this desk has drawn; one with a temporal spread and nothing else is
-        // not.
-        const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, instruction)
+        // the `<dynamicsGradient>` of the def the ornament names. `InsertDynamicsGradient` writes
+        // them into the ornament's provisional def, which `StylizeOrnamentation` folds into a
+        // shared one, and that provisional def is what this desk reads. Only an ornament whose
+        // fit carries both ends is a gradient this desk has drawn; one with a temporal spread
+        // and nothing else is not.
+        const { transitionFrom, transitionTo } = ornamentFitOf(mpm, instruction)
         if (transitionFrom !== undefined && transitionTo !== undefined) {
             return { ornament: instruction, from: transitionFrom, to: transitionTo }
         }

@@ -3,7 +3,7 @@
  * an instruction type in front of it.
  *
  * A transformer is handed an `Mpm` cell holding espressivo's record. What this module adds is
- * functions — a scope resolved to a place, a map read back as a list of options, writes that
+ * functions — a scope resolved to a place, a map read back as a list of views, writes that
  * replace the cell's record, the sweep that says what a transformer just did, and the one merge
  * contract two pairs of transformers share.
  */
@@ -12,6 +12,5 @@ export * from './scope';
 export * from './read';
 export * from './write';
 export * from './styles';
-export * from './ornamentDraft';
+export * from './ornamentFit';
 export * from './silentOrnaments';
-export { accentuationTuplesOf, DEFAULT_PATTERN_LENGTH } from './convert';

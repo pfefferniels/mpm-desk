@@ -3,18 +3,18 @@ import { performMsmToData } from 'espressivo';
 import { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
-  type InstructionOptions,
+  type Fields,
   type Mpm,
   NoteOffShift,
-  type OrnamentDraft,
+  type OrnamentFit,
   type Scope,
   createMpm,
   exportMPM,
   fillInAt,
   getInstructions,
   insertInstruction,
-  ornamentDraftOf,
-  setOrnamentDraft,
+  ornamentFitOf,
+  setOrnamentFit,
 } from '../../../src/fitting/instructions/index';
 import { TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/TranslatePhysicalTimeToTicks';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/ornamentation/StylizeOrnamentation';
@@ -125,11 +125,11 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     bpm: 60,
   });
 
-  // The frame is not an `<ornament>` attribute — it describes the `<temporalSpread>` of the def
-  // the `@name.ref` points at, and until `StylizeOrnamentation` builds that def it is kept beside
-  // the document as the ornament's draft. So the fixture is written in two halves, the instruction and the
-  // draft, which is exactly how `InsertTemporalSpread` writes one.
-  const physicalArpeggios: [InstructionOptions<'ornament'>, OrnamentDraft][] = [
+  // The frame is not an `<ornament>` attribute — it describes the `<temporalSpread>` of a def,
+  // and until `StylizeOrnamentation` builds the shared one it is in the ornament's provisional
+  // def. So the fixture is written in two halves, the instruction and the fit, which is exactly
+  // how `InsertTemporalSpread` writes one.
+  const physicalArpeggios: [Fields<'ornament'>, OrnamentFit][] = [
     [
       { date: 720, id: 'ornament_720', noteOrder: 'ascending pitch', nameRef: 'arpeggio' },
       { frameStart: -50, frameLength: 100, frameDomain: FrameDomain.Milliseconds },
@@ -139,8 +139,8 @@ test('it translates existing physical modifiers into tick modifiers', () => {
       { frameStart: -25, frameLength: 50, frameDomain: FrameDomain.Milliseconds },
     ],
   ];
-  for (const [options, draft] of physicalArpeggios) {
-    setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', 'global', options), draft);
+  for (const [options, fit] of physicalArpeggios) {
+    setOrnamentFit(mpm, fillInAt(mpm, 'ornament', 'global', options), fit);
   }
 
   // Act
@@ -150,12 +150,12 @@ test('it translates existing physical modifiers into tick modifiers', () => {
   callTransform(translate, msm, mpm);
 
   // Assert
-  const drafts = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>
-    ornamentDraftOf(mpm, arpeggio),
+  const fits = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>
+    ornamentFitOf(mpm, arpeggio),
   );
-  expect(drafts.every((draft) => draft.frameDomain === FrameDomain.Ticks)).toBeTruthy();
-  expect(drafts.map((d) => d.frameStart)).toEqual([-36, -18]);
-  expect(drafts.map((d) => d.frameLength)).toEqual([72, 36]);
+  expect(fits.every((fit) => fit.frameDomain === FrameDomain.Ticks)).toBeTruthy();
+  expect(fits.map((d) => d.frameStart)).toEqual([-36, -18]);
+  expect(fits.map((d) => d.frameLength)).toEqual([72, 36]);
 });
 
 /**
@@ -184,22 +184,22 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   });
 
   /** The first tempo from tick 0, constant or easing off to 40, and the quick one from 1440. */
-  const twoTempi = (first: Partial<InstructionOptions<'tempo'>> = {}) => {
+  const twoTempi = (first: Partial<Fields<'tempo'>> = {}) => {
     const mpm = createMpm();
     insertInstruction(mpm, 'tempo', 'global', { id: 'slow', date: 0, bpm: SLOW, beatLength: 0.25, ...first });
     insertInstruction(mpm, 'tempo', 'global', { id: 'quick', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
     return mpm;
   };
 
-  /** One `<ornament>` with a frame in milliseconds kept in its draft, as the fitters leave one. */
+  /** An `<ornament>` with a frame in milliseconds in its provisional def, as the fitters leave one. */
   const park = (
     mpm: Mpm,
-    options: InstructionOptions<'ornament'>,
+    options: Fields<'ornament'>,
     start: number,
     length: number,
     scope: Scope = 'global',
   ) => {
-    setOrnamentDraft(mpm, fillInAt(mpm, 'ornament', scope, options), {
+    setOrnamentFit(mpm, fillInAt(mpm, 'ornament', scope, options), {
         frameStart: start,
         frameLength: length,
       frameDomain: FrameDomain.Milliseconds,
@@ -210,8 +210,8 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   /** The chain from the hinge on, and where the renderer then sounds each note, by id. */
   const perform = (msm: Alignment, mpm: Mpm, scope: Scope = 'global') => {
     callTransform(new TranslatePhysicalTimeToTicks(), msm, mpm);
-    const drafts = new Map(
-      getInstructions(mpm, 'ornament', scope).map((o) => [o.id, ornamentDraftOf(mpm, o)]),
+    const fits = new Map(
+      getInstructions(mpm, 'ornament', scope).map((o) => [o.id, ornamentFitOf(mpm, o)]),
     );
     (new StylizeOrnamentation() as unknown as { transform(msm: Alignment, mpm: Mpm): void }).transform(
       msm,
@@ -222,7 +222,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
         .parts.flatMap((part) => part.notes)
         .map((note) => [note.ornamentSource ?? note.id, note.milliseconds.date]),
     );
-    return { drafts, at: (id: string) => onsets.get(id) ?? NaN };
+    return { fits, at: (id: string) => onsets.get(id) ?? NaN };
   };
 
   // The renderer times a chord on a `<tempo>`'s own date by the tempo *before* it, and so every
@@ -243,12 +243,12 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     const mpm = twoTempi();
     park(mpm, { id: 'roll', date: 2 * QUARTER, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, -100, 200);
 
-    const { drafts, at } = perform(msm, mpm);
+    const { fits, at } = perform(msm, mpm);
 
     // 100 ms either side at 50 bpm, which is 0.6 ticks a millisecond.
-    expect(drafts.get('roll')).toMatchObject({ frameDomain: FrameDomain.Ticks });
-    expect(drafts.get('roll')?.frameStart).toBeCloseTo(-60, 6);
-    expect(drafts.get('roll')?.frameLength).toBeCloseTo(120, 6);
+    expect(fits.get('roll')).toMatchObject({ frameDomain: FrameDomain.Ticks });
+    expect(fits.get('roll')?.frameStart).toBeCloseTo(-60, 6);
+    expect(fits.get('roll')?.frameLength).toBeCloseTo(120, 6);
     expect(at('low') - at('mid')).toBeCloseTo(-100, 3);
     expect(at('top') - at('mid')).toBeCloseTo(100, 3);
   });
@@ -278,18 +278,18 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
         nameRef: 'neutralArpeggio',
         noteid: '#p',
         noteOrder: '#g #p',
-        notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 74 } }],
+        notes: [{ id: 'g', midiPitch: 74 }],
       },
       -600,
       600,
     );
 
-    const { drafts, at } = perform(msm, mpm);
+    const { fits, at } = perform(msm, mpm);
 
     // 350 ms of the quick tempo is the 360 ticks back to the boundary, and 250 ms of the slow
     // one is 150 more.
-    expect(drafts.get('figure')?.frameStart).toBeCloseTo(-510, 6);
-    expect(drafts.get('figure')?.frameLength).toBeCloseTo(510, 6);
+    expect(fits.get('figure')?.frameStart).toBeCloseTo(-510, 6);
+    expect(fits.get('figure')?.frameLength).toBeCloseTo(510, 6);
     expect(at('p') - at('g')).toBeCloseTo(600, 3);
   });
 
@@ -309,9 +309,9 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     insertInstruction(mpm, 'tempo', 'global', { id: 'late', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
     park(mpm, { id: 'roll', date: 0, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, 0, 150);
 
-    const { drafts, at } = perform(msm, mpm);
+    const { fits, at } = perform(msm, mpm);
 
-    expect(drafts.get('roll')).toMatchObject({
+    expect(fits.get('roll')).toMatchObject({
       frameStart: 0,
       frameLength: 150,
       frameDomain: FrameDomain.Milliseconds,
@@ -339,9 +339,9 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     // A quarter of a beat in, the roll begins 400 ms ahead: before the tempo does.
     park(mpm, { id: 'roll', date: 0.25 * QUARTER, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, -400, 400);
 
-    const { drafts, at } = perform(msm, mpm);
+    const { fits, at } = perform(msm, mpm);
 
-    expect(drafts.get('roll')).toMatchObject({
+    expect(fits.get('roll')).toMatchObject({
       frameStart: -400,
       frameLength: 400,
       frameDomain: FrameDomain.Milliseconds,
@@ -357,13 +357,13 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   describe('under a rubato', () => {
     const rush = { id: 'rush', frameLength: 2 * QUARTER, intensity: 0.6, loop: false };
 
-    const figure = (): InstructionOptions<'ornament'> => ({
+    const figure = (): Fields<'ornament'> => ({
       id: 'figure',
       date: 2.5 * QUARTER,
       nameRef: 'neutralArpeggio',
       noteid: '#p',
       noteOrder: '#g #p',
-      notes: [{ id: 'g', pitchSpec: { kind: 'midi', value: 74 } }],
+      notes: [{ id: 'g', midiPitch: 74 }],
     });
 
     const score = () =>
@@ -387,12 +387,12 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       insertInstruction(mpm, 'rubato', 'global', { ...rush, date: 2 * QUARTER });
       park(mpm, figure(), -300, 300);
 
-      const { drafts, at } = perform(score(), mpm);
+      const { fits, at } = perform(score(), mpm);
 
       // 300 ms of the quick tempo is 308.6 ticks, which is what the frame was without the rubato.
-      expect(drafts.get('figure')?.frameStart).toBeGreaterThan(-300);
+      expect(fits.get('figure')?.frameStart).toBeGreaterThan(-300);
       expect(
-        (drafts.get('figure')?.frameStart ?? NaN) + (drafts.get('figure')?.frameLength ?? NaN),
+        (fits.get('figure')?.frameStart ?? NaN) + (fits.get('figure')?.frameLength ?? NaN),
       ).toBeCloseTo(0, 6);
       expect(at('p') - at('g')).toBeCloseTo(300, 3);
     });
@@ -406,10 +406,10 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       insertInstruction(mpm, 'rubato', 0, { ...rush, date: 2 * QUARTER });
       park(mpm, figure(), -300, 300, 0);
 
-      const { drafts, at } = perform(score(), mpm, 0);
+      const { fits, at } = perform(score(), mpm, 0);
 
-      expect(drafts.get('figure')?.frameStart).toBeCloseTo((-300 * 720) / 700, 6);
-      expect(drafts.get('figure')?.frameLength).toBeCloseTo((300 * 720) / 700, 6);
+      expect(fits.get('figure')?.frameStart).toBeCloseTo((-300 * 720) / 700, 6);
+      expect(fits.get('figure')?.frameLength).toBeCloseTo((300 * 720) / 700, 6);
       expect(at('p') - at('g')).toBeCloseTo(300, 3);
     });
 

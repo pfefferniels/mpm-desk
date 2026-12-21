@@ -13,9 +13,9 @@ import {
   exportMPM,
   getDefinition,
   getInstructions,
-  ornamentDraftOf,
+  ornamentFitOf,
   silentOrnaments,
-  spreadFrameOf,
+  ornamentDefinition,
 } from '../../../src/fitting/instructions/index';
 import {
   InsertDynamicsGradient,
@@ -117,22 +117,22 @@ const callTransform = (transformer: { name: string }, msm: Alignment, mpm: Mpm) 
 
 /**
  * The figure written for a principal: its ornament, and the frame measured for it, which is
- * kept as the ornament's draft until the chain has stylized it.
+ * kept as the ornament's provisional def until the chain has stylized it.
  */
 const figure = (mpm: Mpm, principal: string) => {
   const ornament = only(
     getInstructions(mpm, 'ornament', 'global').filter((o) => o.noteid === `#${principal}`),
     'grace ornament',
   );
-  const draft = ornamentDraftOf(mpm, ornament);
+  const fit = ornamentFitOf(mpm, ornament);
   return {
     ornament,
-    pool: (ornament.notes ?? []).map((n) => [n.id, n.pitchSpec]),
+    pool: (ornament.notes ?? []).map((n) => [n.id, n.midiPitch]),
     frame: {
-      start: draft.frameStart,
-      length: draft.frameLength,
-      domain: draft.frameDomain,
-      shift: draft.noteOffShift,
+      start: fit.frameStart,
+      length: fit.frameLength,
+      domain: fit.frameDomain,
+      shift: fit.noteOffShift,
     },
   };
 };
@@ -153,27 +153,30 @@ describe('an untied group', () => {
     expect(ornament.date).toBe(720);
     expect(ornament.noteOrder).toBe('#g1 #g2 #p');
     expect(pool).toEqual([
-      ['g1', { kind: 'midi', value: 74 }],
-      ['g2', { kind: 'midi', value: 76 }],
+      ['g1', 74],
+      ['g2', 76],
     ]);
     // In milliseconds, from the principal's date: the first grace 300 ms ahead, the principal on it.
     expect(frame).toMatchObject({ start: -300, length: 300, domain: 'milliseconds', shift: 'monophonic' });
   });
 
-  // As an arpeggio's is: the frame is a draft for the hinge to put into ticks and
-  // `StylizeOrnamentation` to give a definition, and until then the figure names none.
-  test('leaves its frame as a draft, and sounds once the chain has stylized it', () => {
+  // As an arpeggio's is: the frame is in a provisional def for the hinge to put into ticks and
+  // `StylizeOrnamentation` to fold into a shared one, and until then no style puts it in scope.
+  test('leaves its frame in a def of its own, and sounds once the chain has stylized it', () => {
     const mpm = createMpm();
     callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
-    expect(getDefinition(mpm, 'ornamentDef', figure(mpm, 'p').ornament.nameRef)).toBeNull();
+    const fitted = figure(mpm, 'p').ornament;
+    expect(fitted.nameRef).toBe(fitted.id);
+    expect(getDefinition(mpm, 'ornamentDef', fitted.nameRef)?.name).toBe('grace_gg');
     expect(silentOrnaments(mpm).map((o) => o.id)).toEqual(['grace_gg']);
 
     callTransform(new StylizeOrnamentation(), msm(), mpm);
     const { ornament } = figure(mpm, 'p');
     expect(silentOrnaments(mpm)).toEqual([]);
-    expect(ornamentDraftOf(mpm, ornament)).toEqual({});
-    const spread = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.temporalSpread;
-    expect(spread && spreadFrameOf(spread)).toEqual({
+    expect(ornamentFitOf(mpm, ornament)).toEqual({});
+    const spread = ornamentDefinition(mpm, ornament.nameRef)?.spread;
+    expect(spread?.frame).toEqual({
+      format: 'v3',
       offset: { value: -300, domain: 'milliseconds' },
       length: { value: 300, domain: 'milliseconds' },
     });
@@ -249,7 +252,7 @@ describe('a group tied into its principal', () => {
     callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
     const { ornament, pool, frame } = figure(mpm, 'f3');
     expect(ornament.noteOrder).toBe('#bb #f3');
-    expect(pool).toEqual([['bb', { kind: 'midi', value: 46 }]]);
+    expect(pool).toEqual([['bb', 46]]);
     expect(frame).toMatchObject({ start: -350, length: 110 });
   });
 
@@ -311,10 +314,10 @@ describe('which groups a call writes', () => {
 });
 
 describe('how loud a figure is', () => {
-  /** The `@scale` and the gradient a figure was fitted, still kept as its draft. */
+  /** The `@scale` and the gradient a figure was fitted, still kept in its provisional def. */
   const loudness = (mpm: Mpm, principal: string) => {
     const { ornament } = figure(mpm, principal);
-    const { transitionFrom, transitionTo } = ornamentDraftOf(mpm, ornament);
+    const { transitionFrom, transitionTo } = ornamentFitOf(mpm, ornament);
     return { scale: ornament.scale, from: transitionFrom, to: transitionTo };
   };
   const spreadGraces = (msm: Alignment, mpm: Mpm) =>
@@ -398,7 +401,7 @@ describe('how loud a figure is', () => {
 
     const { ornament } = figure(mpm, 'p');
     expect(ornament.scale).toBe(20);
-    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.dynamicsGradient;
+    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.dynamicsGradients?.[0];
     expect([gradient?.transitionFrom, gradient?.transitionTo]).toEqual([-1, 0]);
   });
 });
