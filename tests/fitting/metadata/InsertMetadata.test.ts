@@ -27,8 +27,7 @@ describe('InsertMetadata', () => {
   });
 
   test('puts <metadata> before the performance, as the content model requires', () => {
-    // `<mpm>` is `metadata? performance+`, a sequence, and the document the chain writes into
-    // holds its performance before any metadata is added.
+    // `<mpm>` is `metadata? performance+`, and the chain's document holds its performance first
     const xml = exportMPM(write({ comments: [{ text: 'Welte 225' }] }));
 
     expect(xml.indexOf('<metadata>')).toBeGreaterThan(-1);
@@ -36,8 +35,7 @@ describe('InsertMetadata', () => {
   });
 
   test('says what the options say, not what the options say twice', () => {
-    // The metadata is replaced, not added to: running the same chain over one document a
-    // second time must not list the author twice.
+    // Running the same chain twice must not list the author twice
     const mpm = createMpm();
     const transformer = new InsertMetadata({ authors: [{ number: 0, text: 'Grünfeld' }] });
     transformer.run(score(), mpm);

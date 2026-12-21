@@ -1,11 +1,6 @@
 /**
- * What a chain of dynamics fits is credited with, joint by joint.
- *
- * Each fit closes its curve with a `<dynamics>` at the end of its window, and the next fit lands
- * on that date and fills its curve into the same element — so the joint is credited to both
- * calls. The editor's selection relies on the shape of that credit: the later call *leads* with
- * the joint, and that is how `CallSelection` tells the curve drawn there from the closer it began
- * as.
+ * What a chain of dynamics fits is credited with, joint by joint: each joint is credited to both
+ * calls, the later one leading with it, as `CallSelection` relies on.
  */
 import { expect, test } from 'vitest';
 import { Alignment } from '../../../src/fitting/alignment';

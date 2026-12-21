@@ -23,33 +23,18 @@ import { elementAt, zipWith } from 'espressivo';
 export interface StylizeOrnamentationOptions extends TransformationOptions {
   /**
    * The epsilon for both `frame.offset` and `frameLength` of the `<temporalSpread>`, in the
-   * frame's own unit, which in a chain is ticks. `InsertTemporalSpread` measures its frames off
-   * the recording in milliseconds, but `TranslatePhysicalTimeToTicks` runs in every chain before
-   * this and puts each frame a tempo covers into ticks; only one no tempo covers is still in
-   * milliseconds here.
+   * frame's own unit: ticks, or milliseconds for a frame no tempo covers.
    */
   tickTolerance: number;
 
-  /**
-   * Used as epsilon for transition.from and transition.to of the dynamicsGradients
-   */
+  /** The epsilon for `transition.from` and `transition.to` of the dynamics gradients. */
   gradientTolerance: number;
 
-  /**
-   * Used as epsilon for intensity of the temporalSpread
-   */
+  /** The epsilon for the intensity of the `<temporalSpread>`. */
   intensityTolerance: number;
 }
 
-/**
- * One `<ornament>` together with what the fitters measured for it.
- *
- * The fit is read once, at the top of the run, because everything below reads from it and
- * nothing from the instruction: the frame, the ramp, the intensity and the note-off shift are
- * `<ornamentDef>` fields, kept in the ornament's provisional def, not `<ornament>` attributes.
- * The instruction is carried alongside for the two things only it can answer — which element
- * this is, and what `@name.ref` to write once a shared definition exists.
- */
+/** One `<ornament>` together with the fit its provisional def holds. */
 interface FittedOrnament {
   instruction: Instruction<'ornament'>;
   fit: OrnamentFit;
@@ -62,11 +47,8 @@ interface GradientValues {
 }
 
 /**
- * One `<ornamentDef>` the tolerances call for, and the ornaments it would cover.
- *
- * A `name` of null is a group the clustering could not hold together — the noise of either
- * level. Those ornaments get a definition each rather than one between them, and the name for
- * each is the caller's to make.
+ * One `<ornamentDef>` the tolerances call for, and the ornaments it would cover. A `name` of null
+ * is clustering noise: each of those ornaments gets a definition of its own.
  */
 interface StyleGroup {
   name: string | null;
@@ -75,27 +57,19 @@ interface StyleGroup {
 
 /** What the Styles desk plots: a point per framed ornament, and the styles they make. */
 export interface OrnamentStyles {
-  /**
-   * The units the points' frames are in, each once, for the desk to label its axes with: ticks
-   * for a frame the hinge translated, milliseconds for one it could not place on a tempo. The
-   * clustering measures the numbers as they stand, so where both appear they share one plane.
-   */
+  /** The units of the points' frames, each once: ticks, or milliseconds where no tempo covers. */
   units: readonly FrameDomain[];
 
   /**
    * One point per ornament, in the four dimensions the clustering measures, labelled by the
-   * definition it lands in. A label of -1 is an ornament that ends up with a definition to
-   * itself.
+   * definition it lands in; -1 for an ornament with a definition of its own.
    */
   points: readonly IPoint[];
 
   /** How many `<ornamentDef>`s these tolerances call for, the solitary ones included. */
   definitions: number;
 
-  /**
-   * Which of the points are grace figures, by `IPoint.index`: the ornaments that name a
-   * principal. Clustered with the rolls, on the frame alone, and told apart only for the eye.
-   */
+  /** Which points are grace figures (ornaments that name a principal), by `IPoint.index`. */
   figures: ReadonlySet<number>;
 }
 
@@ -108,13 +82,7 @@ interface SpreadValues {
   noteOffShift: NoteOffShift;
 }
 
-/**
- * The note-off shift as a number dbscan can measure.
- *
- * Its epsilon is zero, so all this has to do is keep the three readings apart — and put an
- * absent shift on `false`'s coordinate, which is the reading MPM gives it and the one
- * {@link StylizeOrnamentation.temporalSpreadOf} writes into the def.
- */
+/** The note-off shift as a dbscan coordinate; an absent shift shares `false`'s, as in MPM. */
 const noteOffShiftCoordinate = (shift: NoteOffShift | undefined): number => {
   if (shift === NoteOffShift.Monophonic) return -1;
   return shift === NoteOffShift.True ? 1 : 0;
@@ -135,19 +103,15 @@ const fittedOrnamentsOf = (mpm: Mpm, scope: Scope): FittedOrnament[] =>
     fit: ornamentFitOf(mpm, instruction),
   }));
 
-/**
- * Those of them the clustering can key on. An ornament with a velocity ramp and no roll is
- * exactly what `InsertDynamicsGradient` fits, and it has no frame to be measured against.
- */
+/** Those of them with a frame, which the clustering keys on. */
 const framed = (ornaments: FittedOrnament[]): FittedOrnament[] =>
   ornaments.filter(
     ({ fit }) => fit.frameStart !== undefined && fit.frameLength !== undefined,
   );
 
 /**
- * The ornaments each cluster label covers, in the order `Object.entries` walks them: the
- * numbered clusters ascending, then the noise. That is the order the definitions reach the
- * document in.
+ * The ornaments each cluster label covers, numbered clusters ascending, then the noise: the order
+ * the definitions reach the document in.
  */
 const byLabel = (
   clusters: IPoint[],
@@ -163,23 +127,11 @@ const byLabel = (
 export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentationOptions> {
   readonly name = 'StylizeOrnamentation';
 
-  /**
-   * Nothing, though two fitters feed it: `InsertDynamicsGradient` and `InsertTemporalSpread`
-   * each write a provisional def for this to collect, the second for a roll and a grace figure.
-   * `requires` asks for *every* name it lists, and this named both, so a chain could not stylize
-   * its rolls or its grace figures without also fitting a gradient. Either one is enough, and with
-   * none of them there is nothing here to define and nothing to get wrong. Where each belongs
-   * relative to this is the registry's to say (`Order.ts`), which `requires` never decided.
-   */
+  // [knowledge] Empty: either ornament fitter alone is enough, and `requires` would demand every
+  // transformer listed.
   requires = [];
 
-  /**
-   * All three tolerances are read, and read with `??`. Hardcoding any of them discards the
-   * caller's value, so that `new StylizeOrnamentation({ intensityTolerance: 0.9 })` clusters
-   * at 0.3 (issue #33). `??` rather than `||` for the same reason as in
-   * `StylizeArticulation`: `0` means "exact matches only", which is what the `noteoff.shift`
-   * dimension of `generateClusters` already asks for.
-   */
+  // [knowledge] Read every tolerance with `??`: 0 means exact matches only (issue #33).
   constructor(options?: Partial<StylizeOrnamentationOptions>) {
     super({
       tickTolerance: options?.tickTolerance ?? 10,
@@ -189,12 +141,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
   }
 
   /**
-   * The styles this transformer's tolerances would make over a scope's ornaments.
-   *
-   * For the Styles desk, which plots them so the tolerances can be chosen by eye. Every one of
-   * the three moves a point between definitions here, because this is the same two-level
-   * partition {@link transform} writes from — clustering alone would answer for two of them and
-   * leave the gradient tolerance changing nothing on screen.
+   * The styles this transformer's tolerances would make over a scope's ornaments: the same
+   * two-level partition {@link transform} writes from.
    */
   stylesOf(mpm: Mpm, scope: Scope): OrnamentStyles {
     const ornaments = framed(fittedOrnamentsOf(mpm, scope));
@@ -203,8 +151,7 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
       name === null ? members.map((member) => [member]) : [members],
     );
 
-    // Only the shared definitions are numbered. An ornament standing alone is drawn as noise,
-    // which is what it is: it shares its style with nothing.
+    // Only shared definitions are numbered; a solitary ornament is drawn as noise.
     const labels = new Map<FittedOrnament, number>();
     let shared = 0;
     definitions.forEach((members) => {
@@ -231,10 +178,7 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
 
   /**
    * The frame clusters, each sub-clustered by its gradient: one entry per definition the
-   * tolerances call for.
-   *
-   * The outer clustering's noise is not sub-clustered. Ornaments whose rolls have nothing in
-   * common are not to be merged on their ramps alone.
+   * tolerances call for. Frame noise is not sub-clustered.
    */
   private styleGroups(ornaments: FittedOrnament[], scope: Scope): StyleGroup[] {
     return Object.entries(byLabel(this.generateClusters(ornaments), ornaments)).flatMap<StyleGroup>(
@@ -279,10 +223,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
       const ornaments = fittedOrnamentsOf(mpm, scope);
       const filteredOrnaments = framed(ornaments);
 
-      // An ornament can carry a velocity ramp and no roll — that is exactly what
-      // `InsertDynamicsGradient` fits. Clustering keys on the frame, so those fall out here
-      // and would be left on their provisional defs. They get definitions of their own, keyed
-      // on the only thing they have.
+      // Ornaments with a ramp and no frame fall out of the frame clustering and are defined
+      // separately.
       const gradientOnly = ornaments.filter(
         ({ fit }) =>
           fit.frameStart === undefined &&
@@ -293,9 +235,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
 
       if (filteredOrnaments.length === 0 && gradientOnly.length === 0) continue;
 
-      // Which ornaments this run actually gave a definition to. The cleanup below is
-      // restricted to these: an ornament that was skipped keeps its provisional def, so it
-      // still describes something.
+      // [knowledge] Clear provisional defs only for ornaments this run defined: a skipped
+      // ornament still needs its own.
       const defined: Instruction<'ornament'>[] = [];
 
       for (const { name, members } of this.styleGroups(filteredOrnaments, scope)) {
@@ -313,22 +254,11 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
 
       ensureDefaultStyle(mpm, 'ornament', scope);
 
-      // The provisional defs folded into a shared one go — but only those of the ornaments
-      // that got one.
       defined.forEach((ornament) => clearOrnamentFit(mpm, ornament));
     }
   }
 
-  /**
-   * One definition for a cluster of ornaments: each value the mean of the group's.
-   *
-   * Averaged from the fits themselves rather than from the clustering's coordinate vectors.
-   * `generateClusters` builds a **four**-dimensional point ending in the note-off shift, so
-   * reading the two `transition.*` by position takes the gradient one place short:
-   * `transitionFrom` comes back as the note-off shift and `transitionTo` as `transitionFrom`,
-   * mirroring every clustered crescendo (39/51.5/64 refitting as 64/51.5/39). Read by name, the
-   * two cannot come apart.
-   */
+  /** One definition for a cluster of ornaments: each value the mean of the group's. */
   private mergedDef(ornaments: FittedOrnament[], name: string): DefOf<'ornamentDef'> {
     const mean = (of: (fit: OrnamentFit) => number | undefined) => {
       const values = ornaments
@@ -338,18 +268,17 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
       return values.reduce((sum, value) => sum + value, 0) / values.length;
     };
 
+    // [knowledge] Average the fits by field name, not the clustering's coordinate vectors:
+    // reading those by position mirrors every crescendo.
     const transitionFrom = mean((fit) => fit.transitionFrom);
     const transitionTo = mean((fit) => fit.transitionTo);
 
-    // Neither the unit nor the note-off shift is a number to average. `generateClusters` keys
-    // on the note-off shift with an epsilon of zero, so the group is uniform in it and the
-    // first ornament speaks for all.
+    // Neither the unit nor the note-off shift averages; the shift is uniform within a cluster.
     const first = elementAt(ornaments, 0, 'the ornament cluster').fit;
 
     return this.buildDef(
       name,
-      // Only if the group actually carries one. Defaulting the two ends to zero would
-      // describe a ramp nobody measured.
+      // Only if the group carries a ramp: zeros would describe one nobody measured.
       transitionFrom !== undefined && transitionTo !== undefined
         ? { transitionFrom, transitionTo }
         : undefined,
@@ -358,7 +287,7 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
         frameLength: mean((fit) => fit.frameLength),
         noteOffShift: first.noteOffShift,
         frameDomain: first.frameDomain,
-        // `?? 1`, not `|| 1`: an intensity of 0 is a legal value, not a missing one.
+        // [knowledge] `?? 1`, not `|| 1`: an intensity of 0 is legal.
         intensity: mean((fit) => fit.intensity ?? 1),
       }),
     );
@@ -366,19 +295,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
 
   /**
    * The `<temporalSpread>` a fit describes, as the five values espressivo builds one from, or
-   * nothing where it describes no roll.
-   *
-   * Every field a spread needs is optional on the fit, so this is the one place that says what
-   * each absence means. The frame's two ends *are* the roll: an ornament with no frame is a
-   * velocity ramp, and writing a `<temporalSpread>` for it would describe a roll nobody
-   * measured.
-   *
-   * The other three have a reading when absent, and stating it says what silence would have
-   * said: a fit without a unit is in ticks, a missing `@noteoff.shift` is false and a missing
-   * `@intensity` is 1. `false` is also what `generateClusters` gives the shift, coding absent and
-   * `false` onto one coordinate, so within a cluster the two are indistinguishable and the def
-   * has to pick the one dbscan saw. {@link buildDef} leaves each out again where it holds the
-   * default.
+   * nothing where it has no frame. An absent unit reads as ticks, an absent note-off shift as
+   * false and an absent intensity as 1.
    */
   private temporalSpreadOf(
     fit: Pick<
@@ -401,9 +319,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
   }
 
   /**
-   * The `<ornamentDef>` a name and these two transformers make: the spread as a v3 frame, each
-   * bound in the unit the fit measured it in, and every attribute that holds MPM's default left
-   * out — an intensity of 1, a `false` note-off shift, a ramp starting at 0 or going nowhere.
+   * The `<ornamentDef>` for a name, gradient and spread, each frame bound in the unit it was
+   * measured in, and every attribute that holds MPM's default left out.
    */
   private buildDef(
     name: string,
@@ -437,12 +354,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
   }
 
   /**
-   * Definitions for the ornaments that carry a ramp and no roll.
-   *
-   * Same shape as the framed path, one dimension shorter: sub-cluster on the gradient alone,
-   * give each cluster one definition holding the mean, and leave the noise points with a
-   * definition each. Without this the whole family reached the document as `@name.ref`
-   * pointing at nothing — well-formed, and silent.
+   * Definitions for the ornaments that carry a ramp and no roll: one per gradient cluster,
+   * holding the mean, and one each for the noise.
    */
   private defineGradientOnly(
     mpm: Mpm,
@@ -482,26 +395,16 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
     }
   }
 
-  /**
-   * The definition one ornament asks for, on its own — the shape a cluster of size one gets.
-   *
-   * Pure: naming happens where inserting does. Stamping `ornament["name.ref"] = defName` here,
-   * before the callers have decided whether to insert the definition at all, would leave every
-   * skipped one naming a definition that was never written.
-   */
+  /** The definition one ornament asks for on its own. Pure: the caller inserts and names it. */
   private asDef({ instruction, fit }: FittedOrnament): DefOf<'ornamentDef'> {
-    // `transitionTo` is compared against undefined rather than tested for truth. Zero is a
-    // legal end for a ramp — and it is the end of `InsertDynamicsGradient`'s own default
-    // crescendo, `{ from: -1, to: 0 }` — so a truthiness test would drop the gradient from
-    // every crescendo fitted by default.
+    // [knowledge] Test against undefined, not truth: 0 is a legal end (the default crescendo's).
     const gradient =
       fit.transitionFrom !== undefined && fit.transitionTo !== undefined
         ? { transitionFrom: fit.transitionFrom, transitionTo: fit.transitionTo }
         : undefined;
 
-    // Named after the ornament it was made for, the way a clustered definition is named after
-    // its cluster. One ornament, one definition, and an instruction id is unique in the document
-    // — so this is unique too, and it makes the same document twice (issue #48).
+    // [knowledge] Named after the ornament's unique id, so a chain writes the same document
+    // (issue #48).
     return this.buildDef(
       `def_${String(instruction.scope)}_${instruction.id ?? String(instruction.date)}`,
       gradient,
@@ -509,7 +412,7 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
     );
   }
 
-  /** Insert the definition and point the ornament at it: two halves that must not come apart. */
+  /** Inserts the definition and points the ornament at it: two halves that must not come apart. */
   private defineAndName(
     mpm: Mpm,
     scope: Scope,
@@ -522,8 +425,8 @@ export class StylizeOrnamentation extends AbstractTransformer<StylizeOrnamentati
   }
 
   /**
-   * Point an ornament at the definition just written for it, and record that this run is the
-   * one that defined it — which is what licenses taking its provisional def away afterwards.
+   * Points an ornament at the definition just written for it, and records that this run defined
+   * it, which licenses clearing its provisional def.
    */
   private nameAfter(
     mpm: Mpm,

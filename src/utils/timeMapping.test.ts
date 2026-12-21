@@ -146,9 +146,7 @@ describe('roundtrip consistency', () => {
 
 describe('buildLookupTable, poisoning', () => {
     it('refuses a pair whose seconds are not a number', () => {
-        // The failure this prevents: a caller read `entry.seconds` where the file says
-        // `entry.onset`, so every extra pair arrived as `[date, undefined]`. The table built
-        // without complaint and every reading that bracketed one came back NaN.
+        // An extra pair of `[date, undefined]` would turn every reading that brackets it to NaN.
         const table = buildLookupTable(
             [[0, 0], [720, 1]],
             [[360, undefined as unknown as number]],

@@ -89,8 +89,6 @@ describe('splicing one rendering into another, over the shipped performance', ()
         .map(e => (e as { text: string }).text)
 
     it('renders the very same notes at both ends of the slider', () => {
-        // The invariant the whole design rests on: anchoring is by note identity, so the *set* of
-        // ids has to survive a transform that stretches the piece by a fifth.
         expect(new Set(ids(exaggerated))).toEqual(new Set(ids(neutral)))
         expect(ids(exaggerated).length).toBe(ids(neutral).length)
         expect(ids(neutral).length).toBeGreaterThan(400)
@@ -99,9 +97,7 @@ describe('splicing one rendering into another, over the shipped performance', ()
     })
 
     it('reorders only near-simultaneous neighbours', () => {
-        // Their *order* is not quite invariant: exaggeration moves notes differentially, so a pair
-        // a few milliseconds apart can trade places. That bounds what a seam can disturb — at most
-        // one such pair can straddle it, and a re-struck note that is still held is a no-op.
+        // Exaggeration can swap a pair of notes a few milliseconds apart.
         const before = ids(neutral)
         const after = ids(exaggerated)
         const rank = new Map(after.map((id, i) => [id, i]))
@@ -138,19 +134,14 @@ describe('splicing one rendering into another, over the shipped performance', ()
             expect(plan.ok).toBe(true)
             if (!plan.ok) return
 
-            // What was heard before the seam, then what the plan will play after it.
             const heard = whole.slice(0, whole.indexOf(anchor.noteId))
             const coming = ids(plan.dispatch)
 
-            // No jump backwards: the continuation is an unbroken tail of the new rendering,
-            // picking up where the old one left off.
             expect(coming).toEqual(continuation.slice(continuation.length - coming.length))
 
-            // No omission: between them the two halves account for every note of the piece.
             expect(new Set([...heard, ...coming])).toEqual(new Set(whole))
 
-            // No repeat: at most the one near-simultaneous pair that can straddle the seam, and a
-            // note re-struck while it is still held is a no-op on the sampler.
+            // At most the one near-simultaneous pair that can straddle the seam.
             const twice = heard.filter(id => coming.includes(id))
             expect(twice.length).toBeLessThanOrEqual(1)
         }

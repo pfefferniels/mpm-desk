@@ -5,23 +5,12 @@ import { InsertDynamics } from '../../src/fitting/transformers/dynamics/InsertDy
 import type { Transformer } from '../../src/fitting/transformers/Transformer';
 import { at } from '../support/at';
 
-/**
- * The pipeline re-folds the *entire* chain over a fresh MPM on every edit, so the fold has to be
- * a function: the same chain over the same alignment must produce the same document. A curve
- * fitted by simulated annealing off `Math.random` breaks that, so touching any desk re-fits
- * every curve in the piece to slightly different numbers.
- *
- * These tests fold twice and compare the serialized result, which is what the worker hands back
- * to the UI.
- *
- * `src/fitting/transformers/dynamics/Approximation.ts` is the only module in the tree that draws
- * a random number, which is what makes this one file the whole guard against `Math.random`
- * creeping back into a fit.
- */
+/** The same chain over the same alignment folds to the same document. */
+// [knowledge] `Approximation.ts` is the only module drawing a random number: keep it seeded.
 
 const BEAT = 720;
 
-/** Notes whose onsets accelerate and whose velocities swell — enough to make the fitter work. */
+/** Notes whose onsets accelerate and whose velocities swell, enough to make the fitter work. */
 const buildMsm = () => {
   const notes = Array.from({ length: 17 }, (_, i) => {
     const x = i / 16;
@@ -47,15 +36,7 @@ const buildMsm = () => {
   return new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
 };
 
-/**
- * The fitter, over one span.
- *
- * A call's own `v4()` id stays as minted: it names the call in the work file and never reaches
- * the MPM, so it cannot make two folds differ. What the fitter does mint per run is a working
- * `dynamics_<uuid>`, and `generateId` replaces every one of those with a name derived from the
- * date before it is written — which is why the serialized comparison below can
- * be exact rather than up to a renaming.
- */
+/** The fitter over one span; `generateId` names minted ids by date, so folds compare exactly. */
 const chain = (): Transformer[] => [
   new InsertDynamics({
     scope: 'global',

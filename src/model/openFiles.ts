@@ -1,19 +1,11 @@
 /**
- * What a set of picked files opens as.
- *
- * A project travels as one zip, but the files it holds are worth opening on their own: the score
- * and the chain as a checkout of welte225.org keeps them, or as they were unpacked to be looked
- * at. So they can be picked together instead — a score, the work JSON made against it, and any
- * recordings of it.
- *
- * Planned before anything is read, so that a set that cannot open together is refused whole
- * rather than half opened: a work JSON with no score to run against leaves the start screen
- * standing with nothing to say it was read.
+ * What a set of picked files opens as: one project zip, or a score with the work JSON made
+ * against it and any recordings of it.
  */
 
 type Kind = 'zip' | 'mei' | 'work' | 'midi';
 
-/** By suffix, as the pickers filter; case aside, since `.MID` is how many instruments write it. */
+/** A file's kind by suffix, ignoring case, matching the pickers' filters. */
 const kindOf = (name: string): Kind | undefined => {
     const lower = name.toLowerCase();
     if (lower.endsWith('.zip')) return 'zip';
@@ -23,7 +15,7 @@ const kindOf = (name: string): Kind | undefined => {
     return undefined;
 };
 
-/** What there is one of at most, and what a second one is called when refused. */
+/** The kinds a set holds at most one of, by the name a refusal uses. */
 const SINGLE = { zip: 'project', mei: 'score', work: 'work JSON' } as const;
 
 interface OpenPlan<F> {
@@ -35,10 +27,9 @@ interface OpenPlan<F> {
 }
 
 /**
- * Sort the picked files into what each opens as, or say why they cannot be opened together.
- *
- * `scoreOpen` is whether a score is in hand already: a work JSON or a recording picked without
- * one is fitted to, or aligned with, that one.
+ * Sorts the picked files into what each opens as, or says why they cannot open together; reads
+ * none of them. `scoreOpen` says whether a score is open already: a work JSON or recording picked
+ * without a score is fitted to, or aligned with, that one.
  */
 export function planOpen<F extends { name: string }>(
     files: readonly F[],

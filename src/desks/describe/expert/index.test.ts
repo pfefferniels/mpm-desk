@@ -2,11 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createExpert, EXPERT_MODEL, ExpertError } from './index';
 import type { ExpertRequest } from './types';
 
-/**
- * The expert as the desk makes one: that nothing is loaded before it is asked, that it is asked
- * with the key it was made with, and that no key is no question.
- */
-
 const mocks = vi.hoisted(() => ({
     loaded: vi.fn(),
     senderWith: vi.fn((key: string) => `a sender with ${key}`),

@@ -53,8 +53,8 @@ interface SkylineProps {
   committedTempoMidis: (MidiFile | undefined)[]
 
   /**
-   * The dates of the chords the selected calls were fitted to. Their onset ticks are marked, and
-   * so is every measured box both of whose ends are among them — the intervals the fit read.
+   * The dates of the chords the selected calls were fitted to. Their onsets are marked, and so
+   * is each measured box with both ends among them.
    */
   evidenceDates?: ReadonlySet<number>
 }
@@ -63,12 +63,10 @@ interface SkylineProps {
 const noEvidence: ReadonlySet<number> = new Set()
 
 /**
- * The boxes, the curves over them, and the strokes that become new ones.
+ * The boxes, the curves over them, and the strokes that become new curves.
  *
- * In the viewer (`useEditable`) every gesture that changes the boxes is withheld — selecting,
- * removing, splitting, combining and the keys for them — and the desk passes no mode, so nothing
- * can be drawn. Hovering and clicking a written curve stay, and a click on a box opens Base Text
- * at the notes struck where it begins, so that the interval can be followed back to the roll.
+ * When not editable, gestures that change the boxes are withheld, and a click on a box follows
+ * it back to Base Text.
  */
 export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLine, tickToSeconds, stretchX, stretchY, mode, onSplit, onToggleSplitMode, onPlaySegment, onStopSegment, activeElements, onActivateElement, committedTempos, silentOnsets, msm, onPlayTempo, onStopTempo, committedTempoMidis, evidenceDates = noEvidence }: SkylineProps) {
   const editable = useEditable()
@@ -123,7 +121,7 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
     setTempos(new TempoCluster([...tempos.segments, combined]))
   }
 
-  /** Drop the selected boxes. Says whether there were any, so the key that asked can stop there. */
+  /** Removes the selected boxes and returns whether there were any. */
   const removeSelected = () => {
     const selected = tempos.segments.filter(s => s.selected)
     if (selected.length === 0) return false
@@ -132,12 +130,10 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
     return true
   }
 
-  // Escape alone reaches past the skyline. Deselecting and dropping the stroke in hand is what
-  // Escape means wherever it is pressed; the keys that edit are on the focused SVG below.
+  // Escape is heard document-wide; the editing keys are handled on the focused SVG below.
   const unselectOnEscape = useCallback((event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
     cancelDraw()
-    // The viewer selects no boxes, and writes none back.
     if (!editable) return
     tempos.unselectAll()
     setTempos(new TempoCluster(tempos.segments))
@@ -162,8 +158,8 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
       onMouseDown={(e) => {
         e.currentTarget.focus()
         if (!isDrawMode || e.button !== 0) return
-        // No screen CTM means the skyline is not laid out. Falling back to the origin would start
-        // a curve at 0 seconds / 0 bpm, a stroke the user never made.
+        // [knowledge] Without a screen CTM the skyline is not laid out: ignore the event rather
+        // than fall back to the origin, which would start a stroke at 0 s, 0 bpm.
         const pt = svgPoint(e.currentTarget, e.clientX, e.clientY)
         if (!pt) return
         const snapped = { x: snapX(pt.x), y: pt.y }
@@ -173,8 +169,7 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
       }}
       onMouseMove={(e) => {
         if (!drawStart) return
-        // Same reading as the mouse down: a move that cannot be placed contributes nothing to
-        // the trail rather than a point at the origin, which would bend the fitted curve.
+        // A move that cannot be placed adds no point, as on mouse down.
         const pt = svgPoint(e.currentTarget, e.clientX, e.clientY)
         if (!pt) return
         setDrawEnd({ x: snapX(pt.x), y: pt.y })
@@ -215,12 +210,10 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
       }}
       onMouseLeave={() => cancelDraw()}
       onKeyDown={(e) => {
-        // A shortcut of the editor's passes through: ⌘S saves, and must not toggle Split on
-        // its way to the handler that does. And every key here edits the boxes, which the viewer
-        // does not.
+        // Editor shortcuts such as ⌘S pass through, and only the editor edits boxes.
         if (!editable || e.metaKey || e.ctrlKey || e.altKey) return
-        // Backspace is also the editor's key for removing the selected call. Boxes first, and
-        // a press that took some goes no further, so it does not take the call as well.
+        // [knowledge] A Backspace that removed boxes must stop here: the editor also removes
+        // the selected call on Backspace.
         if (e.key === 'Backspace') {
           if (removeSelected()) e.stopPropagation()
         }
@@ -267,10 +260,6 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
             onMouseEnter={() => setHoveredKey(boxKey)}
             onMouseLeave={() => setHoveredKey(k => k === boxKey ? undefined : k)}
           >
-            {/* A derived box is the metre's own reading and is recomputed from the measured
-                ones, so it hovers and auditions but neither selects, splits nor deletes — and
-                in the viewer no box does. Evidence marks measured boxes alone: the metre's
-                stand over many of them and would only repeat the mark in grey's place. */}
             <Box
               segment={tempo}
               tickToSeconds={tickToSeconds}
@@ -310,28 +299,24 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
         )
       })}
 
-      {/* Committed tempo curves. Under Draw the surface belongs to the stroke, so they are drawn
-          but do not take the pointer — a curve crossed mid-stroke would otherwise audition itself
-          and take the selection with it. */}
+      {/* Under Draw the curves take no pointer: a stroke crossing one would select it. */}
       <g pointerEvents={isDrawMode ? 'none' : undefined}>
         <TempoLineKeyframes />
         {committedTempos.map((t, i) => {
-          // The skyline is in seconds throughout, and `silentOnsets` already is; the recording
-          // states its onsets in milliseconds, so the conversion goes through `noteTiming`.
+          // The skyline is in seconds; the recording's milliseconds go through `noteTiming`.
           const recorded = msm.in(part).notesAtDate(t.date)[0]
           let startTime: number | undefined = recorded === undefined ? undefined : onsetSeconds(recorded)
           if (startTime === undefined) {
             startTime = silentOnsets.get(t.date)
           }
-          // A part with no tempo map of its own performs the global one, whose tempos begin
-          // wherever any part plays: often where this one is silent. Placed by this part's own
-          // onsets rather than at zero, where every such curve would pile up at the start.
+          // A global tempo may begin where this part is silent: place it by this part's onsets
+          // rather than at zero.
           if (startTime === undefined) {
             startTime = tickToSeconds(t.date)
           }
 
-          // `@xml:id` is optional on an instruction. One without an id cannot be traced back to
-          // the call that wrote it, so it draws but neither lights up nor selects.
+          // A curve without an `@xml:id` cannot be traced to its call, so it neither lights up
+          // nor selects.
           const id = t.id
 
           return (
@@ -351,7 +336,6 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
         })}
       </g>
 
-      {/* Committed drawn curves */}
       {drawnLines.map((dl, i) => {
         const p = Math.log(0.5) / Math.log(dl.meanTempoAt)
         const numSamples = 50
@@ -379,7 +363,6 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
               stroke='hsl(220, 60%, 40%)' strokeWidth={2}
               pointerEvents='none'
             />
-            {/* Beat length label */}
             <text
               x={midSeconds * stretchX}
               y={midBpm * -stretchY - 8}
@@ -413,7 +396,6 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
             >
               {dl.bpmScaled ? '~' : ''}{dl.to.bpm.toFixed(1)}
             </text>
-            {/* Continuation handle at endpoint */}
             {isDrawMode && !drawStart && (
               <circle
                 cx={endX2} cy={endY} r={4}

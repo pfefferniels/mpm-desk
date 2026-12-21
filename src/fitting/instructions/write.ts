@@ -1,9 +1,8 @@
 /**
  * Writing instructions: each write replaces the cell's document with a new one.
  *
- * espressivo's authoring refuses what a document must not say — an `xml:id` another element has,
- * a number that is NaN or infinite — at the write, so a transformer that computes one stops right
- * there, with the element and the attribute named, rather than several steps later in a renderer.
+ * An `xml:id` another element has, or a number that is NaN or infinite, is refused at the write
+ * with an {@link AuthoringError} naming the element and the attribute.
  */
 import {
   findInstruction,
@@ -105,9 +104,8 @@ export const replaceNode = (mpm: Mpm, node: InstructionRecord, next: Instruction
 };
 
 /**
- * Add an instruction to its map in a scope, after every instruction at its date or before. It
- * needs an `id`: one without cannot be attributed to the transformer that wrote it, and the
- * document refuses it.
+ * Adds an instruction to its map in a scope, after every instruction at its date or before. It
+ * needs an `id`: the document refuses one without.
  *
  * @returns the instruction as it now reads
  */
@@ -154,27 +152,13 @@ export const removeInstruction = (mpm: Mpm, instruction: { readonly key: Instruc
 };
 
 /**
- * The instruction of this kind already at this date, filled in with whatever it does not yet
- * say — or a new one, if there is none.
- *
- * Two places need this, and both are cases where **two transformers describe one element**:
- *
- * - `InsertDynamicsGradient` and `InsertTemporalSpread` each fit half of one `<ornament>`, a
- *   velocity ramp and a roll. Written separately they would be two `<ornament>`s at one date,
- *   and the renderer would apply both.
- * - `InsertDynamics` closes each fitted transition with a `<dynamics>` at the end of
- *   its window, and the next segment's fit lands on that same date. One element carries the
- *   closing volume and the next curve; two make the closer shadow the curve.
- *
- * Called at those two sites and nowhere else. Merging on a matching date inside a general insert
- * would make a contract between two named transformers look like a property of the format, and
- * leave every other caller wondering whether its insert had landed inside an existing element.
- *
- * A field the existing instruction already has a value for is left alone: the earlier
- * transformer's measurement wins.
+ * The instruction of this kind already at this date (and `noteid`), filled in with whatever it
+ * does not yet say, or a new one if there is none. A field the existing one states is kept.
  *
  * @returns the instruction as it now reads, whose key is the existing one's where there was one
  */
+// [knowledge] Only for two fits describing one element (`InsertDynamicsGradient` with
+// `InsertTemporalSpread`, `InsertDynamics` with itself). A general insert must not merge.
 export const fillInAt = <K extends InstructionType>(
   mpm: Mpm,
   kind: K,

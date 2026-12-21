@@ -10,16 +10,9 @@ import type { WorkFile } from '../../src/model/Work';
 import { only } from '../support/at';
 import '../../src/fitting/transformers/Order';
 
-/**
- * What `runFit` keeps of a run for the two style desks: the document as a call found it.
- *
- * A style call moves what the fitters measured into shared definitions and clears it off the
- * instructions, so the finished document cannot say where any ornament stood before it was
- * clustered, and the Styles desk drew the reconstruction's 97 spreads as an empty plot. What the
- * desk plots is the document from just before the call, and this is where it comes from.
- */
+/** What `runFit` keeps of a run for the two style desks: the document as a call found it. */
 
-/** Two notes of one chord, struck a second apart — a rolled chord, seen from the recording. */
+/** Two notes of one chord, struck a second apart: a rolled chord, seen from the recording. */
 const rolledChord = () =>
   new Alignment(
     [60, 67].map((pitch, i) => ({

@@ -1,37 +1,16 @@
 /**
  * Which scopes the open desk may not write into, and which scope is set instead.
  *
- * MPM does not merge a part's map with the global map of the same type. espressivo resolves a
- * part's maps as `dated.getMapOfKind(kind) ?? globalMaps[kind]` (`Performance.resolvePartMaps`),
- * so whichever of the two exists is the only one that part performs — one part-local `<tempo>`
- * and that part stops following every global one. Offering both scopes once one of them is set is
- * therefore offering a write that something else already overrides.
- *
- * The rule is symmetric: **a scope is locked while it holds nothing of what the desk writes and
- * the other kind of scope does**. Global goes out as soon as a part has its own map, a part as
- * soon as `<global>` has one. A scope already holding instructions is never locked, that being
- * where the calls to remove are, and a document written elsewhere can hold both at once.
- *
- * The note against a locked option names the scope that took it and stops there. What shadowing
- * is, and that a map is per instruction type, is MPM.
- *
- * Greying the options guards only the move between them, which is why {@link ScopeLock.holding}
- * is here too: a picker left sitting on a locked scope makes the same mistake silently.
- *
- * Which types a desk writes is `writes` in `DeskSwitch.tsx`; a desk that declares none locks
- * nothing.
- *
- * The lock is a guard on writing, so only the editor asks for one. The viewer writes nothing and
- * offers every scope, and a desk on a part draws what the rule above makes that part perform:
- * `performedInstructions` reads the global map wherever the part has none of its own. In the
- * editor the two reads agree on every scope the lock leaves open.
+ * MPM does not merge a part's map with the global map of the same type (espressivo's
+ * `Performance.resolvePartMaps` takes one or the other), so a scope is locked while it holds
+ * nothing of what the desk writes and the other kind of scope does. Only the editor asks.
  */
 import { getInstructions } from '../fitting/instructions/index';
 import type { InstructionType, Mpm, Scope } from '../fitting/instructions/index';
 
 /** A part the scope picker offers. */
 export interface PartOption {
-    /** The part's index, as the alignment numbers them — `Part 1` is `0`. */
+    /** The part's index, as the alignment numbers them (`Part 1` is `0`). */
     scope: number;
     /** What the voice layout calls it, or `Part n` where nothing has named it. */
     label: string;
@@ -39,15 +18,11 @@ export interface PartOption {
 
 /** What the exclusivity rule says about the document in hand. */
 export interface ScopeLock {
-    /**
-     * Scope ⇒ the note that stands against it, saying which scope is set in its place. Empty
-     * while every scope is free.
-     */
+    /** Scope ⇒ the note against it, naming the scope set in its place; empty while all are free. */
     readonly locked: ReadonlyMap<Scope, string>;
     /**
-     * The scopes that already hold what the desk writes, `<global>` first — so the first of them
-     * is where a picker stranded on a locked scope belongs. Never empty while `locked` is not:
-     * a scope is locked only because another one holds the map.
+     * The scopes already holding what the desk writes, `<global>` first: the first is where a
+     * picker left on a locked scope belongs. Never empty while `locked` is not.
      */
     readonly holding: readonly Scope[];
 }

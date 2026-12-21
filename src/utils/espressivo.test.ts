@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { EXAGGERATION_MAX, EXPRESSION_MAX, effectiveScalar, renderCached, type Rendered } from './espressivo'
 
-// Zoom sets the floor and the slider spends what is left. Multiplying the two and clamping the
-// product spends the slider's headroom on the zoom instead: at sketchiness 1.5 it hits the
-// ceiling at exaggerate 1.27, and the top two thirds of the travel render identically.
 describe('effectiveScalar', () => {
     it('is neutral at the bottom of the slider with no sketchiness', () => {
         expect(effectiveScalar(1, 1)).toBe(1)
@@ -36,7 +33,6 @@ describe('effectiveScalar', () => {
     })
 
     it('keeps the floor the zoom used to impose', () => {
-        // sketchiness alone, with the slider at rest, is what it always was
         expect(effectiveScalar(1, 1.405)).toBeCloseTo(1.405, 10)
         expect(effectiveScalar(1, 1.5)).toBeCloseTo(1.5, 10)
     })
@@ -64,9 +60,6 @@ describe('renderCached', () => {
 
     const onsets = (rendered: Rendered) => [...rendered.noteIds.values()]
 
-    // A curve redrawn in the editor can put one number where another as wide was, and the
-    // document comes out exactly as long as it went in. The cache used to know a document by its
-    // length alone, so Play went on sounding the one from before the edit.
     it('never hands two different documents of one length the same rendering', () => {
         const edited = mpm.replace('bpm="59.15049362182617"', 'bpm="99.15049362182617"')
         expect(edited).toHaveLength(mpm.length)

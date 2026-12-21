@@ -59,7 +59,7 @@ export const step = (name: string, options: Record<string, unknown> = {}): Steps
 const rms = (values: number[]) =>
     Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / Math.max(1, values.length));
 
-/** How far the chords were played from where the MPM has them, and the notes of a chord from one another, in ms. */
+/** How far chords were played from where the MPM has them, and a chord's notes apart, in ms. */
 export const left = ({ roll }: DescriptionRun, from = -Infinity, to = Infinity) => {
     const notes = roll.notes.filter((note) => note.date >= from && note.date < to);
     const chords = Map.groupBy(notes, (note) => note.date);

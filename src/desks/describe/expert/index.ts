@@ -1,6 +1,4 @@
-/**
- * The expert of the describe desk: what turns a remark in words into steps.
- */
+/** The describe desk's expert, which turns a remark in words into steps. */
 import { ExpertError } from './failure';
 import type { Expert } from './types';
 
@@ -10,11 +8,7 @@ export { useExpertKey } from './key';
 
 export const EXPERT_MODEL = 'claude-opus-5-5';
 
-/**
- * The expert asked with the reader's own key.
- *
- * Nothing is loaded, and nothing sent, before the first question.
- */
+/** The expert asked with the reader's key; nothing is loaded or sent before the first question. */
 export const createExpert = (apiKey: string): Expert => {
     let loading: Promise<Expert> | undefined;
     return {

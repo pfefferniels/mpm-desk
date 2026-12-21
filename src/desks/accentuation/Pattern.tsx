@@ -9,7 +9,7 @@ interface PatternProps {
     stretchX: number
     stretchY: number
     getScreenY: (velocity: number) => number
-    /** The signature governing the pattern — the beat it is counted in, and the phase it is read on. */
+    /** The signature governing the pattern: its beat and the phase it is read on. */
     signature: DatedTimeSignature | undefined
     onClick?: MouseEventHandler
     selected: boolean
@@ -22,10 +22,8 @@ export const Pattern = ({ pattern, stretchX, stretchY, getScreenY, signature, on
     const beatTicks = PULSES_PER_WHOLE / denominator
     const patternTicks = pattern.length * beatTicks
 
-    // No test for an absent number: all three are always numbers, because the def fills them in
-    // while parsing. `NaN` does have to be filtered, though: espressivo parses the literal
-    // `NaN` exactly as Java's `Double.parseDouble` does, and one of them would take the whole
-    // `Math.min`/`Math.max` with it.
+    // The def fills in absent numbers, but a literal `NaN` parses as a number and would spoil
+    // the `Math.min`/`Math.max`.
     const allPositions = pattern.children
         .map(child => [child.value, child.transitionFrom, child.transitionTo])
         .flat()
@@ -35,17 +33,8 @@ export const Pattern = ({ pattern, stretchX, stretchY, getScreenY, signature, on
     const posMax = Math.max(...allPositions) * pattern.scale
 
     /**
-     * Where the renderer sounds a beat of this pattern.
-     *
-     * espressivo counts the pattern from the date of the time signature in force, in steps of the
-     * pattern's own length (`@stickToMeasures="false"`, which is what the desk writes) — never
-     * from the instruction's `@date`. So a beat sits on the grid `tsDate + k · patternTicks`, and
-     * this takes its first occurrence at or after the date the pattern starts applying.
-     *
-     * For a cell whose start is a whole number of pattern lengths from the signature — every one
-     * the desk lets you fit — that is `date + (beat − 1) · beatTicks`, which is where the beats
-     * were always drawn. A pattern fitted before the desk checked (issue #47) draws off its own
-     * box, which is exactly what it does when it sounds.
+     * Where the renderer sounds a beat of this pattern: the first `tsDate + k · patternTicks` at
+     * or after the pattern's start, never counted from the instruction's `@date` (issue #47).
      */
     const tickOf = (beat: number) => {
         const raw = (signature?.date ?? 0) + (beat - 1) * beatTicks
@@ -95,9 +84,7 @@ export const Pattern = ({ pattern, stretchX, stretchY, getScreenY, signature, on
                     ? (pattern.length + 1)
                     : pattern.children[i + 1].beat
 
-                // No fallback needed on either read: the def has already run MPM's own chains
-                // at parse time, filling a missing `@transition.from` from `@value` and a
-                // missing `@transition.to` from `@transition.from`.
+                // The def fills absent transition ends at parse time.
                 const from = child.value
                 const to = child.transitionTo
 

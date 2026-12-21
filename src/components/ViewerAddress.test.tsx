@@ -1,6 +1,3 @@
-/**
- * The viewer's URL names the call selected, so copying it cites what is on screen.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from '@testing-library/react';
@@ -77,7 +74,7 @@ describe('the viewer’s address', () => {
         act(() => select(new Set([calls[1].id])));
         expect(window.location.hash).toBe('#9f8b5d24-4');
 
-        // Replaced, not pushed: a click on a curve is not a place to go back to.
+        // Replaced, not pushed.
         expect(window.history.length).toBe(before);
     });
 

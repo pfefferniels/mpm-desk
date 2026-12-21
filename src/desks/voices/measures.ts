@@ -1,13 +1,7 @@
 /**
- * Bar numbers, and where they begin on the tick grid.
+ * Bar numbers, and where they begin on the tick grid, read out of the MEI.
  *
- * Read out of the MEI rather than off the rendered SVG, for two reasons: it exists before the
- * toolkit has finished loading, so the bar fields are live on first paint; and it does not change
- * when the layout toggle repaginates the score, which a table derived from pagination would.
- *
- * A bar's tick is the earliest date of any note in it. A bar holding only rests has no note to ask
- * and is simply absent — asking for it answers `undefined`, which is what a caller has to handle
- * anyway for a bar number nobody typed.
+ * A bar's tick is the earliest date of any note in it; a bar holding only rests is absent.
  */
 export const measureTicks = (
     mei: string,
@@ -35,11 +29,8 @@ export const measureTicks = (
 };
 
 /**
- * The stretch of the tick grid two bar numbers cover, ends included.
- *
- * `to` reaches to the start of the bar *after* `to`, so naming one bar covers that whole bar
- * rather than its downbeat. Where nothing follows, the range is open and answers `Infinity` — the
- * caller is selecting to the end of the piece.
+ * The stretch of the tick grid two bar numbers cover, ends included: `to` reaches to the start
+ * of the next bar, or to `Infinity` where none follows.
  */
 export const tickRange = (
     ticks: ReadonlyMap<number, number>,

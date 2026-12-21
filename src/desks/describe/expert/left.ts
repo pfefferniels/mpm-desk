@@ -1,9 +1,4 @@
-/**
- * What a rendering leaves of the playing: four measures over the notes of a roll.
- *
- * Each is a root mean square of the recording less the rendering, so that a remark which brings
- * the notes onto their shadows brings its measure down.
- */
+/** What a rendering leaves of the playing: four root-mean-square distances over a roll's notes. */
 import type { RollNote } from '../../../fitting/description/client';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 
@@ -24,11 +19,7 @@ export interface Left {
 const rms = (values: readonly number[]) =>
     Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / Math.max(1, values.length));
 
-/**
- * The notes a remark is about: those it names, or every note of its passage.
- *
- * @returns `undefined` for a remark about the whole piece, which is how `leftIn` is asked for all.
- */
+/** The notes a remark is about; `undefined` for the whole piece, which asks `leftIn` for all. */
 export const idsOf = (
     { kind, from, to, notes }: DescribedPlace,
     roll: readonly Pick<RollNote, 'id' | 'date'>[],
@@ -38,7 +29,7 @@ export const idsOf = (
     return roll.filter((note) => note.date >= from && note.date < to).map((note) => note.id);
 };
 
-/** @param ids the notes to measure; every note of the roll where none are given. */
+/** The four measures over the notes `ids`, or over every note of the roll if none are given. */
 export const leftIn = (roll: readonly Measured[], ids?: readonly string[]): Left => {
     const wanted = ids && new Set(ids);
     const notes = wanted ? roll.filter((note) => wanted.has(note.id)) : roll;

@@ -12,12 +12,12 @@ interface GraceSpreadProps {
     notes: AlignedNote[];
     /**
      * Selects the figure for an insert, and the call that wrote it where one has. Absent where a
-     * click would do neither: in the viewer, on a figure nothing has written.
+     * click would do neither.
      */
     onClick?: () => void;
     /** The figure the bar's Insert would write. */
     selected?: boolean;
-    /** One of the selected calls was fitted to this figure — see `../evidence.ts`. */
+    /** Whether a selected call was fitted to this figure. */
     evidence?: boolean;
     stretch: number
     height: number
@@ -27,14 +27,8 @@ interface GraceSpreadProps {
  * One grace figure as it was played: a frame from its first grace note to the strike of its
  * principal, and a line per note.
  *
- * What `ChordSpread` is to a rolled chord, in the colour the desks keep for grace figures. Drawn
- * under the chords, since a figure reaches back over the beat before its principal and the chords
- * there have to stay within reach of the pointer. Under the pointer it says what it is: its grace
- * notes by name, whether the last is tied into the principal, and how long it took.
- *
- * A figure whose principal the recording does not strike has no frame to draw and none to write:
- * `InsertTemporalSpread` skips it. Its grace notes are drawn all the same, dashed, so that it is
- * seen to be there and why nothing can be done with it.
+ * A figure whose principal the recording does not strike has no frame; its grace notes are drawn
+ * dashed.
  */
 export const GraceSpread = ({ figure, notes, onClick, selected = false, evidence = false, stretch, height }: GraceSpreadProps) => {
     const { play, stop } = usePiano();

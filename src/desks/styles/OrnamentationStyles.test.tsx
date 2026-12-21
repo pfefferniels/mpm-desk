@@ -1,8 +1,4 @@
-/**
- * The ornament style desk: the preview the editor stylizes from, and in the viewer the clustering
- * the reconstruction made, at the tolerances of its own call, with nothing left that would make
- * another.
- */
+/** The ornament style desk: the editor's preview, and the viewer's reading of the call made. */
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Alignment } from '../../fitting/alignment';
@@ -67,9 +63,8 @@ const renderDesk = ({ editable = true, calls = [], mpm = createMpm(), found }: D
 };
 
 /**
- * Rolled chords as the fitters leave them: an `<ornament>` per chord, the frame kept in its
- * provisional def for the style call to collect. Two with one frame, which share a definition at
- * any tolerance, and a third far from both.
+ * Rolled chords as the fitters leave them, the frame in each provisional def: two with one
+ * frame, which share a definition at any tolerance, and a third far from both.
  */
 const fitted = (frameDomain: FrameDomain = FrameDomain.Ticks) => {
     const mpm = createMpm();
@@ -130,11 +125,7 @@ describe('the plot', () => {
         expect(screen.getByText('3 ornaments → 2 definitions')).toBeInTheDocument();
     });
 
-    /**
-     * The reconstruction's own state. The call has moved every frame into a definition, so the
-     * finished document holds no ornament to place, and plotted over it the desk said "0
-     * ornaments → 0 definitions" over 97 fitted spreads.
-     */
+    /** The call has moved every frame into a definition, leaving no ornament to place. */
     it('draws the ornaments as the style call found them, once it has cleared them', () => {
         const { points } = renderDesk({
             editable: false,
@@ -147,8 +138,7 @@ describe('the plot', () => {
         expect(screen.getByText('3 ornaments → 2 definitions')).toBeInTheDocument();
     });
 
-    // A grace figure is clustered on its frame with the rolls, and may share a definition with
-    // one. The ring is what says which kind of ornament a point is; the fill stays the cluster's.
+    // A grace figure may share a definition with rolls; its ring tells it apart.
     it('rings a grace figure in its own colour, among the rolls it is clustered with', () => {
         const mpm = fitted();
         const ornament = insertInstruction(mpm, 'ornament', 'global', {
@@ -197,10 +187,7 @@ describe('the plot', () => {
 });
 
 describe('in the editor, once stylized', () => {
-    /**
-     * The colours are then the definitions the call wrote. Sliders left live would recolour the
-     * plot into a clustering nobody made, with Stylize dead and nothing to write it with.
-     */
+    /** The colours are the definitions the call wrote, so the sliders hold. */
     it('holds the tolerances at the call, and leaves Remove Style to free them', () => {
         renderDesk({ calls: [style], found: fitted() });
 

@@ -1,12 +1,9 @@
 /**
  * The recording as played: the alignment as loaded with the calls that edit the recording run
- * over it, and nothing else. Which voice a note is in, which reading is preferred, and the
- * corrections of velocity, timing and pedalling.
- *
- * That is the recording the other desks fit to, and what a take's calls are fitted to has to be
- * the same, or a tempo read off the voice would be laid on a clock the chain does not have. Apart
- * from the roll, so that the take's worker, which is handed a roll, does not load the chain.
+ * over it, and nothing else. A take's calls are fitted to it, as the other desks' calls are.
  */
+// [knowledge] Keep this apart from the roll, so the take's worker, which is handed a roll, does
+// not load the chain.
 import type { Alignment } from '../alignment';
 import { buildChain } from '../chain';
 import { createMpm } from '../instructions/index';

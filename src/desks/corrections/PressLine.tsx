@@ -20,7 +20,7 @@ interface PressLineProps {
     selected: boolean;
     /** Handles and plateau grabs are offered only while selected or under the pointer. */
     editable: boolean;
-    /** A selected call corrected this press — see `../evidence.ts`. */
+    /** A selected call corrected this press. */
     evidence?: boolean;
     ghost?: GhostLine;
     /** Absent in the viewer, where a press is drawn and nothing about it can be grabbed. */
@@ -35,16 +35,11 @@ const HANDLE_RADIUS = 3.5;
 /** How wide the flat run between two vertices is to grab, in plot units. */
 const PLATEAU_REACH = 8;
 
+// [knowledge] Later elements win where they overlap: handles after runs, runs after the box.
 /**
- * One press on the timing roll: its line, the box that grabs it, and, once it is being edited,
- * a handle on every vertex and a grab along every flat run.
- *
- * The line itself takes no pointer events: a 1.5 px stroke is not a target. The body is grabbed
- * by the box it encloses, a vertex by its handle, a run by an invisible thicker stroke over it.
- * Later elements win where they overlap, so a handle beats the run it ends and both beat the box.
- *
- * A press a selected call corrected is drawn in the evidence colour, unless it is the one being
- * edited, whose own colour says more.
+ * One press on the timing roll: its line, the box that grabs it, and, while edited, a handle on
+ * every vertex and a grab along every flat run. Drawn in the evidence colour where a selected
+ * call corrected it, unless it is the one being edited.
  */
 export const PressLine = ({
     pedal,

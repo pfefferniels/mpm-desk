@@ -9,12 +9,8 @@ import type { DynamicsWithEndDate } from '../../fitting/transformers/dynamics/In
 import type { VelocityAxis } from '../velocityAxis'
 
 /**
- * The desk has to draw the curve the renderer sounds.
- *
- * An absent `@curvature` defaults to 0.0, as espressivo fills it (`resolveDynamics`) and the
- * fitter scores it (`computeError`). At 0.5, 70 of the 128 `<dynamics>` in the shipped
- * performance draw as an S-curve and play as a straight ramp, and a `||` does the same to the
- * three that state `curvature="0"` outright. See issue #15.
+ * The desk draws the curve the renderer sounds: an absent `@curvature` is 0.0, as espressivo
+ * fills it. See issue #15.
  */
 
 const ramp: DynamicsWithEndDate = {
@@ -34,7 +30,7 @@ const axis: VelocityAxis = {
     velocityAt: y => 127 - y,
 }
 
-/** The volumes the drawn `d` attribute encodes, by date — the baseline corners dropped. */
+/** The volumes the drawn `d` attribute encodes, by date, the baseline corners dropped. */
 const drawnVolumes = (instruction: DynamicsWithEndDate): Map<number, number> => {
     const { container } = render(
         <svg>
@@ -52,14 +48,13 @@ const drawnVolumes = (instruction: DynamicsWithEndDate): Map<number, number> => 
     const volumes = new Map<number, number>()
     for (const [, x, y] of d.matchAll(/L (-?[\d.]+) (-?[\d.]+)/g)) {
         const date = Number(x)
-        // Both baseline corners repeat a date already drawn at its real volume; 127 - y is the
-        // volume back out of the y the component wrote.
+        // 127 - y is the volume; the baseline corners repeat dates already drawn.
         if (!volumes.has(date)) volumes.set(date, 127 - Number(y))
     }
     return volumes
 }
 
-/** What `volumeAtDate` — the renderer's own shape — answers for a given curvature. */
+/** What `volumeAtDate`, the renderer's own shape, answers for a given curvature. */
 const soundedVolume = (instruction: DynamicsWithEndDate, curvature: number, date: number) =>
     volumeAtDate(
         { ...instruction, ...computeInnerControlPointsXPositions(curvature, 0.0) },
@@ -67,15 +62,13 @@ const soundedVolume = (instruction: DynamicsWithEndDate, curvature: number, date
     )
 
 describe('CurveSegment', () => {
-    // 180 and not the midpoint: a curvature-0.5 S-curve is symmetric, so it crosses the straight
-    // ramp exactly at 360. A quarter of the way in, the two shapes are far apart.
+    // A quarter of the way in, where an S-curve and a straight ramp are far apart.
     const probe = 180
 
     it('draws an absent @curvature as the straight ramp the renderer sounds', () => {
         const drawn = drawnVolumes(ramp)
 
         expect(drawn.get(probe)).toBeCloseTo(soundedVolume(ramp, 0.0, probe), 6)
-        // The whole of the bug, stated as the thing that must no longer be true.
         expect(drawn.get(probe)).not.toBeCloseTo(soundedVolume(ramp, 0.5, probe), 1)
     })
 

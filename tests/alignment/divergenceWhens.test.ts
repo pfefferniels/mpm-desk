@@ -47,13 +47,7 @@ const added = (perfIds: string[], anchorId: string | null): Divergence => ({
   confidence: 0.42,
 })
 
-/**
- * The divergences of whichever recording holds them.
- *
- * `insertRecording` appends into the first <performance>, and transcription.mei
- * has more than one, so the recording just written is not the last in the
- * document - looking there finds nothing.
- */
+/** The divergences of whichever recording holds them, not necessarily the last. */
 const divergencesIn = (doc: string) =>
   parseRecordings(doc).recordings.flatMap((r) => r.divergences)
 
@@ -147,12 +141,6 @@ describe('writing divergences into the recording', () => {
     expect(result).not.toContain('ornamentAnchorFrom')
   })
 
-  /**
-   * An edition outlives the code that wrote it, and two readings of this number
-   * are possible, one carrying the match head's P(insertion) and one not. Both
-   * are probabilities and one is always the larger, so without a token beside
-   * it a reader has nothing to tell them apart by.
-   */
   it('names which quantity the anchor confidence is', () => {
     const result = applyAlignment(mei, midi, [], {
       source,
@@ -176,10 +164,6 @@ describe('writing divergences into the recording', () => {
     expect(labels).toHaveLength(numbers.length)
   })
 
-  /**
-   * The point of the token is that a file predating it still reads, and reads
-   * as the older quantity. Absence is the reading, not a gap to be filled in.
-   */
   it('reads a file written before the token, and leaves it unlabelled', () => {
     const withToken = applyAlignment(mei, midi, [], {
       source,
@@ -231,8 +215,7 @@ describe('writing divergences into the recording', () => {
     const doc = new DOMParser().parseFromString(result, 'application/xml')
     expect(doc.querySelector('parsererror')).toBeNull()
 
-    // The one shape with a note *and* a moment that is still not a match: what
-    // differs is the pitch, so the pitch actually sounded is what it carries
+    // The pitch actually sounded, the one thing that differs from a match
     const when = doc.querySelector('when[type="substitution"]')
     expect(when).not.toBeNull()
     expect(when!.getAttribute('data')).toBe(`#${scoreId}`)
@@ -324,9 +307,7 @@ describe('the vendored fork, given those <when>s in the recording it lays out fr
     return xs
   }
 
-  // This is the licence for putting divergences in the very recording the score
-  // is laid out from, rather than in a second one: the fork ignores a <when> it
-  // cannot resolve, so nothing moves.
+  // A <when> the fork cannot resolve is ignored, so nothing moves
   it('draws every notehead in exactly the place it did without them', () => {
     const pairs = [...parseRecordings(mei).recordings[0].noteSpans.entries()]
       .slice(0, 20)
@@ -346,9 +327,7 @@ describe('the vendored fork, given those <when>s in the recording it lays out fr
     for (const [id, x] of drawnBefore) expect(drawnAfter.get(id)).toBeCloseTo(x, 5)
   }, 60_000)
 
-  // And this is the licence for giving a substitution both @data and @absolute:
-  // the note did sound, so it should be laid out where it sounded rather than
-  // left behind with the notes the recording never reached.
+  // A substitution's note did sound, so it is laid out where it sounded
   it('lays a substitution out exactly where the same note as a plain match is laid out', () => {
     const pairs = [...parseRecordings(mei).recordings[0].noteSpans.entries()]
       .slice(0, 20)

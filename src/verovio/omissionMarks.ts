@@ -1,22 +1,8 @@
 /**
- * A passage the performer left out, marked rather than drawn.
+ * A passage the performer left out, marked with a bracket.
  *
- * The score is laid out along the time it was performed in, so a note takes as
- * much room as it took to play and a note never played takes none. The fork
- * places such a note between the two matched notes on either side, so a skipped
- * phrase arrives in the width of one notehead, four bars on top of each other,
- * unreadable in the way that looks like a rendering fault.
- *
- * So a crowded group is taken out and a bracket put in its place, holding the
- * number of notes passed over. The bracket is the same size wherever it stands:
- * only the count says how much music is inside it.
- *
- * A group whose notes do have room keeps them, with the bracket around them. The
- * measuring is done on what verovio actually drew, so this needs no opinion
- * about tempo, scale or how long the omission was.
- *
- * What counts as a passage worth bracketing at all is not decided here - that is
- * a reading of the music, and the caller holds it. This draws what it is given.
+ * A group too crowded to read in the performed layout is hidden and replaced by a fixed-width
+ * bracket holding its note count; a group with room keeps its notes inside the bracket.
  */
 
 import { staffSpace, type ScoreOptions } from "./toolkit";
@@ -29,11 +15,7 @@ const HIDDEN_ATTRIBUTE = "data-omitted";
 /** The colour of a note the performer did not play */
 export const OMITTED_COLOUR = "#dc2626";
 
-/**
- * How much room a group needs before its notes are left visible: this much of a
- * staff space between one notehead and the next, on average. Below it they are
- * touching, and the bracket says more than they do.
- */
+/** The average room between noteheads, in staff spaces, below which a group is crowded. */
 const ROOM_PER_NOTE = 0.9;
 
 export interface OmittedGroup {
@@ -97,9 +79,7 @@ export function drawOmissionMarks(
             .filter((note): note is Placed => note !== undefined);
         if (notes.length < 2) continue;
 
-        // Whether there is room is a fact about the group, not about each staff
-        // it happens to reach onto: an omission spanning both hands is one event
-        // and is either legible or not as a whole
+        // Crowding is judged for the group as a whole, across staves
         const xs = notes.map((note) => note.x);
         const extent = Math.max(...xs) - Math.min(...xs);
         const crowded = extent < (notes.length - 1) * space * ROOM_PER_NOTE;
@@ -125,29 +105,18 @@ export function drawOmissionMarks(
                     group,
                     space,
                     colour,
-                    // Only where the notes have been taken out: where they are
-                    // still there, they can be counted
+                    // Counted only where the notes are hidden
                     count: crowded ? notes.length : undefined,
                 })
             );
         }
     }
 
-    // Once, and after every group has gone: a beam is only an orphan when the
-    // last of the notes it joins has been taken out, whichever group took it
+    // After every group: a beam is orphaned only once all its notes are hidden
     for (const staff of emptied) hideOrphans(staff);
 }
 
-/**
- * Everything left behind by notes that have been taken out.
- *
- * A notehead is not all verovio draws for a note. The stem of a chord belongs to
- * the chord and not to either note of it, a beam belongs to the group it joins,
- * and a ledger line is drawn at the staff and only points back at the note it is
- * for. Take the notes out and those stay behind: a stem holding nothing up, a
- * beam over a gap. So anything whose notes have all gone goes with them, and
- * anything with a note still standing is left exactly where it was.
- */
+/** Hides the stems, beams, tuplets and ledger lines whose notes have all been hidden. */
 function hideOrphans(staff: Element): void {
     const gone = (note: Element) => note.hasAttribute(HIDDEN_ATTRIBUTE);
 
@@ -194,18 +163,13 @@ function bracket(
     const xs = on.map((note) => note.x);
     const ys = on.map((note) => note.y);
 
-    // The staff if it can be read, and the notes themselves if it cannot: a
-    // bracket has to reach past whatever it holds either way
+    // Reaches past both the staff and the notes it holds
     const lines = staffExtent(staff);
     const top = Math.min(lines?.top ?? Infinity, Math.min(...ys)) - space * 0.5;
     const bottom = Math.max(lines?.bottom ?? -Infinity, Math.max(...ys)) + space * 0.5;
 
     const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
-    // A notehead is drawn to the right of the point it is placed at, so a
-    // bracket holding notes needs more room on its closing side than its opening
-    // one. A bracket standing in for notes that have been taken out is its own
-    // fixed width, which is the point of it: nothing about the size says how much
-    // music is inside.
+    // A notehead sits right of its point, so a bracket holding notes opens wider on the right.
     const left = count === undefined ? Math.min(...xs) - space * 0.7 : middle - space * 0.8;
     const right = count === undefined ? Math.max(...xs) + space * 1.7 : middle + space * 0.8;
     const serif = space * 0.35;
@@ -223,15 +187,9 @@ function bracket(
             `M${right - serif} ${top} L${right} ${top} L${right} ${bottom} L${right - serif} ${bottom}`
     );
     path.setAttribute("fill", "none");
-    // A bracket is three sides of a rectangle, so anything that paints the whole
-    // mark - the style that marks what the reader has open, say - would close it
-    // into a filled bar. An inline important is the one thing that outranks such
-    // a rule, and the stroke is left free to take its colour.
+    // [knowledge] `fill: none !important`: a rule painting the whole mark would fill the bracket.
     (path as SVGElement).style.setProperty("fill", "none", "important");
-    // Not as an attribute alone: verovio renders `#<id> path { stroke: currentColor }`
-    // into every SVG, and an id selector outranks a presentation attribute. An
-    // inline style outranks the rule, and still gives way to the `!important` a
-    // selected mark is painted with.
+    // [knowledge] Inline style: verovio's `#<id> path` rule outranks a presentation attribute.
     path.setAttribute("stroke", colour);
     (path as SVGElement).style.setProperty("stroke", colour);
     path.setAttribute("stroke-width", String(space / 5));

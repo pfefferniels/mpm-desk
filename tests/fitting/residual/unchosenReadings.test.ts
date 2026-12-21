@@ -7,16 +7,7 @@ import { runFit } from '../../../src/fitting/fit';
 import { EMPTY_WORK } from '../../../src/model/workReducer';
 import '../../../src/fitting/transformers/Order';
 
-/**
- * A recording that is still two recordings, which is what a document looks like before its base
- * text has been chosen.
- *
- * An `xml:id` names a note of the *score*, so a take apiece leaves two rows under the one id — and
- * a residual is one number per note. Neither of the two collapses that used to happen was stated
- * anywhere, and they ran opposite ways: the residual's lookups kept the last row, while
- * `Alignment.build`, which is the score the rendering is computed from, keeps the first. What came
- * back read like any other residual and measured one take against another (issue #49).
- */
+/** A recording still two recordings, before its base text is chosen: two rows under one id. */
 
 const note = (position: number, source: string, onset: number, velocity: number): AlignedNote =>
   ({
@@ -60,9 +51,7 @@ describe('deriveResidual over readings that still stand', () => {
     expect(() => deriveResidual(twoTakes(), withTempo())).toThrow(/base text/);
   });
 
-  // The remedy the message names, and the proof that what comes back afterwards is the chosen
-  // take: espressivo sounds a note at 100 where no dynamics instruction covers it, so the second
-  // take's 60 reads as -40 and the first take's 100 as 0.
+  // espressivo sounds a note at 100 without dynamics, so the second take's 60 reads -40
   test('answers the chosen take once a choice has been made', () => {
     const msm = twoTakes();
     new MakeChoice({ prefer: 'hupfeld' }).run(msm, createMpm());
@@ -73,11 +62,7 @@ describe('deriveResidual over readings that still stand', () => {
   });
 });
 
-/**
- * The fold has to keep working on such a document, because choosing a base text is a call like any
- * other: a chain that could not run over an unchosen alignment could never produce a chosen one.
- * So `runFit` asks for no residual there, and the desks that plot one are greyed out meanwhile.
- */
+/** The fold runs over an unchosen document, asking for no residual. */
 describe('the fold over a document waiting for its base text', () => {
   test('runs, and hands back both readings as the ground', () => {
     const result = runFit(EMPTY_WORK, twoTakes());

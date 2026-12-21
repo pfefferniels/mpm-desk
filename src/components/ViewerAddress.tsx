@@ -4,19 +4,9 @@ import { usePlayback } from '../hooks/PlaybackProvider';
 import { callAddress } from '../model/callAddress';
 
 /**
- * The viewer's URL, kept naming the call that is selected.
- *
- * So that what is on screen can be cited by copying the address: `#<address>` opens the viewer
- * at the desk that made the call, with the call selected and what it was fitted to marked, and
- * `https://welte225.org/mpm/<address>` is sent on to exactly that. With no call, or several,
- * selected, the hash is cleared rather than left naming one that is not.
- *
- * `replaceState`, not `pushState`: a click on a curve is not a place to go back to. And left alone
- * while the piece plays, since following the playhead selects whatever is sounding and the URL
- * would change with every note.
- *
- * The viewer's only: the editor names a call in the URL where it is taken to one
- * (`focusCall`), and leaves the address alone while it is being worked in.
+ * Keeps the viewer's URL hash naming the selected call, or empty where none or several are
+ * selected. Replaces the history entry rather than pushing one, and writes nothing while the
+ * piece plays.
  */
 export const ViewerAddress = () => {
     const { activeCallIds, calls } = useCallSelection();
@@ -30,7 +20,7 @@ export const ViewerAddress = () => {
                 ? '#' + callAddress(only, calls.map((call) => call.id))
                 : '';
         if (window.location.hash === hash) return;
-        // The entry's state kept, which is the view Back returns to (`ViewHistory`).
+        // [knowledge] Pass the entry's state on: `ViewHistory` keeps Back's view in it.
         window.history.replaceState(
             window.history.state,
             '',

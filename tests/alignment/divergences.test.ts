@@ -33,22 +33,14 @@ const span = (id: string, onsetMs: number, pitch: number): NoteSpan => ({
 const trill: OrnamentSign = { name: 'trill', id: 'tr1', form: null }
 
 /**
- * What the head said about one played note: an id on its own for an answer it is
- * sure of, or the numbers spelled out.
- *
- * `confidence` is separable from the other two because that is where the match
- * head's veto lands, and a note it vetoed is the case the acceptance rule is
- * about. Left out, it is what the two remaining factors come to, which is what a
- * fixture with no match head in it should say.
+ * What the head said about one played note: an id when it is sure, or the numbers. A left-out
+ * `confidence` is what the other two come to.
  */
 type Said =
   | string
   | [scoreId: string, gate: number, share: number, confidence?: number]
 
-/**
- * A small alignment: two written notes, both played, plus whatever extra played
- * notes and unplayed written notes a case needs.
- */
+/** Two written notes, both played, plus whatever extra or unplayed notes a case needs. */
 const build = (opts: {
   scoreNotes?: ScoreNote[]
   spans?: NoteSpan[]
@@ -248,10 +240,7 @@ describe('written notes the recording never played', () => {
   })
 })
 
-/**
- * Which of those earn a bracket in the score. Only a stretch the performer went
- * straight past has nowhere to be drawn; everything else is legible where it is.
- */
+/** Only a stretch the performer went straight past is bracketed. */
 describe('the omissions worth bracketing', () => {
   const passage = (howMany: number) =>
     build({
@@ -274,7 +263,6 @@ describe('the omissions worth bracketing', () => {
     expect(all.filter(isOmittedPassage)).toHaveLength(0)
   })
 
-  // They stand one above another at a moment that did sound, so there is room
   it('never brackets a thinned chord, however many notes it loses', () => {
     const all = build({
       scoreNotes: [
@@ -309,10 +297,7 @@ describe('the omissions worth bracketing', () => {
 const replacedOnes = (all: ReturnType<typeof build>) =>
   all.filter((d): d is ReplacedDivergence => d.kind === 'replaced')
 
-/**
- * The default alignment is a metronome: n1 at score onset 0 was played at 0 ms,
- * n2 at onset 4 at 2000 ms, so a written note at onset 2 was due at 1000 ms.
- */
+/** Metronome default: n1 (onset 0) played at 0 ms, n2 (onset 4) at 2000 ms. */
 describe('a written note and the played note that stood in for it', () => {
   it('pairs a deletion and an insertion at the same moment into one substitution', () => {
     const all = build({
@@ -432,10 +417,7 @@ describe('a written note and the played note that stood in for it', () => {
 
   it('gives one played note to one written note, and takes the nearer reading first', () => {
     const all = build({
-      // Two unplayed notes close enough that either could claim the played one:
-      // the chord tone due at 0 ms, and `a` due at 100 ms. They stay separate
-      // groups because one thins a chord that was otherwise played and the other
-      // does not.
+      // Both could claim the played note; only one thins an otherwise played chord
       scoreNotes: [
         scoreNote('n1', 0, 60),
         scoreNote('chordTone', 0, 64),
@@ -492,7 +474,7 @@ describe('what the model says a played note ornaments', () => {
   })
 
   it('holds a broad figure together across a silence the gap rule would cut', () => {
-    // 400 ms apart — well past gapMs — but all on the same written note
+    // 400 ms apart, well past gapMs, but all on the same written note
     const all = build({
       spans: [
         span('p1', 0, 60),
@@ -571,10 +553,7 @@ describe('what the model says a played note ornaments', () => {
   })
 
   it('does not pair a note the model has already accounted for into a substitution', () => {
-    // Exactly the shape the substitution rule looks for — a written note due at
-    // 1000 ms that nothing played, and a played note 2 semitones off at 1200 ms —
-    // but the model says it ornaments that note, which is an answer rather than
-    // a coincidence
+    // The shape the substitution rule looks for, but the model says it ornaments that note
     const all = build({
       scoreNotes: [scoreNote('n1', 0, 60), scoreNote('quiet', 2, 64), scoreNote('n2', 4, 67)],
       spans: [span('p1', 0, 60), span('p2', 2000, 67), span('x1', 1200, 66)],
@@ -589,9 +568,7 @@ describe('what the model says a played note ornaments', () => {
   })
 
   it('does pair it where it is struck when that very note was due, a step away: the note itself', () => {
-    // The model says x1 ornaments `quiet`, and `quiet` is what nothing played. Forty
-    // milliseconds from where it was due and a semitone off, there is no ornament and no
-    // omission: there is one note, played at another pitch
+    // x1 ornaments the unplayed `quiet`, struck 40 ms from where it was due and a semitone off
     const all = build({
       scoreNotes: [scoreNote('n1', 0, 60), scoreNote('quiet', 2, 64), scoreNote('n2', 4, 67)],
       spans: [span('p1', 0, 60), span('p2', 2000, 67), span('x1', 1040, 65)],
@@ -633,11 +610,7 @@ describe('what the model says a played note ornaments', () => {
 describe('how sure the attribution head has to be', () => {
   const unsure = (scoreId: string): [string, number, number] => [scoreId, 0.06, 0.8]
 
-  /**
-   * Three written notes, all played, and one extra played note at 2100 ms —
-   * after n2 was struck and well before n3, so the timing would hang it on n2
-   * and it is nowhere near the edges of what the recording covers.
-   */
+  /** Three written notes, all played, and an extra played at 2100 ms, between n2 and n3. */
   const withExtra = (opts: {
     ornamentOf?: Record<string, Said>
     signs?: [string, OrnamentSign[]][]
@@ -661,12 +634,6 @@ describe('how sure the attribution head has to be', () => {
     expect(addedOnes(all)[0].anchorFrom).toBe('timing')
   })
 
-  /**
-   * The case that matters on real playing. Measured on the two trills Chopin's
-   * op. 9 no. 1 notates: the head ranks the right written note first and still
-   * puts most of its mass on the notes being no ornament at all. Alone that is
-   * not enough; against an engraved trill on the very note it named, it is.
-   */
   it('takes a clear ranking it is unsure of when the score writes a sign on that note', () => {
     const all = withExtra({
       ornamentOf: { x1: unsure('n1') },
@@ -706,14 +673,6 @@ describe('how sure the attribution head has to be', () => {
     expect(addedOnes(all)[0].anchorCorroborated).toBe(false)
   })
 
-  /**
-   * The case the whole change is about. The match head is sure it matched this
-   * played note, so the head's own row puts almost no mass on it being an
-   * ornament - but the decode tried to pair it, failed, and called it an
-   * insertion. Asking the row again would be asking the match head to overrule
-   * a decision it has already lost. On real Batik this is 48.8% of all ornament
-   * figures.
-   */
   it('takes a note the match head vetoed, the decode having already overruled it', () => {
     const all = withExtra({ ornamentOf: { x1: ['n1', 0.9, 0.95, 0.02] } })
 
@@ -729,24 +688,12 @@ describe('how sure the attribution head has to be', () => {
     expect(addedOnes(all)[0].anchorFrom).toBe('timing')
   })
 
-  /**
-   * The other half of the joint test, and the reason it is joint. A gate can be
-   * sure there is an ornament here while the ranking under it cannot say which
-   * written note it belongs to, and the argmax of a flat ranking is how a played
-   * note that decorates nothing acquires an anchor anyway. Asking the gate alone
-   * would take this one.
-   */
   it('drops a confident gate whose ranking cannot choose a note', () => {
     const all = withExtra({ ornamentOf: { x1: ['n1', 0.9, 0.15] } })
 
     expect(addedOnes(all)[0].anchorFrom).toBe('timing')
   })
 
-  /**
-   * The number it was taken on and the number written down are the same number,
-   * and that is worth fixing rather than leaving to coincidence: it is what lets
-   * the MEI hold a probability meaning what the sentence beside it says.
-   */
   it('reports the very number it accepted the anchor on', () => {
     const all = withExtra({ ornamentOf: { x1: ['n1', 0.9, 0.4] } })
 
@@ -766,17 +713,7 @@ describe('how sure the attribution head has to be', () => {
     expect(addedOnes(all)[0].because).toContain('6% sure they are ornaments at all')
   })
 
-  /**
-   * What accepting more notes costs, pinned from both sides.
-   *
-   * An accepted anchor does not only name a written note, it widens the silence
-   * that still counts as one figure from `gapMs` to `attributedGapMs`, 250 ms to
-   * a second. So accepting one more note can merge two events into one report,
-   * which is the change a reader is most likely to notice. It is wanted: a broad
-   * ornament on an early recording runs well past 250 ms, and splitting it there
-   * is the mistake the head exists to stop. Both halves are fixed here so that
-   * neither moves unremarked.
-   */
+  /** An accepted anchor widens a figure's allowed gap from `gapMs` to `attributedGapMs`. */
   const twoExtras = (ornamentOf?: Record<string, Said>) =>
     build({
       scoreNotes: [scoreNote('n1', 0, 60), scoreNote('n2', 4, 67), scoreNote('n3', 8, 72)],
@@ -797,7 +734,7 @@ describe('how sure the attribution head has to be', () => {
     })
 
   it('joins two accepted notes 600 ms apart into one figure', () => {
-    // Both vetoed by the match head, so neither was believed before the change
+    // Both vetoed by the match head
     const added = addedOnes(
       twoExtras({ x1: ['n1', 0.9, 0.95, 0.02], x2: ['n1', 0.9, 0.95, 0.02] })
     )
@@ -815,12 +752,7 @@ describe('how sure the attribution head has to be', () => {
   })
 })
 
-/**
- * The names a reader's decisions are filed under, which outlive the run that produced them: an
- * `AlignSource` call in the work file holds a resolution per divergence id, and reads it back against a
- * grouping made fresh. A counter would move every later name by one whenever a disagreement
- * appeared earlier, quietly re-pointing the decisions filed under them.
- */
+/** Divergence ids, under which a work file's `AlignSource` resolutions are filed. */
 describe('what a divergence is called', () => {
   const withExtras = (extras: NoteSpan[], deletions: string[] = []) =>
     build({
@@ -838,9 +770,7 @@ describe('what a divergence is called', () => {
   it('names it after the note it opens on', () => {
     const all = withExtras([span('x9', 3000, 62)], ['n3'])
 
-    // A written note by its `xml:id`, which is the document's own; a played one by when it was
-    // struck and at what pitch, because its id is minted differently by the two readers of an
-    // alignment — see `playedId`.
+    // A written note by its `xml:id`; a played one by onset and pitch (see `playedId`)
     expect(addedOnes(all).map((d) => d.id)).toEqual(['added-3000ms-62'])
     expect(missingOnes(all).map((d) => d.id)).toEqual(['missing-n3'])
   })
@@ -849,8 +779,7 @@ describe('what a divergence is called', () => {
     const before = withExtras([span('x9', 3000, 62)], ['n3'])
     const after = withExtras([span('x1', 500, 61), span('x9', 3000, 62)], ['n2', 'n3'])
 
-    // One more of each, both sorting *before* the existing ones, which is the case a counter
-    // gets wrong: it hands the existing disagreement the index the new one now has
+    // One more of each, both sorting before the existing ones
     expect(addedOnes(after)).toHaveLength(2)
     expect(missingOnes(after)).toHaveLength(2)
 

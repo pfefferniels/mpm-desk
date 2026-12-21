@@ -8,17 +8,11 @@ export interface PedalEvent {
     type: "sustain" | "soft";
     onsetMs: number;
     durationMs: number;
-    /** The line the pedal drew, where the record holds one; a switch held for `durationMs` otherwise. */
+    /** The line the pedal drew, where recorded; otherwise a switch held for `durationMs`. */
     travel?: Travel;
 }
 
-/**
- * A disagreement read back out of a <recording>.
- *
- * The counterpart of what ../alignment/applyAlignment writes: an insertion has a
- * moment and no note, a deletion a note and no moment. Reading them back is what
- * makes a review survive being saved and reopened.
- */
+/** A disagreement read back out of a <recording>, as `applyAlignment` writes it. */
 export interface RecordedDivergence {
     kind: "insertion" | "deletion" | "substitution";
     /** The played note, for an insertion or a substitution */
@@ -35,14 +29,7 @@ export interface RecordedDivergence {
     /** Whether the model named that anchor or the timing was guessed from */
     ornamentAnchorFrom?: string;
     ornamentAnchorConfidence?: number;
-    /**
-     * Which quantity `ornamentAnchorConfidence` holds, where the file says.
-     *
-     * Absent is not "unknown", it is the reading: a file written before this
-     * token existed holds the older quantity, the attribution head's whole-row
-     * mass, which also carries the match head's P(insertion) and is therefore
-     * the smaller of the two. See `ORNAMENT_ANCHOR_CONFIDENCE_OF` in `./when`.
-     */
+    /** Which quantity `ornamentAnchorConfidence` holds; absent means the whole-row mass. */
     ornamentAnchorConfidenceOf?: string;
     ornamentSlot?: number;
 }
@@ -56,20 +43,10 @@ export interface RecordingInfo {
 }
 
 /**
- * What every written note sounds as, by `@xml:id`.
+ * What every written note sounds as, by `@xml:id`, with key signature, bar and ottava applied.
  *
- * A `<when>` says when a note sounded and points at the note; what it sounded *as* is the
- * score's to say. And the score says it the way scores do: an e in three flats is an e flat
- * with nothing written on it, a sharp holds to the end of its bar, a note under an ottava
- * sounds an octave from where it stands. Reading the pitch off the note alone - its letter,
- * its octave and the accidental it happens to carry - hears none of that, and a recording
- * read back out of such a score is played in C major whatever key it was played in. Over
- * thirty rolls of Chopin against the first editions that was every second matched note.
- *
- * So the pitch is the one the transcriber's reading of the score has, which reads key
- * signature, bar and ottava, and agrees with what was played for every one of those notes.
- * It reads one reading of an `<app>`. A note in the other is read for itself, with what key
- * and bar imply for it.
+ * A note of the reading the score model reads takes its pitch; one of another reading is read
+ * for itself.
  */
 function soundingPitches(doc: Document, ns: string): Map<string, number> {
     const pitches = new Map<string, number>();
@@ -99,7 +76,6 @@ export function parseRecordings(mei: string): {
 
     const pitchMap = soundingPitches(doc, ns);
 
-    // Parse recordings
     const recordings: RecordingInfo[] = [];
     const recordingEls = doc.getElementsByTagNameNS(ns, "recording");
 
@@ -204,10 +180,8 @@ export function parseRecordings(mei: string): {
                 continue;
             }
 
-            // A written note played as a different note: a note and a moment, and
-            // a pitch that is not the one written. It counts as sounding, so it
-            // goes into the spans as well - at the pitch actually heard, which is
-            // what a recording is a record of.
+            // A written note played as a different note. It sounded, so it joins the spans
+            // at the pitch heard.
             if (type === "substitution" && dataAttr) {
                 const noteId = dataAttr.replace(/^#/, "");
                 const span: NoteSpan = {

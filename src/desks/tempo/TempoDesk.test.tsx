@@ -36,12 +36,7 @@ const note = (id: string, date: number, part: number, seconds: number): AlignedN
     velocity: 64,
 });
 
-/**
- * Two parts that do not play alike: part one on every quarter, part two on every half.
- *
- * Part two's dates are a subset of part one's, so a desk that ignores the scope draws part one's
- * boxes under either choice — which is the whole subject of this file.
- */
+/** Part one on every quarter, part two on every half (a subset of part one's dates). */
 const alignment = () =>
     new Alignment([
         note('a1', 0, 1, 0),
@@ -52,12 +47,6 @@ const alignment = () =>
         note('b2', 1440, 2, 1),
     ]);
 
-/**
- * The desk under the five contexts it reads, with its own `secondary` held as state.
- *
- * Holding it is what lets a test watch the desk edit it — which for the drawn curves is the whole
- * behaviour: they are written at one click and dropped at a later fit.
- */
 /** A selection to mount the desk under: what the fit reported, and which calls are selected. */
 interface Selection {
     outcomes: CallOutcome[];
@@ -201,7 +190,7 @@ const extentsOf = (selector: string) =>
         }))
         .sort((a, b) => a.start - b.start || a.length - b.length);
 
-/** The measured boxes alone — the ones the metre adds have their own tests below. */
+/** The measured boxes alone; the metre's have their own tests below. */
 const mount = (part: Scope, secondary: SecondaryData = {}) => {
     const { dispose } = renderDesk(part, secondary);
     const boxes = extentsOf('polygon.box:not([data-derived])');
@@ -218,8 +207,7 @@ describe('the skyline follows the scope', () => {
             { start: 2160, length: 720 },
         ]);
 
-        // Two boxes, not one: the last chord of a part is bounded by its own longest note
-        // rather than by a next onset, which is `extractTempoSegments`'s closing case.
+        // Two boxes: the last chord is bounded by its own longest note.
         expect(mount(1)).toEqual([
             { start: 0, length: 1440 },
             { start: 1440, length: 720 },
@@ -227,9 +215,7 @@ describe('the skyline follows the scope', () => {
     });
 
     it('does not hand a part the boxes a pre-scope file stored', () => {
-        // The shape `latest/work.json` carries: one undivided bag, written when every edit was
-        // made under Global. Before this it was preferred over the seed in every scope, so the
-        // picker changed the skyline not at all.
+        // The shape `latest/work.json` carries: one undivided bag, written under Global.
         const stored: SecondaryData = {
             tempo: { tempoCluster: [{ date: { start: 0, end: 2880 }, selected: false, silent: false }] },
         };
@@ -261,8 +247,7 @@ describe('the boxes the metre adds', () => {
         const { storedBoxes, dispose } = renderDesk(0);
         expect(storedBoxes()).toBe(0);
 
-        // Selecting a box is the desk's smallest write of the cluster, and it must store the
-        // four boxes the recording gives rather than the seven the skyline shows.
+        // Selecting a box stores the four measured boxes, not the seven shown.
         fireEvent.click(document.querySelector('polygon.box:not([data-derived])')!);
         expect(storedBoxes()).toBe(4);
         dispose();
@@ -296,8 +281,6 @@ const oneDrawnLine: SecondaryData = {
 
 describe('what the skyline draws in draw mode', () => {
     it('keeps the written tempo curves on screen', () => {
-        // Insert leaves the mode as it found it, so the curve the click wrote would be drawn
-        // under Draw or not at all.
         const { bar, dispose } = renderDesk(0, {}, withOneTempo());
         expect(document.querySelectorAll('g.tempoLine')).toHaveLength(1);
 
@@ -310,15 +293,13 @@ describe('what the skyline draws in draw mode', () => {
         const { bar, dispose } = renderDesk(0, oneDrawnLine, withOneTempo());
         fireEvent.click(within(bar).getByRole('button', { name: 'Draw' }));
 
-        // The blue polyline the stroke left is on screen already; the preview of what it will
-        // become is the other mode's reading.
         expect(document.querySelectorAll('g.tempoLine')).toHaveLength(1);
         dispose();
     });
 });
 
 describe('a written curve', () => {
-    /** Two written curves, so that what is each curve's and what is the skyline's can be told apart. */
+    /** A document with two written curves. */
     const withTwoTempos = () => {
         const mpm = withOneTempo();
         insertInstruction(mpm, 'tempo', 0, {
@@ -333,8 +314,6 @@ describe('a written curve', () => {
     };
 
     it('meets the pointer across a band much wider than the line it draws', () => {
-        // Hovering a curve and clicking it to select its call both land here, and the line itself
-        // is two pixels wide.
         const { dispose } = renderDesk(0, {}, withTwoTempos());
         const curves = document.querySelectorAll('g.tempoLine');
         expect(curves).toHaveLength(2);
@@ -346,8 +325,7 @@ describe('a written curve', () => {
             expect(Number(hit.getAttribute('stroke-width'))).toBeGreaterThanOrEqual(
                 4 * Number(line.getAttribute('stroke-width')),
             );
-            // Its own `pointer-events` would beat the `none` the skyline sets on the curves' group
-            // under Draw, and a stroke would take the curve it crossed with it.
+            // Its own `pointer-events` would override the group's `none` under Draw.
             expect(hit).not.toHaveAttribute('pointer-events');
         }
         dispose();
@@ -427,8 +405,7 @@ describe('the keys the skyline answers', () => {
     });
 
     it('keeps a Backspace that deleted boxes from the editor, and passes an idle one on', () => {
-        // The editor listens on the document and removes the selected call on Backspace. A press
-        // that took boxes must not reach it, or one key would take a box and a call together.
+        // The editor removes the selected call on Backspace; a press that took boxes must stop.
         const { storedBoxes, dispose } = renderDesk(0);
         const reachedEditor = vi.fn();
         document.addEventListener('keydown', reachedEditor);
@@ -474,8 +451,7 @@ describe('inserting the drawn curves', () => {
         expect(addTransformer).toHaveBeenCalledTimes(1);
         expect(addTransformer.mock.calls[0][0]).toBeInstanceOf(InsertTempo);
 
-        // The chain owns the curve now and the work file says so, but the fold takes seconds and
-        // the skyline has nothing else to show for it yet.
+        // The chain owns the curve now, but the skyline shows it until the fit lands.
         expect(drawnLines()).toBe(0);
         expect(drawn()).toHaveLength(1);
 
@@ -510,17 +486,14 @@ describe('the desk in the viewer', () => {
     });
 
     it('draws a part the tempo it performs: the global one, where it has none of its own', () => {
-        // Every map of the published reconstruction is global, and the viewer lets the reader
-        // onto a part to read one hand alone. Drawn off that part's own map, the skyline would
-        // carry no curve at all.
+        // Every map of the published reconstruction is global.
         const mpm = createMpm();
         insertInstruction(mpm, 'tempo', 'global', { date: 0, bpm: 60, beatLength: 0.25, id: 'g0' });
         insertInstruction(mpm, 'tempo', 'global', { date: 720, bpm: 60, beatLength: 0.25, id: 'g1' });
         const inherited = renderDesk(1, {}, mpm, viewer);
         const lines = document.querySelectorAll('g.tempoLine polyline:not(.tempoLineHit)');
         expect(lines).toHaveLength(2);
-        // The second begins where part two plays nothing. It is placed by that part's own onsets,
-        // half way from its first chord at 0 s to its second at 1 s, rather than piled at zero.
+        // Placed by part two's own onsets, half way from 0 s to 1 s, rather than at zero.
         const startX = Number(lines[1].getAttribute('points')?.split(',')[0]);
         expect(startX).toBeCloseTo(0.5 * 20);
         inherited.dispose();
@@ -596,7 +569,7 @@ describe('a box clicked in the editor', () => {
 });
 
 describe('what a selected call was fitted to', () => {
-    /** A tempo over the second and third quarters of part one, fitted to the chords at both ends. */
+    /** A tempo over part one's second and third quarters, fitted to the chords at both ends. */
     const selection: Selection = {
         outcomes: [
             {
@@ -618,8 +591,7 @@ describe('what a selected call was fitted to', () => {
         for (const editable of [true, false]) {
             const { dispose } = renderDesk(0, {}, withOneTempo(), { editable, selection });
             expect(marked('line.onset')).toEqual([720, 1440]);
-            // The box from 720 to 1440 lies between two of them; the boxes either side reach an
-            // onset the call did not read.
+            // Only the box from 720 to 1440 has both ends among the call's onsets.
             expect(marked('polygon.box:not([data-derived])')).toEqual([720]);
             dispose();
         }

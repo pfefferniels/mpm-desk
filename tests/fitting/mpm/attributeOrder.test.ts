@@ -27,17 +27,7 @@ const written = () => {
   return { mpm, tempo };
 };
 
-/**
- * Attribute order is espressivo's, and it is stable under editing.
- *
- * The order itself moved with the port: mpmify's own writer put `xml:id` second, because its
- * schema table listed the attributes every dated instruction shares before the ones a `<tempo>`
- * adds. espressivo writes a node's modelled attributes in the order of its record table, the
- * instruction's own attributes first and `xml:id` last, whether the node is new or was read.
- * Neither is more correct — MPM does not order attributes — and nothing downstream reads the
- * document positionally, so what is pinned here is not the order but that *editing does not
- * disturb it*.
- */
+/** Attribute order is espressivo's, and editing does not disturb it. */
 describe('editing an instruction', () => {
   test('leaves the attribute where it was in the document', () => {
     const { mpm, tempo } = written();
@@ -47,14 +37,12 @@ describe('editing an instruction', () => {
 
     updateInstruction(mpm, tempo, { bpm: 132 });
 
-    // The edit replaces the node by value, and the writer places every attribute by the
-    // table: changing a value cannot move it.
+    // The edit replaces the node by value, and the writer orders every attribute by its table
     expect(tempoAttributeOrder(mpm)).toEqual(before);
     expect(exportMPM(mpm)).toContain('bpm="132"');
   });
 
-  // `xml:id` is the attribute an edit can change the identity of the instruction with, and the
-  // one most easily written apart from the rest: it lives in the XML namespace.
+  // `xml:id` lives in the XML namespace, and so is the one most easily written apart
   test('holds for the namespaced xml:id too', () => {
     const { mpm, tempo } = written();
 

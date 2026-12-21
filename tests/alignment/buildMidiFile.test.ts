@@ -54,7 +54,6 @@ describe('a performance as MIDI', () => {
     ])
   })
 
-  // Cutting the note off at the boundary would be an artefact of the listening
   it('lets a note struck near the end ring on past it', () => {
     const file = midiFileOf([note('a', 900, 4000)], [], { fromMs: 800, toMs: 1000 })
     const off = absolute(file).find(

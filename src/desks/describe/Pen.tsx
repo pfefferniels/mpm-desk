@@ -14,16 +14,7 @@ interface PenProps {
 
 const type = { fontFamily: WORDS_FAMILY, fontSize: 14, lineHeight: 1.3 } as const;
 
-/**
- * Where a remark is written: one line on the roll, in the type of the roll's remarks, as wide as what is
- * written on it.
- *
- * Enter sends it, Esc drops it, Shift-Enter breaks the line. It takes the focus when it appears,
- * since it appears because the reader has just said what they are about to write about.
- *
- * It sizes itself to its text without measuring anything: the text is set a second time, unseen,
- * in the same cell of a grid, and the field fills the cell that sets out.
- */
+/** The field a remark is written in, as wide as its text; Shift-Enter breaks the line. */
 export const Pen = ({ value, onChange, placeholder, onSend, onDrop }: PenProps) => (
     <Box data-pen sx={{ display: 'flex', alignItems: 'flex-start' }}>
         <Box
@@ -35,6 +26,7 @@ export const Pen = ({ value, onChange, placeholder, onSend, onDrop }: PenProps) 
                 bgcolor: 'rgba(255, 255, 255, 0.92)',
                 borderBottom: '1.5px solid',
                 borderColor: 'primary.light',
+                // [knowledge] Sized by an unseen copy of the text in the same grid cell.
                 '&::after': {
                     content: 'attr(data-sized) " "',
                     visibility: 'hidden',

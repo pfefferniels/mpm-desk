@@ -1,17 +1,7 @@
-/**
- * MLign as the rest of the app sees it.
- *
- * The modules beside this one port the Python reference and speak its
- * vocabulary: note tables in PPQ ticks and milliseconds, windows, logit bundles,
- * triples over table indices. The UI has `ScoreNote`s and `NoteSpan`s and wants
- * pairs of ids. This is where the two vocabularies meet, and the only module of
- * `src/mlign/` the UI imports.
- *
- * onnxruntime-web is reached through a dynamic `import()`, so neither the
- * runtime nor the 3.1 MB of weights is fetched until someone aligns something.
- * Keep it that way: a static import would pull the runtime into the route's
- * first chunk.
- */
+/** MLign as the rest of the app sees it: score notes and note spans in, pairs of ids out. */
+
+// [knowledge] Reach onnxruntime-web only through a dynamic `import()`: a static import pulls the
+// runtime into the route's first chunk.
 
 import { accumulateLogits } from "./accumulate";
 import { attributionsOf } from "./attribution";
@@ -27,27 +17,11 @@ import type { Match } from "../types";
 import type { ScoreNote } from "../../score/scoreNotes";
 import type { NoteSpan } from "../../performance/midiSpans";
 
-/**
- * The largest window the WASM build can forward.
- *
- * The relative-position bias is a dense `(1, H, T, T)` tensor and ORT's heap is
- * 32-bit, so a long enough sequence dies as a `std::bad_alloc` somewhere above
- * T = 12000. `planWindows` cuts the score at 384 notes, so only a window whose
- * performance range ran away can reach this — but such a window is a hang
- * rather than an error unless it is caught first.
- */
+// [knowledge] A longer window exhausts ORT's 32-bit heap and hangs rather than throws.
+/** The largest window the WASM build can forward. */
 const MAX_WINDOW_TOKENS = 12000;
 
-/**
- * The largest similarity matrix worth allocating, in cells.
- *
- * `sim` is one `Float32Array(n * m)` and the decode builds more of the same
- * shape, but do not read that as twelve bytes a cell: the peak at this guard was
- * *measured* at 284–636 MB depending on the input, worst case a table all on one
- * pitch (585 MB at 3464 x 3464). The most a desktop tab can be asked to survive,
- * not a comfortable ceiling, and still far above a movement against its
- * recording at a couple of million cells (the demo file is 0.22 M).
- */
+/** The largest similarity matrix worth allocating, in cells: about what a desktop tab survives. */
 export const MAX_CELLS = 12_000_000;
 
 /** Pitches the model has an embedding for. `MARKER_PITCH` (128) is the marker's. */
@@ -55,11 +29,8 @@ const MIN_PITCH = 0;
 const MAX_PITCH = MARKER_PITCH;
 
 /**
- * Thrown when the performance does not look like a recording of the score.
- *
- * Not an ordinary failure: the alignment would run, slowly, and return
- * something meaningless. The caller is expected to offer the reader the choice
- * of running it anyway, which is `AlignOptions.allowMismatch`.
+ * Thrown when the performance does not look like a recording of the score. The alignment would
+ * run, slowly, to a meaningless result; `AlignOptions.allowMismatch` runs it anyway.
  */
 export class MismatchedPairError extends Error {
     readonly code = "mlign/mismatched-pair";
@@ -93,34 +64,22 @@ export interface MatchedNote {
     confidence: number;
 }
 
-/** A score note nothing in the performance was matched to — a deletion. */
+/** A score note nothing in the performance was matched to: a deletion. */
 export interface DeletedNote {
     scoreId: string;
     /** How sure the model is that this note went unplayed, in [0, 1]. */
     confidence: number;
 }
 
-/** A performed note nothing in the score was matched to — an insertion. */
+/** A performed note nothing in the score was matched to: an insertion. */
 export interface InsertedNote {
     performanceId: string;
     confidence: number;
     /**
-     * The written note the model says this one ornaments, when it says so.
-     *
-     * A separate answer from the alignment: the match head is trained to send an
-     * ornament note to the null column, so a note being an insertion and a note
-     * decorating a written note are compatible facts.
-     *
-     * Three numbers meaning different things. `confidence` is that this is an
-     * ornament and that it is that note's. `gate` is the first half with the
-     * match head taken back out, the half that still means something once the
-     * decode has called this note an insertion. `share` is the second half: if
-     * it ornaments anything then it is that note.
-     *
-     * Absent only when the model has no attribution head, or when no window
-     * covered this note. All three are reported rather than chosen between:
-     * what counts as sure enough is `../divergences`'s judgement. See
-     * `./attribution`.
+     * The written note the model says this one ornaments; absent without an attribution head or
+     * when no window covered the note. `confidence` is that it ornaments that note; `gate`, the
+     * half that survives the decode calling it an insertion; `share`, that if it ornaments
+     * anything it is that note. See `./attribution`.
      */
     ornamentOf?: { scoreId: string; confidence: number; share: number; gate: number };
 }
@@ -148,53 +107,26 @@ export interface AlignResult {
 }
 
 interface AlignOptions {
-    /**
-     * Which checkpoint to align with. `DEFAULT_MODEL` when unset, and ignored
-     * when `modelUrl` names a file directly.
-     *
-     * The older models remain correct: they align identically, and the only
-     * thing that changes with the choice is how much the ornament attribution
-     * is worth. Nothing downstream needs to know which one ran — the three
-     * numbers on `ornamentOf` mean the same thing under all of them.
-     */
+    /** The checkpoint to align with; `DEFAULT_MODEL` when unset, ignored given `modelUrl`. */
     model?: MlignModelId;
     /** Overrides where the weights are fetched from, `model` included. */
     modelUrl?: string;
     /** Called as the alignment moves from stage to stage. */
     onProgress?: (progress: AlignProgress) => void;
-    /**
-     * Run even though the two files do not look like the same music. Without
-     * it such a pair raises `MismatchedPairError` instead of spending a long
-     * time on an answer that means nothing.
-     */
+    /** Align even a pair that otherwise raises `MismatchedPairError`. */
     allowMismatch?: boolean;
-    /**
-     * A session to run in, instead of loading one. For a host that keeps its
-     * own — a worker, or a test that stands in for the model.
-     */
+    /** A session to run in instead of loading one, as a worker or a test supplies. */
     session?: MlignSession;
-    /**
-     * Ask the model which written note each played note ornaments. On by
-     * default, and silently nothing on a model whose graph has no attribution
-     * head. Turning it off saves the two extra per-token tensors a window
-     * carries back, at the cost of the one thing no other aligner offers.
-     */
+    /** Ask which written note each played note ornaments; on by default, moot without the head. */
     attribution?: boolean;
 }
 
 /**
- * Align a score against a performance.
+ * Aligns a score against a performance. Spans that are not notes are ignored, and notes that
+ * cannot be read are dropped (see `orderScore`).
  *
- * The two arguments are what the app already has: `getNotesFromMEI` output and
- * the note spans of a parsed MIDI file. Spans that are not notes are ignored, so
- * the whole `asSpans` result can be passed straight in.
- *
- * Both tables are put in the model's order, by onset then pitch, and anything
- * unreadable is dropped. See `orderScore` and `orderPerformance` for why both
- * matter.
- *
- * Throws, with a message meant for a person, when the input is empty, too large
- * for the runtime, or not the same music.
+ * Throws, with a message meant for a person, when the input is empty, too large for the runtime,
+ * or not the same music (`MismatchedPairError`).
  */
 export async function alignScoreToPerformance(
     scoreNotes: readonly ScoreNote[],
@@ -255,13 +187,8 @@ export async function alignScoreToPerformance(
         );
     }
 
-    // A window the baseline found fewer than two anchors for is paired with the
-    // whole performance (`coarse_windows`' `sel.sum() < 2` branch). One such
-    // window is ordinary; most of them means the baseline could not line the two
-    // files up anywhere, which is what a MIDI that is not a recording of this
-    // score looks like. Running on is the worst case there is: the head's
-    // arithmetic is quadratic in a window's width, and every window would then
-    // be as wide as it can get.
+    // A window with fewer than two baseline anchors spans the whole performance. Most windows
+    // like that means the files do not line up, and running on would make every window maximal.
     const unanchored = windows.filter(([, , p0, p1]) => p0 === 0 && p1 === perf.length).length;
     const wasWindowed = 2 + score.length + perf.length > MAX_SINGLE_TOKENS;
     if (!options.allowMismatch && wasWindowed && unanchored * 2 > windows.length) {
@@ -294,10 +221,7 @@ export async function alignScoreToPerformance(
             { attribution: options.attribution ?? true }
         );
     } catch (cause) {
-        // Running out of the WASM heap is a normal JS exception and the session
-        // survives it, so the only thing lost is this alignment. The size is not
-        // named here — `session.ts` names it when size is what went wrong, and
-        // blaming it for anything else sends the reader after the wrong thing.
+        // [knowledge] Do not blame the size here: `session.ts` names it when size is the cause.
         throw new Error(`The model could not run this alignment. ${messageOf(cause)}`, {
             cause,
         });
@@ -360,26 +284,13 @@ export async function alignScoreToPerformance(
     };
 }
 
+// [knowledge] The order must be `np.lexsort((pitch, onset))` (`tables.py::_sorted`): it fixes the
+// position ids and which chord note the per-pitch assignment takes first.
+// [knowledge] Drop, never repair, a non-finite note: one NaN in `sim` sends the decode where the
+// Python does not go (`Math.min(1, NaN)` is NaN here and 1.0 there).
 /**
- * The score table in the model's order, without the notes it cannot read.
- *
- * Two separate jobs, both easy to get wrong:
- *
- * **The order is `(onset, pitch)`**, `np.lexsort((pitch, onset))` in
- * `tables.py::_sorted`. The table order is the token order into the encoder, so
- * it fixes the position ids, the relative-position bias, and which of two notes
- * at one onset the per-pitch assignment considers first. Sorting by onset alone
- * leaves a chord in an order the model never saw in training, which cost one
- * label out of 463 on the demo file, on a written unison whose two rows differ
- * only in their id.
- *
- * **A note whose numbers are not finite is dropped rather than repaired.**
- * `getMIDIValuesForElement` returns nothing for a note verovio cannot sound, so
- * its pitch arrives as `NaN`, `featurize` throws out of
- * `BigInt(Math.trunc(NaN))`, and one non-finite cell in `sim` takes the decode
- * somewhere the Python does not go: `Math.min(1, NaN)` is `NaN` here and `1.0`
- * there, so a DTW cost that stays finite in Python turns to NaN. The pitch range
- * is the embedding's 129 rows, outside which ORT throws on the gather.
+ * Returns the score table in the model's `(onset, pitch)` order, without notes whose time is not
+ * finite or whose pitch the model has no embedding for.
  */
 export function orderScore(scoreNotes: readonly ScoreNote[]): ModelNote[] {
     return scoreNotes
@@ -394,10 +305,7 @@ export function orderScore(scoreNotes: readonly ScoreNote[]): ModelNote[] {
             onset: note.onset,
             duration: note.duration,
             pitch: note.pitch,
-            // Verovio's timemap does not report a voice and `ScoreNote` has no
-            // room for one, so this is the one feature of the six the browser
-            // cannot supply. A constant teaches the encoder nothing, which is
-            // the harmless way to be missing it.
+            // The browser cannot supply a voice; a constant teaches the encoder nothing.
             voice: 0,
         }))
         .sort((a, b) => a.onset - b.onset || a.pitch - b.pitch);
@@ -428,15 +336,9 @@ function isModelPitch(pitch: number): boolean {
     return Number.isInteger(pitch) && pitch >= MIN_PITCH && pitch <= MAX_PITCH;
 }
 
-/**
- * What is wrong with this file as a score, in words for the person who chose
- * it, or nothing if it can be read.
- *
- * Worth doing before anything else touches it: verovio is a WebAssembly module,
- * and asking it to read something that is not an MEI can abort it in a way no
- * `catch` here ever sees — the promise simply never settles and the page waits
- * for ever. Parsing the XML first costs a millisecond and takes that away.
- */
+// [knowledge] Run this before verovio sees the file: a non-MEI input can abort its WASM so that
+// the promise never settles.
+/** Returns what is wrong with this file as a score, in words for a person, or `undefined`. */
 export function checkScore(mei: string): string | undefined {
     if (mei.trim().length === 0) {
         return "That score file is empty. Choose an MEI file with music in it.";
@@ -459,15 +361,8 @@ export function checkScore(mei: string): string | undefined {
 }
 
 /**
- * Whether this score writes grace notes but records nothing about where they
- * fall in the notation.
- *
- * MEI converted from MusicXML carries `@dur.ppq` on every timed event, zero on a
- * grace, which is what lets `notatedOnsets` put a grace back where it is
- * written. MEI written as MEI usually carries none, and a grace then keeps the
- * place verovio would play it at, a little before the beat it leans on. That
- * changes which performed note it can be matched to, so it belongs on the page
- * rather than only in the console where `notatedOnsets` leaves it.
+ * Whether this score writes grace notes but no `@dur.ppq`, so a grace keeps verovio's playback
+ * position a little before its beat, which changes what it can match.
  */
 export function hasUntimedGraceNotes(mei: string): boolean {
     const doc = new DOMParser().parseFromString(mei, "application/xml");
@@ -475,14 +370,8 @@ export function hasUntimedGraceNotes(mei: string): boolean {
 }
 
 /**
- * What is wrong with these bytes as a performance, or nothing if they can be
- * read.
- *
- * Both checks are of the first fourteen bytes of a standard MIDI file: the
- * `MThd` magic, and the division word, whose top bit means the file is timed in
- * SMPTE frames rather than in ticks per beat. `MidiSpans` divides by the ticks
- * per beat, which such a file reports as zero, and every onset it produces is
- * `Infinity`.
+ * Returns what is wrong with these bytes as a MIDI performance, or `undefined`: no `MThd`, or a
+ * SMPTE-timed division, which `MidiSpans` would turn into infinite onsets.
  */
 export function checkPerformance(bytes: ArrayBuffer): string | undefined {
     if (bytes.byteLength < 14) {
@@ -508,10 +397,7 @@ export function checkPerformance(bytes: ArrayBuffer): string | undefined {
     return undefined;
 }
 
-/**
- * The matches as `applyAlignment` wants them, dropping anything the model was
- * less than `minConfidence` sure of.
- */
+/** The matches as `applyAlignment` wants them, without those below `minConfidence`. */
 export function toMatches(
     matches: readonly MatchedNote[],
     minConfidence = 0
@@ -524,18 +410,10 @@ export function toMatches(
         }));
 }
 
+// [knowledge] Ask the document, never the id's shape: a written-out repeat has real `-rend2` ids.
 /**
- * The score ids of matches the engraving cannot show.
- *
- * Verovio reads a repeat written with repeat signs as two passes and mints an id
- * of its own for the second (`n1-rend2` from `n1`), which the source document
- * does not hold. The performer really played those notes, so they are worth
- * aligning, but a `<when>` may only point at an element the document holds.
- *
- * The same test `applyAlignment` makes before writing a `<when>`, run ahead of
- * it so the count can be shown rather than only logged. It asks the document,
- * never the shape of the id: a score whose repeat is written out carries
- * `-rend2` ids of its own, and every one resolves.
+ * Returns the matched score ids the document does not hold, such as verovio's `n1-rend2` for a
+ * repeat's second pass, which no `<when>` may point at.
  */
 export function unshowableScoreIds(
     mei: string,
@@ -553,15 +431,7 @@ export function unshowableScoreIds(
     );
 }
 
-/**
- * Whether the score writes a repeat with repeat signs rather than writing it
- * out.
- *
- * Only worth telling the reader about when verovio did not unfold the repeat
- * itself — it refuses to on a score of more than one section — because then
- * nothing in the score answers to the second pass and the whole of it comes
- * back as insertions.
- */
+/** Whether the score writes a repeat with repeat signs rather than writing it out. */
 export function hasRepeatSigns(mei: string): boolean {
     const doc = new DOMParser().parseFromString(mei, "application/xml");
     return (
@@ -571,14 +441,7 @@ export function hasRepeatSigns(mei: string): boolean {
     );
 }
 
-/**
- * The one session, kept across alignments.
- *
- * Building it costs a 3.1 MB fetch and a couple of hundred milliseconds of
- * graph work, and none of that depends on the piece. A rejected attempt is
- * dropped rather than cached, so a failed fetch can be retried by aligning
- * again.
- */
+/** The one session, kept across alignments; a rejected load is dropped, so aligning retries it. */
 let loaded: { url: string | undefined; session: Promise<MlignSession> } | undefined;
 
 function loadSession(modelUrl?: string): Promise<MlignSession> {
@@ -599,13 +462,8 @@ function loadSession(modelUrl?: string): Promise<MlignSession> {
 }
 
 /**
- * Report a stage and let the caller draw it.
- *
- * Every stage below runs to the end without touching the event loop — the
- * featurization and the decode are plain arithmetic, and ORT's WASM forward is
- * synchronous once it starts. Handing the loop back for one turn is what lets a
- * progress line rendered from these calls reach the screen before the stage it
- * names blocks the thread.
+ * Reports a stage, then yields one event-loop turn so its progress line paints before the
+ * synchronous stage blocks the thread.
  */
 function announce(options: AlignOptions, progress: AlignProgress): Promise<void> {
     if (!options.onProgress) return Promise.resolve();

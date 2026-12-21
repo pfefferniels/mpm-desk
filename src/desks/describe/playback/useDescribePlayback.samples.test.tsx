@@ -1,10 +1,5 @@
-/**
- * The first press of a visit, through the Desk's own door to the piano: nothing has been sent for
- * yet, so the press is what sends for the samples, and it plays once they are here.
- *
- * `performance/piano` is the real one. Its state is the module's, which is why this is a file and
- * a test of its own.
- */
+// The first press of a visit sends for the piano samples, and plays once they are here.
+// [knowledge] A file of its own: it uses the real `performance/piano`, whose state is module-wide.
 import { act, renderHook } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';

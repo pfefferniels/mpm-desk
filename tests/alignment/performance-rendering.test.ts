@@ -10,11 +10,8 @@ import { publishedPath } from '../../src/test/published'
 
 const SNAPSHOT_DIR = join(__dirname, '__snapshots__')
 /**
- * A picture of what `vendor/verovio` engraves, so it is a picture of *that build*.
- *
- * `npm run verovio:build` invalidates it wholesale — the fork's own layout changes are exactly
- * what the snapshot is watching for, and one of them moves every system on the page. Delete it
- * and re-run to take a new one, after checking by eye that the change was the intended one.
+ * A picture of what `vendor/verovio` engraves. After `npm run verovio:build`, check the change
+ * by eye, delete it and re-run.
  */
 const BASELINE_PNG = join(SNAPSHOT_DIR, 'performance-baseline.png')
 
@@ -87,8 +84,7 @@ describe('laying a score out in performed time', () => {
         Math.abs(note.x - earliest.x - ((note.onsetMs! - earliest.onsetMs!) / 1000) * UNITS_PER_SECOND)
       )
 
-      // A notehead displaced to the other side of its stem is the one thing that
-      // moves a note off its own time, and it moves it by less than its own width
+      // A notehead flipped to the other side of its stem moves by less than its own width
       expect(Math.max(...deviation)).toBeLessThan(350)
       expect(deviation.filter((d) => d <= 2).length).toBeGreaterThan(notes.length / 2)
     }

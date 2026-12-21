@@ -1,7 +1,3 @@
-/**
- * The editor following the playhead: the calls whose instructions are sounding are the
- * selected ones.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createRoot } from 'react-dom/client';

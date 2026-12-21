@@ -18,7 +18,7 @@ import { type Range } from '../range';
 export interface InsertTempoOptions extends ScopedTransformationOptions {
   /** Where the tempo is stated, in ticks. */
   from: number;
-  /** Where it stops applying, in ticks — exclusive. */
+  /** Where it stops applying, in ticks, exclusive. */
   to: number;
   bpm: number;
   /** The tempo at `to`, if this is a transition rather than a step. */
@@ -30,15 +30,9 @@ export interface InsertTempoOptions extends ScopedTransformationOptions {
 /**
  * A tempo somebody states, rather than one the fitter solves for.
  *
- * `ApproximateLogarithmicTempo` reads a tempo off the onsets; this writes down the one it is
- * given. The range is exclusive at `to` and it owns that range outright: every `<tempo>` already
- * inside it is removed, and if nothing states a tempo at `to` itself, the one that was in force
- * there is written back — otherwise this instruction would go on sounding past the passage it
- * was meant for.
- *
- * It calls {@link Alignment.shiftToFirstOnset}, which rewrites `milliseconds.date` on every note
- * and pedal, so it has to run before `TranslatePhysicalTimeToTicks` reads the physical domain to
- * convert it. `Order.ts` places it there.
+ * Owns `[from, to)`: removes every `<tempo>` inside it and, if nothing states a tempo at `to`,
+ * writes back the one in force there. Rewrites `milliseconds.date` on every note and pedal
+ * ({@link Alignment.shiftToFirstOnset}).
  */
 export class InsertTempo extends AbstractTransformer<InsertTempoOptions> {
   readonly name = 'InsertTempo';

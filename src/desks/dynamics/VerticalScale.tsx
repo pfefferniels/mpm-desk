@@ -1,16 +1,11 @@
 import { VELOCITY_TICK, type VelocityAxis } from '../velocityAxis';
 
 /**
- * The velocity axis for the dynamics plot and the corrections desk's velocity plot.
+ * The velocity axis for the dynamics plot and the corrections desk's velocity plot, in the
+ * plot's own coordinates through the same {@link VelocityAxis}.
  *
- * It draws in the plot's own coordinates, through the same {@link VelocityAxis} the plot draws
- * its dots with, so the desk can put it in a gutter beside the chart and the ticks still line up
- * with the curves.
- *
- * Everything but the axis line is drawn to the *left* of x = 0, so a viewBox ending at 0 puts the
- * axis flush against the chart and nothing spills over it. The axis runs the whole range the plot
- * shows and labels every tick in it. It ran from 10 to 80 whatever the plot held, and the notes of
- * WM 225 that the corrections took below 20 were drawn under the last tick and off the chart.
+ * Everything but the axis line is drawn left of x = 0, so a viewBox ending at 0 puts the axis
+ * flush against the chart. The axis runs the whole range the plot shows.
  */
 export const VerticalScale = ({ axis, step = VELOCITY_TICK }: {
     axis: VelocityAxis;
@@ -40,8 +35,7 @@ export const VerticalScale = ({ axis, step = VELOCITY_TICK }: {
                 return (
                     <g key={val}>
                         <line x1={-tickWidth} y1={tickY} x2={0} y2={tickY} stroke="black" />
-                        {/* Anchored at the end, so a three-digit velocity grows away from the
-                            tick instead of into it. */}
+                        {/* Anchored at the end, so a long label grows away from the tick. */}
                         <text
                             x={-tickWidth - labelGap}
                             y={tickY}

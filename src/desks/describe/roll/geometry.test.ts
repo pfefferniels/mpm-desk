@@ -236,7 +236,6 @@ describe('the loudness scale', () => {
         expect(over(2, 80)).toBeCloseTo(2 * over(1, 80), 10);
         expect(over(2, 127)).toBeCloseTo(2 * (TALLEST - 1), 10);
         expect(tall(frame, scale, 2, 40)).toBeCloseTo(frame.unit, 10);
-        // The opacity does not follow the gain.
         expect(solid(scale, 80)).toBeCloseTo(1, 10);
     });
 

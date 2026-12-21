@@ -4,7 +4,7 @@ import type { Call } from '../../../model/Work';
 
 /** A remark as the expert is shown it. */
 export interface RemarkInWords {
-    /** The id of its `Describe` call; of a remark the document does not hold yet, the id it will have. */
+    /** The id of its `Describe` call, or the one it will have if not yet in the document. */
     id: string;
     text: string;
     about: DescribedPlace;
@@ -16,16 +16,10 @@ export interface ExpertRequest {
     remark: RemarkInWords;
     /** What the expert asked about the remark earlier and what the reader answered, oldest first. */
     thread: readonly { question: string; answer: string }[];
-    /** Set where its steps have to be written again: what the chain said of each that did not run. */
+    /** Set when its steps must be rewritten: the chain's errors for each step that did not run. */
     mend?: readonly string[];
-    /** Every other remark of the document. */
     others: readonly RemarkInWords[];
-    /**
-     * What was made by hand on the other desks: the calls of the document that are no remark and
-     * that no remark owns. The expert is told of them where they are given.
-     */
     byHand?: readonly Call[];
-    /** The document as it stands. */
     run: DescriptionRun;
     piece: {
         title: string;
@@ -41,7 +35,6 @@ export interface ExpertAnswer {
     steps: Step[];
     /** What the expert has to know first, in the language of the remark. `steps` is then empty. */
     question: string | null;
-    /** The model that answered. */
     model: string;
 }
 

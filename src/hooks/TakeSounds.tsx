@@ -2,13 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 /**
  * The voices of the take desk's takes, as WAV files, by the name a `Take` call gives its `sound`.
- *
- * Evidence, as the recordings are (`Performances.tsx`), and kept apart from the chain for the same
- * reason: the chain never hears a voice. What a take was read as is in its calls; the voice is
- * what lets it be heard again, and read again with other settings.
- *
- * Only ever added to. A take taken out of the document and brought back by undo still has its
- * voice, and the archive keeps only the voices the document's takes name (`soundsNamed`).
+ * Only ever added to, so that a take brought back by undo keeps its voice.
  */
 interface TakeSoundsValue {
     sounds: ReadonlyMap<string, Uint8Array>;

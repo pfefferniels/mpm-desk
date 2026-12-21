@@ -3,10 +3,7 @@ import { render } from '@testing-library/react'
 import { VerticalScale } from './VerticalScale'
 import { velocityAxis } from '../velocityAxis'
 
-/**
- * The scale lives in a gutter beside the chart rather than over it, which holds only if it draws
- * nothing to the right of its axis and nothing past the top or bottom of the plot it labels.
- */
+/** The scale draws nothing right of its axis, nor past the plot's top or bottom. */
 
 /** WM 225 on the desk: corrected velocities from 8, recorded ones up to 62, on a 320px plot. */
 const height = 320
@@ -29,8 +26,6 @@ describe('VerticalScale', () => {
     it('labels the whole range the plot shows, the softest note included', () => {
         const labels = [...draw().querySelectorAll('text')].map(t => Number(t.textContent))
 
-        // The old scale stopped at 25, where its 320px ran out, and the notes `Modify` took down
-        // to 8 were drawn beneath it.
         expect(Math.min(...labels)).toBeLessThanOrEqual(8)
         expect(Math.max(...labels)).toBeGreaterThanOrEqual(62)
         expect(labels[0]).toBe(axis.min)

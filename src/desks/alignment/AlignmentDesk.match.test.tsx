@@ -10,17 +10,7 @@ import { initialHistory } from '../../model/workReducer';
 import { aligned, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
-/**
- * Saying that a played note is a written one.
- *
- * The aligner pairs what it can, and leaves two loose halves where it cannot: a key with nothing
- * written for it and a note nothing played. Whether those are one note, struck late or at another
- * pitch, is something a reader can see and the desk cannot know, so the card has a way of saying
- * it: the tool, and then the other note.
- *
- * Bar 2 here has both halves. The e5 was due at 2500 ms and nothing played it; an f5 was struck
- * 300 ms after that.
- */
+// Bar 2 has two loose halves: the e5 due at 2500 ms was not played; an f5 came 300 ms later.
 
 const late = span('x1', 2800, 77);
 const mei = aligned(scoreMei(), { extra: [late], unplayed: ['n6'] });

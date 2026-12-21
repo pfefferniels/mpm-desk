@@ -18,17 +18,7 @@ import {
 } from '../../../src/fitting/transformers/ornamentation/noteOrder';
 import { at, only } from '../../support/at';
 
-/**
- * `@note.order` is what makes the two halves of an `<ornament>` mean anything: both are measured
- * along the roll, and the attribute is where the element says what the roll was.
- *
- * The failure this file pins is issue #20. `InsertDynamicsGradient` fitted its ramp from the
- * first note struck to the last and then wrote an element that did not say which notes those
- * were, leaving `InsertTemporalSpread` to supply the sequence — which held only for as long as a
- * spread was always asked for over the same chord. Where none was, espressivo did not abstain:
- * it walked the chord by ascending pitch and sounded the ramp along an order nothing had fitted
- * it to.
- */
+/** `@note.order` names the roll both halves of an `<ornament>` are measured along. */
 
 const note = (
   id: string,
@@ -112,8 +102,7 @@ describe('noteOrderOf', () => {
     );
   });
 
-  // A repeated pitch is a step of zero, which breaks the run rather than being smoothed over —
-  // and it has to, since sorting by pitch cannot decide between two notes that share one.
+  // A repeated pitch is a step of zero, which sorting by pitch cannot decide
   test('a doubled note falls to the list rather than being called ascending', () => {
     expect(noteOrderOf([note('a', 60, 0, 40), note('b', 60, 10, 45), note('c', 67, 20, 50)])).toBe(
       '#a #b #c',
@@ -144,7 +133,6 @@ describe('sequenceOf', () => {
     expect(ids(sequenceOf('descending pitch', notes))).toEqual(['b', 'c', 'a']);
   });
 
-  // The point of the module: absent is not neutral, it is what the renderer does with absent.
   test('an absent order reads as ascending pitch, the way the renderer reads it', () => {
     expect(ids(sequenceOf(undefined, notes))).toEqual(['a', 'c', 'b']);
   });
@@ -153,8 +141,6 @@ describe('sequenceOf', () => {
     expect(ids(sequenceOf('#c #a', notes))).toEqual(['c', 'a']);
   });
 
-  // Silence would be the honest reading and the useless one; the renderer skips such an
-  // ornament outright, and a preview that plays nothing says only that something is wrong.
   test('a list naming none of the chord falls back rather than to nothing', () => {
     expect(ids(sequenceOf('#x #y', notes))).toEqual(['a', 'c', 'b']);
   });
@@ -190,9 +176,7 @@ describe('the ornament states the sequence its ramp was measured along', () => {
     expect(orderOf(mpm)).toBe('#a #b #c');
   });
 
-  // The two transformers share one element through `fillInAt`, which lets whichever wrote a
-  // field first keep it. That is only safe while they agree, so this is the property that makes
-  // both of them writing the attribute a simplification rather than a race.
+  // The two share one element through `fillInAt`, first writer winning, so they must agree
   test('the gradient and the spread write the same order, whichever runs', () => {
     const notes = () => [note('a', 60, 1000, 40), note('b', 72, 1100, 45), note('c', 64, 1200, 50)];
 
@@ -210,17 +194,10 @@ describe('the ornament states the sequence its ramp was measured along', () => {
   });
 });
 
-/**
- * The end of the argument: what espressivo does with the document, rather than what it says.
- *
- * `StylizeOrnamentation` has to run, because the ramp lives on the `<ornamentDef>` the ornament
- * names, and until then that is a provisional def no `<style>` puts in scope — an ornament whose
- * def is out of scope is one the renderer skips.
- */
+/** What espressivo renders; `StylizeOrnamentation` must run so the ornament's def is in scope. */
 describe('the performed ramp follows the roll', () => {
   test('a chord that turns is ramped in onset order, not in pitch order', () => {
-    // Struck low, then high, then in between: pitch order and onset order disagree from the
-    // second note on, which is what makes the default sequence the wrong one.
+    // Struck low, high, then between: pitch order and onset order disagree from the second note
     const msm = chord([
       note('a', 60, 1000, 40),
       note('b', 72, 1050, 45),
@@ -252,16 +229,14 @@ describe('the performed ramp follows the roll', () => {
     // meico's uninstructed 100, and it is laid on the notes in the order they were struck.
     expect(['a', 'b', 'c', 'd'].map((id) => performed.get(id))).toEqual([85, 90, 95, 100]);
 
-    // Which is the whole point: the highest note is not the loudest, because it is not the last
-    // one struck. Sorted by pitch it would have been.
+    // The highest note is not the loudest, because it is not struck last
     expect(performed.get('b')).toBeLessThan(at([...performed.values()], 3, 'velocity'));
   });
 });
 
 /**
- * The score the MPM is rendered against holds one more note at some dates than the chord there:
- * a principal a grace note is tied into, which the roll struck with its grace figure, often a beat
- * ahead (`Alignment.tiedPrincipals`). The spread never saw it, and the roll must not take it.
+ * A principal a grace note is tied into shares the rolled chord's date in the score but not in
+ * the chord (`Alignment.tiedPrincipals`), and the roll must not take it.
  */
 describe('a tied principal on the date of a rolled chord', () => {
   const rolled = () => {
@@ -309,10 +284,8 @@ describe('a tied principal on the date of a rolled chord', () => {
 });
 
 /**
- * The other note a keyword takes that the chord does not hold, and this one is not even on the
- * date. espressivo answers a date a part has nothing at with that part's next note, so a roll
- * over the whole score, on a date one hand rests at, takes that hand's next note in: the roll is
- * spaced over a slot too many, and the note taken is struck where the roll puts it.
+ * espressivo answers a date a part has nothing at with that part's next note, so a keyword roll
+ * over the whole score takes in the resting hand's next note.
  */
 describe('a hand with nothing on the date of a chord rolled in the other', () => {
   // The right hand rolls two notes on the first beat; the left comes in a quarter later, lower.
@@ -365,8 +338,7 @@ describe('a hand with nothing on the date of a chord rolled in the other', () =>
     );
   });
 
-  // A part's own roll is on a date the part has, so the keyword is safe there and is kept: it is
-  // what a reader can see the roll in.
+  // A part's own roll is on a date the part has, so its keyword is kept
   test('a roll written for one hand keeps its keyword', () => {
     const msm = hands();
     const mpm = createMpm();

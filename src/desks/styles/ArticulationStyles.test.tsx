@@ -19,11 +19,8 @@ import {
 } from '../../fitting/transformers/articulation/InsertArticulation';
 
 /**
- * One `<articulation>` in `scope`, articulating whatever its definition states.
- *
- * The values go on the def and not on the instruction, which is where `InsertArticulation` puts
- * them and the whole reason `StylizeArticulation.effectiveOf` exists — an instruction read on its
- * own says nothing at all.
+ * One `<articulation>` in `scope`, articulating whatever its definition states; the values go on
+ * the def, as `InsertArticulation` puts them.
  *
  * @param key names the def and the instruction, for a second articulation in one scope
  */
@@ -110,11 +107,7 @@ describe('the plot', () => {
         expect(plot()).toBeNull();
     });
 
-    /**
-     * Issue #41's second state, and the one a count of the points would miss: one point per
-     * articulation, none of which has a place on the plot. An absolute duration replaces the
-     * notated one, so it is no ratio of it.
-     */
+    /** An absolute duration replaces the notated one, so it has no place on the plot (#41). */
     it('says why where every articulation in the scope has an absolute duration', () => {
         const { plot, emptyNote } = renderDesk(
             articulate('global', { absoluteDuration: 400, ...clusterable }),
@@ -124,11 +117,7 @@ describe('the plot', () => {
         expect(plot()).toBeNull();
     });
 
-    /**
-     * The reconstruction's own shape. `InsertArticulation` states only the aspects a call
-     * measured, and 56 of the 65 articulations name a def stating a relative duration alone. The
-     * clustering places none of those, and drawing only what it placed showed 3 points at Global.
-     */
+    /** Most of the reconstruction's articulations name a def stating a relative duration alone. */
     it('draws an articulation whose def states a relative duration alone, at a volume of 1', () => {
         const { points } = renderDesk(articulate('global', { relativeDuration: 1.2 }));
 
@@ -176,10 +165,7 @@ describe('the button', () => {
         expect(renderDesk(createMpm()).button()).toBeDisabled();
     });
 
-    /**
-     * The gate is the document and not the scope on screen: `transform` restyles every scope it
-     * finds, so a call made from an empty plot still defines the part's styles.
-     */
+    /** `transform` restyles every scope, so a call made from an empty plot still has work. */
     it('stays live over an empty plot while another scope has candidates', () => {
         const { button, emptyNote } = renderDesk(articulate(1, clusterable), 'global');
 
@@ -211,9 +197,8 @@ describe('once stylized', () => {
     };
 
     /**
-     * The call takes the largest cluster's instructions away for a `defaultArticulation` and
-     * repoints the rest at their cluster's mean, so the finished document no longer holds what
-     * was clustered. The desk draws the document the call found instead.
+     * The finished document no longer holds what was clustered, so the desk draws the document
+     * the call found.
      */
     it('draws the articulations as the call found them', () => {
         const { points } = renderDesk(createMpm(), 'global', {

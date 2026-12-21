@@ -24,11 +24,8 @@ const mean = (values: readonly number[]): number =>
   values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /**
- * The velocity a chord's roll adds to one of its notes, as espressivo ramps a v2 gradient: from
- * `transition.from × @scale` at the first note of `@note.order` to `transition.to × @scale` at
- * the last, or `transition.to × @scale` for a roll of one. Read off the gradient
- * `InsertDynamicsGradient` kept for the roll, which is in its provisional def while the chain
- * fits; nothing where the date has no roll, or the roll does not visit the note.
+ * The velocity a chord's roll adds to one of its notes, as espressivo ramps a v2 gradient along
+ * `@note.order`; 0 where the date has no roll or the roll does not visit the note.
  */
 const rollOffsetOf = (
   mpm: Mpm,
@@ -65,9 +62,8 @@ interface FigureGradient {
  * The gradient that takes a figure from the loudness it inherits to the loudness it was played
  * at, or nothing where it was played as loud as it inherits.
  *
- * @param offsets each slot of the figure, the principal last: how much louder it was played than
- * it inherits. The ramp runs through the first and the last, as an arpeggio's does, and the
- * louder end is the one at -1 or 1, so that `@scale` is that velocity difference itself.
+ * @param offsets how much louder each slot was played than it inherits, the principal last. The
+ * louder of the first and last lands on -1 or 1, so that `@scale` is that velocity difference.
  */
 const figureGradientOf = (offsets: readonly number[]): FigureGradient | undefined => {
   const first = offsets[0];
@@ -93,8 +89,7 @@ const gracesOf = (msm: Alignment, scope: Scope, group?: string): AlignedGrace[] 
 
 /**
  * What a grace figure's spread is measured from: the recorded grace notes of its group, or of
- * every group in its scope, and the principals they lead into. Not the notes at the principal's
- * date, which a chord's spread reads, since a grace note is in no chord of the MSM.
+ * every group in its scope, and the principals they lead into.
  */
 export const graceEvidence = (msm: Alignment, scope: Scope, group?: string): string[] => {
   const graces = gracesOf(msm, scope, group);
@@ -108,85 +103,14 @@ export const graceEvidence = (msm: Alignment, scope: Scope, group?: string): str
 
 /**
  * Spreads the score's grace notes as the recording played them: one MPM v3 `<ornament>` per
- * group, its notes the pool, the note it decorates its `@noteid`, the whole figure placed in time
- * from the recorded onsets.
+ * group, its notes the pool, the note it decorates its `@noteid`, the frame measured in
+ * milliseconds from the onset the chain gives the principal's date. Unlike a roll, it takes
+ * nothing out of the recording.
  *
- * The other half of `InsertTemporalSpread`, beside a chord's roll. Both measure a frame and the
- * spacing of the onsets within it, and both leave them to the same later steps. What differs is
- * where the notes are: a roll spreads notes the score has on one date, and a grace note takes no
- * time, so the MSM has no note for it and no fitter before this has seen it; `asMSM` reads them
- * into `Alignment.graces` from what espressivo reports the conversion left out. The ornament is
- * how MPM v3 gives them back: espressivo replaces the principal by the figure, grace notes first
- * and the principal last. And where a roll takes its stagger out of the recording, this takes
- * nothing: the notes after it are where they were.
- *
- * It was a transformer of its own until November 2026, `InsertGraceNotes`, the only one named
- * after what it read in the score and not after what it wrote into the MPM. A call saved under
- * that name is read as the spread it is (`src/model/Work.ts`).
- *
- * ## Where the figure is measured from
- *
- * The renderer lays the figure out from the principal's *date* as the tempo puts it — not from
- * where an arpeggio would have put the principal, since the figure takes the principal's place
- * in that arpeggio and the arpeggio's offset is not inherited. So the frame is measured from the
- * onset the chain gives the principal's date, which after a chord's spread is the chord's
- * collapsed onset, and a figure is spread after the chords are (`InsertTemporalSpread.precedence`).
- *
- * - **Untied**: the principal keeps its own onset — the collapsed one plus the stagger the spread
- *   took out of it (`AlignedNote.spread`) — and the grace notes come before it.
- * - **Tied**: the last grace note is tied into the principal, which is then struck as that note
- *   and held. The tied grace note's onset is the principal's, and the score has no second one;
- *   the date's onset is read off the other notes the chord has there. The principal has no row
- *   of its own and is in the rendered score as one of `Alignment.tiedPrincipals`.
- *
- * ## What becomes of the frame
- *
- * What a roll's does. The frame is measured here, in milliseconds, and written into the
- * figure's provisional def (`ornamentFit.ts`); `TranslatePhysicalTimeToTicks` puts it into ticks
- * and `StylizeOrnamentation` gives the figure a definition, its own or one it shares with every
- * ornament framed alike. Until that has run no style puts the provisional def in scope, and the
- * figure is silent, as an unstylized arpeggio is.
- *
- * It did not always go that way. A grace note's lead reaches back from its principal across the
- * beat before, often across a barline and so across a `<tempo>`, and the hinge used to convert a
- * frame along the tempo map as the recording anchors it, which is not where the renderer plays
- * it back: WM 225's bar 18, the C before the F of `ritard.`, leads by 632 ms on the roll and came
- * out 838 ms ahead. So each group was given a definition of its own here, in milliseconds. The
- * hinge now measures a figure along the tempo map as the renderer walks it, and the lead comes
- * back as measured.
- *
- * In ticks a figure's notes are notes of the score where the frame puts them, so a `<rubato>`
- * over that stretch moves them with the rest. The hinge allows for that too, which is why it
- * runs after the rubato fitters: it writes the frame so that the warp lands each end of the
- * figure where it was played.
- *
- * Each grace note gives way to the next and the principal sounds to its own end
- * (`noteoff.shift="monophonic"`); the spacing between three or more onsets is fitted as
- * `@intensity`.
- *
- * ## How loud the figure is
- *
- * espressivo makes each grace note a copy of the principal, as loud as the principal is: the
- * dynamics and the accentuation at the principal's date, and whatever velocity the chord's roll
- * gave the principal. Left at that, a grace note is as loud as the note it leads into, and on a
- * reproducing roll it is mostly far softer: WM 225's bar 2 plays its grace note at 35 into a
- * chord that swells to 75. So the figure is given a `<dynamicsGradient>` of its own, fitted as
- * `InsertDynamicsGradient` fits a roll's and parked the same way, which takes it from what it
- * inherits to what was played:
- *
- * - **What it inherits** is the principal's velocity as the chain leaves it, plus what the roll
- *   at its date adds to it there. A tied principal is in no roll and no chord; it is as loud as
- *   the dynamics later fitted off the chord's other notes, which is their mean velocity.
- * - **What was played** is each slot's mean velocity, and for the principal its own, which is
- *   what the roll already accounts for, or the tied grace note's, the one strike it has.
- *
- * The ramp is fitted through the first and the last slot, the louder end at -1 or 1, so the
- * ornament's `@scale` is that velocity difference: a figure played as loud as it inherits gets
- * none. The grace notes keep their recorded velocities, since no later fitter reads them.
- *
- * A group is skipped, with a reason, while its readings are still side by side, when the
- * recording strikes its principal neither on its own nor through a tied grace note, and when
- * nothing the chain can place sounds on its principal's date.
+ * Each figure also gets a `<dynamicsGradient>` from the loudness it inherits from the principal
+ * to the loudness it was played at. A group is skipped, with a warning, while its readings are
+ * unchosen, when the recording strikes its principal neither directly nor through a tied grace
+ * note, or when nothing placed sounds on the principal's date.
  *
  * @param only one group, by the `xml:id` of its `graceGrp` (or grace chord); absent, every one
  */
@@ -273,10 +197,8 @@ export const spreadGraces = (msm: Alignment, mpm: Mpm, scope: Scope, only?: stri
       tied ? tied.velocity - inherited : 0,
     ]);
 
-    // Written in two goes, as `InsertTemporalSpread` writes an arpeggio: what MPM lets an
-    // `<ornament>` say, then the `<temporalSpread>` fields that have no place on one, in its
-    // provisional def for the hinge to translate and `StylizeOrnamentation` to collect. Not
-    // through `fillInAt`: the figure is an element of its own, beside whatever roll its date has.
+    // [knowledge] `insertInstruction`, not `fillInAt`: the figure is an element of its own, beside
+    // any roll at its date. The frame goes into its provisional def, as for a roll.
     const id = ornamentIdFor(group, mpm);
     const ornament = insertInstruction(mpm, 'ornament', scope, {
       id,

@@ -23,11 +23,7 @@ import { usePiano } from "../../performance/piano"
  * The rubato desk: each chord's score date against where the recording put it on the tick grid,
  * with rubato held out, and the rubatos the document holds drawn below.
  *
- * In the viewer there is no frame to mark and nothing to insert or combine, so the desk has no
- * toolbar and a click on the row picks no date. Hovering the row still sounds the nearest date,
- * and a written rubato still auditions its frame and selects the call that wrote it. With a call
- * selected, in either mode, the dates it was fitted to are marked in the evidence colour
- * (`../evidence.ts`).
+ * With a call selected, the dates it was fitted to are marked.
  */
 export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedTransformerViewProps<InsertRubato | CombineAdjacentRubatos>) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection();
@@ -93,10 +89,8 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
 
     const rubatoElements = allRubatos.map(rubato => {
         const notes = msm.in(part).notes()
-        // `@frameLength` is optional on a `<rubato>`: an instruction that carries no frame
-        // inherits one from the `rubatoDef` it names, and the fitting pipeline models no defs,
-        // so nothing is warped under one. Reading absence as a zero-length frame is what that
-        // amounts to on the desk — the instruction draws where it stands and covers no note.
+        // An absent `@frameLength` (inherited from a `rubatoDef`, which the fitting does not
+        // model) counts as zero: the rubato draws where it stands and covers no note.
         const frameLength = rubato.frameLength ?? 0
         const affected = new Set(
             notes
@@ -104,8 +98,8 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                 .map(note => note.date)
         )
 
-        // Without an `@xml:id` a rubato cannot be traced back to the call that wrote it, so it
-        // draws but neither lights up nor selects.
+        // A rubato without an `@xml:id` cannot be traced to its call, so it neither lights up
+        // nor selects.
         const id = rubato.id
 
         return (
@@ -127,21 +121,14 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
         )
     })
 
-    // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
-    // what leaves a residual to plot: the type system catching up with that, not a case being
-    // handled. Below the hooks, so the desk keeps calling the same ones either way.
+    // `needsChoice` keeps the desk shut until a residual exists. Below the hooks, so that the
+    // hooks called stay the same.
     if (!residual) return null
 
     return (
         <div ref={scrollContainerRef} style={{ width: '100vw', overflow: 'scroll' }}>
             {editable && <DeskToolbar>
                 <ToolGroup>
-                    {/*
-                        `disabled` is `handleInsertRubato`'s own `if (!frame || !frame.length)
-                        return` made visible, which is the pattern this whole bar follows: where a
-                        handler already knows it cannot run, the button says so before it is
-                        pressed rather than swallowing the click.
-                    */}
                     <ToolbarButton
                         primary
                         icon={<Add />}
@@ -152,11 +139,8 @@ export const RubatoDesk = ({ msm, mpm, residual, addTransformer, part }: ScopedT
                     >
                         Insert
                     </ToolbarButton>
-                    {/*
-                        `handleInsertDelay` is an empty `// TODO`. Disabled rather than removed:
-                        the button is the only record that an absolute delay is meant to live on
-                        this desk, and deleting it would take the intention with it.
-                    */}
+                    {/* [knowledge] Kept, disabled, while `handleInsertDelay` is a TODO: it records
+                        that an absolute delay belongs on this desk. */}
                     <ToolbarButton
                         icon={<Add />}
                         label='Insert Absolute Delay'

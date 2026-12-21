@@ -1,11 +1,4 @@
-/**
- * Hearing the describe desk's roll: what the piano is handed and when, where the line is, and
- * what the notes are moved to while a remark is brought out.
- *
- * Against the two bars of `fixture.ts`, a client whose renderings are answered by hand, and the
- * rig of `test/fakePiano`, whose transport only moves when it is told to. Nothing here is heard:
- * what is checked is what was scheduled, for when, and how loud.
- */
+// Roll playback on `fixture.ts`, with renderings answered by hand and a piano rig moved by hand.
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MidiFile } from 'midifile-ts';
@@ -81,10 +74,7 @@ const settled = async () => {
     for (let turn = 0; turn < 20; turn++) await Promise.resolve();
 };
 
-/**
- * Answers the renderings named, or every one still open: the MPM as it stands where nothing was
- * to be brought out, and as many times slower as the factor asked for where something was.
- */
+/** Answers the renderings named, or every one still open, as many times slower as asked. */
 const answer = (...which: Ask[]) =>
     act(async () => {
         for (const ask of which.length ? which : asks.filter((open) => !open.answered)) {
@@ -571,7 +561,6 @@ describe('a remark that wrote nothing', () => {
 
         expect(asks).toHaveLength(0);
         expect(playback.current).toMatchObject({ playing: true, brought: 'quiet', moved: null });
-        // The single note the remark is about, and nothing else.
         expect(keys(rig.played[0])).toEqual(['40 62 60']);
     });
 
@@ -687,9 +676,7 @@ describe('moving the strength', () => {
         expect(rig.splices).toEqual([{ at: 0.79, released: [], attacked: [] }]);
         expect(playback.current.playing).toBe(true);
 
-        // The second chord comes when it was due, 0.79 s into what the piano was handed, and the
-        // line is from then on where the new rendering has it: at 2950 ms of the recording, not
-        // 2750.
+        // The second chord comes 0.79 s in; the line follows the new rendering (2950 ms, not 2750).
         runTo(0.75);
         expect(playback.current.line.read()).toBe(2810);
         runTo(2.5);
@@ -796,7 +783,6 @@ describe('the one piano of the Desk', () => {
         expect(rig.transport.state).toBe('started');
         expect(playback.current.line.read()).toBe(900);
 
-        // Nor by a stop that comes late.
         act(() => playback.current.stop());
         expect(rig.transport.state).toBe('started');
     });

@@ -6,15 +6,7 @@ import type { Call } from '../../model/Work';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { useCorrectionDeltas } from './useCorrectionDeltas';
 
-/**
- * The ghosts: which events the chain has already corrected, and by how much — by hand or by an
- * expansion of the scale.
- *
- * Two desks read it: the corrections desk while it has a call in flight, the dynamics desk with
- * nothing in flight ever. What it must not do is count a call twice. A correction sent but not
- * yet answered by a fit is in the chain *and* drawn optimistically on the plot, which would put
- * the ghost on the wrong side of the dot until the fit came back.
- */
+// The ghosts: which events the chain has already corrected, and by how much.
 
 const note = (id: string, date: number): AlignedNote => ({
     'xml:id': id,
@@ -129,8 +121,7 @@ describe('what does not count', () => {
 });
 
 it('holds a sent correction out until the fit answers it', () => {
-    // In the chain and drawn on the plot at once. Counting both would put the ghost above the dot
-    // when the correction moved it down.
+    // Counting it in the chain and on the plot would put the ghost on the wrong side of the dot.
     const pending = { scope: 'global' as const, aspect: 'velocity' as const, change: -3, noteIDs: ['a'] };
     const result = deltas(
         [call({ scope: 'global', aspect: 'velocity', change: -3, noteIDs: ['a'] })],

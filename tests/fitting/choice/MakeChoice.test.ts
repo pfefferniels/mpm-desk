@@ -5,15 +5,7 @@ import { MakeChoice } from '../../../src/fitting/transformers/choice/MakeChoice'
 import { compareTransformers } from '../../../src/fitting/transformers/index';
 import { only } from '../../support/at';
 
-/**
- * `MakeChoice` collapses the several readings of a passage down to one.
- *
- * Neither half may splice out of the array it is walking. For the notes that is merely
- * expensive, an `indexOf` scan and a tail shift per note, quadratic in the score. For the pedals
- * it is wrong: splicing out of an array a `for…of` is iterating skips the element that slides
- * into the freed slot, so two adjacent pedals from the rejected source leave the second one
- * behind. See issue #49.
- */
+/** `MakeChoice` collapses the several readings of a passage down to one. */
 
 const note = (id: string, source: string, velocity: number): AlignedNote => ({
   'xml:id': id,
@@ -79,8 +71,7 @@ test('a split preference takes the velocity from one reading and the timing from
 
 test('adjacent pedals from the rejected reading are both dropped', () => {
   const msm = new Alignment();
-  // The two 'take1' pedals are neighbours: splicing the first shifted the second into the slot
-  // the iterator had just left, so it was never looked at.
+  // The two 'take1' pedals are neighbours
   msm.pedals = [
     pedal('p1', 'take2'),
     pedal('p2', 'take1'),
@@ -95,9 +86,8 @@ test('adjacent pedals from the rejected reading are both dropped', () => {
 });
 
 /**
- * A choice over a range decides the pedalling there. Pedals have no date in the score, only each
- * reading's milliseconds, so the range is where each reading has its notes: here the bar from 720
- * to 1440, which take1 plays from 1000 ms and take2 from 1100 ms.
+ * A choice of the pedalling over a range, located by each reading's notes: the bar from 720 to
+ * 1440 is take1's from 1000 ms and take2's from 1100 ms.
  */
 describe('a choice of the pedalling over a range', () => {
   const at = (id: string, source: string, date: number, ms: number): AlignedNote => ({
@@ -182,9 +172,8 @@ describe('a choice of the pedalling over a range', () => {
 });
 
 /**
- * A choice of one aspect: the velocity, the timing or the pedalling of a reading, each on its own,
- * so the three can come from different readings over different stretches. Four notes a bar apart,
- * each read by both takes: take1 softer and earlier, take2 louder and 100 ms later.
+ * A choice of one aspect. Four notes a bar apart, each read by both takes: take1 softer and
+ * earlier, take2 louder and 100 ms later.
  */
 describe('a choice of one aspect', () => {
   const row = (k: number, source: string): AlignedNote => ({
@@ -253,7 +242,7 @@ describe('a choice of one aspect', () => {
   });
 
   test('of the whole piece’s timing leaves a choice of the whole piece’s velocity to decide', () => {
-    // The old three-reading form, which the dialog wrote: one call, all three named.
+    // The three-reading form: one call, all three named
     const msm = run(
       new Alignment(notes()),
       new MakeChoice({ velocity: 'take2', timing: 'take1', pedalling: 'take1' }),

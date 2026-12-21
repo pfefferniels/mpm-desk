@@ -11,20 +11,20 @@ import { Layered, type StackLayer } from './Layered'
 import { bracketsReach, runsOf } from './brackets'
 import { BRACE_GAP, ENDS, HALO, READING_GAP, bracePath, braceRoom, endsPath, signedMs } from './stack'
 
-/** Of a lane's height, how much the bars of a press the readings differ on take, one under the other. */
+/** The share of a lane's height that the stacked bars of a differing press take. */
 const STACK_SHARE = 0.75
 
 /** How tall the bar of each reading of a press they differ on is, at least and at most. */
 const BAR_LEAST = 3
 const BAR_MOST = 8
 
-/** How tall the one bar of a press every reading makes alike is: thin, as it is the background. */
+/** How tall the one bar of a press every reading makes alike is. */
 const AGREED_HEIGHT = 4
 
-/** As far as a press's brackets can reach past it, at the most: the gap and the deepest bow. */
+/** The most a press's brackets can reach past it: the gap and the deepest bow. */
 const BRACKETS_ROOM = 6
 
-/** The line through the middle of a lane, so that it reads as a lane before anything is drawn in it. */
+/** The line through the middle of a lane. */
 const RAIL = '#e5e7eb'
 
 interface PedalLanesProps {
@@ -34,9 +34,9 @@ interface PedalLanesProps {
     laneHeight: number
     /** Every reading the desk colours, in the order it colours them. */
     sources: readonly string[]
-    /** What the chain did with each press, by `rowId` — see `pressStates`. */
+    /** What the chain did with each press, by `rowId` (see `pressStates`). */
     states: ReadonlyMap<string, PressState>
-    /** By pedal, where the readings do not have it down alike, in seconds — see `pedalDivergence`. */
+    /** By pedal, where the readings do not have it down alike, in seconds. */
     diverging: ReadonlyMap<AlignedPedal['type'], readonly Span[]>
     stretchX: number
     /** How wide the plot is, so a lane reaches the end of the piece. */
@@ -49,7 +49,7 @@ interface PedalLanesProps {
     onClick?: (e: MouseEvent<Element>, pedal: AlignedPedal) => void
 }
 
-/** One reading's press, placed: where it stands among the readings, and when it is down, in seconds. */
+/** One reading's press, placed: its place among the readings, and when it is down, in seconds. */
 interface Press {
     pedal: AlignedPedal
     source: string
@@ -59,11 +59,9 @@ interface Press {
 }
 
 /**
- * A lane's presses gathered as the score's notes are, one press as each reading makes it: those
- * that are down at once, whichever readings they are of, and through them those down at once with
- * them, so that a press held over what another reading plays as two is one place with both of
- * those. By when they are down rather than by their ids, which need not be shared from one
- * reading to the next.
+ * A lane's presses grouped into places, one press as each reading makes it: those down at once,
+ * whichever reading they are of, and transitively those down with them. By time, not by id,
+ * since ids need not be shared between readings.
  */
 const pressesTogether = (ofLane: readonly AlignedPedal[], sources: readonly string[]): Press[][] => {
     const presses = ofLane.flatMap(pedal => {
@@ -87,15 +85,15 @@ const pressesTogether = (ofLane: readonly AlignedPedal[], sources: readonly stri
 }
 
 interface PressReadingsProps {
-    /** The press as each reading makes it, one or more of a reading where it presses more than once. */
+    /** The press as each reading makes it, possibly more than once per reading. */
     presses: readonly Press[]
-    /** Whether some reading has the pedal down there while another has it up — see `pedalDivergence`. */
+    /** Whether some reading has the pedal down there while another has it up. */
     differs: boolean
-    /** The white the bars stand on, or the bars and all that goes with them — see `Layered`. */
+    /** The white the bars stand on, or the bars and their marks (see `Layered`). */
     layer: StackLayer
     /**
      * Where the press before it in the lane ends, past its brackets: its brace and its white stop
-     * short of it, so that no release is hidden, nor taken for this press's.
+     * short of it, so that no release is hidden.
      */
     after: number
     type: AlignedPedal['type']
@@ -114,20 +112,11 @@ interface PressReadingsProps {
 }
 
 /**
- * One press as each reading makes it, drawn as a note of the roll is: one thin grey bar where every
- * reading has the pedal down alike, and where they do not, a bar per reading one under the other,
- * braced, each with its lines at either end — see `NoteReadings`.
+ * One press as each reading makes it, drawn as a note of the roll is (see `NoteReadings`): one
+ * thin grey bar where every reading has the pedal down alike, else a bar per reading in that
+ * reading's fixed place, braced.
  *
- * Each reading keeps its place in the stack, the one the desk colours it in, so a reading that does
- * not press there leaves its place empty, and one that presses twice there has two bars in its
- * place. A press taken is solid; one no choice has decided yet is edged in dashes until hovered;
- * those set aside are pale, in round brackets, the readings set aside one under the other in one
- * pair. The one bar for all is solid once one of them is taken, and in brackets where they all
- * were set aside.
- *
- * A bar's tooltip says how far its reading puts the pedal down and holds it from the press taken,
- * or else the first reading's. In the editor a click on a bar scopes a choice of the pedalling to
- * the stretch the press is held over, and the one bar takes it anywhere on its lane.
+ * In the editor a click scopes a choice of the pedalling to the stretch the press is held over.
  */
 const PressReadings = ({ presses, differs, layer, after, type, sources, middle, laneHeight, barHeight, states, selected, stretchX, colorFor, nameFor, onClick }: PressReadingsProps) => {
     const [hovered, setHovered] = useState(false)
@@ -200,7 +189,7 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
                     y={top}
                     width={right - left}
                     height={AGREED_HEIGHT}
-                    // Grey is a fill alone, a shade darker while hovered, as a note's is.
+                    // Grey is a fill alone, a shade darker while hovered.
                     fill={hovered ? AGREED_EDGE : AGREED}
                     fillOpacity={0.75}
                     opacity={state === 'set aside' ? SET_ASIDE_OPACITY : undefined}
@@ -219,8 +208,8 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
     const whole = sources.length * barHeight + (sources.length - 1) * READING_GAP
     const topOf = (index: number) => middle - whole / 2 + index * (barHeight + READING_GAP)
 
-    // The readings set aside one under the other, each run in one pair of brackets; a reading that
-    // does not press here, or one taken, breaks a run.
+    // Each run of readings set aside goes in one pair of brackets; a reading that does not press
+    // here, or one taken, breaks a run.
     const places = sources.map((source, index) => ({ source, index, presses: presses.filter(press => press.index === index) }))
     const runs = runsOf(places, place => place.presses.length > 0 && place.presses.every(press => stateOf(press) === 'set aside'))
         .map(run => {
@@ -244,13 +233,12 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
         top: topOf(inOrder[0]!.index),
         bottom: topOf(inOrder[inOrder.length - 1]!.index) + barHeight,
     }
-    // A press is often put down again a moment after the one before comes up, so its brace is as
-    // wide as there is room for before it, or left out.
+    // The brace is as wide as there is room for after the press before, or left out.
     const brace = braceRoom(span.left, after)
     const braceAt = span.left - BRACE_GAP
     const leftmost = brace > 0 ? braceAt - brace : span.left
 
-    // Up to the press before, where that is closer than its white would reach.
+    // Up to the press before, where that is closer than the white would reach.
     const haloLeft = Math.max(leftmost - HALO, Math.min(after, span.left))
 
     if (layer === 'halo') return (
@@ -278,8 +266,8 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
                     ? ''
                     : `down ${signedMs(press.from - reference.from)}, held ${signedMs((press.to - press.from) - (reference.to - reference.from))}`
                 const who = nameFor(press.source)
-                // Struck through where the chain set the press aside, as a note's tooltip is: what
-                // it has of the press, or its name where it is the reference and has nothing else.
+                // Struck through where set aside; the reference, having nothing else, strikes its
+                // name.
                 const said = state === 'set aside'
                     ? apart ? [who, label, struck(apart)] : [who, struck(label)]
                     : [who, label, apart]
@@ -342,25 +330,8 @@ const PressReadings = ({ presses, differs, layer, after, type, sources, middle, 
 }
 
 /**
- * What each reading did with the pedals, under the roll: each press drawn as a note of the roll
- * is, so that the pedalling is read, compared and chosen in the one language of the desk.
- *
- * A piano roll's pedal is down or up, so a press is a bar from where it goes down to where it
- * comes up, in a lane to each pedal the recordings use. The presses of the readings that are down
- * at once are one press as each reading makes it (`pressesTogether`). Where every reading has the
- * pedal down alike there, within `AGREE_MS`, it is one thin grey bar through the middle of the
- * lane; where they do not — one goes down or comes up later, or does not press at all, or presses
- * twice where another holds — each reading has a bar of its own, in its colour, one under the
- * other in the order the desk colours them, braced, with a line at either end that reaches into
- * the gap to the next, so that the eye runs down from one reading's press or lift to the next and
- * sees which comes first. That is the question a block once could not answer, when two of nearly
- * the same length lay in lanes of their own; a line that stepped down for each reading did, but
- * two pixels from the next it ran into one thick line wherever the readings agreed, and the press
- * taken was only a heavier stretch of it. Takes of one roll pedal alike nearly throughout, so the
- * grey is most of what is drawn, and the few places they do not stand out from it.
- *
- * What the chain did is said press by press, since a choice over a stretch takes one reading's
- * presses there and another's elsewhere — see `PressReadings`.
+ * What each reading did with the pedals, under the roll: a lane to each pedal the recordings use,
+ * each press drawn as a note of the roll is (see `PressReadings`).
  */
 export const PedalLanes = ({
     pedals,

@@ -10,15 +10,7 @@ import { initialHistory } from '../../model/workReducer';
 import { aligned, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
-/**
- * The desk over a document that holds an alignment with differences in it and no transcription.
- *
- * That is what Align leaves before Write, and what an older project opens as. The model is not
- * run: the differences are read out of the `<recording>`, which is the point of keeping them
- * there, and the transcription is derived from them on the spot.
- *
- * Two bars, one note added and one left out, so that everything on the page can be named.
- */
+// An alignment with differences and no transcription, as Align leaves it before Write.
 
 const octave = span('x1', 5, 36);
 const mei = aligned(scoreMei(), { extra: [octave], unplayed: ['n6'] });
@@ -191,7 +183,7 @@ describe('the alignment desk, over differences nobody has written yet', () => {
     });
 
     it('writes the transcription into the document by itself once the reader has changed something', async () => {
-        // The changes above were the doing; the writing follows a moment after the last of them
+        // Follows a moment after the changes above
         await settle(() => setMei.mock.calls.length > 0);
 
         expect(setMei).toHaveBeenCalled();

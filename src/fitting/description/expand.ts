@@ -1,12 +1,9 @@
 /**
  * A step of a remark, written out as the calls the chain runs.
  *
- * Most steps are one call. `Repeat` is one per stretch of a span, `FitSpread` one per rolled chord
- * of a passage, a `FitTempo` with a `step` one per stretch between chords. A roll over every chord
- * is written chord by chord as well, as the arpeggiation desk writes them, and the pedal's line
- * over every press is written press by press: one call over all would have to run after every
- * call on a single chord, and a document keeps no such order; and only a call about one chord or
- * one press can give way to another about the same.
+ * Most steps are one call. `Repeat` is one per stretch of a span, `FitSpread` one per rolled
+ * chord, a `FitTempo` with a `step` one per stretch between chords, and a roll or a pedal's line
+ * over every chord or press one per chord or press, so it can give way to a call about one.
  */
 import type { Alignment } from '../alignment';
 import type { Scope } from '../instructions/index';

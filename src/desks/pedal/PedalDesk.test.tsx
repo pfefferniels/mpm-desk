@@ -13,11 +13,7 @@ import { DeskToolbarProvider } from '../../components/DeskToolbar'
 import type { Call } from '../../model/Work'
 import { PedalDesk } from './PedalDesk'
 
-/**
- * An identity screen matrix, which jsdom has no notion of, as on the dynamics desk: with it a
- * client coordinate is a user coordinate, so a click is aimed at `date * 0.1` across and at its
- * lane's rail plus `position * 30` down.
- */
+/** An identity screen matrix, which jsdom lacks, so a click is aimed in user coordinates. */
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity }
     const proto = SVGSVGElement.prototype as unknown as {
@@ -56,12 +52,8 @@ const pedal = (type: AlignedPedal['type'], onsetMs: number): AlignedPedal => ({
 })
 
 /**
- * A residual that places every pedal it is given and no other.
- *
- * The desk asks it one thing — where a recorded press's line falls on the tick grid — so a stub
- * answering that one question is the whole of what a test needs, and deriving a real one would
- * take a `<tempo>` written for the purpose. A tick to the millisecond, so a switch a second long
- * is 720 ticks of it.
+ * A residual that places every pedal it is given and no other, a tick to the millisecond, so a
+ * switch a second long is 720 ticks.
  */
 const placing = (placed: readonly AlignedPedal[]): Residual => {
     const byPedal = new Map<string, PedalResidual>(
@@ -202,8 +194,7 @@ describe('PedalDesk', () => {
     })
 
     it('stacks the lanes sustain over soft, as the rows of presses above them', () => {
-        // The reconstruction's MPM mentions soft first, and the lanes used to stack in that order
-        // under rows that put sustain on top.
+        // The MPM mentions soft first; the lanes must still stack sustain on top.
         renderDesk([pedal('sustain', 0), pedal('soft', 720)], withMovements('soft', 'sustain'))
         const top = (selector: string) =>
             Number(/translate\(0, (\d+)\)/.exec(
@@ -216,9 +207,7 @@ describe('PedalDesk', () => {
     })
 
     it('draws each press as the line it recorded, at rest along the top of its row', () => {
-        // 720 ticks at a tenth of a pixel each; a row thirty tall, with the stroke reaching its
-        // floor. The first row starts eight below the top, so that its line at rest is not drawn
-        // on the edge of the plot, half of it cut off.
+        // 720 ticks at a tenth of a pixel each, on a row thirty tall starting eight below the top.
         renderDesk([pedal('sustain', 0)], createMpm())
 
         expect(document.querySelector('polyline[data-line="sustain_0"]')?.getAttribute('points'))
@@ -234,7 +223,7 @@ describe('PedalDesk', () => {
         expect(addTransformer.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
     })
 
-    // A movement lasts until the next one; the last of a lane used to be dropped (issue #33).
+    // A movement lasts until the next one (issue #33).
     it('holds the last movement of a lane to the end of the piece', () => {
         renderDesk([], withMovements('sustain'))
 

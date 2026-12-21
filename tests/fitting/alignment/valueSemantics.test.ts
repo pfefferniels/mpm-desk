@@ -2,18 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
 
-/**
- * An `Alignment` is a score, and a score handed to two callers has to behave as two scores.
- *
- * It did not. `clone()` passed `this.allNotes` to the constructor, which sorted it in place and
- * kept it, and then assigned `this.pedals` across — so the "copy" shared both arrays and every
- * note object with the original, and merely constructing it reordered the original. The scoped
- * queries handed out the interior array as well, so a caller that sorted what a query returned
- * was editing the score.
- *
- * These pin the four places that aliased. They are cheap and they are the kind of thing that
- * quietly comes back, because every one of them reads correct.
- */
+/** An `Alignment` handed to two callers behaves as two scores. */
 
 const note = (id: string, date: number, velocity = 100, part = 1): AlignedNote => {
   // A second to the quarter, so the recording reads as a steady 60bpm.

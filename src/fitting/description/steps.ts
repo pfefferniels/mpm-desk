@@ -1,12 +1,8 @@
 /**
  * The fitted steps of a description: a tempo and a level read off the recording.
  *
- * A reader who draws a tempo hands over a number; one who says "steady on half bars" does not.
- * Each of these runs the plain Desk call a drawn line would have made and keeps its options, so
- * that a document can hold that call in the step's place.
- *
- * Known to the registry wherever this module is loaded, and nowhere else: no document holds one
- * outside a remark's `steps`.
+ * Each runs the plain Desk call a drawn line would have made and keeps its options, so that a
+ * document can hold that call in the step's place. Registered only where this module is loaded.
  */
 import '../transformers/Order';
 import { Alignment } from '../alignment';
@@ -77,8 +73,9 @@ export const steadyTempo = (
 };
 
 /**
- * The tempo transition fitted to `chords`, arriving at `end` (ticks). Searches `transitionTo / bpm`
- * and `meanTempoAt`; `bpm` then follows from the last chord falling where it was played.
+ * The tempo transition fitted to `chords`, arriving at `end` (ticks). Searches
+ * `transitionTo / bpm` and `meanTempoAt`; `bpm` then follows from the last chord falling where it
+ * was played.
  */
 const movingTempo = (
     start: Moment,
@@ -164,9 +161,8 @@ export const startOf = (
 };
 
 /**
- * Runs the plain call a fitted step makes, and says what of the document that call changed
- * without being answerable for it: a tempo it wrote back at its span's end, which is another
- * call's and must not be credited to the step.
+ * Runs the plain call a fitted step makes, and returns the ids it changed without being
+ * answerable for them: a tempo it wrote back at its span's end, which is another call's.
  */
 const make = (call: Transformer, msm: Alignment, mpm: Mpm): string[] => {
     const before = mpm.record;
@@ -185,10 +181,8 @@ interface FitTempoOptions extends ScopedTransformationOptions {
 }
 
 /**
- * `InsertTempo` with the tempo read off the recorded onsets.
- *
- * Runs in score order among the tempo calls: a span that does not start on a chord is measured
- * from where the tempo before it ends.
+ * `InsertTempo` with the tempo read off the recorded onsets. A span that does not start on a
+ * chord is measured from where the tempo before it ends.
  */
 export class FitTempo extends AbstractTransformer<FitTempoOptions> {
     readonly name = 'FitTempo';

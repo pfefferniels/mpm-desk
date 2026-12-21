@@ -31,11 +31,7 @@ interface StylizeArticulationOptions extends TransformationOptions {
 
 /**
  * What an `<articulation>` articulates once the definition it points at has had its say.
- *
- * `absolute` records whether either absolute attribute is in force from either side. Such an
- * articulation is not a candidate for a shared definition: the defs written here carry only the
- * two relative attributes, so repointing it would silently drop the absolute one, which
- * overrides them in the renderer.
+ * `absolute` marks an absolute attribute in force, which rules it out of a shared definition.
  */
 interface EffectiveArticulation {
   relativeDuration?: number;
@@ -44,23 +40,15 @@ interface EffectiveArticulation {
 }
 
 /**
- * Merge the articulations of a document into a handful of shared definitions: cluster them by
- * what they articulate, give each cluster one `<articulationDef>`, point its members at that def
- * instead of at what they said before, and let the largest cluster become the map's
- * `defaultArticulation` so its instructions can go away entirely.
+ * Merges the articulations of a document into a few shared definitions: one `<articulationDef>`
+ * per cluster of what they articulate, its members pointed at it, and the largest cluster made
+ * the map's `defaultArticulation` so that its instructions can go.
  */
 export class StylizeArticulation extends AbstractTransformer<StylizeArticulationOptions> {
   readonly name = 'StylizeArticulation';
   requires = [InsertArticulation];
 
-  /**
-   * `??`, not `||`: a tolerance of `0` is a legitimate request — it asks dbscan for exact
-   * matches only, which is the same thing the fourth dimension of
-   * `StylizeOrnamentation.generateClusters` already does deliberately. Under `||` it fell back
-   * to the default with nothing to indicate it (issue #33), which is a bad way to answer a
-   * caller who is asking for exact matches precisely because they are diagnosing this
-   * transformer.
-   */
+  // [knowledge] `??`, not `||`: a tolerance of 0 asks for exact matches (issue #33).
   constructor(options?: Partial<StylizeArticulationOptions>) {
     super({
       volumeTolerance: options?.volumeTolerance ?? 0.01,
@@ -71,19 +59,10 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
   /**
    * What an `<articulation>` actually articulates: what it says itself, and where it says
    * nothing, what the `<articulationDef>` its `@name.ref` names says on its behalf.
-   *
-   * Reading the instruction alone made this transformer a no-op in the very chain it exists
-   * for (issue #25). `InsertArticulation` — the transformer it `requires`, and the only one
-   * that writes `<articulation>` — folds the values it measured into a def and states no
-   * modifier on the instruction at all, so both attributes read here were `undefined` for
-   * all of them, `Math.abs(undefined - x)` was NaN, and `NaN <= epsilon` put every point in
-   * nobody's neighbourhood: no cluster, no def, no default, nothing written. The values were
-   * never lost, only moved one reference away, which is where they are read from now.
    */
   private effectiveOf(articulation: Articulation, mpm: Mpm): EffectiveArticulation {
-    // What the def *states*, absence included: one that states no relative pair has no
-    // position in the clustering space, and one stating an absolute attribute is no candidate
-    // for a shared def, since the defs written here carry only the relative two.
+    // [knowledge] Read through to the def: `InsertArticulation` states no modifier on the
+    // instruction itself (issue #25).
     const def = getDefinition(mpm, 'articulationDef', articulation.nameRef);
 
     return {
@@ -103,32 +82,21 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
   ) {
     const conflictList = new Set<Articulation>();
 
-    // What every note in this cluster gets stretched to once its articulation refers to the
-    // cluster's def, and so the length the conflict below has to be tested against. It is
-    // the def's own figure, handed in rather than re-averaged off the instructions — which
-    // by this point say nothing, having inherited what they articulate from a def. A cluster
-    // whose def carries no `relativeDuration` stretches nothing and can collide with
-    // nothing; averaging `undefined` in makes the mean NaN, and every comparison against
-    // NaN is false, which would retire the entire conflict check without saying so.
+    // [knowledge] A def without `relativeDuration` stretches nothing; a NaN mean would silently
+    // disable the check below.
     if (!Number.isFinite(meanRelativeDuration)) return conflictList;
 
     for (const articulation of clusteredArticulations) {
       const date = articulation.date;
       let targetNotes = withinNotes.filter((n) => n.date === date);
       if (articulation.noteid) {
-        // `@noteid` names one note, which is what the renderer reads it as. It was
-        // read as a space-separated list here for as long as `InsertArticulation`
-        // wrote one; that spelling articulated nothing at all (issue #53).
+        // [knowledge] `@noteid` names one note, as the renderer reads it (issue #53).
         const id = articulation.noteid.replace(/^#/, '');
         targetNotes = targetNotes.filter((n) => n['xml:id'] === id);
       }
 
       for (const note of targetNotes) {
-        // A note the residual cannot place has no position on the tick grid — no
-        // `<tempo>` covers it — and an overlap is a statement about two positions. So a
-        // note without one can neither run into anything nor be run into, and is passed
-        // over on both sides of the test. That is what the arithmetic did by accident:
-        // `undefined + duration` is NaN and every comparison against it is false.
+        // A note no `<tempo>` places can neither run into anything nor be run into.
         const tickDate = residual.of(note)?.tickDate;
         if (tickDate === undefined) continue;
 
@@ -139,8 +107,6 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
           const otherTickDate = residual.of(n)?.tickDate;
           if (otherTickDate === undefined) return false;
 
-          // find notes on the same pitch, where the articulated
-          // note starts before the current note and ends after it
           return tickDate < otherTickDate && newEnd > otherTickDate;
         });
         if (conflicts.length > 0) {
@@ -152,44 +118,14 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
     return conflictList;
   }
 
-  /**
-   * One point per articulation, in the same order, labelled with the cluster it belongs to.
-   *
-   * The clustering happens in (`relativeDuration`, `relativeVelocity`) space, so an
-   * articulation for which neither the instruction nor its definition names both has no
-   * position in it — as has one carrying an absolute duration, which no shared def written
-   * here could carry over. Such an articulation is neither evidence for a cluster nor a
-   * candidate for one, so it is kept out of the distance computation entirely and returned as
-   * noise, which is what it means for it to be left alone, carrying whatever it already says.
-   * Feeding it in instead would have compared `undefined` coordinates, and
-   * `Math.abs(NaN) <= epsilon` puts it in nobody's neighbourhood while still counting as a
-   * point.
-   */
-  /**
-   * The clusters this transformer would form over a document's articulations.
-   *
-   * For the Style desk, which plots them so a tolerance can be chosen by eye rather than by
-   * trying a value and looking at the result. It exists because the desk otherwise had to
-   * reimplement {@link effectiveOf} — and the whole point of that method is that an articulation's
-   * effective value may live on the `<articulationDef>` it names rather than on the instruction,
-   * which is exactly the sort of thing a second implementation gets wrong.
-   */
+  /** The clusters this transformer would form over a document's articulations. */
   clustersOf(articulations: readonly Articulation[], mpm: Mpm): IPoint[] {
     return this.generateClusters(articulations.map((a) => this.effectiveOf(a, mpm)));
   }
 
   /**
-   * Where each articulation sits on the Style desk's two axes, whether or not the clustering can
-   * place it: the relative duration and the relative velocity it renders with, in the order given.
-   *
-   * Not {@link clustersOf}'s coordinates. Those exist only for an articulation whose def *states*
-   * both ratios, since a shared def merges stated values; read as the renderer reads it, a ratio
-   * left unstated is 1. `InsertArticulation` states only the aspects a call measured, so most of
-   * the reconstruction's 65 articulations state a relative duration alone, and a plot of the
-   * clustering's coordinates drew 3 of them.
-   *
-   * Undefined for one in which an absolute duration is in force, which replaces the notated
-   * duration rather than scaling it and so is no point on a ratio axis.
+   * Where each articulation sits on the two ratio axes as the renderer reads it (an unstated
+   * ratio is 1), in the order given; undefined where an absolute duration is in force.
    */
   positionsOf(
     articulations: readonly Articulation[],
@@ -201,6 +137,10 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
     });
   }
 
+  /**
+   * One point per articulation, in the same order, labelled with its cluster. An articulation
+   * without both relative values, or with an absolute one in force, is returned as noise.
+   */
   generateClusters(effective: EffectiveArticulation[]): IPoint[] {
     const coordinates: number[][] = [];
     const placed: number[] = [];
@@ -223,13 +163,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
   }
 
   /**
-   * Drop the definitions this scope's articulations no longer point at.
-   *
-   * Only those: a def that nothing referred to before is not this transformer's to remove, and
-   * one that is still referred to — by a conflicting articulation that kept its own reference,
-   * by a style's `defaultArticulation`, or from another scope — is still doing its job.
-   * Without this, merging leaves the styleDef holding both the def a cluster came from and the
-   * def it was merged into, saying the same thing twice.
+   * Drops the definitions this scope's articulations pointed at before and that nothing, in any
+   * scope or style, references now.
    */
   private removeMergedDefs(mpm: Mpm, scope: Scope, previouslyReferenced: Set<string>) {
     if (previouslyReferenced.size === 0) return;
@@ -254,25 +189,19 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
   }
 
   protected transform(msm: Alignment, mpm: Mpm): void {
-    // Where each note actually fell, under everything the MPM explains apart from
-    // articulation — which is what this step is deciding. Derived once: it does not vary by
-    // scope, and each call renders the document.
+    // Where each note fell under everything the MPM explains apart from articulation. Derived
+    // once: it does not vary by scope.
     const residual = deriveResidual(msm, mpm, { without: ['articulation'] });
 
     for (const scope of scopesOf(mpm)) {
-      // The scope's own `<articulationMap>`, which is where the repointing below is
-      // written. A scope without one has nothing to cluster — every step in the body is a
-      // no-op on an empty set of articulations — and writing would create an empty map in a
-      // scope that never had one.
+      // [knowledge] Skip a scope without an `<articulationMap>`: writing would create an empty one.
       if (!mapOf(mpm, 'articulation', scope)) continue;
 
-      // Find clusters
       const articulations = getInstructions(mpm, 'articulation', scope);
       const effective = articulations.map((a) => this.effectiveOf(a, mpm));
       const points = this.generateClusters(effective);
 
-      // Taken before anything is rewritten: what these articulations inherited from is
-      // the only thing this transformer can orphan.
+      // Taken before any rewrite: only these can be orphaned by this transformer.
       const previouslyReferenced = new Set(articulations.map((a) => a.nameRef));
 
       const clusters: [string, IPoint[]][] = Object.entries(Object.groupBy(points, (p) => p.label))
@@ -281,9 +210,7 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
 
       const defs = new Map<string, DefOf<'articulationDef'>>(
         clusters.map(([label, cluster]): [string, DefOf<'articulationDef'>] => {
-          // every point in a labelled cluster came through `placed`, so it carries the two
-          // coordinates `generateClusters` measured; the unplaced ones stay at label -1 and
-          // were filtered out above.
+          // Labelled points all carry both coordinates; unplaced ones are label -1.
           const relativeDuration =
             cluster.reduce((acc, p) => acc + numberAt(p.value, 0, 'an articulation point'), 0) /
             cluster.length;
@@ -329,9 +256,8 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         if (conflictList.includes(articulation)) continue;
         if (point.label === -1) continue;
 
-        // What it articulates is the cluster's def from here on, so the two values it
-        // states itself are removed rather than left to override it: a key carried as
-        // `undefined` takes the attribute off, one left out leaves it alone.
+        // [knowledge] Remove the two values it states, or they override the cluster's def. A key
+        // given as `undefined` removes the attribute.
         updateInstruction(mpm, articulation, {
           nameRef: `def_${point.label}`,
           relativeDuration: undefined,
@@ -339,7 +265,6 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
         });
       }
 
-      // Find default articulation
       const bestCluster = clusters.reduce<[string, IPoint[]] | undefined>(
         (prev, curr) => (!prev || curr[1].length > prev[1].length ? curr : prev),
         undefined,
@@ -353,8 +278,6 @@ export class StylizeArticulation extends AbstractTransformer<StylizeArticulation
 
         ensureDefaultStyle(mpm, 'articulation', scope, { defaultArticulation: defName });
       } else if (defs.size > 0) {
-        // if no best cluster could be determined, but there
-        // are clusters, insert a default style switch
         ensureDefaultStyle(mpm, 'articulation', scope);
       }
 

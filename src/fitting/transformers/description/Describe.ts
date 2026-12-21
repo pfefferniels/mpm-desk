@@ -14,8 +14,7 @@ export interface DescribedPlace {
 
 /**
  * Where the words of a remark about the whole piece were written on the describe desk's roll: the
- * score date they begin at, in ticks, and the staff position they stand on, as the roll counts its
- * rows (middle C is 28). It says where they are drawn and nothing of what the remark is about.
+ * score date, in ticks, and the staff position, in roll rows (middle C is 28).
  */
 export interface WrittenAt {
   date: number;
@@ -26,44 +25,26 @@ export interface DescribeOptions extends TransformationOptions {
   /** The remark, in the words it was made in. */
   text: string;
   /**
-   * Where the reader drew the remark on the describe desk: the passage, the notes, the box or the
-   * arrow the expert is asked about, which nothing else in the document holds.
-   *
-   * Absent on a remark said of calls made by hand (`pointsTo`): it holds no place of its own, and
-   * is where they are. One drawn and then said of calls is where they are too, and is still drawn
-   * as it was drawn on the describe desk.
+   * The passage, notes, box or arrow the remark was drawn about. Absent on a remark said only of
+   * calls made by hand (`pointsTo`).
    */
   about?: DescribedPlace;
-  /**
-   * Where a remark about the whole piece was written on the roll, by a click on the paper there.
-   * Absent where it was not written at a place: it is then written at the start of the piece.
-   */
+  /** Where a remark about the whole piece was written on the roll; absent: the piece's start. */
   at?: WrittenAt;
   /** The model that turned the remark into calls; null where they were written by hand. */
   model: string | null;
   /** When the remark was made, ISO 8601. */
   date: string | null;
   /**
-   * The steps the remark became, as they were written: registered transformers, or the fitted
-   * steps of `src/fitting/description` (`FitTempo`, `FitDynamics`, `FitSpread`, `Repeat`).
-   *
-   * Absent on a call saved before November 2026, which reads as none.
+   * The steps the remark became: registered transformers, or the fitted steps of
+   * `src/fitting/description`. Absent in older saved files, which read as none.
    */
   steps: { name: string; options: Record<string, unknown> }[];
-  /**
-   * The ids of the calls in the document those steps resolve to. Derived: written again whenever
-   * the remarks are resolved.
-   */
+  /** The ids of the calls these steps resolve to; rewritten whenever the remarks are resolved. */
   calls: string[];
   /**
-   * The ids of calls made by hand that the remark speaks of. It points to them and does not own
-   * them: a run neither passes over them nor makes them again, and they stay where the remark is
-   * said anew or taken out. A pointer to a call the document no longer holds goes with that call.
-   *
-   * The remark is where they are: its range and its evidence are theirs, as the run that placed
-   * them reports them (`fit.ts`), and `about` is read only where none of them names a place.
-   *
-   * Absent where it points to none.
+   * The ids of calls made by hand that the remark speaks of, without owning them: a run neither
+   * passes over nor remakes them. Absent where it points to none.
    */
   pointsTo?: string[];
 }
@@ -77,16 +58,8 @@ const NOTHING: DescribeOptions = {
 };
 
 /**
- * A remark in words, the steps it was turned into, and the calls those resolve to.
- *
- * It writes nothing: the calls it names do. It is a step of the chain so that the list of calls
- * stays flat and still says which of them came from which remark, by whom and when. Its steps
- * are resolved against the recording by `src/fitting/description`, never by the chain.
- *
- * A remark can also be about calls made by hand on the other desks (`pointsTo`): words said of
- * what was drawn there, not turned into steps. Those calls are not its own and stay made by hand,
- * and the remark is where they are. `range` and `evidence` below say only where it was drawn: a
- * run puts where those calls are in their place (`fit.ts`).
+ * A remark in words, the steps it was turned into, and the calls those resolve to. Writes
+ * nothing; the calls it names do.
  */
 export class Describe extends AbstractTransformer<DescribeOptions> {
   readonly name = 'Describe';

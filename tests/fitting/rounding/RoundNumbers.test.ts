@@ -1,15 +1,6 @@
 /**
- * Rounding, over the shipped fitted document.
- *
- * A real fixture rather than a built one: what this transformer has to get right is the MPM
- * vocabulary, and a document assembled here would only carry the attributes whoever wrote the
- * test remembered. `src/test/fixtures/performance.mpm` is a run of the chain over the Grünfeld
- * reconstruction, so it holds every element type the fitters write, with the digits they wrote.
- *
- * An *older* run, which is what makes it the better of the two documents in the tree for this:
- * it carries three attributes MPM does not name, and so shows what the transformer leaves alone
- * as well as what it rewrites. The published `performance.mpm`, the current chain's own export, is
- * read beside it for the other half — that the table has not fallen behind the fitters.
+ * Rounding, over the shipped fitted document, an older run that also carries attributes MPM does
+ * not name. The published `performance.mpm` is read beside it for attributes added since.
  */
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -41,25 +32,11 @@ const walk = (xml: string) => {
   }));
 };
 
-/**
- * The fixture as espressivo reads and writes it back, which is what rounding has to be compared
- * against. A parse is not faithful — it re-sorts every map by date, and the fixture holds a
- * `<style>` filed after an instruction dated later than it — so a comparison against the file on
- * disk would report the parser's repairs as this transformer's doing.
- */
+/** The fixture as espressivo reads and writes it back, since a parse re-sorts maps by date. */
 const baseline = exportMPM(parseMPM(source));
 const once = rounded(source);
 
-/**
- * What this fixture carries that MPM does not name, and that is therefore left as it was found.
- *
- * All three come of the file predating the mpmify port. `@endDate` was mpm-ts's own working
- * field, serialized by accident — a `<tempo>` has no end in MPM — and an `<ornament>` has no
- * `@intensity`; it is `<temporalSpread>` that does.
- *
- * Named rather than tolerated. Rounding whatever parses as a number would rewrite all three, and
- * a foreign attribute is the one a document can least afford to have edited.
- */
+/** What this fixture carries that MPM does not name, which rounding leaves as it was found. */
 const NOT_MPM = ['tempo@endDate', 'dynamics@endDate', 'ornament@intensity'];
 
 /** `element@attribute` for every attribute of a document, so a pair can be named. */
@@ -68,13 +45,7 @@ const pairs = (xml: string) =>
     attributes.map((attribute) => ({ key: `${name}@${attribute.name}`, value: attribute.value })),
   );
 
-/**
- * The numeric attributes still written with more than four digits after the point.
- *
- * Numeric, so that an id built from a date — `generateId` writes `tempo_48294.11764705881` for
- * the one `<tempo>` in the shipped document that does not sit on a whole tick — is not read as an
- * over-precise measurement. It is a name, and a name is not this transformer's to shorten.
- */
+/** Numeric attributes with more than four decimals; a date-built id is a name, not a number. */
 const overPrecise = (xml: string) =>
   pairs(xml).filter(
     ({ value }) => Number.isFinite(Number(value)) && /\.\d{5,}/.test(value),
@@ -94,14 +65,6 @@ describe('RoundNumbers', () => {
     expect(lengths.filter((value) => !/^\d+(\.\d{1,4})?ticks$/.test(value))).toEqual([]);
   });
 
-  /**
-   * The same check over the document the *current* chain exports.
-   *
-   * The fixture above cannot know about an attribute a fitter started writing after it was
-   * recorded, and an attribute missing from the transformer's table is left long in silence.
-   * The published `performance.mpm` is a run of the chain as it stands, so it is where such a gap
-   * shows.
-   */
   test('rounds every number the chain writes today', () => {
     const shipped = readFileSync(publishedPath('performance'), 'utf-8');
     expect(overPrecise(rounded(shipped))).toEqual([]);
@@ -167,8 +130,7 @@ describe('RoundNumbers', () => {
     const mpm = parseMPM(source);
     const transformer = new RoundNumbers();
     transformer.run(new Alignment([]), mpm);
-    // It rewrote most of the document, so the before/after diff `AbstractTransformer.run` takes
-    // would otherwise credit this call with every instruction in it.
+    // Otherwise `AbstractTransformer.run` credits this call with every instruction it rewrote
     expect(getInstructions(mpm).length).toBeGreaterThan(0);
     expect(transformer.created).toEqual([]);
   });

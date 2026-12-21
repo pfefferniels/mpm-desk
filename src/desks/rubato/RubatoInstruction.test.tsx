@@ -7,10 +7,7 @@ import { RubatoInstruction } from './RubatoInstruction';
 afterEach(cleanup);
 
 describe('a rubato on the plot', () => {
-    /**
-     * One line per onset the rubato moves, all of them under the one rubato. Keyed by the
-     * rubato's date, every line but the first was a duplicate React warned about.
-     */
+    /** One line per onset, keyed so that React warns of no duplicate. */
     it('draws a line per onset without a duplicate key', () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         const rubato = { date: 0, frameLength: 2880, intensity: 1.2 } as Instruction<'rubato'>;

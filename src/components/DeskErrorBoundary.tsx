@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Alert, AlertTitle, Button, Stack } from '@mui/material';
 
 interface Props {
-    /** Changing this remounts the desk — switching desk should clear a previous desk's error. */
+    /** A change of key clears a caught error. */
     resetKey: string;
     children: ReactNode;
 }
@@ -12,18 +12,8 @@ interface State {
 }
 
 /**
- * Keeps a throwing desk from taking the editor with it.
- *
- * The editor holds the only copy of the work: nothing writes `work.json` back on its own, and
- * `App` sets `onbeforeunload` because of it. Before this, one bad `find(...)` in a desk — and the
- * desks are full of them, since a note the recording does not have is a normal state of an
- * unfinished fit — unmounted the whole tree and the session's work went with it.
- *
- * So the boundary sits around the desk slot **only**. The app bar above it survives, which means
- * the app bar's Save survives, which is the entire point: the answer to a desk crashing is to save
- * and reload, and that has to still be reachable.
- *
- * A boundary has to be a class — `getDerivedStateFromError` has no hook form.
+ * Shows an error thrown by the desk inside it, with a retry, in place of the desk. Wrap the desk
+ * slot only, so that the app bar and its Save survive a crash.
  */
 export class DeskErrorBoundary extends Component<Props, State> {
     state: State = { error: null };
@@ -33,7 +23,6 @@ export class DeskErrorBoundary extends Component<Props, State> {
     }
 
     componentDidUpdate(previous: Props) {
-        // A different desk is not the desk that failed.
         if (previous.resetKey !== this.props.resetKey && this.state.error) {
             this.setState({ error: null });
         }

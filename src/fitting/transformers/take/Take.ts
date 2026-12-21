@@ -33,10 +33,7 @@ export interface TakeOptions extends TransformationOptions {
   tapLead: number | null;
   /** When the take was made, ISO 8601. */
   date: string | null;
-  /**
-   * The ids of the calls in the document the take was read as. Derived: written again whenever
-   * the take is read again.
-   */
+  /** The ids of the calls the take was read as; rewritten whenever the take is read again. */
   calls: string[];
 }
 
@@ -56,13 +53,7 @@ const NOTHING: TakeOptions = {
 
 /**
  * A take: a few bars hummed and tapped along with the recording, and the calls the voice was read
- * as against it.
- *
- * It writes nothing: the calls it names do, which are plain calls of the tempo, dynamics, rubato,
- * accentuation and arpeggiation desks. It is a step of the chain so that the list of calls stays
- * flat and still says which of them came from which take, and when. The take is read by the take
- * desk (`src/fitting/take`), never by the chain: reading it means inverting the voice with
- * VocalTractLab, which takes the voice itself, and the chain does not hold it.
+ * as against it. Writes nothing; the calls it names do.
  */
 export class Take extends AbstractTransformer<TakeOptions> {
   readonly name = 'Take';

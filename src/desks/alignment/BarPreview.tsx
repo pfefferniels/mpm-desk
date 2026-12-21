@@ -2,36 +2,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { VerovioToolkit } from 'verovio/esm';
 import { defaultOptions, loadVerovio } from '../../verovio/toolkit';
 
-/**
- * One bar, engraved the ordinary way.
- *
- * The desk's own score is laid out along the time the notes were played in, which is the right
- * picture of a performance and the wrong one of a rhythm: a note written on the beat and one
- * written a sixteenth after it stand where they were struck, a few milliseconds apart, and look
- * the same. What a reader moving a note along the bar needs to see is the bar, spaced by its
- * note values, with the note in it.
- */
-
 interface BarPreviewProps {
     mei: string;
     /** Which bar, counted from zero */
     measure: number;
     /** Colours the notes, exactly as the desk's score is coloured. Must be a stable identity. */
     paint: (root: HTMLElement) => void;
-    /**
-     * The notes of the bar that may be picked, by id, while something is being matched to one of
-     * them. They are ringed, and a click on one answers with it.
-     */
+    /** Ids of the notes that may be picked: they are ringed, and a click on one is reported. */
     pickable?: readonly string[];
     onPick?: (id: string) => void;
 }
 
-/**
- * The toolkit the previews share, and the document it holds.
- *
- * One for all of them, because a preview is opened on one bar and then the next of the same
- * score, and reading the score in again for every bar is most of what a preview would cost.
- */
+// [knowledge] Shared: reading the score in again for every bar is most of a preview's cost.
+/** The toolkit all previews share, and the document loaded into it. */
 let shared: { toolkit: Promise<VerovioToolkit>; loaded?: string } | undefined;
 
 const OPTIONS = {
@@ -47,6 +30,7 @@ const OPTIONS = {
     pageMarginBottom: 30,
 };
 
+/** One bar, engraved by its note values rather than by when its notes were played. */
 export const BarPreview = ({ mei, measure, paint, pickable, onPick }: BarPreviewProps) => {
     const container = useRef<HTMLDivElement>(null);
     const [drawn, setDrawn] = useState<{ key: string; svg: string } | null>(null);
@@ -79,7 +63,7 @@ export const BarPreview = ({ mei, measure, paint, pickable, onPick }: BarPreview
         };
     }, [mei, measure, key]);
 
-    // The same object from render to render; see `Score`
+    // [knowledge] Same object across renders: React resets `innerHTML` on a new one.
     const html = useMemo(() => ({ __html: drawn?.svg ?? '' }), [drawn]);
 
     useLayoutEffect(() => {

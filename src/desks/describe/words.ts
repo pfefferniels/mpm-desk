@@ -5,9 +5,7 @@ import type { Call } from '../../model/Work';
 import type { Failure } from './asking';
 import type { Displaced } from './document';
 
-/**
- * What the desk says in words: where a remark is, what became of it, and why nothing did.
- */
+/** The desk's phrasing: where a remark is, what became of it, and why nothing did. */
 
 type Bars = readonly { n: number; from: number; to: number }[];
 
@@ -60,10 +58,7 @@ export const wroteOf = (report: Pick<StepReport, 'elements' | 'written'>): strin
     return [...counts].map(([kind, count]) => (count > 1 ? `${kind} ×${String(count)}` : kind)).join(', ');
 };
 
-/**
- * Where a call acts, for telling the calls of one step apart: its bar, with the quarter it is on
- * where that is not the first; or its place in the list, where it names no date.
- */
+/** Where a call acts: its bar, with the quarter where not the first, else its place in the list. */
 export const whereOf = (call: Call, index: number, bars: Bars): string => {
     const at = [call.options['from'], call.options['date']].find((value): value is number => typeof value === 'number');
     const bar = at === undefined ? undefined : barAt(bars, at);
@@ -72,10 +67,7 @@ export const whereOf = (call: Call, index: number, bars: Bars): string => {
     return beat === 1 ? `bar ${String(bar.n)}` : `bar ${String(bar.n)}, beat ${String(beat)}`;
 };
 
-/**
- * What a call is called on the desk it is made on, one of them and several: the reader is told
- * of calls made by hand in the words those desks use, and never by a transformer's name.
- */
+/** A call's name on its own desk, singular and plural; the reader never sees transformer names. */
 const MADE_BY_HAND: Readonly<Record<string, readonly [one: string, several: string]>> = {
     InsertTempo: ['tempo', 'tempos'],
     InsertRubato: ['rubato', 'rubatos'],
@@ -92,7 +84,7 @@ const MADE_BY_HAND: Readonly<Record<string, readonly [one: string, several: stri
 const listed = (parts: readonly string[]): string =>
     parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}`;
 
-/** Calls made by hand, counted by kind in the words of their desks: `5 tempos and 1 dynamics curve`. */
+/** Hand-made calls counted by kind in their desks' words: `5 tempos and 1 dynamics curve`. */
 export const countedOf = (calls: readonly Pick<Call, 'name'>[]): string =>
     listed(
         [...Map.groupBy(calls, (call) => call.name)].map(([name, alike]) => {
@@ -101,11 +93,7 @@ export const countedOf = (calls: readonly Pick<Call, 'name'>[]): string =>
         }),
     );
 
-/**
- * The stretch some calls speak of, by its bars; empty where none of them names a date.
- *
- * @param within a stretch not to look beyond: a call may run on outside the remark that meets it.
- */
+/** The stretch some calls speak of within `within`, by its bars; empty where none names a date. */
 const reachOf = (calls: readonly Pick<Call, 'options'>[], bars: Bars, within?: { from: number; to: number }): string => {
     const spans = calls.flatMap(({ options }) => {
         const from = [options['from'], options['date']].find((value): value is number => typeof value === 'number');
@@ -137,10 +125,7 @@ export const displacingOf = (displaced: readonly Displaced[], about: DescribedPl
     ].join('');
 };
 
-/**
- * What a step gave way to, counted in the words of the desks: `4 tempos`. Where the document no
- * longer shows a call, the calls are only counted.
- */
+/** What a step gave way to, counted in the desks' words: `4 tempos`. */
 export const gaveWayOf = (ids: readonly string[], madeByHand: ReadonlyMap<string, Call>): string => {
     const calls = ids.flatMap((id) => madeByHand.get(id) ?? []);
     return calls.length === ids.length ? countedOf(calls) : `${String(ids.length)} ${ids.length === 1 ? 'call' : 'calls'}`;

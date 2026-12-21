@@ -1,14 +1,4 @@
-/**
- * Which part of the performance the app bar's Play plays, where the desk has offered it the
- * recording (see `recordingOption` in `useRecordingPlayback.ts`).
- *
- * The range is two thumbs on one slider rather than a pair of fields, because
- * what is being chosen is a stretch of music and the useful gesture is to grab
- * one end of it and move it. Everything else here is the piano saying whether it
- * is ready: its samples are fetched a file per note from another host, so the
- * first press of play can be several seconds away and silence would look like a
- * fault.
- */
+/** Which part of the performance the app bar's Play plays, and whether the piano is ready. */
 
 import { IconButton, Slider, Stack, Typography } from "@mui/material";
 import { SettingsBackupRestore } from "@mui/icons-material";
@@ -24,8 +14,7 @@ interface PlaybackBarProps {
 export const PlaybackBar = ({ playback, width = "14rem" }: PlaybackBarProps) => {
     const { durationMs, range, setRange, whole, status } = playback;
     const samples = useSampleLoading();
-    // Only once the samples have failed. Until something has asked for sound the piano has not
-    // begun to fetch at all, and pressing Play is one of the ways to ask.
+    // Only once the samples have failed: the piano fetches nothing until something asks for sound.
     const failed = status === "error";
 
     if (durationMs === 0) return null;

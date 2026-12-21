@@ -11,13 +11,7 @@ import { initialHistory, workHistoryReducer } from '../../model/workReducer';
 import { SOURCE, added, aligned, missing, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
-/**
- * The desk over a document that was saved and opened again.
- *
- * A saved recording is an as-played-by one: notes that sounded, and nothing of what the aligner
- * could not pair. The desk has to find the differences again in the score alone, show them as it
- * did, and take a change of mind as it would on a document it had never let go of.
- */
+// The desk over a document saved and opened again, whose recording holds only what sounded.
 
 const octave = span('x1', 5, 36);
 const start = strictRecordings(

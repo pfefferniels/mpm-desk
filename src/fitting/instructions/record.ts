@@ -1,7 +1,6 @@
 /**
  * The one translation between espressivo's nodes and what a fitter reads and writes: a node's
- * {@link Plain} view, and a node made or patched from fields. Generic over kinds — the fields are
- * the record's own, under the record's names.
+ * {@link Plain} view, and a node made or patched from fields.
  */
 import {
   isMalformed,
@@ -48,8 +47,8 @@ export const nodeOf = <K extends MpmNodeKind>(kind: K, fields: object): MpmNodeR
 
 /**
  * The node with the patch applied: a field the patch states replaced, one it states `undefined`
- * cleared, and every other field — `ref` among them — as it was. A field the node does not have
- * (a query's `key` or `scope`, passed back in) is no field of the patch.
+ * cleared, and every other field (`ref` among them) as it was. A field the node does not have
+ * (a query's `key` or `scope`, passed back in) is ignored.
  */
 export const patched = <R extends object>(node: R, patch: object): R => {
   const own = Object.fromEntries(

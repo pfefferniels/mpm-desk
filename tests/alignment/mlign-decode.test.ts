@@ -4,16 +4,7 @@ import { join } from 'path'
 import { decodeTraced, dualSoftmax } from '../../src/alignment/mlign/decode'
 import type { MlignRow, SimBundle, ScoreRow, PerfRow } from '../../src/alignment/mlign/types'
 
-/**
- * Golden-fixture parity for the decode port.
- *
- * Each fixture carries the model's raw output (`sim`, `null_s`, `null_p`), the
- * dual-softmax confidence the Python computed from it, every decode stage in
- * between, and the triples that came out. Checking the stages rather than only
- * the triples is what makes a failure diagnosable: a wrong DTW tie and a wrong
- * assignment DP both end as "some notes moved", but they diverge at different
- * stages.
- */
+/** Golden-fixture parity for the decode port, stage by stage. */
 
 const LOCAL_GOLDEN = join(__dirname, 'golden')
 /** See `mlign-featurize.test.ts`: unset, the fixtures it names skip. */
@@ -84,16 +75,12 @@ function checkFixture(dir: string) {
     const { n, m } = manifest.meta
     const st = manifest.stages
 
-    // Stage 0: the dual softmax, in isolation. JS has no float32 `exp`, so a
-    // handful of cells land one ULP from NumPy; nothing downstream can see it.
+    // Stage 0: the dual softmax. Without float32 `exp`, a few cells land one ULP from NumPy.
     const { conf, nullShareS, nullShareP } = dualSoftmax(bundle)
     expect(conf.length).toBe(n * m)
     expect(maxDiff(conf, goldConf)).toBeLessThan(1e-5)
 
-    // A note no window covered has an all -1e9 row against a +1e9 null. That row
-    // minus its own max is 0 in the null slot and -2e9 everywhere else, so the
-    // exponentials are 1 and 0 and the denominator is 1 — survivable, but only
-    // if nothing along the way divides by zero. Assert it rather than assume it.
+    // An uncovered note's all -1e9 row against a +1e9 null must not produce NaN
     expect(conf.some(Number.isNaN)).toBe(false)
     expect(nullShareS.some(Number.isNaN)).toBe(false)
     expect(nullShareP.some(Number.isNaN)).toBe(false)
@@ -124,7 +111,7 @@ function checkFixture(dir: string) {
     }
     pairsEqual(trace.rescued, st.rescued)
 
-    // Stage 4: the triples themselves — same count, order, labels and indices.
+    // Stage 4: the triples, in count, order, labels and indices.
     expect(triples.length).toBe(manifest.triples.length)
     const mismatches: string[] = []
     let worstConf = 0
@@ -151,23 +138,15 @@ function checkFixture(dir: string) {
 
 const LOCAL_SLUGS = [
     'schubert-d783-15',
-    // The same piece forced through five overlapping windows, so 39% of `sim`
-    // is uncovered -1e9 and the softmax has to survive rows that are entirely
-    // sentinel. It must still land on the identical 330 triples.
+    // Forced through five windows, leaving rows of `sim` entirely uncovered (-1e9)
     'schubert-d783-15-win128',
     'mozart-k331-1st-mov',
     'chopin-op38-p19',
-    // Three tiny synthetic pieces that reach the corners the repertoire does
-    // not: a map too sparse to interpolate (the zeros fallback, one assignment
-    // round); a leftover pair only the residual rescue recovers; and notes no
-    // window covered at all, carrying the -1e9 / +1e9 sentinels.
+    // Synthetic corners: a map too sparse to interpolate, a rescue-only pair, uncovered notes
     'synth-flat-map',
     'synth-rescue',
     'synth-uncovered',
-    // The reachable half of that: coarse_windows guarantees every SCORE note
-    // lands in a window, but a perf note further than MARGIN_SEC from any
-    // window's anchors is covered by nothing — lead-in noise, applause, a
-    // stray MIDI tail. Here the per-pitch DP then matches it at confidence 0.0.
+    // A perf note further than MARGIN_SEC from any window's anchors, matched at confidence 0
     'synth-uncovered-perf',
 ]
 
@@ -180,9 +159,7 @@ describe('mlign decode — golden fixtures', () => {
         })
     }
 
-    // The berceuse is the largest piece and the only nine-window one, but its
-    // fixtures are 25 MB. Run it from the MLign tree when that is checked out
-    // alongside; skip cleanly when it is not.
+    // 25 MB of fixtures: runs from an MLign checkout alongside, skips otherwise
     const optional = ['chopin-berceuse-op57']
     for (const slug of optional) {
         const dir = join(MLIGN_GOLDEN ?? '', slug)
@@ -195,8 +172,6 @@ describe('mlign decode — golden fixtures', () => {
 
 describe('mlign decode — NumPy semantics', () => {
     it('emulates float32 well enough that conf is not merely close', () => {
-        // A guard on the claim the port rests on: agreement is at the ULP
-        // level, not at some loose tolerance that would hide a real drift.
         const { bundle, conf: gold } = loadFixture(join(LOCAL_GOLDEN, 'schubert-d783-15'))
         const { conf } = dualSoftmax(bundle)
         let exact = 0

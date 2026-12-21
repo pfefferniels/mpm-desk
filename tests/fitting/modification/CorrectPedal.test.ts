@@ -16,9 +16,8 @@ import type { Travel } from '../../../src/performance/pedalTravel';
 import { buildScore, QUARTER } from '../roundtrip/score';
 
 /**
- * `CorrectPedal` corrects the line a recorded pedal drew — the record `1dec582` made of a press.
- * `Modify` moves a press or its release; this replaces the line between them, adds a press the
- * roll lacks, or removes one the pianist did not make.
+ * `CorrectPedal` replaces the line a recorded pedal drew between press and release, adds a press
+ * the roll lacks, or removes one the pianist did not make.
  */
 
 const note = (id: string, over: Partial<AlignedNote> = {}): AlignedNote => ({
@@ -96,8 +95,7 @@ describe('redrawing a press', () => {
     });
 
     test('leaves the copy it was cloned from as it was', () => {
-        // The worker keeps a pristine alignment and clones it for every fit; the clone shares
-        // the travel arrays with it, so a correction that wrote into one would outlive the fit.
+        // The worker clones a pristine alignment for every fit, sharing the travel arrays
         const pristine = withPresses();
         const fitted = pristine.deepClone();
 
@@ -240,8 +238,7 @@ describe('its place in the chain', () => {
 });
 
 describe('where a correction is placed', () => {
-    // Half a second to the quarter, so 120 bpm is the tempo the milliseconds describe, as in
-    // the pedal round-trip case; a press of one second is then two quarters of the grid.
+    // Half a second to the quarter (120 bpm), so a press of one second is two quarters
     const placedScore = () => {
         const score = buildScore({ beats: 8 });
         for (const n of score.allNotes) {

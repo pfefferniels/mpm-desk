@@ -1,14 +1,11 @@
 import { createContext, useContext } from 'react';
 
 /**
- * How far the horizontal zoom goes, and in what steps.
- *
- * One quantity, so one place: the pinch handler and the app bar's zoom slider both read these, so a
- * pinch cannot reach a zoom the slider has no position for.
- *
- * The unit is the raw `stretchX` the context carries: pixels per 200 ticks, the physical zoom.
- * `ZOOM_STEP` is the slider's granularity only; pinching is continuous within the bounds.
+ * The bounds and slider step of the horizontal zoom, in the raw `stretchX` the context carries
+ * (pixels per 200 ticks). Pinching is continuous within the bounds.
  */
+// [knowledge] Pinch and the zoom slider both read these bounds, so that a pinch cannot reach a
+// zoom the slider has no position for.
 export const ZOOM_MIN = 1;
 export const ZOOM_MAX = 60;
 export const ZOOM_STEP = 0.5;
@@ -32,8 +29,6 @@ export const ZoomContext = createContext<ZoomContextValue>({
     },
     setStretchX: () => {}
 });
-
-// Helper hooks
 
 export const useSymbolicZoom = (): number => {
     const context = useContext(ZoomContext);

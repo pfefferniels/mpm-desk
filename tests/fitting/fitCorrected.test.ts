@@ -7,11 +7,6 @@ import '../../src/fitting/transformers/Order';
 /**
  * What `runFit` keeps of the recording for the corrections desk: the recording as the corrections
  * left it, before the fitters that read it write back into it.
- *
- * Over the recording as the whole chain left it, WM 225 drew one velocity for every chord: the
- * gradient reduces a rolled chord to the velocity its ramp starts from once it has written the
- * ramp into an ornament. A correction is a claim about the roll, so the desk that makes one has
- * to see what the roll recorded.
  */
 
 /** Two notes of one chord, struck a second apart and at different velocities. */
@@ -111,9 +106,7 @@ describe('the recording as the choice left it', () => {
   });
 
   test('is on the clock of the other copies, and a copy of its own', () => {
-    // The correction and a tempo, which moves the first onset to zero after both copies are taken.
-    // Without the spread, which would collapse the chord onto its later onset and move the zero
-    // further.
+    // The correction and a tempo, which moves the first onset to zero after the copies; no spread
     const tempo: WorkFile = {
       ...work,
       provenance: [

@@ -9,7 +9,7 @@ interface ArticulationOverlayProps {
     instruction: Instruction<'articulation'>
     def?: DefOf<'articulationDef'>
     notes: AlignedNote[]
-    /** Where each note's recorded span sits on the tick grid — the same figures the notes are drawn from. */
+    /** Where each note's recorded span sits on the tick grid, as the notes are drawn from. */
     residual: Residual
     stretchX: number
     /** The middle of a note's row, as the notes are drawn on. */
@@ -33,9 +33,7 @@ export const ArticulationOverlay = ({ instruction, def, notes, residual, stretch
     for (const note of affected) {
         const placed = residual.of(note)
         const onset = note.date
-        // The same two decisions the note itself is drawn from, so the hull wraps what is on
-        // screen: an unplaceable note has a zero-length recorded span, and the bar is as thick as
-        // `barThickness` makes it.
+        // As the note itself is drawn, so that the hull wraps what is on screen.
         const duration = placed?.tickDuration ?? 0
         const noteHeight = barThickness(placed?.velocity)
 

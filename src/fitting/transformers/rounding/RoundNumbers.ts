@@ -5,25 +5,9 @@ import { AbstractTransformer, type TransformationOptions } from '../Transformer'
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 interface RoundNumbersOptions extends TransformationOptions {}
 
-/**
- * Digits kept after the decimal point. One figure for every attribute, dates included.
- *
- * Four rather than the two a `bpm` wants to read at, and the reason is measured. Rounding the
- * shipped reconstruction and rendering it against the same document unrounded:
- *
- *     places   largest onset shift   largest change in a gap between two onsets
- *          2             62.92 ms                                     11.75 ms
- *          3              7.55 ms                                      1.05 ms
- *          4              0.44 ms                                      0.17 ms
- *
- * Two places is not a uniform loss: four significant figures on a `@bpm` of 59 and two on a
- * `@meanTempoAt` of 0.57. `@meanTempoAt` shapes the elapsed time of a whole tempo segment, so its
- * error integrates along the piece rather than being spent on one note, and it alone accounts for
- * 60.3 ms of the 62.9. `@lateStart` fares worse: two places turn 0.00129 into nothing.
- *
- * At four places nothing audible survives, 0.44 ms against a JND of some tens of milliseconds,
- * and the document still reads in numbers a person can repeat.
- */
+/** Digits kept after the decimal point, for every attribute, dates included. */
+// [knowledge] Do not lower: `@meanTempoAt` error accumulates over a whole tempo segment, and two
+// places already shift onsets audibly.
 const DECIMALS = 4;
 
 /** The modifiers MPM lets an `<articulation>` carry, and an `<articulationDef>` name. */
@@ -43,18 +27,8 @@ const ARTICULATION_MODIFIERS = [
 ] as const;
 
 /**
- * The fields that carry a measured quantity, by the kind of record node carrying them.
- *
- * An allow-list rather than "any field that holds a number", and node-qualified rather than by
- * field name alone. MPM writes plenty of numbers that are not measurements — a part's `@number`,
- * `@midi.channel`, `@pulsesPerQuarter` — and rounding a reference is not a loss of precision, it
- * is a broken document. `@volume` and `@bpm` may hold the name of a definition instead of a
- * number, and a name is left as it is.
- *
- * The vocabulary is what this application's transformers write, which is the whole of what can
- * reach here: `runFit` builds the document from `createMpm()` and never parses a foreign one.
- * A field missing from this table is left as it stands. `@frame.offset` and `@frameLength` of a
- * `<temporalSpread>` carry their unit, which stays as written.
+ * The fields that carry a measured quantity, by record node kind. Any other field, such as a
+ * part's `@number` or `@midi.channel`, is a reference or label that rounding would break.
  */
 const MEASURED: Readonly<Record<string, readonly string[] | undefined>> = {
   tempo: ['date', 'bpm', 'transitionTo', 'beatLength', 'meanTempoAt'],
@@ -82,8 +56,7 @@ const roundedNumber = (value: number): number | undefined => {
 
 /**
  * A field as it should read once rounded, or `undefined` where it is to be left as it stands:
- * where it is not a number — absent, malformed, or a name — and where rounding does not change
- * it, so that an already-round document comes out the same.
+ * where it is not a number (absent, malformed, or a name) or rounding does not change it.
  */
 const roundedField = (field: unknown): unknown => {
   if (typeof field === 'number') return roundedNumber(field);
@@ -101,9 +74,8 @@ const isRecordNode = (value: unknown): value is Record<string, unknown> & { kind
   typeof value === 'object' && value !== null && 'kind' in value;
 
 /**
- * The subtree with every measured field rounded, and the `xml:id` of each node whose numbers
- * moved collected into `restated`. A subtree in which nothing moved is the one given, so the
- * diff in `AbstractTransformer.run` sees no change there.
+ * The subtree with every measured field rounded, collecting into `restated` the `xml:id` of each
+ * node whose numbers moved. A subtree in which nothing moved is returned as the same object.
  */
 const roundSubtree = (value: unknown, restated: string[]): unknown => {
   if (Array.isArray(value)) {
@@ -132,30 +104,9 @@ const roundSubtree = (value: unknown, restated: string[]): unknown => {
 };
 
 /**
- * Round every measured attribute in the document.
- *
- * A fitted MPM says `bpm="59.15049362182617"` where the recording knows a note's onset to a
- * millisecond. The long tail is the solver talking to itself, and MPM's premise is that a
- * performance is composed of simple statements, so the last thing a run does is write numbers a
- * reader could repeat.
- *
- * Measured over the shipped reconstruction by rendering before and after: the largest onset moves
- * by 0.44 ms, the largest note end by 0.44 ms, the largest velocity by 0.003 of a MIDI step, and
- * nothing reorders. {@link DECIMALS} says why four places and not two.
- *
- * Dates are rounded like everything else rather than snapped to whole ticks, which the same
- * measurement says would cost nothing (0.013 ms on top). An MPM date is real-valued by design:
- * 198 of this document's 200 `<movement>`s sit between ticks, because that is where the pedal
- * moved. Cutting digits states how precisely the document knows a number; moving a pedal onto the
- * grid states something about the performance.
- *
- * **No desk offers this.** `buildChain` puts one at the end of every chain, on the same footing
- * as `TranslatePhysicalTimeToTicks`: where it goes is not the user's to pick, it takes no options
- * and no scope, and a document is not made worse by having run it.
- *
- * It is answerable for nothing. Rounding changes the text of nearly every instruction, so the
- * diff in `AbstractTransformer.run` would credit this call with the whole document, where what it
- * did is restate what other calls decided. Hence {@link disowned}.
+ * Rounds every measured attribute in the document to {@link DECIMALS} places. Takes no options;
+ * `buildChain` puts one at the end of every chain. Answerable for nothing it rounds
+ * ({@link disowned}).
  */
 export class RoundNumbers extends AbstractTransformer<RoundNumbersOptions> {
   readonly name = 'RoundNumbers';
@@ -173,7 +124,8 @@ export class RoundNumbers extends AbstractTransformer<RoundNumbersOptions> {
 
   protected transform(_msm: Alignment, mpm: Mpm): void {
     this.restated = [];
-    // Rounding is monotone, so no entry passes another and every map stays in date order.
+    // [knowledge] Round dates too, but never snap them to ticks: MPM dates are real-valued.
+    // Rounding is monotone, so every map stays in date order.
     mpm.record = roundSubtree(mpm.record, this.restated) as Mpm['record'];
   }
 

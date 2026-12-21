@@ -3,14 +3,11 @@ import type { TakeOptions, TakeSection } from '../../fitting/transformers/take/T
 import type { Call } from '../../model/Work';
 
 /**
- * The takes as the document holds them, and every way the take desk changes it.
+ * The takes as the document holds them, and every edit the take desk makes to it.
  *
- * A take is one `Take` call: what was hummed and tapped, how it was read, and the ids of the
- * plain calls it was read as, which stand in the document after it. Those are *derived*: a take
- * read again with other settings writes what it comes to in their place.
- *
- * Everything here is a function from the calls to an edit, `{ remove, add }`, which is what
- * `useWorkDocument().replaceCalls` takes: one step of undo for a take and all its calls.
+ * A take is one `Take` call naming the plain calls it was read as, which stand after it. Each
+ * edit is a `{ remove, add }` for `useWorkDocument().replaceCalls`: one undo step for a take
+ * and its calls.
  */
 
 const TAKE = 'Take';
@@ -76,7 +73,7 @@ const takeCall = ({ id, ...options }: HeldTake): Call => ({
     options: { ...options, section: { ...options.section }, taps: [...options.taps], calls: [...options.calls] },
 });
 
-/** The stretch of score a call of a transformer a take writes acts on; null for one about no date. */
+/** The stretch of score a call of a take's transformers acts on; null for one about no date. */
 const spanOf = (call: Call): { from: number; to: number } | null => {
     const o = call.options;
     const from = o['from'];
@@ -92,7 +89,7 @@ const spanOf = (call: Call): { from: number; to: number } | null => {
 
 /** What stands where a take is to be written. */
 export interface Standing {
-    /** Calls made on the other desks, or by another take, wholly inside the bars: a take can take their place. */
+    /** Other calls wholly inside the bars, which a take can replace. */
     within: Call[];
     /** Those that reach into the bars from outside them, and stay. */
     across: Call[];
@@ -100,8 +97,7 @@ export interface Standing {
 
 /**
  * The calls of the five transformers a take writes that stand in the bars it was hummed over,
- * other than its own. A remark's calls are not among them: the describe desk resolves those
- * anew against whatever stands, a take's calls included.
+ * other than its own. A remark's calls are not among them.
  */
 export const standingIn = (calls: readonly Call[], section: TakeSection, take?: string): Standing => {
     const own = new Set(take === undefined ? [] : (calls.filter((c) => c.id === take).flatMap((c) => idsOf(c.options['calls']))));

@@ -15,7 +15,7 @@ interface PressBoxProps {
     /** The top of the row it is drawn on. */
     y: number
     stretchX: number
-    /** A selected call was fitted to this press — see `EVIDENCE_COLOUR`. */
+    /** Whether a selected call was fitted to this press. */
     evidence?: boolean
     /** Being guided on the pedal desk, and drawn as a press under the pointer is. */
     picked?: boolean
@@ -25,11 +25,9 @@ interface PressBoxProps {
 
 /**
  * One recorded press, drawn as the line it recorded: at rest along the top of its row, a full
- * stroke down at the bottom, held between vertices the way a controller value is.
+ * stroke down at the bottom.
  *
- * A click picks the press, to write its line as movements or to guide it, so the press is one
- * target. The line itself takes no pointer events; the box it encloses does. Without `onPick` it is
- * drawn and nothing more.
+ * The box the line encloses takes the click, not the line. Without `onPick` it is only drawn.
  */
 export const PressBox = ({ pedal, line, y, stretchX, evidence = false, picked = false, onPick }: PressBoxProps) => {
     const [hovered, setHovered] = useState(false)
@@ -60,8 +58,7 @@ export const PressBox = ({ pedal, line, y, stretchX, evidence = false, picked = 
                 y={y}
                 width={Math.max(1, (to - from) * stretchX)}
                 height={ROW_HEIGHT}
-                // The faintest wash of the evidence colour, so a press reads as marked across its
-                // whole span and not only where its line happens to move.
+                // A faint wash, so a marked press reads as marked across its whole span.
                 fill={evidence ? EVIDENCE_COLOUR : 'transparent'}
                 fillOpacity={evidence ? 0.08 : undefined}
                 style={onPick ? { cursor: 'pointer' } : undefined}

@@ -1,15 +1,6 @@
 /**
- * The shipped reconstruction against the chain that produces it.
- *
- * `work.json`, `performance.mpm` and `score.msm`, as published on welte225.org, are a build
- * output: a reader takes what they *record* rather than running the chain. So they go stale in
- * silence, a fitter changing and nobody re-running `recordOutcomes.ts` (issue #37 caught that five
- * days after it started).
- *
- * Compared byte for byte, which the chain permits by deriving every id it mints from what that id
- * names (issue #48). The exception is espressivo's own `meico_<uuid>`, minted for an element the
- * MEI does not name, one `<marker>` of the 542 ids in this score; those are dropped, nothing
- * referencing them and nothing here being able to make them stable.
+ * The shipped reconstruction against the chain that produces it, byte for byte except for
+ * espressivo's minted `meico_<uuid>` ids, which nothing references and nothing here can stabilise.
  */
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -17,10 +17,7 @@ export interface ScoreSpec {
   beatTicks?: number;
   /** One signature for the whole score, from tick 0. */
   timeSignature?: TimeSignature;
-  /**
-   * MIDI pitch of each simultaneous voice. Several pitches make every beat a chord, which is
-   * what makes `chords()`, asynchrony and the shake layer do anything at all.
-   */
+  /** MIDI pitch of each simultaneous voice; several make every beat a chord. */
   pitches?: number[];
   /** Put each voice in its own MSM part rather than stacking them in part 1. */
   separateParts?: boolean;
@@ -28,12 +25,7 @@ export interface ScoreSpec {
   gate?: number;
 }
 
-/**
- * A score MSM carrying no performance data at all — only `midi.pitch`, which is what the
- * renderer needs to sound a note. Everything expressive has to come from the MPM, so a truth
- * MPM that the renderer ignores shows up as a flat performance rather than hiding behind
- * onsets the score already carried.
- */
+/** A score MSM carrying only `midi.pitch`: everything expressive has to come from the MPM. */
 export const buildScore = (spec: ScoreSpec): Alignment => {
   const beatTicks = spec.beatTicks ?? QUARTER;
   const pitches = spec.pitches ?? [67];

@@ -22,8 +22,6 @@ const partNumbers = (xml: string) =>
 const noteIds = (xml: string) => [...xml.matchAll(/<note [^>]*xml:id="(n\d+)"/g)].map((m) => m[1]);
 
 describe('Alignment.serialize', () => {
-  // Issue #34. The part list was `Array.from(Array(2).keys())` — exactly two, always — so a
-  // third voice never reached the renderer and nothing said so.
   test('writes one part per part the notes use, not two', () => {
     const msm = new Alignment([
       note('n1', 1, 0),
@@ -61,8 +59,6 @@ describe('Alignment.serialize performance data', () => {
     velocity: 88,
   });
 
-  // The recording states itself in the attributes MSM states a performance in, so what comes
-  // out here is a document espressivo reads back as the performance it went in as.
   test("carries the recording under MSM's own names", () => {
     const xml = new Alignment([performed()]).serialize()!;
 
@@ -71,8 +67,6 @@ describe('Alignment.serialize performance data', () => {
     expect(xml).toContain('velocity="88"');
   });
 
-  // A document carrying both the recording and the score is ambiguous about which timing it
-  // means, which is exactly what a residual has to keep apart.
   test('serializeScore states the score alone', () => {
     const xml = new Alignment([performed()]).serializeScore()!;
 
@@ -81,9 +75,7 @@ describe('Alignment.serialize performance data', () => {
     expect(xml).not.toContain('velocity');
   });
 
-  // A principal a grace note is tied into has no row, its strike being the grace note's, but the
-  // figure written on it is rendered in its place, so the score has to hold it — in its own part,
-  // which may be one no row is in.
+  // A principal a grace note is tied into has no row, but its figure is rendered in its place
   test('the score holds the tied principals, with nothing of the recording on them', () => {
     const msm = new Alignment([performed()]);
     msm.tiedPrincipals = [{ ...note('n2', 2, 720), staff: '2', layer: '1' }];
@@ -98,13 +90,7 @@ describe('Alignment.serialize performance data', () => {
 });
 
 describe('Alignment.serialize pedals', () => {
-  /**
-   * It does not, and cannot: MSM's `<pedal>` is `date`/`state`/`date.end` in ticks, and an
-   * aligned pedal has no symbolic date — that is why a pedal call's range is derived from the residual.
-   * What mpmify used to emit had no `@date`, so espressivo's `GenericMap.indexElements` skipped
-   * every one of them, and a `<pedal>` reaches no renderer in any case; pedalling sounds
-   * through MPM's `<movement>` instructions. The pedals live on the alignment instead.
-   */
+  /** MSM's `<pedal>` needs a symbolic date an aligned pedal does not have. */
   test('leaves the pedals out, because MSM has no way to say what they are', () => {
     const msm = new Alignment([note('n1', 1, 0)]);
     msm.pedals = [
@@ -141,18 +127,13 @@ describe('part names', () => {
   });
 
   test('every part carries an explicit program change', () => {
-    // Load-bearing, and not merely descriptive of the instrument. espressivo derives a program
-    // change from a part's `@name` unless the part has a `<programChangeMap>` (meico-ts
-    // `Msm.ts:931`), and that derivation is a *fuzzy* name match: without this element a part
-    // named "melody" renders as GM 53 (Voice Oohs) and one named "accompaniment" as GM 21
-    // (Accordion). `renders a named part as a piano` below is the proof; this is the mechanism.
+    // Without a `<programChangeMap>`, espressivo guesses a program from the part's `@name`
     expect([...named(new Map([[1, 'melody']])).matchAll(/<programChange [^>]*value="0"/g)])
       .toHaveLength(2);
   });
 
   test('renders a named part as a piano, not as whatever its name sounds like', () => {
-    // The performed serialization, because a bare score carries no timing and espressivo will not
-    // render one without an MPM. What is under test is `Alignment.build`, which both share.
+    // Performed, because espressivo will not render a bare score; both share `Alignment.build`
     const performed = (id: string, part: number): AlignedNote => ({
       ...note(id, part, 0),
       velocity: 64,

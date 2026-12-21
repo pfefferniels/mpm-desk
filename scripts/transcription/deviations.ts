@@ -1,13 +1,10 @@
 /**
- * Every bar a performer played differently from the score, the score's bar above the played one.
+ * Engraves every bar a performer played differently from the score, the score's bar above the
+ * played one coloured as the alignment desk colours it, into `out/<roll>.deviations.html`.
  *
  *     npx vite-node scripts/transcription/deviations.ts <corpus dir> <roll> [title]
  *
- * Reads the alignment `align.ts` kept, transcribes it, and writes `out/<roll>.deviations.html`:
- * one block per bar that differs, engraved twice the ordinary way. The upper bar is the source's.
- * The lower is the performance's, coloured as the alignment desk colours it: green for what was
- * played and is not written, red for what is written and was not played, violet for a note
- * played at another pitch. The transcribed score itself is left in `out/<roll>.mei`.
+ * Reads the alignment `align.ts` kept. The transcribed score is left in `out/<roll>.mei`.
  */
 import './node';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -52,7 +49,6 @@ const GREEN = '#15803d';
 const RED = '#dc2626';
 const VIOLET = '#7c3aed';
 
-// What to colour, and which bars to draw
 const colours = new Map<string, string>();
 const bars = new Map<number, string[]>();
 const say = (bar: number | undefined, text: string) => {

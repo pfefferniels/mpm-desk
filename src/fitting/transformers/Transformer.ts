@@ -14,55 +14,38 @@ import { v4 } from 'uuid';
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface TransformationOptions {}
 
-/**
- * The part on which the transformer is to be applied to.
- */
+/** Options naming the part a transformer applies to. */
 export interface ScopedTransformationOptions extends TransformationOptions {
   scope: Scope;
 }
 
-/**
- * The Transformer interface declares a method for building the chain of transformations.
- * It also declares a method for executing a transformation.
- */
+/** The class of a transformer. */
 export type TransformerConstructor = new (...args: never[]) => Transformer;
 
 export interface Transformer {
   id: string;
   readonly name: string;
   options: TransformationOptions;
-  /**
-   * The `xml:id`s of the MPM elements this call is answerable for, as of its last run.
-   *
-   * Derived, never declared — see {@link AbstractTransformer.run}.
-   */
+  /** The `xml:id`s of the MPM elements this call is answerable for, as of its last run. */
   created: string[];
   run(msm: Alignment, mpm: Mpm): void;
   /**
-   * The span of score this call acts on, or `undefined` for one that is about no place in it.
+   * The span of score this call acts on, or `undefined` for a call about no place in it.
    *
-   * @param residual where the recording falls on the score grid. Only a call about a recorded
-   * press needs it, since a press has no symbolic date of its own; every other call answers
-   * from its own options.
+   * @param residual where the recording falls on the score grid; needed only by a call about a
+   * recorded press.
    */
   range(msm: Alignment, residual?: Residual): Range | undefined;
   /**
-   * What of the recording this call was fitted to, or corrected: the `xml:id`s of the aligned
-   * notes, or of the recorded presses, its options pick out. Empty for a call about no place.
+   * The `xml:id`s of the aligned notes or recorded presses this call was fitted to or corrects;
+   * empty for a call about no place.
    *
-   * The other half of {@link created}. Those are what the call wrote into the MPM; these are the
-   * observations it wrote it from, which is what a reader asking "where does this curve come
-   * from?" wants marked on the plot.
-   *
-   * @param residual as for {@link range}, which the default reads.
+   * @param residual as for {@link range}.
    */
   evidence(msm: Alignment, residual?: Residual): string[];
   /**
-   * Where this call stands among the calls of its own transformer: the lower runs first, and
-   * calls that stand alike keep the order `compareTransformers` gives them otherwise.
-   *
-   * The registry orders transformers, not calls. One whose calls do not commute among themselves
-   * says here which goes first, so that the order they were made in does not decide the result.
+   * Ranks this call among the calls of its own transformer: the lower runs first, and ties keep
+   * the order `compareTransformers` otherwise gives. Calls that do not commute must differ here.
    */
   precedence(): number;
   readonly requires: TransformerConstructor[];
@@ -73,9 +56,7 @@ export const idsOf = (events: readonly (AlignedNote | AlignedPedal)[]): string[]
   ...new Set(events.map((event) => event['xml:id'])),
 ];
 
-/**
- * The default chaining behavior.
- */
+/** The shared base of the transformers. */
 export abstract class AbstractTransformer<
   OptionsType extends TransformationOptions,
 > implements Transformer {
@@ -91,22 +72,11 @@ export abstract class AbstractTransformer<
   }
 
   /**
-   * Run the transformer and record which MPM elements it is answerable for.
+   * Runs the transformer and sets `created` to the MPM elements it added or changed, less those
+   * it {@link disowned}.
    *
-   * `created` is **derived**, by comparing the document before and after — the same move
-   * `src/fitting/residual.ts` made, and for the same reason. Nothing intercepts a write. The
-   * document is a value, so an instruction no write reached is the same node after as before,
-   * and the comparison costs nothing for it.
-   *
-   * "Answerable for", not "inserted": the diff sees an instruction a transformer *changed* as
-   * well as one it added, so `StylizeArticulation` naming an articulation and
-   * `CombineAdjacentRubatos` folding two frames together are both attributed.
-   *
-   * A write the document refuses — an instruction with no `xml:id`, a number that is NaN or
-   * infinite — is refused at the write, and named here with the transformer that made it.
-   *
-   * Not to be overridden. A transformer that must not be credited with something it wrote says
-   * so through {@link AbstractTransformer.disowned}.
+   * Throws an `AuthoringError` naming this transformer when it writes an invalid instruction.
+   * Override `transform`, not this.
    */
   public run(msm: Alignment, mpm: Mpm): void {
     const before = mpm.record;
@@ -123,36 +93,25 @@ export abstract class AbstractTransformer<
     this.created = changedIds(before, mpm.record).filter((id) => !disowned.has(id));
   }
 
-  /** Alike, by default: most transformers' calls are about different places, and commute. */
+  /** Returns 0: by default a transformer's calls commute. */
   precedence(): number {
     return 0;
   }
 
   /**
-   * The `xml:id`s this call wrote but is not answerable for, as of the `transform` that just ran.
-   *
-   * The diff cannot tell a restoration from an insertion: an instruction written only to put back
-   * what the call displaced looks exactly like one the call meant to add. Naming it here keeps it
-   * out of `created`.
+   * The `xml:id`s the last `transform` wrote but this call is not answerable for, such as an
+   * instruction it restored after displacing it. They are left out of `created`.
    */
   protected disowned(): readonly string[] {
     return [];
   }
 
-  /**
-   * Stated by every transformer, as `requires` is: a call about no place in the score says so
-   * rather than being taken for one.
-   */
+  /** Required of every transformer, so that a call about no place says so. */
   abstract range(msm: Alignment, residual?: Residual): Range | undefined;
 
   /**
-   * By default, the notes of the call's scope over its {@link range}, both ends included, and
-   * those at the one date where the range names no end. That is what a call placed by a span
-   * reads: a tempo or a dynamics curve passes through the chords at both of its ends, and a
-   * spread or a gradient is about the one chord at its date.
-   *
-   * A call that reads something else says so: one that names its notes, one about a press, a
-   * frame that stops short of its end.
+   * By default, the notes of the call's scope from `range.from` to `range.to` inclusive, or at
+   * `range.from` alone when the range has no end.
    */
   evidence(msm: Alignment, residual?: Residual): string[] {
     const range = this.range(msm, residual);
@@ -164,21 +123,11 @@ export abstract class AbstractTransformer<
   protected abstract transform(msm: Alignment, mpm: Mpm): void;
 }
 
-/**
- * An `xml:id` for a new instruction of `type` at `date` that nothing in `mpm` already uses.
- *
- * The suffix is the first free index rather than the count of instructions at the date. The two
- * agree only while nothing has been removed: once `tempo_0` is gone and `tempo_0_1`, `tempo_0_2`
- * remain, the count is 2 and `tempo_0_2` is taken (issue #30). Removal is ordinary operation, and
- * a duplicate id is not cosmetic: the document refuses a second element with an id one already
- * carries, and {@link AbstractTransformer.run} derives `created` by comparing instructions
- * *by id*.
- *
- * The scan is over every instruction of the type rather than only those at the date, because an
- * id is only unique if it is unique in the document.
- */
+/** An `xml:id` for a new instruction of `type` at `date` that nothing in `mpm` already uses. */
 export const generateId = (type: InstructionType, date: number, mpm: Mpm): string => {
   const taken = new Set(getInstructions(mpm, type).map((instruction) => instruction.id));
+  // [knowledge] Take the first free suffix, not the count at `date`: after a removal the count can
+  // name a taken id (issue #30), and `created` is derived by comparing ids.
   let candidate = `${type}_${date}`;
   for (let n = 1; taken.has(candidate); n++) {
     candidate = `${type}_${date}_${n}`;

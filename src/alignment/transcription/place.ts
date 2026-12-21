@@ -1,10 +1,6 @@
 /**
- * Which staff a played note is written on, in which voice, and how long it is written.
- *
- * All small questions once the onset is settled, and all answered from the score around the
- * note rather than from a model of piano writing: the staff is the one whose notes the new note
- * lies among, the voice is one the staff already has, and the length is the note value that
- * reaches to the next note of that voice.
+ * Which staff a played note is written on, in which voice, and how long it is written, all read
+ * from the score around the note.
  */
 
 import { UNITS } from "./grid";
@@ -13,13 +9,7 @@ import { isCompound, type MeasureModel, type ScoreEvent, type StaffModel } from 
 /** How far either side of a moment the notes of a staff are looked at, in quarter notes. */
 const NEIGHBOURHOOD = 1;
 
-/**
- * The staff a pitch belongs on at a moment.
- *
- * The staff holding the written note nearest in pitch, among the notes sounding around that
- * moment. That is the hand: a note added a third below the melody is the right hand's, and one
- * an octave under the bass the left's, wherever middle C happens to be.
- */
+/** The staff a pitch belongs on at a moment: the one whose nearby notes lie nearest in pitch. */
 export function chooseStaff(
     measure: MeasureModel,
     onset: number,
@@ -60,10 +50,8 @@ export function chooseStaff(
 }
 
 /**
- * The written event a note joins: one on this staff that starts at the same moment.
- *
- * A chord is one stem, so a note struck with a written note becomes part of that note's chord
- * and takes its length. Where two voices start together it joins the one nearer in pitch.
+ * The written event a note joins as a chord: one on this staff starting at the same moment, the
+ * nearer in pitch where two voices start together.
  */
 export function joinable(
     staff: StaffModel,
@@ -111,11 +99,7 @@ const PLAIN: NoteValue[] = [
     { units: 3, dur: "32", dots: 0 },
 ];
 
-/**
- * The values a note inside a triplet can take, in real grid units.
- *
- * Three in the time of two: what is written as an eighth lasts two thirds of one.
- */
+/** The values a note inside a triplet can take, in real grid units (two thirds of written). */
 const TRIPLET: NoteValue[] = PLAIN.filter((value) => value.units % 3 === 0 && value.units <= 36).map(
     (value) => ({ ...value, units: (value.units * 2) / 3 }),
 );
@@ -129,20 +113,11 @@ const cellOf = (units: number, measureUnits: number): { from: number; to: number
     return { from, to: Math.min(from + UNITS, measureUnits) };
 };
 
+// [knowledge] Measure to the next note, not how long the key was held: hold time is articulation
+// and recovers the written value far less often.
 /**
- * The note value for a note of its own: the longest plain value that reaches no further than
- * the next thing written in its hand.
- *
- * Not how long the key was held. That is the obvious measure and a poor one: held out of their
- * own scores, the notes of thirty-two piano rolls come back with the value Chopin wrote 39% of
- * the time by how long they were held and 84% by how far it is to the next note. A note value
- * says where the next note comes, and how much of that time the key stays down is articulation,
- * which the performance markup has an instruction of its own for. Nakamura, Yoshii and Dixon
- * (2017) find the same of transcription at large.
- *
- * One value and never two tied: a note the performer added is not tied over a barline by an
- * algorithm, and a value that does not fit before the barline, or inside the triplet it starts
- * in, is cut to one that does.
+ * The note value for a note of its own: the longest plain value reaching no further than the
+ * next thing written in its hand, the barline, or the end of its triplet. Never two tied values.
  */
 export function chooseValue(
     startUnits: number,
@@ -161,10 +136,7 @@ export function chooseValue(
     return values.find((value) => value.units <= limit + 1e-9) ?? values[values.length - 1];
 }
 
-/**
- * The values a note of its own can be given at a place, longest first: what a reader steps
- * through to make it longer or shorter.
- */
+/** The values a note of its own can be given at a place, longest first. */
 export function valuesAt(startUnits: number, measure: MeasureModel): NoteValue[] {
     const measureUnits = Math.round(measure.duration * UNITS);
     const triplet = !isCompound(measure.meter) && isTripletPosition(startUnits);
@@ -172,25 +144,19 @@ export function valuesAt(startUnits: number, measure: MeasureModel): NoteValue[]
     return (triplet ? TRIPLET : PLAIN).filter((value) => value.units <= limit + 1e-9);
 }
 
-/**
- * The stretch of a bar one written event takes up, in grid units from the barline: the time a
- * played note is written into when it was struck while that event was sounding, or was silent.
- */
+/** The stretch of a bar one written event takes up, in grid units from the barline. */
 interface HostSpan {
     from: number;
     to: number;
-    /** Whether the event stands inside a triplet bracket, where every value is written a third longer */
+    /** Whether the event is inside a triplet bracket, where values are written a third longer */
     triplet: boolean;
 }
 
 const isWhole = (units: number): boolean => Math.abs(units - Math.round(units)) < 1e-6;
 
 /**
- * The time an event takes up, where a note can be written into it.
- *
- * Not every event can be cut in two. One that stands off the grid, inside a quintuplet or a
- * tremolo, has no place for a second note that the grid could name, and one the page draws at
- * another value than it sounds for has no value of its own to shorten.
+ * The time an event takes up, where a note can be written into it; undefined for an event off
+ * the grid, in a tremolo or a non-triplet tuplet, or drawn at another value than it sounds.
  */
 export function hostSpan(event: ScoreEvent): HostSpan | undefined {
     if (event.grace || event.duration <= 0) return undefined;
@@ -224,20 +190,9 @@ export function hostSpan(event: ScoreEvent): HostSpan | undefined {
 }
 
 /**
- * The written event a note of its own is written into: what the voice was doing at that moment.
- *
- * A played note that no written note starts with was struck while every voice of its staff was
- * in the middle of something, a note or a silence. It is written into one of those voices and
- * not into a new one. A voice that was silent there has room for it as it stands, so silence
- * comes first, since nothing written has to change for it. Otherwise it belongs to the voice
- * whose note lies nearest, and that note ends where the new one begins, which is what one voice
- * playing two notes after each other looks like.
- *
- * Unless the performer had not let go of it. A note still held down while another is struck is
- * two voices, whatever the score has, and writing the first as ended would contradict the
- * recording. Then there is no event to write the note into, and none either where the nearest
- * note cannot be cut in two: it is not handed on to a voice further off that it has nothing to
- * do with.
+ * The written event a note of its own is written into: a silent voice first, else the nearest
+ * sounding note, which then ends where the new one begins. Undefined where that note was still
+ * held or cannot be cut in two.
  */
 export function hostFor(
     staff: StaffModel,
@@ -286,12 +241,8 @@ export function hostFor(
 }
 
 /**
- * The lengths a moment written into an event can be given, longest first.
- *
- * It reaches no further than the next moment written into the same event, or the end of that
- * event, or `until` where the caller knows of something sooner. Where any of the moments stands
- * on a triplet position, the quarter it is in is written as a triplet, and everything in that
- * quarter is counted in triplet values and stays inside it.
+ * The lengths a moment written into an event can be given, longest first: up to the next moment,
+ * the event's end or `until`. A quarter holding a triplet position is counted in triplet values.
  */
 export function valuesInside(
     host: HostSpan,
@@ -339,7 +290,7 @@ function tripletCells(host: HostSpan, starts: readonly number[], measure: Measur
 
 /** One stretch of an event rewritten around the notes played during it. */
 export type HostPiece<T> =
-    /** The event itself for this long: one piece where its new length is a note value, tied pieces where not */
+    /** The event itself for this long: one value, or tied values where no one value fits */
     | { kind: "host"; value: NoteValue }
     /** Nothing: what is left after a note that does not reach the next one */
     | { kind: "gap"; value: NoteValue }
@@ -347,10 +298,8 @@ export type HostPiece<T> =
     | { kind: "tuplet"; pieces: HostPiece<T>[] };
 
 /**
- * Write an event again with the moments played during it: the event up to the first of them,
- * then each moment for its length, so that together they take exactly the time the event took.
- *
- * Undefined where it cannot be done, and the caller has to find the notes another place.
+ * Writes an event again with the moments played during it, so that together they take exactly
+ * its time; undefined where that cannot be done.
  */
 export function splitHost<T>(
     host: HostSpan,
@@ -374,7 +323,7 @@ export function splitHost<T>(
             const triplet = inTriplet(at);
             let stop = to;
             if (!host.triplet) {
-                // As far as the time stays of one kind: to the end of this triplet, or the start of the next
+                // To the end of this triplet, or the start of the next
                 if (triplet) stop = Math.min(to, cellOf(at, measureUnits).to);
                 else for (const cell of cells) if (cell > at) stop = Math.min(stop, cell);
             }
@@ -461,10 +410,8 @@ export type LayerPiece<T> =
     | { kind: "tuplet"; pieces: LayerPiece<T>[] };
 
 /**
- * Whether an item can go into a layer beside the items already in it.
- *
- * It may not sound while another does, and a triplet bracket has to close over whole values:
- * nothing may reach into the quarter a triplet occupies from outside it, or out of it.
+ * Whether an item can go into a layer beside its items: it may not overlap one, and a triplet
+ * bracket must close over whole values.
  */
 export function fitsLayer<T>(
     items: readonly LayerItem<T>[],
@@ -500,12 +447,10 @@ export function fitsLayer<T>(
     return true;
 }
 
+// [knowledge] Fill with `<space>`, not rests: a rest says the performer stopped.
 /**
- * Lay a layer out: the items where they belong and silence everywhere else, so that the layer
- * is exactly as long as the measure.
- *
- * The silence is `<space>`, which takes time and draws nothing. A rest would say the performer
- * stopped, and nobody stopped: the other voices are sounding.
+ * Lays a layer out: the items where they belong and `<space>` everywhere else, exactly as long
+ * as the measure.
  */
 export function layOut<T>(items: readonly LayerItem<T>[], measure: MeasureModel): LayerPiece<T>[] {
     const measureUnits = Math.round(measure.duration * UNITS);

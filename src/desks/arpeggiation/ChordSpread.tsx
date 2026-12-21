@@ -14,7 +14,7 @@ interface ChordSpreadProps {
     placement?: ArpeggioPlacement;
     /** Selects the chord for an insert. Absent in the viewer, where a chord is only heard. */
     onClick?: () => void;
-    /** One of the selected calls was fitted to this chord — see `../evidence.ts`. */
+    /** Whether a selected call was fitted to this chord. */
     evidence?: boolean;
     stretch: number
     height: number
@@ -23,9 +23,6 @@ interface ChordSpreadProps {
 /**
  * One chord as it was rolled: a frame from its first onset to its last, a line per note, and the
  * line a pending insert would place it on.
- *
- * Where a selected call was fitted to it, the frame is outlined and its notes drawn in the
- * evidence colour, over the red the frame always has.
  */
 export const ChordSpread = ({ notes, onClick, spread, placement, evidence = false, stretch, height }: ChordSpreadProps) => {
     const { play, stop } = usePiano();

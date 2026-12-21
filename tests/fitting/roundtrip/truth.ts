@@ -1,14 +1,8 @@
 import { PPQ } from './score';
 
-/**
- * The ground-truth MPM, as literal XML.
- *
- * Deliberately **not** built through the same writing path as the fit. If the truth were
- * serialized by the code under test, a bug in that serializer would corrupt both sides equally
- * and the round trip would pass on wrong output. The only code this path shares with the code
- * under test is espressivo's renderer — which is the point: the renderer is the arbiter of what
- * an MPM document *means*, and the fit is being measured against that meaning.
- */
+/** The ground-truth MPM, as literal XML. */
+// [knowledge] Never build the truth through the fit's writing path: a writer bug would corrupt
+// both sides equally and the round trip would pass.
 
 export interface TempoSpan {
   date: number;
@@ -77,10 +71,7 @@ interface OrnamentDefSpec {
     'noteoff.shift'?: 'true' | 'false' | 'monophonic';
     intensity?: number;
   };
-  /**
-   * The velocity ramp across the roll, in normalized units. What reaches the performance is
-   * `transition.* x @scale` on the instruction — see the note on `scale` below.
-   */
+  /** The velocity ramp across the roll, normalized, scaled by the instruction's `@scale`. */
   dynamicsGradient?: {
     'transition.from': number;
     'transition.to': number;
@@ -93,10 +84,8 @@ export interface OrnamentationTruth {
     date: number;
     'name.ref': string;
     /**
-     * Multiplies both ends of the `<dynamicsGradient>`, and **gates it entirely**: an
-     * absent `@scale` reads as 0.0, so a def carrying a gradient performs nothing at all
-     * while its temporal spread still applies in full. A gradient case that omits this
-     * would render as a plain roll and round-trip perfectly while testing nothing.
+     * Multiplies both ends of the `<dynamicsGradient>`. Absent, it reads as 0.0 and the gradient
+     * performs nothing while the temporal spread still applies.
      */
     scale?: number;
     'note.order'?: string;
@@ -123,13 +112,7 @@ const attrs = (record: Record<string, unknown>) =>
 const element = (name: string, record: Record<string, unknown>, children = '') =>
   children ? `<${name}${attrs(record)}>${children}</${name}>` : `<${name}${attrs(record)}/>`;
 
-/**
- * `<articulation>` instructions, one per note, cycling `pattern` over the notes in date order.
- *
- * The instruction carries the note's own date as well as its id: meico warns and the two
- * disagree, and a `date` of 0 on every instruction would make the map say something the case
- * does not mean.
- */
+/** `<articulation>` instructions, one per note at its own date, cycling `pattern` in date order. */
 const articulationInstructions = (truth: ArticulationTruth, notes: ScoreNote[]) => {
   if (!truth.pattern?.length) return '';
   return notes
@@ -144,8 +127,7 @@ const articulationInstructions = (truth: ArticulationTruth, notes: ScoreNote[]) 
     .join('');
 };
 
-/** Just enough of a note for the articulation map: taken as an argument so this file need not
- * know about the `Alignment` class. */
+/** Just enough of a note for the articulation map. */
 interface ScoreNote {
   id: string;
   date: number;

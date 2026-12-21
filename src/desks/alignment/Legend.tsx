@@ -7,14 +7,7 @@ interface LegendEntry {
     name: string;
 }
 
-/**
- * What the colours in the score mean, and how much of each there is.
- *
- * In the toolbar and not beside the score, because it is the first thing a reader needs and the
- * only thing they need before looking: three dots in the colours the notes are drawn in, each
- * with its word and its count. A reader who has seen it knows what a green note is without
- * having clicked one.
- */
+/** What the colours in the score mean, and how much of each there is. */
 export const Legend = ({ entries }: { entries: readonly LegendEntry[] }) => (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 0.5 }}>
         {entries.map((entry) => (

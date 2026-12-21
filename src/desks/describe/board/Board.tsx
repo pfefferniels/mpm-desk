@@ -15,38 +15,14 @@ import { WORDS_FAMILY } from '../roll/tones';
 import { BADGE_HEIGHT, BADGE_WIDTH, GUTTER, layOut, type BoardBox } from './layout';
 import { heardAt, tickAt, type Timed } from './now';
 
-/**
- * The board: the remarks as boxes on the bars, each holding the calls it speaks of as badges, and
- * the calls no remark speaks of loose above them, each at where it acts.
- *
- * A badge is dragged into a box to be said of that remark, taken from any other that spoke of it;
- * and out of every box, onto the board, to be loose again. A badge selected drags the selection
- * with it. A click selects a badge, Shift or Cmd adds it; a double click opens the call on its
- * desk. A click on a box selects the calls it speaks of; a double click calls it up on the roll,
- * and one on its words changes them there: Enter, or a click elsewhere, says them anew
- * (`Remarks.reword`, so the calls the expert made of the old words go), and Escape leaves them.
- *
- * The calls the expert made of a remark's words are in its box too, dashed: they are the remark's
- * own, made again on every run, and are not moved.
- *
- * Each box plays its remark alone (`DescribePlayback.bring`): its passage, with what it and the
- * calls in it wrote brought out and every other instruction held back to nothing. Resting on a
- * badge plays its call alone so.
- *
- * The remarks on the base text, which reading is taken and what the roll read wrong, can be left
- * out (`showText`), with the calls of that side no remark speaks of.
- *
- * A new remark is made of calls dropped on the place for it at the top of the gutter, or of those
- * selected when it is clicked: its words are written there, and Escape makes none. A remark said
- * of calls and nothing else goes when its last call is dragged out of it (`document.ts`).
- */
+/** The board: remarks as boxes on the bars holding their calls as badges, and loose calls above. */
 
 const RULER = 20;
-/** The pointer rests this long on a badge before its call is played, and it plays on this long after it has left. */
+/** Delay before a hovered badge's call plays, and how long it plays on after the pointer leaves. */
 const DWELL_MS = 450;
 const LINGER_MS = 200;
 
-/** What a badge calls a call: a word short enough to leave room for its bar. */
+/** Badge labels: words short enough to leave room for the bar number. */
 const WORDS: Readonly<Record<string, string>> = {
     InsertTempo: 'tempo',
     InsertRubato: 'rubato',
@@ -63,9 +39,9 @@ const WORDS: Readonly<Record<string, string>> = {
     StylizeOrnamentation: 'ornament',
 };
 const wordOf = (name: string) => WORDS[name] ?? (deskOfCall(name, true) ?? name).toLowerCase();
-/** Where a badge dropped outside every box lands: in no remark. */
+/** The drop target outside every box: in no remark. */
 const LOOSE = '';
-/** Where calls dropped make a new remark. */
+/** The drop target that makes a new remark. */
 const NEW = ' new';
 
 interface BoardProps {
@@ -74,23 +50,17 @@ interface BoardProps {
     notes: readonly { date: number; duration: number }[];
     bars: readonly { n: number; from: number; to: number }[];
     editable: boolean;
-    /** Call a remark up, on the roll. */
     onOpen: (id: string) => void;
-    /** Hearing a remark alone: what it and the calls it points to wrote brought out. */
+    /** Plays a remark alone, its instructions and its calls' brought out. */
     playback: Pick<DescribePlayback, 'bring' | 'brought' | 'playing' | 'pending' | 'line' | 'moved'>;
-    /** The roll's notes, to tell where in the score the line is while a remark plays. */
+    /** The roll's notes, to map the playhead to the score while a remark plays. */
     clock: readonly Timed[];
-    /** The remark chosen: what Play plays, in the spotlight. */
+    /** The chosen remark, which Play plays. */
     chosen: string | null;
     onChoose: (id: string | null) => void;
-    /** Say a remark anew; see `Remarks.reword`. */
     onReword: (id: string, text: string) => void;
-    /** Make a remark said of these calls made by hand; see `Remarks.sayOf`. */
     onSay: (text: string, ids: readonly string[]) => void;
-    /**
-     * Whether the base text is shown: the remarks on which reading is taken and what the roll
-     * read wrong, and the calls of that side no remark speaks of (`sides.ts`).
-     */
+    /** Whether base-text remarks and loose base-text calls are shown (`sides.ts`). */
     showText: boolean;
 }
 
@@ -116,7 +86,7 @@ export const Board = ({
     const ground = useMemo(() => groundOf(notes), [notes]);
     const byId = useMemo(() => new Map(calls.map((call) => [call.id, call])), [calls]);
     const madeByHand = useMemo(() => new Set(byHand(calls).map((call) => call.id)), [calls]);
-    /** A remark on the base text alone is left out where it is not shown; one on both sides stays. */
+    /** The remarks shown: without `showText`, those on the base text alone are left out. */
     const remarks = useMemo(
         () =>
             showText
@@ -143,8 +113,7 @@ export const Board = ({
         [remarks, calls, reaches, ground, zoom, showText],
     );
 
-    // While a remark plays, the calls of it heard where the line is: a store followed, so that
-    // the board is drawn again only when they change.
+    // A string, so the board redraws only when the calls heard at the playhead change.
     const sounding = playback.playing ? (remarks.find((remark) => remark.id === playback.brought) ?? null) : null;
     const instructions = useMemo(() => (sounding ? [...sounding.calls, ...sounding.pointsTo] : []), [sounding]);
     const heardNow = useSyncExternalStore(playback.line.subscribe, () =>
@@ -152,10 +121,8 @@ export const Board = ({
     );
     const now = useMemo(() => new Set(heardNow ? heardNow.split(' ') : []), [heardNow]);
 
-    // Resting on a badge plays its call alone, as resting on a remark on the roll plays the
-    // remark; leaving lets it go. Not while the roll itself plays: that is not interrupted so.
+    // Hovering a badge plays its call alone, except while the roll plays; leaving stops it.
     const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
-    /** The call the pointer started playing, which leaving it stops. */
     const rested = useRef<string | null>(null);
     const heard = useLatest(playback);
     const rest = (id: string | null) => {
@@ -180,13 +147,12 @@ export const Board = ({
     /** What is being dragged, and where it would land: a remark, or loose. */
     const [dragged, setDragged] = useState<readonly string[] | null>(null);
     const [target, setTarget] = useState<string | null>(null);
-    /** The remark whose words are being changed, and what they are so far. */
     const [writing, setWriting] = useState<{
         id: string;
         text: string;
         ids?: readonly string[];
     } | null>(null);
-    /** Escape: the words are let go, and the blur that follows writes nothing. */
+    /** Set by Escape, so the blur that follows writes nothing. */
     const dropped = useRef(false);
 
     const write = () => {
@@ -201,7 +167,7 @@ export const Board = ({
         else if (text !== remarks.find((remark) => remark.id === held.id)?.text) onReword(held.id, text);
     };
 
-    /** Where words are written, in place: Enter or a click elsewhere says them, Escape lets them go. */
+    /** An in-place text field: Enter or blur writes the words, Escape discards them. */
     const pen = (label: string, placeholder?: string) => (
         <InputBase
             autoFocus
@@ -236,7 +202,6 @@ export const Board = ({
         />
     );
 
-    /** Words for a new remark said of these calls. */
     const begin = (ids: readonly string[]) => {
         if (ids.length === 0) return;
         setWriting({ id: NEW, text: '', ids });
@@ -269,7 +234,6 @@ export const Board = ({
         setDragged(ids);
     };
 
-    /** A box or the board, as somewhere to drop. */
     const dropOn = (where: string) => ({
         onDragOver: (event: DragEvent) => {
             if (!dragged) return;
@@ -397,8 +361,7 @@ export const Board = ({
                 data-remark-box={placed.id}
                 aria-current={picked || undefined}
                 {...(editable && dropOn(placed.id))}
-                // A click chooses the remark, for Play to play, and selects what it speaks of, to
-                // drag all of it at once.
+                // A click chooses the remark for Play and selects its calls, to drag them together.
                 onClick={(event) => {
                     event.stopPropagation();
                     onChoose(placed.id);
@@ -420,7 +383,6 @@ export const Board = ({
                     boxShadow: (theme) => (on ? theme.shadows[2] : picked ? `0 0 0 1px ${theme.palette.primary.main}` : 'none'),
                 }}
             >
-                {/* The stretch it is about, where the box is wider than that. */}
                 {placed.span && (
                     <Box
                         aria-hidden
@@ -517,7 +479,6 @@ export const Board = ({
                     minHeight: '100%',
                 }}
             >
-                {/* The bars, each a line down the board and its number at the top. */}
                 {bars.map((bar) => (
                     <Box
                         key={bar.n}
@@ -598,7 +559,7 @@ export const Board = ({
                 />
                 {layout.loose.map(({ id, x: left, y: top }) => badge(byId.get(id), id, false, left, RULER + top))}
                 {layout.boxes.filter((placed) => placed.span).map(box)}
-                {/* Left of the bars, kept in view as the board scrolls: where a new remark is made, and the remarks on the whole piece. */}
+                {/* Sticky left of the bars: the new-remark target and the whole-piece remarks. */}
                 <Box
                     sx={{
                         position: 'absolute',

@@ -1,11 +1,4 @@
-/**
- * The recording on the app bar's transport, before there are samples.
- *
- * The piano sends for its samples only once something asks to be heard, and Play is one of the
- * ways to ask. It used to wait for the samples before it would take a press at all, which
- * would now be a wait for ever. A press it takes while they load waits for them in turn, and
- * starts by itself once they are here; pressing again meanwhile cancels it.
- */
+// The recording on the app bar's transport, before the piano's samples have loaded.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';

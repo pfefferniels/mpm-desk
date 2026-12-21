@@ -40,10 +40,7 @@ interface AlterationEditorProps {
     noteId?: string;
     /** Whether the reader has changed anything here */
     changed: boolean;
-    /**
-     * The notes in this bar that this one could be the same note as: for a played note the
-     * written ones nothing played, for a written note the played ones nothing was written for.
-     */
+    /** The notes in this bar that this one could be the same note as, unpaired by the aligner. */
     counterparts?: readonly string[];
     /** Sound the recording at this place, or stop it; and whether it is sounding now */
     onHear?: () => void;
@@ -75,10 +72,7 @@ const writtenAs = (outcome: Outcome | undefined): Notation => {
     }
 };
 
-/**
- * The signs a figure may be written as, each as it is drawn: the glyph of the music font the
- * score is engraved in, and its name for whoever cannot see it.
- */
+/** The signs a figure may be written as: the music font's glyph, and its name. */
 const SIGNS: Record<SignKind, { glyph: string; name: string }> = {
     trill: { glyph: "\uE566", name: "Trill" },
     "mordent-upper": { glyph: "\uE56C", name: "Upper mordent" },
@@ -87,11 +81,8 @@ const SIGNS: Record<SignKind, { glyph: string; name: string }> = {
 };
 
 /**
- * The ways of writing a divergence that are worth a button.
- *
- * Not `auto` beside the notations it would choose between: for an added note that is one of
- * `Notes` and `Grace notes`, and offering it as a third thing would be offering a choice whose
- * answer is one of the other two.
+ * The ways of writing a divergence that are worth a button; not `auto` where it would only choose
+ * between two that are offered.
  */
 const choicesFor = (divergence: Divergence, outcome: Outcome | undefined): Notation[] => {
     const offers = outcome?.offers ?? [];
@@ -102,12 +93,7 @@ const choicesFor = (divergence: Divergence, outcome: Outcome | undefined): Notat
     return offers.filter((offer) => offer === "auto" || offer === "none");
 };
 
-/**
- * What happened and how it was read, for whoever asks.
- *
- * Behind a small mark rather than in the card: it is what the transcriber would say if it were
- * asked to account for itself, and most of the time nobody is asking.
- */
+/** What happened and how it was read, for the info mark's tooltip. */
 const accountOf = (divergence: Divergence, outcome: Outcome | undefined): string => {
     const what =
         divergence.kind === "added"
@@ -122,13 +108,9 @@ const accountOf = (divergence: Divergence, outcome: Outcome | undefined): string
     return `${labelOf(divergence)}. ${what}. ${outcome?.because ?? divergence.because}`;
 };
 
-/**
- * One small button, which says what it does only when asked.
- *
- * What it says is not something to press. Where there is no room under the button the words
- * go above it, which is over the choice of how the note is written, and words that could be
- * clicked took the click that was meant for the choice.
- */
+// [knowledge] Keep the tooltip non-interactive: placed above, it covers the notation choice and
+// would take its click.
+/** One small icon button, named by its tooltip. */
 const Tool = ({
     name,
     disabled,
@@ -161,14 +143,9 @@ const Tool = ({
 );
 
 /**
- * One thing the performer did differently, and the hands to change how it is written.
- *
- * No words. The bar is drawn the ordinary way with the note in it, and under it are the things
- * that can be done to the note: write it as something else, move it along the bar, make it
- * longer or shorter, put it on the other staff. Every one of them redraws the bar, which is the
- * explanation.
- *
- * The arrow keys move the note too, and plus and minus change its length.
+ * One thing the performer did differently, in its bar, with the controls to change how it is
+ * written: the notation, its place in the bar, its length and its staff (also by arrow keys and
+ * plus and minus).
  */
 export const AlterationEditor = ({
     divergence,
@@ -186,9 +163,8 @@ export const AlterationEditor = ({
     onReset,
     onClose,
 }: AlterationEditorProps) => {
-    // The card is placed when it opens, which is before its bar has been engraved, and the bar
-    // is most of its height. So it is placed again whenever its size changes: a card opened low
-    // on the page would otherwise grow past the window's edge and take its buttons with it.
+    // Placed again whenever its size changes: the bar is engraved after the card opens, and a card
+    // opened low would grow past the window's edge.
     const position = useRef<PopoverActions>(null);
     const watching = useRef<ResizeObserver | undefined>(undefined);
     const watch = useCallback((paper: HTMLDivElement | null) => {
@@ -199,8 +175,8 @@ export const AlterationEditor = ({
         watching.current.observe(paper);
     }, []);
 
-    // Which alteration is being matched to another note, if one is: kept by its id, so that
-    // turning to the next alteration leaves the matching behind
+    // Which alteration is being matched to another note, by id, so that turning to the next
+    // alteration leaves the matching behind
     const [matchingFor, setMatchingFor] = useState<string>();
 
     if (!divergence || !anchor) return null;
@@ -209,7 +185,7 @@ export const AlterationEditor = ({
     const current = writtenAs(outcome);
     const choices = choicesFor(divergence, outcome);
 
-    // The note the hands are on: the one that was clicked, or the first there is
+    // The note the hands are on: the one clicked, or else the first that is not a grace note
     const notes = outcome?.notes ?? [];
     const note: WrittenNoteInfo | undefined =
         notes.find((entry) => entry.id === noteId) ?? notes.find((entry) => !entry.grace);
@@ -246,11 +222,8 @@ export const AlterationEditor = ({
             onClose={onClose}
             anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
             transformOrigin={{ vertical: "top", horizontal: "center" }}
-            // The score has to stay clickable underneath: moving from one note to
-            // the next is the whole gesture here, and a modal backdrop would
-            // swallow the click that starts it, making every step take two. The
-            // score's own click handler closes this when the click lands on music
-            // rather than on a disagreement.
+            // Clicks pass through to the score, so a click on the next note moves there at once;
+            // the score's handler closes this on a click elsewhere.
             sx={{ pointerEvents: "none" }}
             slotProps={{
                 paper: {
@@ -275,8 +248,8 @@ export const AlterationEditor = ({
                     pickable={matching ? counterparts : undefined}
                     onPick={(picked) => {
                         setMatchingFor(undefined);
-                        // The key that was played, and the written note it is: whichever of
-                        // the two the card was opened on, the other is the one picked
+                        // The played key and the written note: whichever the card was opened on,
+                        // the other is the one picked
                         if (divergence.kind === "added") {
                             const played = movable?.played ?? outcome.notes[0]?.played;
                             if (played) onEdit(played, { is: picked });
@@ -313,8 +286,7 @@ export const AlterationEditor = ({
                 </ToggleButtonGroup>
             )}
 
-            {/* Which sign, once it is to be a sign. The transcriber's guess is the one pressed
-                in, and a reader who knows the figure presses another. */}
+            {/* Which sign; the transcriber's guess is pressed in. */}
             {current === "sign" && (
                 <ToggleButtonGroup
                     exclusive
@@ -343,8 +315,6 @@ export const AlterationEditor = ({
             )}
 
             <Box sx={{ mt: 0.75, display: "flex", alignItems: "center", gap: 0.25 }}>
-                {/* First, because it comes first: how it is to be written is a question about
-                    how it sounded */}
                 {onHear && (
                     <>
                         <Tool name={hearing ? "Stop" : "Hear it"} active={hearing} onClick={onHear}>

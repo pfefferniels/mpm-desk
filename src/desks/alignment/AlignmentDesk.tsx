@@ -45,69 +45,15 @@ import { momentOf } from './momentOf';
 import { sameDocument } from '../../mei/sameDocument';
 import { useStepKeys } from '../../hooks/useStepKeys';
 
-/**
- * The score as it was played.
- *
- * The desk that comes before every other one. Until the score and the recording have been put
- * note against note there is no recording to fit to, only an engraving and a MIDI file that
- * nothing relates.
- *
- * ## One press, and the score is the performance's
- *
- * Align runs the model and then transcribes, without asking: every note the performer added is
- * given a place in the bar, a length, a name and a staff and written into the score; every note
- * left out is taken out of it; every note played at another pitch is written at the pitch it
- * was played at. All of it goes into `<app>` readings beside the source, so nothing of the
- * source is lost. See `src/alignment/transcription`.
- *
- * What is left for a reader is to look, and three colours say what there is to look at: green
- * for what was added, red for what was left out, violet for what was changed. Clicking a
- * coloured note says how it was written and offers the other ways of writing it, grace notes
- * for a figure too quick to be measured, an ornament sign for one that is conventional, nothing
- * at all for a slip. That is a correction of a score that already exists, which is a different
- * thing from being asked sixty questions before there is one.
- *
- * ## What it writes, and where
- *
- * The matching goes into the MEI, as the `<performance>` of the As Played By customization: a
- * `<recording>` per take of `<when>` elements saying which note sounded when, how loudly and for
- * how long. That is the interchange format, what verovio lays the performed score out from, and
- * what `asMSM` reads to build the alignment the chain folds over. So this desk rewrites the MEI,
- * the one desk that does, and `ScoreDocument` says why.
- *
- * What the *reader* decides goes into the work file, on an `AlignSource` call per take, and only
- * where they decided something: a divergence nobody has touched has no entry and is written
- * however the transcriber reads it.
- *
- * ## The document is always derived
- *
- * The transcription is a function of the source score, the alignment and the reader's choices.
- * So nothing here patches a transcribed document: it is taken back to its source, which
- * `untranscribed` does exactly, and transcribed again. That is what makes a change of mind
- * cheap, and what lets a reopened project be reviewed without running the model.
- *
- * One take's alterations are in the score at a time. A document may hold several recordings,
- * but `<rdg source="performance">` is one reading, and writing a second take's into it takes
- * the first one's out. The first take keeps its matching; its added notes go back to being
- * notes the score does not write.
- */
-
 const EMPTY_RESOLUTIONS: ReadonlyMap<string, Resolution> = new Map();
 const EMPTY_OUTCOMES: ReadonlyMap<string, Outcome> = new Map();
 const EMPTY_EDITS: ReadonlyMap<string, NoteEdit> = new Map();
 
-/**
- * The coloured note a click fell on, where it did not fall on the note's ink.
- *
- * A half note's head is a ring, and a click in the middle of it lands on the staff behind it.
- * So this asks the boxes and not the paths: the note whose head the point is in, give or take
- * what a hand misses by.
- */
+/** The coloured note whose notehead box, give or take a few pixels, holds a point. */
 const markedAt = (root: Element, x: number, y: number): Element | null => {
     const REACH = 3;
     for (const element of root.querySelectorAll('[data-divergence]')) {
         const box = element.querySelector('.notehead')?.getBoundingClientRect();
-        // Nothing drawn, or nothing laid out: no box to be in
         if (!box || box.width === 0 || box.height === 0) continue;
         if (x >= box.left - REACH && x <= box.right + REACH && y >= box.top - REACH && y <= box.bottom + REACH) {
             return element;
@@ -123,25 +69,13 @@ const HEAR_AFTER_MS = 2500;
 /** How long after the reader's last change the page is written into the document. */
 const AUTOSAVE_MS = 600;
 
-/**
- * The size the score opens at, as verovio's `scale`: a percentage of the engraving's own size.
- *
- * Under the 70 the other score views use. Those show a few bars at a time; this one is read
- * across a whole performance for the handful of notes that are coloured, and at 70 two systems
- * filled the window. Not far under: at 40 the notes were too small to be read without leaning in.
- */
+/** The size the score opens at, as verovio's `scale` (a percentage of the engraving's size). */
 const DEFAULT_ZOOM = 55;
 
 /** Room left between the end of a system and whatever stands to its right, in pixels. */
 const RIGHT_MARGIN = 24;
 
-/**
- * How much of the score's width the list of aspects stands in front of.
- *
- * The list floats over the desk's top right corner. A system drawn the full width of the window
- * would run under it, so the music stops short of it; with the list folded away there is
- * next to nothing to stop short of, and the music takes the width back.
- */
+/** How much of the score's width the floating list of aspects covers, in pixels. */
 const coveredOf = (root: Element): number => {
     const card = document.querySelector('[data-aspect-select]');
     if (!card) return 0;
@@ -149,20 +83,10 @@ const coveredOf = (root: Element): number => {
     return Math.max(0, Math.ceil(over));
 };
 
-/**
- * What a system needs before its music, in pixels at a given zoom: the page's margin, the clef
- * and the key. Measured on the engraving. A first system with a time signature and a label
- * needs more, which is found out when it has been engraved (see `paintScore`).
- */
+/** What a system needs before its music (margin, clef and key), in pixels at a zoom. */
 const besideTheMusic = (zoom: number) => 8 + 3.2 * zoom;
 
-/**
- * How many seconds of the recording one system holds, so that it is as wide as the window.
- *
- * The performed layout breaks its systems by time, at a length it is told. Told the same length
- * at every zoom, a small score would fill half the window's width and a large one would run off
- * it; so the length follows the width there is and the zoom the score is drawn at.
- */
+/** How many seconds of the recording one system holds, so that it is `width` wide. */
 const secondsAcross = (width: number, zoom: number): number =>
     Math.min(120, Math.max(SHORTEST_SYSTEM, Math.floor((width - besideTheMusic(zoom)) / pixelsPerSecond(zoom))));
 
@@ -189,7 +113,10 @@ const countsOf = (divergences: readonly Divergence[], outcomes: ReadonlyMap<stri
     return counts;
 };
 
-
+/**
+ * The score as it was played: aligns a take with the score and writes what was played
+ * differently into it as readings beside the source.
+ */
 export const AlignmentDesk = () => {
     const { mei, setMei } = useScoreDocument();
     const { performances, openPerformance } = usePerformances();
@@ -220,23 +147,12 @@ export const AlignmentDesk = () => {
     const [anchor, setAnchor] = useState<Element>();
     const [root, setRoot] = useState<HTMLDivElement | null>(null);
 
-    /**
-     * The score as its source has it: every reading the transcriber wrote taken out again.
-     *
-     * Everything below starts here rather than from the document, because the document may
-     * already hold a transcription and a transcription is never built on another.
-     */
+    // [knowledge] Derive everything from this, never from `mei`: the document may already hold
+    // a transcription, and a transcription is never built on another.
+    /** The score as its source has it, every transcribed reading taken out. */
     const source = useMemo(() => (mei ? untranscribed(mei) : undefined), [mei]);
 
-    /**
-     * Every take there is to review.
-     *
-     * Three sources of one answer, and the third is the one that must not be left out: the MEI is
-     * where an alignment *lives*, so a score that arrives already aligned — by an earlier session,
-     * by another tool, by the file somebody was sent — holds takes that no `AlignSource` call and no
-     * open MIDI file mentions. Reading only the other two showed such a document as having nothing
-     * to look at.
-     */
+    /** Every take to review: in the MEI, opened as MIDI, or named by an `AlignSource` call. */
     const takes = useMemo(() => {
         const inScore = source
             ? parseRecordings(source).recordings.map((entry) => entry.source)
@@ -256,8 +172,6 @@ export const AlignmentDesk = () => {
 
     const resolutions = recorded?.resolutions ?? EMPTY_RESOLUTIONS;
     const edits = recorded?.edits ?? EMPTY_EDITS;
-    // Who answers for the readings: the editor of the reconstruction. Asked once, where the
-    // work is named, and not again on every desk that writes something
     const resp = metadata.author.trim();
 
     useEffect(() => {
@@ -306,11 +220,7 @@ export const AlignmentDesk = () => {
         );
     }, [alignment, scoreNotes, signs, hasRepeats]);
 
-    /**
-     * The source with the matching in it, which is what the transcriber reads.
-     *
-     * For a fresh run that is the run written out; otherwise the document already is one.
-     */
+    /** The source with the matching in it, which is what the transcriber reads. */
     const aligned = useMemo(() => {
         if (!source || !take) return undefined;
         if (!run || !performance) return { mei: source };
@@ -323,15 +233,13 @@ export const AlignmentDesk = () => {
                 mei: applyAlignment(source, performance.midi, pairs, {
                     source: take,
                     divergences,
-                    // The reading only. What is to be *done* about it is the transcriber's
-                    // business, and it reads that from the choices below.
                     resolutions: new Map(
                         [...resolutions].map(([id, { reading }]) => [id, { reading }]),
                     ),
                 }),
             };
         } catch (reason: unknown) {
-            // This runs while rendering, where a throw takes the desk down with it
+            // Runs during render, where a throw would take the desk down.
             return {
                 mei: undefined,
                 failed: `The alignment could not be written into the score. ${
@@ -342,12 +250,8 @@ export const AlignmentDesk = () => {
     }, [source, take, run, performance, divergences, resolutions]);
 
     /**
-     * The transcription, twice over.
-     *
-     * `written` is the document: what goes into the score. `shown` is the same with the
-     * notes the performer left out still standing, in red, because a note that has been taken
-     * out cannot be seen to have been taken out. The page shows more than the document holds,
-     * and what it shows beyond it is exactly the red.
+     * The transcription, twice over: `written` is the document, and `shown` is the page, which
+     * also keeps the notes the performer left out standing, in red.
      */
     const transcription = useMemo(() => {
         if (!aligned?.mei || !take || !alignment || divergences.length === 0) return undefined;
@@ -395,7 +299,7 @@ export const AlignmentDesk = () => {
         [divergences, alignment, outcomes],
     );
 
-    // The ties of what is on the page: one the performer did not hold is no longer among them
+    // The ties of what is on the page, less any the performer did not hold.
     const ties = useMemo(() => (shown ? heldTiesOf(shown) : undefined), [shown]);
 
     const painting = useMemo(
@@ -416,9 +320,7 @@ export const AlignmentDesk = () => {
         (element: HTMLElement) => {
             paintAlignment(element, painting, selected);
 
-            // A cross is drawn afresh on every repaint, so the one the card was opened on may
-            // no longer be in the document. The card belongs to the alteration, not to a node:
-            // it moves to whichever mark stands for it now.
+            // The card follows its alteration to whichever mark stands for it after a repaint.
             if (!selected) return;
             const escape = (id: string) => (typeof CSS?.escape === 'function' ? CSS.escape(id) : id);
             const mark =
@@ -429,12 +331,7 @@ export const AlignmentDesk = () => {
         [painting, selected, selectedNote],
     );
 
-    /**
-     * The bar in the editor, coloured as the page is, with the note in hand ringed.
-     *
-     * Not turned blue as the selection on the page is: in the bar the colour is what says what
-     * the note is, and the bar holds nothing but the notes being asked about.
-     */
+    /** The bar in the editor, coloured as the page is, with the note in hand ringed. */
     const paintBar = useCallback(
         (element: HTMLElement) => {
             paintAlignment(element, painting, undefined);
@@ -448,8 +345,7 @@ export const AlignmentDesk = () => {
         [painting, selectedNote],
     );
 
-    // The width the score has to be drawn into. Followed with a delay: engraving a whole
-    // performance takes a moment, and a window being dragged wider asks for it sixty times
+    // The width the score is drawn into, debounced: engraving a whole performance is slow.
     const [width, setWidth] = useState(0);
     useEffect(() => {
         if (!root || typeof ResizeObserver === 'undefined') return;
@@ -457,8 +353,7 @@ export const AlignmentDesk = () => {
         let known = false;
         const observer = new ResizeObserver(() => {
             clearTimeout(pending);
-            // The first answer at once, so that the score is engraved once and at the right
-            // length; the ones after it when the window has come to rest
+            // The first answer at once, so that the score is first engraved at the right length.
             pending = setTimeout(
                 () => {
                     setWidth(root.clientWidth - coveredOf(root) - RIGHT_MARGIN);
@@ -468,7 +363,7 @@ export const AlignmentDesk = () => {
             known = true;
         });
         observer.observe(root);
-        // The list of aspects too: folded away or opened, it changes the room there is
+        // The list of aspects too: folded or opened, it changes the room there is.
         const card = document.querySelector('[data-aspect-select]');
         if (card) observer.observe(card);
         return () => {
@@ -477,9 +372,7 @@ export const AlignmentDesk = () => {
         };
     }, [root]);
 
-    // Where the desk begins under the bar, measured: the bar is as tall as its rows and its
-    // rule, and wraps to more rows in a narrow window, so a constant is right only sometimes,
-    // and wrong by a pixel is a scrollbar down the whole page
+    // Where the desk begins under the bar, measured: the bar wraps to more rows when narrow.
     const frame = useRef<HTMLDivElement>(null);
     const [top, setTop] = useState(APP_BAR_HEIGHT);
     useLayoutEffect(() => {
@@ -495,22 +388,15 @@ export const AlignmentDesk = () => {
     }, []);
 
     /**
-     * Seconds taken off every system, because the engraving came out wider than it was asked to.
-     *
-     * A system is broken at a note, not at a moment: asked for twelve seconds, it runs on to the
-     * next thing struck, and in slow music that is a second or two further on. How far cannot
-     * be known before the score is engraved, so it is looked at afterwards and, where a system
-     * has run over, engraved once more a little shorter. Kept with the width and zoom it was
-     * found for, so that another window starts from what it asks for.
+     * Seconds taken off every system because the engraving came out wider than asked (a system
+     * breaks at a note, not at a moment), for the width, zoom and take it was found for.
      */
     const [trimmed, setTrimmed] = useState({ fit: '', seconds: 0 });
     const fit = `${String(width)}:${String(zoom)}:${take ?? ''}`;
     const trim = trimmed.fit === fit ? trimmed.seconds : 0;
     const seconds = width > 0 ? Math.max(SHORTEST_SYSTEM, secondsAcross(width, zoom) - trim) : undefined;
 
-    // The engraving last looked at, by its first system. The page is painted again whenever a
-    // note is selected or this very answer changes, and the score on it is then still the one
-    // already judged: judged twice, it would be found too wide twice and shortened twice.
+    // The engraving last judged, by its first system, so that a repaint does not trim it twice.
     const judged = useRef<Element | null>(null);
 
     const paintScore = useCallback(
@@ -530,12 +416,8 @@ export const AlignmentDesk = () => {
             if (ends.length === 0) return;
             const byLength = [...ends].sort((a, b) => a - b);
 
-            // The first system is to end where it was asked to, being the one the list of
-            // aspects stands beside, and so are four in five of all of them. Not every one: a
-            // chord held for eight seconds makes its system eight seconds longer whatever is
-            // asked, and shortening all the others for its sake would leave a page of
-            // fragments. That one only has to stay inside the window, so that the page does
-            // not scroll sideways.
+            // The first system and four in five of all must fit the width; the longest (a chord
+            // held for seconds) need only stay inside the window.
             const most = byLength[Math.max(0, Math.ceil(byLength.length * 0.8) - 1)];
             const widest = byLength[byLength.length - 1];
             const over = Math.max(0, ends[0] - width, most - width, widest - root.clientWidth);
@@ -571,10 +453,7 @@ export const AlignmentDesk = () => {
         );
     }, [performance]);
 
-    /**
-     * The note on the page each played note is: the written note it was matched to, or the note
-     * the transcriber wrote for it.
-     */
+    /** The page note of each played note: the written note it matched, or the one transcribed. */
     const pageNoteOf = useMemo(() => {
         const notes = new Map((alignment?.matches ?? []).map((m) => [m.performanceId, m.scoreId]));
         const inScore = new Map(
@@ -590,14 +469,8 @@ export const AlignmentDesk = () => {
     }, [alignment, outcomes]);
 
     /**
-     * What to light up while a played note sounds.
-     *
-     * The ids in the stream are the *performed* notes' own, because the performance is what is
-     * playing. A note that is on the page lights there; one that is not lights the cross drawn
-     * where it was played, which is the only mark on the page that is it.
-     *
-     * A note that also stands in the bar of an open alteration lights there as well: that bar
-     * is what the reader is looking at while the place is heard, and it lies over the page.
+     * What to light up while a played note sounds: its note on the page (and in an open
+     * alteration's bar), or else the cross drawn where it was played.
      */
     const elementsFor = useCallback(
         (performanceId: string) => {
@@ -624,8 +497,6 @@ export const AlignmentDesk = () => {
         pedals,
         elementsFor,
     });
-    // The recording on the app bar's transport, where Play plays the range the bar below sets,
-    // and a note heard from the editor sounds too.
     useTransportOptions([recordingOption(playback)]);
 
     const align = useCallback(
@@ -653,8 +524,7 @@ export const AlignmentDesk = () => {
                 setNotices(fresh.notices);
                 setSelectedNote(undefined);
 
-                // The settings the run was made with, recorded as soon as it has been made: a
-                // decision taken about it in the next minute has to have somewhere to go.
+                // Recorded at once, so that a decision about the run has somewhere to go.
                 const before = alignments.find((entry) => entry.source === name);
                 setAlignment({
                     source: name,
@@ -669,8 +539,7 @@ export const AlignmentDesk = () => {
                 setTouched(true);
             } catch (reason: unknown) {
                 if (reason instanceof MismatchedPairError) {
-                    // Not a failure the reader can do nothing about: it is a judgement, and they
-                    // are allowed to overrule it
+                    // A judgement the reader may overrule.
                     setMismatch(reason.message);
                 } else {
                     setError(reason instanceof Error ? reason.message : String(reason));
@@ -682,29 +551,14 @@ export const AlignmentDesk = () => {
         [source, performance, take, alignments, setAlignment, resp],
     );
 
-    /**
-     * Whether the page shows something the document does not hold yet.
-     *
-     * Asked of what the two say rather than of their text: the same transcription serialises
-     * with its attributes in another order after a round trip, and writing for that would be
-     * writing nothing, at the price of a fit. But asked of everything they say. A note put on
-     * the other staff, or moved along its bar, is the same notes in another place, and a
-     * question that only counts the notes would leave it on the page and out of the document.
-     */
+    /** Whether the page shows something the document does not hold yet, by content, not text. */
     const unwritten = useMemo(() => {
         if (run) return true;
         if (!mei || !transcription?.written) return false;
         return !sameDocument(transcription.written, mei);
     }, [run, mei, transcription]);
 
-    /**
-     * The record the reader's decisions go on: the one the work file has for this take, or a new
-     * one where it has none.
-     *
-     * A score can arrive aligned, by another tool or from a file somebody was sent, and then
-     * there is a `<recording>` and no `AlignSource` call. A reader of that document can still change
-     * their mind about a note, and the first time they do is when the record is made.
-     */
+    /** The work file's record of this take, or a new one where it has none. */
     const record = useMemo((): WorkAlignment | undefined => {
         if (recorded) return recorded;
         if (!take) return undefined;
@@ -720,13 +574,7 @@ export const AlignmentDesk = () => {
         };
     }, [recorded, take, performance, resp]);
 
-    /**
-     * Put what is on the page into the document, and say on the take's call what was written.
-     *
-     * The score gets the readings; the `AlignSource` call gets their names. A published
-     * reconstruction then says, without anything being run, which readings of its score came
-     * of aligning it with this recording, beside what was decided on the way.
-     */
+    /** Writes the page into the document, and the readings' names onto the take's call. */
     const write = useCallback(() => {
         const next = transcription?.written ?? aligned?.mei;
         if (!next) return;
@@ -735,22 +583,8 @@ export const AlignmentDesk = () => {
         setRun(undefined);
     }, [transcription, aligned, setMei, record, setAlignment, resp]);
 
-    /**
-     * The document follows the page, a moment after the reader has done something.
-     *
-     * There is no button for it. A page that shows what the document does not hold is a state
-     * with one use, forgetting to leave it, and what is on the page is always the whole of
-     * what the reader meant.
-     *
-     * A moment after, because a new score is a new fit: a note moved four places in a second
-     * is written once, where it came to rest. And only once the reader has done something. A
-     * document made by an earlier build, or by other hands, may hold readings this
-     * transcriber would write differently; opening it to look must not rewrite it.
-     *
-     * One change is written once. What the reader did is spent by the writing of it, so a
-     * document that comes back saying something else - undone, or changed on another desk -
-     * is not written over again by a change made before that.
-     */
+    // [knowledge] Only after a change by the reader, and once per change: merely opening a
+    // document must not rewrite it, and an undo elsewhere must not be written over.
     const busy = status !== undefined;
     useEffect(() => {
         if (!touched || busy) return;
@@ -776,8 +610,8 @@ export const AlignmentDesk = () => {
                         {
                             reading: divergence.reading,
                             action: actionFor(divergence, notation),
-                            // Which sign, where the reader said which: without it the
-                            // transcriber reads the sign off the figure
+                            // The sign the reader named; without it the transcriber reads it
+                            // off the figure.
                             ...(notation === 'sign' && sign && { sign }),
                         },
                     ],
@@ -787,7 +621,7 @@ export const AlignmentDesk = () => {
         [record, setAlignment],
     );
 
-    /** Change one thing about one written-in note: where it stands, how long, on which staff. */
+    /** Changes one thing about one written-in note: where it stands, how long, on which staff. */
     const edit = useCallback(
         (noteId: string, change: NoteEdit) => {
             if (!record) return;
@@ -801,7 +635,7 @@ export const AlignmentDesk = () => {
         [record, setAlignment],
     );
 
-    /** Hand a divergence back to the transcriber: what was decided about it, and every note moved. */
+    /** Hands a divergence back to the transcriber, dropping its decision and every note edit. */
     const reset = useCallback(
         (divergence: Divergence) => {
             if (!record) return;
@@ -809,8 +643,7 @@ export const AlignmentDesk = () => {
             const kept = new Map(record.resolutions);
             kept.delete(divergence.id);
             const untouched = new Map(record.edits);
-            // By the note written and by the key played: a played note matched to a written
-            // one is kept under the key, and written under the note it stands for
+            // By the note written and by the key played: an edit can be kept under either.
             for (const note of outcomes.get(divergence.id)?.notes ?? []) {
                 untouched.delete(note.id);
                 untouched.delete(note.played);
@@ -820,19 +653,12 @@ export const AlignmentDesk = () => {
         [record, outcomes, setAlignment],
     );
 
-    /**
-     * Move to the alteration before or after the one that is open, and bring it into view.
-     *
-     * In the order they stand on the page, which is the order they were played in. One whose
-     * notes the engraving never draws — a repeat shown once, a note verovio placed nowhere — is
-     * not on the page and so is not in the round.
-     */
+    /** The alterations drawn on the page, in the order they stand there. */
     const onPage = useCallback((): { id: string; element: Element }[] => {
         if (!root) return [];
         const seen = new Set<string>();
         const found: { id: string; element: Element }[] = [];
-        // Not a note that has been bracketed: it is still in the layout, so it would answer the
-        // query and then scroll nowhere and anchor the card to a point of no size
+        // Not an omitted note: it is still in the layout, but has no size to scroll to.
         for (const element of root.querySelectorAll('[data-divergence]:not([data-omitted])')) {
             const id = element.getAttribute('data-divergence');
             if (!id || seen.has(id)) continue;
@@ -859,20 +685,13 @@ export const AlignmentDesk = () => {
     );
     useStepKeys(step);
 
-    /**
-     * Open the card at the note it is about.
-     *
-     * Every alteration is somewhere in this score — a green note where one was added, a red one
-     * where one was left out — so the click that asks about one is the click on it.
-     */
+    /** Opens the card at the coloured note clicked, or closes it on a click elsewhere. */
     const onScoreClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
         const element =
             (event.target as Element).closest('[data-divergence]') ??
             markedAt(event.currentTarget, event.clientX, event.clientY);
         const id = element?.getAttribute('data-divergence');
 
-        // The card lets clicks through to the music beneath it, so a click on ordinary
-        // notation is what closes it
         if (!id || !element) {
             setSelected(undefined);
             setSelectedNote(undefined);
@@ -888,10 +707,7 @@ export const AlignmentDesk = () => {
     const counts = useMemo(() => countsOf(divergences, outcomes), [divergences, outcomes]);
     const open = divergences.find((divergence) => divergence.id === selected);
 
-    /**
-     * Hear the place the open alteration is at: a second and a half before it, and long
-     * enough after for what follows to answer. Pressed while it sounds, it stops.
-     */
+    /** Plays the place of the open alteration, or stops playback while it sounds. */
     const hear = useCallback(() => {
         if (playback.playing || playback.pending) {
             playback.stop();
@@ -905,11 +721,8 @@ export const AlignmentDesk = () => {
     }, [open, alignment, scoreNotes, playback]);
 
     /**
-     * The notes in the open alteration's bar that it could be the same note as.
-     *
-     * A played note with nothing written for it and a written note nothing played, in one bar,
-     * may be one note the aligner did not pair: struck late, or at another pitch. Which, only
-     * a reader can say, and these are what they can say it of.
+     * The notes in the open alteration's bar that may be the same note, unpaired by the aligner:
+     * struck late, or at another pitch.
      */
     const counterparts = useMemo(() => {
         const bar = open ? outcomes.get(open.id)?.measure : undefined;
@@ -1026,8 +839,7 @@ export const AlignmentDesk = () => {
                 </ToolGroup>
             </DeskToolbar>
 
-            {/* As tall as the window under the bar, and the score takes what the notices above
-                it leave: the music runs to the bottom edge however much is said over it. */}
+            {/* As tall as the window under the bar; the score takes what the notices leave. */}
             <Stack
                 ref={frame}
                 spacing={1}
@@ -1038,7 +850,6 @@ export const AlignmentDesk = () => {
                     height: `calc(100dvh - ${String(top)}px)`,
                 }}
             >
-                {/* The bar shows how far along it is; what step it is on is said only on asking. */}
                 {status && (
                     <LinearProgress
                         variant="determinate"
@@ -1091,8 +902,6 @@ export const AlignmentDesk = () => {
 
                 {failed && <Alert severity="error">{failed}</Alert>}
 
-                {/* Only where there is a recording to hear. A transport over nothing is an
-                    offer that cannot be taken. */}
                 {(alignment?.spans.length ?? 0) > 0 && <PlaybackBar playback={playback} />}
 
                 <Box
@@ -1117,10 +926,6 @@ export const AlignmentDesk = () => {
                             style={{ width: 'max-content' }}
                         />
                     ) : (
-                        /* What a new project opens on, and the only screen in the editor a reader
-                           reaches before there is anything to look at. It says the next thing to
-                           do rather than leaving the page blank; while the first alignment runs,
-                           the bar above says it instead. */
                         !status && (
                             <Typography variant="body2" color="text.secondary" sx={{ p: 4 }}>
                                 Nothing aligned yet. Add a recording.
@@ -1130,8 +935,7 @@ export const AlignmentDesk = () => {
                 </Box>
             </Stack>
 
-            {/* Reached through `midiInput`, and it resets its own value on change — so the same
-                file can be chosen again after being refused. */}
+            {/* Its value is reset on change, so that a refused file can be chosen again. */}
             <input
                 ref={midiInput}
                 type="file"
@@ -1141,9 +945,7 @@ export const AlignmentDesk = () => {
                     const file = event.target.files?.[0];
                     event.target.value = '';
                     if (!file) return;
-                    // A recording is added to this desk to be aligned, and so it is, at once:
-                    // there is nothing else to do with it here, and a button to press first
-                    // would only be a thing to find
+                    // A recording added here is aligned at once.
                     void Promise.resolve(openPerformance(file)).then((opened) => {
                         if (!opened) return;
                         setPicked(opened.source);

@@ -20,10 +20,7 @@ import { TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/ornamentation/StylizeOrnamentation';
 import { deriveResidual } from '../../../src/fitting/residual';
 
-/**
- * Quickly generates a simple MSM note
- * @note Example for duration and position: 0.25 = quarter note etc.
- */
+/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
 const generateNote = (position: number, duration: number, part = 1) => ({
   'xml:id': `n_${part}_${position}`,
   date: position * 4 * 720,
@@ -37,10 +34,7 @@ const generateNote = (position: number, duration: number, part = 1) => ({
   'midi.pitch': 67,
 });
 
-/**
- * Call the protected `transform` method for testing, the way the other transformer tests do.
- * Calling it directly type-checks only as long as nobody type-checks the tests.
- */
+/** Call the protected `transform` method for testing */
 const callTransform = (transformer: TranslatePhysicalTimeToTicks, msm: Alignment, mpm: Mpm) => {
   interface Transformable {
     transform(msm: Alignment, mpm: Mpm): void;
@@ -72,9 +66,6 @@ const msmFixture = new Alignment(
   [{ date: 0, numerator: 4, denominator: 4 }],
 );
 
-// The claim this file used to make here — that a 60bpm tempo puts these recorded onsets at
-// these ticks — is now `deriveResidual`'s to answer, and it is asserted where the conversion
-// lives. This transformer no longer touches the score at all.
 test('at 60bpm a recorded onset lands on the tick the beat length implies', () => {
   const mpm = createMpm();
   insertInstruction(mpm, 'tempo', 'global', {
@@ -90,9 +81,7 @@ test('at 60bpm a recorded onset lands on the tick the beat length implies', () =
 });
 
 test('it translates existing physical modifiers into tick modifiers', () => {
-  // Arrange: a piece under a single constant tempo, so the tick/ms ratio is known exactly.
-  // At 60 bpm with beatLength 0.25 a quarter note (720 ticks) lasts 1000 ms, i.e. 0.72
-  // ticks per millisecond.
+  // At 60 bpm with beatLength 0.25 a quarter (720 ticks) lasts 1000 ms: 0.72 ticks per ms
   const msm = new Alignment(
     [
       {
@@ -125,10 +114,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     bpm: 60,
   });
 
-  // The frame is not an `<ornament>` attribute — it describes the `<temporalSpread>` of a def,
-  // and until `StylizeOrnamentation` builds the shared one it is in the ornament's provisional
-  // def. So the fixture is written in two halves, the instruction and the fit, which is exactly
-  // how `InsertTemporalSpread` writes one.
+  // The frame is in the ornament's provisional def, as `InsertTemporalSpread` writes it
   const physicalArpeggios: [Fields<'ornament'>, OrnamentFit][] = [
     [
       { date: 720, id: 'ornament_720', noteOrder: 'ascending pitch', nameRef: 'arpeggio' },
@@ -143,13 +129,11 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     setOrnamentFit(mpm, fillInAt(mpm, 'ornament', 'global', options), fit);
   }
 
-  // Act
   const translate = new TranslatePhysicalTimeToTicks({
     translatePhysicalModifiers: true,
   });
   callTransform(translate, msm, mpm);
 
-  // Assert
   const fits = getInstructions(mpm, 'ornament', 'global').map((arpeggio) =>
     ornamentFitOf(mpm, arpeggio),
   );
@@ -159,15 +143,8 @@ test('it translates existing physical modifiers into tick modifiers', () => {
 });
 
 /**
- * A frame is a distance the renderer measures, so what is asserted here is the render: the
- * fitted document performed, and the notes found as far from the ornament's date as the frame
- * said in milliseconds.
- *
- * Every case has two tempi meeting on tick 1440, and the first does not land on the note that
- * ends it: at 50 bpm it says its two quarters last 2400 ms, where the recording has the note on
- * the boundary at 2000. That difference is what the conversion once put into every frame that
- * reached across the boundary, by measuring back from the recorded 2000 along a curve that ends
- * at 2400.
+ * A frame is asserted through the render. Each case has two tempi meeting on tick 1440, the
+ * first ending at 2400 ms where the recording has the boundary note at 2000.
  */
 describe('a frame in ticks plays back as it was measured in milliseconds', () => {
   const QUARTER = 720;
@@ -191,7 +168,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     return mpm;
   };
 
-  /** An `<ornament>` with a frame in milliseconds in its provisional def, as the fitters leave one. */
+  /** An `<ornament>` with a millisecond frame in its provisional def, as the fitters leave one. */
   const park = (
     mpm: Mpm,
     options: Fields<'ornament'>,
@@ -225,9 +202,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     return { fits, at: (id: string) => onsets.get(id) ?? NaN };
   };
 
-  // The renderer times a chord on a `<tempo>`'s own date by the tempo *before* it, and so every
-  // note the roll moves off that date, the ones after it included. Converted along the tempo
-  // that starts there instead, the 100 ms of the roll after the beat came out as 171 here.
+  // The renderer times a chord on a `<tempo>`'s date, and the roll's notes, by the tempo before it
   test('a roll on a tempo boundary, either side of the beat', () => {
     const msm = new Alignment(
       [
@@ -253,11 +228,8 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     expect(at('top') - at('mid')).toBeCloseTo(100, 3);
   });
 
-  // A grace figure's notes are written into the score where the frame puts them, and each is
-  // timed by the tempo that has its tick: the slow one before the boundary, the quick one after.
-  // The principal is half a quick beat past it, 350 ms on, and the grace note 600 ms ahead of
-  // that, which is 250 ms of the slow tempo. Measured back from the recorded boundary it came
-  // out 1000 ms ahead.
+  // Each grace note is timed by the tempo at its tick: the principal 350 ms past the boundary,
+  // the grace note 600 ms ahead of it, 250 ms of which are at the slow tempo.
   test('a grace figure that reaches back across a tempo boundary', () => {
     const msm = new Alignment(
       [
@@ -293,8 +265,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     expect(at('p') - at('g')).toBeCloseTo(600, 3);
   });
 
-  // A partial fit: the tempo map starts later than the piece does. No `<tempo>` of the document
-  // times a chord before it, so there is nothing to measure its frame under.
+  // The tempo map starts later than the piece: nothing to measure the frame under
   test('a roll before the tempo map begins stays in milliseconds', () => {
     const msm = new Alignment(
       [
@@ -319,11 +290,8 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     expect(at('top') - at('low')).toBeCloseTo(150, 3);
   });
 
-  // The renderer has no time for a note that an ornament moves to before the start of the
-  // transition its chord lies in: it takes a power of a negative number there, and the note
-  // comes out where no frame put it, at its tick number read as milliseconds where the curve
-  // bends. A frame that would ask for that is left in milliseconds, which are added after the
-  // tempo map has run.
+  // The renderer cannot time a note an ornament moves before the start of its chord's
+  // transition, so such a frame stays in milliseconds, added after the tempo map.
   test('a roll that begins before the transition its chord lies in stays in milliseconds', () => {
     const msm = new Alignment(
       [
@@ -349,11 +317,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     expect(at('b') - at('low')).toBeCloseTo(400, 3);
   });
 
-  /**
-   * A `<rubato>` warps the grid the ticks are counted on, and what it does to an ornament's notes
-   * depends on the ornament, so each case renders one under a rubato of two quarters that rushes
-   * (intensity 0.6) and asks for the times the frame said.
-   */
+  /** Each case renders an ornament under a rushing rubato of two quarters (intensity 0.6). */
   describe('under a rubato', () => {
     const rush = { id: 'rush', frameLength: 2 * QUARTER, intensity: 0.6, loop: false };
 
@@ -378,10 +342,8 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
         [{ date: 0, numerator: 4, denominator: 4 }],
       );
 
-    // In the global map a figure's notes are in the score before the rubato runs, and each is
-    // warped by it on its own. So the grace note is written where the warp takes it to 300 ms
-    // before the principal, which is nearer the principal than 300 ms of ticks: the rubato
-    // rushes, and would carry a note written that far back further still.
+    // In the global map each note is warped on its own, so the grace note is written where the
+    // rushing warp lands it 300 ms before the principal.
     test('a grace figure in the global map is written where the warp lands it', () => {
       const mpm = twoTempi();
       insertInstruction(mpm, 'rubato', 'global', { ...rush, date: 2 * QUARTER });
@@ -397,9 +359,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       expect(at('p') - at('g')).toBeCloseTo(300, 3);
     });
 
-    // In a part's map the notes are written after the rubato has run, laid out from the principal
-    // and moved as far as the rubato moved it. Nothing is warped on its own, so the frame is the
-    // 300 ms in ticks, counted from where the principal sounds.
+    // In a part's map the notes move with the principal, so the frame is the 300 ms in ticks
     test('a grace figure in a part\'s map moves with its principal', () => {
       const mpm = createMpm();
       insertInstruction(mpm, 'tempo', 0, { id: 'quick', date: 0, bpm: QUICK, beatLength: 0.25 });
@@ -413,9 +373,7 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
       expect(at('p') - at('g')).toBeCloseTo(300, 3);
     });
 
-    // A roll is added after the rubato has moved its chord, so it is counted from where the chord
-    // sounds. Under a tempo that is easing off, that is a slower place than the chord's date in
-    // the score, and the same milliseconds are fewer ticks there.
+    // Under an easing tempo that is a slower place, so the same milliseconds are fewer ticks
     test('a roll is counted from where the rubato puts its chord', () => {
       const msm = new Alignment(
         [

@@ -18,12 +18,8 @@ export const guidesOfCall = (call: Call): PedalGuides | undefined => {
 }
 
 /**
- * The guides that would draw a press's movements again: where each starts, at the position it
- * starts from. A movement runs to the next, so the next one's start is where it arrives, and four
- * movements of a ramp each way come back as the four guides they were drawn through.
- *
- * Bends are not carried over: between two guides a movement takes the default bend. This is the
- * curve as a draft to work on, not a copy of it.
+ * The guides that would draw a press's movements again: each movement's start and position.
+ * Bends are not carried over.
  */
 export const guidesOfMovements = (movements: readonly Instruction<'movement'>[]): Map<number, number> =>
     new Map(
@@ -41,7 +37,7 @@ export const guideAt = (x: number, belowRail: number, stretchX: number): { date:
     position: Math.round(clamp(belowRail / LANE_HEIGHT, 0, 1) * 100) / 100,
 })
 
-/** The guides with the one at `from` moved to `to`, unless another guide already holds that date. */
+/** The guides with the one at `from` moved to `to`, unless another holds that date. */
 export const withGuideMoved = (
     guides: PedalGuides,
     from: number,

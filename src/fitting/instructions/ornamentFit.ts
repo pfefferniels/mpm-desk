@@ -1,13 +1,7 @@
 /**
  * What the ornament fitters measure for one `<ornament>`, kept in the document as a provisional
- * `<ornamentDef>` of its own.
- *
- * A roll's frame and a velocity ramp's two ends are def fields, not `<ornament>` attributes, and
- * which ornaments come to share a def is `StylizeOrnamentation`'s to decide, after the fitters
- * have all run. Until then each fitted ornament names a def of its own, named after it, that
- * holds what was measured: a document mid-chain says everything it knows, and renders it once a
- * style puts the def in scope. `StylizeOrnamentation` reads the provisional defs, writes the
- * shared ones and removes the provisional defs it folded.
+ * `<ornamentDef>` of its own, named after it, until `StylizeOrnamentation` folds it into a shared
+ * def.
  */
 import { NoteOffShift, type TemporalText } from 'espressivo';
 import type { Mpm } from './scope';
@@ -36,14 +30,9 @@ export interface OrnamentFit {
 
 type Ornament = Pick<Instruction<'ornament'>, 'id' | 'scope'>;
 
-/**
- * A frame bound as espressivo can read it back.
- *
- * JavaScript spells anything under 1e-6 in exponent notation, which MPM's number grammar
- * refuses: the hinge's ms-to-ticks round trip leaves offsets of 1e-10 to 1e-7 ticks where the
- * roll began on the beat, and the document refuses to hold them. Such a value is zero to well
- * below anything `RoundNumbers` keeps, so it is written as zero.
- */
+/** A frame bound as espressivo can read it back: zero where its magnitude is below 1e-6. */
+// [knowledge] JavaScript spells such values in exponent notation, which MPM's number grammar
+// refuses; they are far below anything `RoundNumbers` keeps.
 export const writable = (value: number): number => (Math.abs(value) < 1e-6 ? 0 : value);
 
 /** A frame bound as a v2 `<temporalSpread>` states it: a bare number, its clock in `@time.unit`. */

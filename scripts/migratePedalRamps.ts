@@ -1,9 +1,6 @@
 /**
- * Turn a work file's pedal ramps into guided presses. What is made of each ramp, and why, is in
- * `pedalRamps.ts`.
- *
- * Reads the work file with the ramps and the performance the chain wrote from it, and writes the
- * migrated work file; then `recordOutcomes.ts` records what the chain makes of it:
+ * Turns a work file's pedal ramps into guided presses (see `pedalRamps.ts`); run
+ * `recordOutcomes.ts` after it:
  *
  *     npx vite-node scripts/migratePedalRamps.ts <work.json> <performance.mpm> <out.json>
  *     npx vite-node scripts/recordOutcomes.ts

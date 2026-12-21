@@ -1,10 +1,3 @@
-/**
- * Playback renders on the caller's thread, over the files the app actually ships.
- *
- * The point is the contract: `play()` returns with the piano already holding a parsed MIDI file,
- * and that file carries one text meta event per note-on naming the note — which is how the editor
- * follows the playhead.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRoot } from 'react-dom/client'
@@ -17,18 +10,12 @@ import { ZoomContext } from './ZoomProvider'
 import { EditingContext } from './Editing'
 import { PlaybackProvider, usePlayback } from './PlaybackProvider'
 
-// The piano wants a Web Audio graph jsdom has not got. The
-// rig underneath is faithful about the two things that matter — a passed tick never fires again,
-// and the sampler is idempotent — so the splice logic is genuinely exercised, not stubbed out.
+// The rig stands in for the Web Audio graph jsdom lacks; a passed tick never fires again.
 let rig = createFakePiano()
 
 type RigPiano = ReturnType<typeof rig.usePiano>
 
-/**
- * Whether the samples are still coming, and the presses waiting for them: the contract
- * `performance/piano` keeps, played out here so that the rig can stand behind it. While they are
- * coming the piano refuses, as the real one does.
- */
+/** The samples' arrival and the presses waiting for them, as `performance/piano` keeps them. */
 const samples = { loading: false, waiting: new Set<(piano: RigPiano) => void>() }
 
 vi.mock('../performance/piano', async (importOriginal) => ({
@@ -109,8 +96,7 @@ describe('PlaybackProvider', () => {
     it('hands the piano a rendered performance without yielding', async () => {
         const unmount = await mount()
 
-        // No await between the call and the assertion: were the render behind a worker or any
-        // other promise, nothing would have reached the piano by now.
+        // No await: the render must be synchronous.
         act(() => { play!({ exaggerate: 1 }) })
 
         expect(played()).not.toBeNull()
@@ -170,8 +156,7 @@ describe('the zoom', () => {
         return onsets
     }
 
-    // Zoomed out to 2, the editor's sketchiness would be 1.32: the viewer has nothing on screen
-    // that says so, and a reader there has to hear the reconstruction as it was published.
+    // At zoom 2 the editor's sketchiness would be 1.32; the viewer's stays 1.
     it('leaves what the viewer plays as published', async () => {
         const wide = await onsetsPlayed({ stretchX: 20, editable: false })
         const zoomedOut = await onsetsPlayed({ stretchX: 2, editable: false })
@@ -202,8 +187,6 @@ describe('a press of play made while the samples are still coming', () => {
         samples.loading = false
     })
 
-    // The first press on a visit is what sends for the samples. It used to be refused like any
-    // other made while they loaded, and hearing anything took a second press.
     it('waits for them, and then starts by itself', async () => {
         const unmount = await mount()
         act(() => { play!() })
@@ -266,7 +249,7 @@ describe('moving the exaggeration knob while it plays', () => {
         vi.spyOn(console, 'log').mockImplementation(() => { })
     })
 
-    /** Drag the slider from 1 to `to` in `steps`, `stepMs` apart, letting the piece play under it. */
+    /** Drags the slider from 1 to `to` in `steps`, `stepMs` apart, while the piece plays. */
     const drag = (to: number, steps: number, stepMs: number, fromSecond: number) => {
         for (let i = 1; i <= steps; i++) {
             act(() => { setExaggeration!(1 + ((to - 1) * i) / steps) })
@@ -292,8 +275,7 @@ describe('moving the exaggeration knob while it plays', () => {
             expect(rig.played.length).toBe(1)
             expect(rig.splices.length).toBeGreaterThan(0)
 
-            // Nothing was damped on the way through: releasing the held notes and lifting the
-            // pedal on each step is what makes the knob sound like an event.
+            // Nothing was damped on the way through.
             expect(rig.piano.held.size + rig.piano.sustained.size).toBeGreaterThan(0)
 
             await unmount()
@@ -333,8 +315,7 @@ describe('moving the exaggeration knob while it plays', () => {
             act(() => { setExaggeration!(1.9) })
             act(() => { vi.advanceTimersByTime(500) })
 
-            // One trailing update, and it renders the last value: the piece has to be at its
-            // longest, which only the top of the slider produces.
+            // One trailing update, rendering the last value: the piece at its longest.
             const spliced = rig.splices.at(-1)!
             expect(spliced).toBeTruthy()
             const lastEvent = rig.usePiano().getSchedule()!.events.at(-1)!
@@ -362,12 +343,10 @@ describe('moving the exaggeration knob while it plays', () => {
 
             expect(rig.piano.held.size).toBe(0)
             expect(rig.piano.sustained.size).toBe(0)
-            // @tonejs/piano drops notes silently once the voice budget is full; a sustain left
-            // stuck down at a seam is exactly how that happens.
+            // A stuck sustain at a seam would exhaust @tonejs/piano's voice budget.
             expect(rig.piano.dropped).toBe(0)
             expect(rig.piano.maxVoices).toBeLessThan(rig.piano.maxPolyphony)
 
-            // End to end, through the real provider: the piece sounded once, whole, in order.
             const unique = new Set(rig.heard)
             expect(unique.size).toBeGreaterThan(400)
             // No omission: crossing the seam skipped nothing.
@@ -384,9 +363,7 @@ describe('moving the exaggeration knob while it plays', () => {
     })
 
     it('falls back to a restart that seeks, not one that rewinds to the start', async () => {
-        // Hardware MIDI output cannot be spliced safely — a note left hanging on someone's
-        // instrument is worse than a hiccup — so that path keeps the restart. It must still land
-        // where the listener was, which is somewhere else entirely in the new rendering.
+        // Hardware output is restarted, not spliced, and must resume where the listener was.
         rig = createFakePiano({ canSplice: false })
         vi.useFakeTimers()
         try {

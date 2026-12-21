@@ -3,9 +3,8 @@ import { VerovioToolkit } from 'verovio/esm';
 import type { VerovioOptions } from 'verovio';
 
 /**
- * The options of the vendored verovio fork, which can lay a score out along the performed time of
- * a `<recording>` instead of along notated durations. They are not part of `@types/verovio`; see
- * `vendor/verovio/README.md` and the fork's `src/options.cpp`.
+ * Options of the vendored verovio fork, which can lay a score out along a `<recording>`'s time.
+ * `@types/verovio` lacks them; see `vendor/verovio/README.md`.
  */
 export interface PerformanceOptions {
     /** Take the position of each note from `<performance>` rather than from its duration */
@@ -16,7 +15,7 @@ export interface PerformanceOptions {
     performanceScale?: number;
     /** The performed duration of one system in seconds; 0 puts everything on one system */
     performanceSystemDuration?: number;
-    /** Cut systems by the clock, or only at barlines. Newer than the 2026-08-27 build. */
+    /** Cut systems by the clock, or only at barlines. Check `supportsOption` first. */
     performanceBreaks?: 'time' | 'measure';
     /** What to do with notes the recording has no `<when>` for */
     performanceUnmatched?: 'mark' | 'plain' | 'hide';
@@ -34,51 +33,35 @@ export interface PerformanceOptions {
 
 export type ScoreOptions = VerovioOptions & PerformanceOptions;
 
-/**
- * The MEI units given to one second of performed time.
- *
- * Every view that offers a zoom starts here, so that a score opens at the same size wherever it
- * is drawn and a slider only ever moves away from one known default.
- */
+/** The MEI units given to one second of performed time, where every zoom starts. */
 export const DEFAULT_PERFORMANCE_SCALE = 16;
 
 /**
- * How a score is drawn unless a desk asks for something else: the notated layout, with nothing of
- * the performance painted onto it.
- *
- * The fork's own defaults are the other way round, and two of them paint the note's own `<g>` —
- * `performanceVelocityOpacity` writes `opacity` and `performanceUnmatched: 'mark'` writes
- * `fill="darkred"`, which is the element a desk colouring by part writes on. They are off here and
- * come back through {@link performedOptions}, so a desk that means the performed layout gets them
- * and one that does not is left an unpainted engraving to draw on.
+ * How a score is drawn unless a desk asks for something else: the notated layout, with nothing
+ * of the performance painted onto the notes.
  */
+// [knowledge] Keep the fork's note painting (velocity opacity, unmatched `mark`) out of these
+// defaults: it writes on the `<g>` that desks colour by part.
 export const defaultOptions: ScoreOptions = {
     adjustPageHeight: true,
     header: 'none',
     scale: 70,
     pageMarginBottom: 50,
     pageMarginRight: 50,
-    // `data-id` and the `data-perf-*` attributes are only emitted for HTML5 SVG — and `data-id`,
-    // not `id`, is what carries the raw MEI `xml:id`.
+    // Needed for `data-id` (the raw `xml:id`) and the `data-perf-*` attributes.
     svgHtml5: true,
     svgAdditionalAttribute: [
-        // What a note is: which voice drew it, and which bar it is in. These land as `data-n` on
-        // the `.staff` / `.layer` / `.measure` groups a note sits inside.
+        // As `data-n` on the `.staff`, `.layer` and `.measure` groups around a note.
         'staff@n',
         'layer@n',
         'measure@n',
-        // And what it sounds: the four the alignment desk's overlays read back off the drawing to
-        // place a cross at the right pitch. `readPerformedNote` wants all four, because an
-        // accidental may be notated (`@accid`) or implied by the key (`@accid.ges`).
+        // Read back by the alignment desk's overlays; the accidental may be notated or implied.
         'note@pname',
         'note@oct',
         'note@accid',
         'note@accid.ges',
     ],
-    // Which reading of an `<app>` is engraved. The alignment desk writes what a performer did
-    // differently as `<rdg source="performance">` beside the notated one, and this is a statement
-    // about the whole application rather than about one desk: mpm-desk shows a score as it was
-    // played wherever it shows one at all.
+    // Engraves the played reading of an `<app>`, everywhere a score is shown.
     appXPathQuery: ['./rdg[contains(@source, "performance")]'],
     performanceAlignment: false,
     performanceScale: DEFAULT_PERFORMANCE_SCALE,
@@ -91,14 +74,7 @@ export const defaultOptions: ScoreOptions = {
 /**
  * The overrides that lay a score out along a recording rather than along notated durations.
  *
- * A named set rather than an object literal at each call site, because everything drawn *into*
- * such a layout is measured in `unitsPerSecond(options)` — so a caller rendering at one
- * `performanceScale` and measuring at another gets marks in the wrong place, and a test doing the
- * same fails for a reason that has nothing to do with what it is checking.
- *
- * `adjustPageWidth` and the two margins are what keep the page around the music: a system holding
- * a whole performance runs a long way past the default width, and the ruler is drawn below music
- * that does not know about it.
+ * Measure anything drawn into that layout with `unitsPerSecond` of the same options.
  */
 export const performedOptions: Partial<ScoreOptions> = {
     performanceAlignment: true,
@@ -110,10 +86,7 @@ export const performedOptions: Partial<ScoreOptions> = {
     performanceRuler: true,
 };
 
-/**
- * The WebAssembly module is several megabytes, so it is instantiated once and shared; a toolkit on
- * top of it is cheap and is what callers hold on to.
- */
+/** The WebAssembly module, instantiated once and shared; a toolkit on it is cheap. */
 let modulePromise: ReturnType<typeof createVerovioModule> | undefined;
 
 export async function loadVerovio(): Promise<VerovioToolkit> {
@@ -121,26 +94,13 @@ export async function loadVerovio(): Promise<VerovioToolkit> {
     return new VerovioToolkit(await modulePromise);
 }
 
-/**
- * Whether the loaded toolkit knows an option at all.
- *
- * The vendored build can be older than the fork — `performanceBreaks` arrived in `a1746b1a9`, and
- * a build from `7e8d5cea3` answers `Unsupported option` in the log rather than throwing. A control
- * for an option the build does not have would silently do nothing, so it asks first.
- */
+/** Whether the loaded toolkit knows an option, which an older build would silently ignore. */
 export function supportsOption(toolkit: VerovioToolkit, name: string): boolean {
     const { groups } = toolkit.getAvailableOptions();
     return Object.values(groups).some((group) => name in group.options);
 }
 
-/**
- * Render the *performance*: the same engraving, laid out along the time a `<recording>` was
- * played in rather than along the notated durations.
- *
- * The one line of difference from {@link renderScore} is {@link performedOptions}, and it is
- * worth a name of its own: the two layouts are the two things this fork can draw, and a caller
- * that means one of them should not have to remember which seven options say so.
- */
+/** Renders the performance: the engraving laid out along a `<recording>`'s time. */
 export function renderPerformance(
     toolkit: VerovioToolkit,
     mei: string,
@@ -149,14 +109,13 @@ export function renderPerformance(
     return renderScore(toolkit, mei, { ...performedOptions, ...options });
 }
 
-/** Render the score: one SVG per page, in the order they are laid out. */
+/** Renders the score: one SVG per page, in the order they are laid out. */
 export function renderScore(
     toolkit: VerovioToolkit,
     mei: string,
     options?: Partial<ScoreOptions>,
 ): string[] {
-    // `setOptions` only adds to what the toolkit already holds, so an option a previous render set
-    // would otherwise linger into this one.
+    // `setOptions` only adds, so a previous render's options would linger.
     toolkit.resetOptions();
     toolkit.setOptions({ ...defaultOptions, ...options });
     if (!toolkit.loadData(mei)) {
@@ -170,12 +129,7 @@ export function renderScore(
     return pages;
 }
 
-/**
- * How many MEI units one second of performed time covers — the scale of the horizontal axis
- * everything drawn into a performed layout has to follow.
- *
- * verovio spaces the staff at `unit` MEI units, which are ten of the units the SVG is drawn in.
- */
+/** How many MEI units one second of performed time covers in a performed layout. */
 export function unitsPerSecond(options?: Partial<ScoreOptions>): number {
     const { performanceScale = DEFAULT_PERFORMANCE_SCALE, unit = 9 } = {
         ...defaultOptions,

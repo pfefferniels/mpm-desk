@@ -17,10 +17,7 @@ import {
 } from '../../../src/fitting/transformers/index';
 import { at, only } from '../../support/at';
 
-/**
- * Quickly generates a simple MSM note
- * @note Example for duration and position: 0.25 = quarter note etc.
- */
+/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
 const generateNote = (position: number, duration: number, pitch: number, part = 1) => ({
   'xml:id': `n_${part}_${pitch}`,
   date: position * 4 * 720,
@@ -77,12 +74,7 @@ const callTransform = (transformer: InsertDynamicsGradient | StylizeOrnamentatio
   (transformer as unknown as Transformable).transform(msm, mpm);
 };
 
-/**
- * The ramp the transformer fitted, read off the provisional def it wrote for the ornament.
- *
- * The two ends are `<dynamicsGradient>` fields, not `<ornament>` attributes, so they are not part
- * of the instruction and are read through the provisional def rather than off the options record.
- */
+/** The fitted ramp, read off the provisional def the transformer wrote for the ornament. */
 const gradientOf = (mpm: Mpm, index: number) =>
   ornamentFitOf(mpm, at(getInstructions(mpm, 'ornament', 'global'), index, 'ornament'));
 
@@ -115,8 +107,6 @@ test('it works with the constructor defaults, which do not sort velocities', () 
   const msm = msmFixture();
   const mpm = createMpm();
 
-  // `sortVelocities: false` used to leave the gradient unchosen and throw here.
-  // See old-bugs.md.
   callTransform(new InsertDynamicsGradient(), msm, mpm);
 
   const ornaments = getInstructions(mpm, 'ornament', 'global');
@@ -139,8 +129,6 @@ test('a single explicit gradient is fitted to the chord on its date', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
-  // The chord is looked up in the map `transform` builds once, rather than by regrouping the
-  // whole score inside `applyGradient`. See issue #49.
   callTransform(
     new InsertDynamicsGradient({
       scope: 'global',
@@ -180,7 +168,7 @@ describe('what MPM cannot hold is refused', () => {
   const single = (gradient: { from: number; to: number }) =>
     new InsertDynamicsGradient({ scope: 'global', date: 0, gradient, sortVelocities: false });
 
-  // The onsets, in seconds, that the desk's line handle used to send as a ramp: issue #29.
+  // Onsets in seconds, mistaken for a ramp
   test('a ramp beyond the -1…1 a <dynamicsGradient> allows', () => {
     expect(() =>
       callTransform(single({ from: 28.62, to: 28.75 }), msmFixture(), createMpm()),
@@ -238,13 +226,8 @@ describe('gradientThrough', () => {
 });
 
 /**
- * What espressivo makes of the document: the two velocities the ramp was measured between come
- * back exactly, whichever standard was chosen for the chord, with the note between them on the
- * straight line a `<dynamicsGradient>` draws. The recording is left flattened at that standard,
- * which is what a dynamics instruction then has to say.
- *
- * `StylizeOrnamentation` has to run: the ramp sits in the ornament's provisional def, which no
- * style switch reaches until that call defines the ornament for good.
+ * What espressivo makes of the document: the ramp's two recorded velocities come back exactly,
+ * the note between on the gradient's straight line. `StylizeOrnamentation` must run first.
  */
 describe('the performed ramp meets the recorded ends', () => {
   const stylize = () =>

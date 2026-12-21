@@ -1,11 +1,3 @@
-/**
- * What the app bar's second row assumes about the nodes desks portal into it.
- *
- * `ToolGroup` draws its separator as a left border on itself, skipped when it is the first
- * child. That is only correct if the groups really are direct, ordered siblings in the target's
- * DOM — which is a claim about `createPortal`, not about React's tree, and therefore worth
- * asserting rather than reasoning about.
- */
 import { describe, it, expect } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { act, useState, type ReactNode } from 'react';
@@ -48,11 +40,7 @@ describe('DeskToolbar', () => {
         const target = document.createElement('div');
         document.body.appendChild(target);
 
-        // The accentuation and dynamics desks both do exactly this: a group whose controls are
-        // all behind one condition. The question the border rule rests on is not whether the
-        // group disappears — `ToolGroup` settles that — but whether React puts it *back* before
-        // its sibling rather than after it. Among children that all arrived through a portal
-        // there is no tracked sibling to insert before, so this is not obvious.
+        // A group whose controls all sit behind one condition.
         let show: (value: boolean) => void = () => {};
 
         const Desk = () => {

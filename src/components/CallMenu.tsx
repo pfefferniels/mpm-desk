@@ -27,7 +27,7 @@ interface CallMenuValue {
     forCall: (callId: string | undefined, extra?: readonly CallMenuItem[]) => Opener;
 }
 
-/** Outside the editor's tree, as in a test that mounts a desk alone: the browser's own menu. */
+/** Outside a provider: no menu, so the browser's own opens. */
 const NONE: CallMenuValue = { forElement: () => () => undefined, forCall: () => () => undefined };
 
 const CallMenuContext = createContext<CallMenuValue>(NONE);
@@ -48,13 +48,9 @@ interface Opened {
 }
 
 /**
- * What can be done with a call, under the right mouse button wherever a desk draws one.
- *
- * A right-click selects the call, as a click does, and opens the menu at the pointer: Delete in
- * the editor, Show in markup, and in the viewer Copy link, the address a selected call gives the
- * viewer's URL (`ViewerAddress`). A desk can put entries of its own above them.
- *
- * Where nothing answers for what was right-clicked, the browser's own menu opens as ever.
+ * A call's context menu wherever a desk draws one. A right-click selects the call and opens the
+ * menu at the pointer: the desk's own entries, then Delete in the editor, Show in markup, and Copy
+ * link in the viewer. Where no call answers, the browser's own menu opens.
  */
 export const CallMenuProvider = ({ children, showInMarkup }: CallMenuProviderProps) => {
     const editable = useEditable();
@@ -121,8 +117,6 @@ export const CallMenuProvider = ({ children, showInMarkup }: CallMenuProviderPro
                 onClose={close}
                 anchorReference='anchorPosition'
                 anchorPosition={opened ? { top: opened.y, left: opened.x } : undefined}
-                // A second right-click, on the backdrop, closes this one rather than opening the
-                // browser's over it.
                 onContextMenu={(event) => {
                     event.preventDefault();
                     close();

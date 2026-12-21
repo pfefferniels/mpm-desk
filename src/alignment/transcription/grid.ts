@@ -1,9 +1,6 @@
 /**
- * The metrical grid a played note is put onto, and how likely each place on it is.
- *
- * Positions are counted in twenty-fourths of a quarter note from the barline, which is the
- * coarsest unit that holds a thirty-second note (three of them) and a triplet sixteenth (four)
- * as whole numbers. Nothing finer is offered: below that a note is not measured, it is a grace.
+ * The metrical grid a played note is put onto, and how likely each place on it is. Anything
+ * finer than the grid is a grace note.
  */
 
 import { beatLength, isCompound, type MeasureModel, type Meter } from "./scoreModel";
@@ -12,13 +9,9 @@ import { beatLength, isCompound, type MeasureModel, type Meter } from "./scoreMo
 export const UNITS = 24;
 
 /**
- * How deep in the beat a position lies: the number of equal parts the beat has to be cut into
- * before one of the cuts falls on it.
- *
- * 1 is the beat itself. In a simple metre 2, 4 and 8 are the binary divisions and 3, 6 and 12
- * the triplet ones; in a compound metre the beat is cut in three first, so 3, 6 and 12 are the
- * ordinary eighths, sixteenths and thirty-seconds and nothing else is offered. 0 is a position
- * off the grid altogether, which only a note the score already writes can stand on.
+ * How deep in the beat a position lies: the fewest equal parts the beat must be cut into for a
+ * cut to fall on it. 1 is the beat; a compound metre cuts in three first; 0 is off the grid,
+ * where only a note the score writes can stand.
  */
 export type Level = 0 | 1 | 2 | 3 | 4 | 6 | 8 | 12 | 16 | 24 | 48;
 
@@ -36,7 +29,7 @@ export function levelOf(fromBarline: number, meter: Meter): Level {
     return 0;
 }
 
-/** How many positions in one beat lie at exactly this level, which a level's mass is shared among. */
+/** How many positions in one beat lie at exactly this level, sharing the level's mass. */
 export function placesAt(level: Level, meter: Meter): number {
     if (level === 0) return 1;
     const chain = isCompound(meter) ? COMPOUND_LEVELS : SIMPLE_LEVELS;
@@ -56,12 +49,8 @@ export function placesAt(level: Level, meter: Meter): number {
     return Math.max(1, covered);
 }
 
-/**
- * How often a written onset lies at each level, over the Chopin first editions of the corpus.
- *
- * Measured by `scripts/transcription/levels.ts`, and only the starting point: around any one
- * note the score's own neighbouring bars say far more, and {@link levelPrior} lets them.
- */
+/** How often a written onset lies at each level in the corpus's Chopin first editions. */
+// [knowledge] Measured by `scripts/transcription/levels.ts`.
 const GENERIC_SIMPLE: Partial<Record<Level, number>> = {
     1: 0.37,
     2: 0.26,
@@ -88,11 +77,8 @@ const GENERIC_WEIGHT = 6;
 const FLOOR = 0.002;
 
 /**
- * P(level) around one place in the score: what the neighbouring bars do, smoothed towards what
- * Chopin does in general.
- *
- * This is where knowing the score pays most. A blind transcriber has to guess whether a passage
- * moves in triplets; here the left hand has usually been playing them for eight bars.
+ * Returns P(level) near one place in the score: the neighbouring bars' `counts`, smoothed
+ * towards the corpus distribution.
  */
 export function levelPrior(
     counts: ReadonlyMap<Level, number>,

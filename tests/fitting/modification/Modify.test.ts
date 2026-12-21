@@ -4,18 +4,7 @@ import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fit
 import { Modify } from '../../../src/fitting/transformers/modification/Modify';
 import { only } from '../../support/at';
 
-/**
- * `Modify` corrects the recording — the one call in the chain whose subject is what the roll scan
- * read rather than what the performance did with it.
- *
- * Three of its four aspects had no way of being called until the corrections desk existed, so
- * this file is mostly about arms that have never run: an onset drags a note's release along with
- * it, a duration moves only the release, and a pedal is corrected in exactly the same two ways
- * despite having no symbolic date to be selected by.
- *
- * The velocity tests are the other kind: 33 saved calls of the reconstruction are velocity
- * corrections in the two selector shapes below, so those two are a compatibility check.
- */
+/** `Modify` corrects the recording: what the roll scan read, not what the performance did. */
 
 const note = (
     id: string,
@@ -55,9 +44,7 @@ const run = (transformer: Modify, msm: Alignment, mpm: Mpm = createMpm()) => {
 
 describe('velocity, the shape that is on disk', () => {
     test('a list of note ids raises every reading of each of them', () => {
-        // Two notes under one id is what an alignment looks like before a `MakeChoice` covering
-        // the passage has collapsed the readings — one per source. A correction is about the
-        // note, so it belongs on both; `getByID` would have found only the first.
+        // Two notes under one id, one per source, as before a `MakeChoice` collapses the readings
         const msm = new Alignment([
             note('a', { source: 'take1', velocity: 40 }),
             note('a', { source: 'take2', velocity: 50 }),
@@ -92,8 +79,7 @@ describe('velocity, the shape that is on disk', () => {
 
 describe('onset', () => {
     test('moving a note moves its release with it', () => {
-        // The end is absolute, not a length, so shifting only the start would lengthen the note
-        // instead of displacing it.
+        // The end is absolute, not a length
         const msm = new Alignment([note('a')]);
 
         run(new Modify({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }), msm);
@@ -110,14 +96,12 @@ describe('onset', () => {
 
         const corrected = only(msm.allNotes, 'note');
         expect(corrected['milliseconds.date']).toBe(0);
-        // 1000 long before the clamp, and 1000 long after it: the clamped delta is applied to
-        // both fields, not the delta that was asked for.
+        // 1000 long before the clamp and after it: the clamped delta moves both fields
         expect(corrected['milliseconds.date.end']).toBe(1000);
     });
 
     test('a score note the recording never played is left alone', () => {
-        // Its non-finite onset is what says it never sounded. Adding to it would write `NaN`
-        // over that and lose the distinction from a note sounding at zero.
+        // A non-finite onset says it never sounded, which `NaN` arithmetic would lose
         const msm = new Alignment([note('a', { 'milliseconds.date': NaN, 'milliseconds.date.end': NaN })]);
 
         run(new Modify({ scope: 'global', aspect: 'onset', change: 250, noteIDs: ['a'] }), msm);

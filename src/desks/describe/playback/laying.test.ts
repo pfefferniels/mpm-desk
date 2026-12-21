@@ -1,10 +1,4 @@
-/**
- * A rendering on the renderer's own clock, laid on the recording's: note by note as the roll was
- * laid, and as a whole where the first chord that is played stands.
- *
- * On the two bars of `fixture.ts`, and on the published transcription, where the roll is laid
- * tempo by tempo and is in places a sixth of a second from the renderer's clock.
- */
+// Laying a rendering onto the recording's clock, on `fixture.ts` and the published transcription.
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
     bringOut,
@@ -106,7 +100,6 @@ describe('a remark as it is played', () => {
     it('is the MPM as it stands where nothing is brought out', () => {
         const { moved, heard, from, until } = renderingOf(run.roll, place('quiet'), 0, null)!;
         expect(moved).toBeNull();
-        // The one note it names, without the other hand or its neighbours.
         expect(heard.notes).toEqual([{ id: 'r2', pitch: 62, onsetMs: 1000, offsetMs: 1450, velocity: 60 }]);
         expect(heard.pedals).toEqual([{ type: 'sustain', onsetMs: 0, durationMs: 1900 }]);
         expect({ from, until }).toEqual({ from: 960, until: 2000 });
@@ -142,7 +135,7 @@ describe('a remark of the published transcription, laid on its roll', () => {
 
     /** Nothing described but the two bars: their tempo and their loudness. */
     let described: DescriptionRun;
-    /** The published reconstruction, a tempo to the beat and more, and the two bars' loudness said again. */
+    /** The published reconstruction, a tempo per beat and more, with the two bars' loudness. */
     let reconstructed: DescriptionRun;
 
     beforeAll(() => {
@@ -174,8 +167,7 @@ describe('a remark of the published transcription, laid on its roll', () => {
         });
 
     it('puts every note where the roll has it while nothing is exaggerated or held back, however the roll was laid', () => {
-        // The reconstruction's tempos do not all end on the chord the next begins on: the roll is
-        // laid anew at each, and is a sixth of a second from the renderer's own clock in places.
+        // Laid anew at each reconstruction tempo, the roll is up to 1/6 s off the renderer.
         const plain = new Map(
             bringOut(reconstructed, [], 1, 1).notes.map((note) => [note.id, note.ms]),
         );
@@ -220,7 +212,6 @@ describe('a remark of the published transcription, laid on its roll', () => {
         expect(rendering.from).toBeCloseTo(Math.min(...still.map((note) => note.mpm.ms)) - 40, 6);
         expect(Math.max(...apart(described, rendering))).toBeGreaterThan(200);
 
-        // What the piano is handed is what the roll shows.
         const onsets = rendering.heard.notes.map((key) => key.onsetMs);
         for (const key of rendering.heard.notes) {
             const at = moved.get(key.id)!;

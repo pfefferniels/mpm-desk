@@ -1,8 +1,4 @@
-/**
- * The published reconstruction as the describe desk draws it: every note and grace note written
- * as the score spells it, against the key signature the score has, and the accidentals that are
- * drawn the score's own. What the roll would draw wrong here, a reader of Träumerei would see.
- */
+// The published reconstruction spelled as its score: notes, grace notes, key and accidentals.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describe as runDescription, type DescriptionRun } from '../../../fitting/description/index';
 import { loadPublished, type Published } from '../../../../tests/fitting/description/published';

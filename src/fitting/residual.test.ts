@@ -7,16 +7,6 @@ import { InsertMetricalAccentuation } from './transformers/accentuation/InsertMe
 import { InsertDynamics } from './transformers/dynamics/InsertDynamics';
 import { PULSES_PER_QUARTER } from './ppq';
 
-/**
- * The residual is cached twice over — once on the whole probe document, once on just the tempo
- * and rubato maps the tick walk reads — and both caches are module state that a fold writes
- * through. What follows is the part that has to be true for that to be an optimisation rather
- * than a bug: the caches must answer differently when the answer is different.
- *
- * The gate (`scripts/recordArtefacts.test.ts`) proves the caches change no output over the real
- * reconstruction, byte for byte. These prove *why*, on cases small enough to reason about.
- */
-
 const BEAT = PULSES_PER_QUARTER;
 
 /** Sixteen notes at a steady 500 ms apart, swelling, so both halves of a residual have work. */
@@ -77,14 +67,11 @@ describe('deriveResidual caching', () => {
         const at60 = deriveResidual(msm, mpm, { without: ['rubato'] });
 
         expect(at60).not.toBe(at120);
-        // The whole point: halving the tempo moves where a recorded onset lands on the grid.
         expect(at60.notes.map((n) => n.tickDate)).not.toEqual(ticksAt120);
     });
 
     it('reuses the tick walk when only a header def changed, and still re-renders', () => {
-        // This is the 76-hit case from the real run. `InsertMetricalAccentuation` writes an
-        // `<accentuationPatternDef>` into the header, which `withoutMaps` does not remove — so the
-        // probe text differs on every call while the tempo and rubato maps have not moved.
+        // `InsertMetricalAccentuation` writes a header def: the probe changes, tempo maps do not.
         const msm = buildAlignment();
         const mpm = createMpm();
         new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(
@@ -113,19 +100,14 @@ describe('deriveResidual caching', () => {
 
         deriveResidual(msm, mpm, { without: ['accentuationPattern'] });
 
-        // A def landed in the header, so the probe changed and the residual was re-derived …
         expect(residualStats.hits).toBe(0);
-        // … but the tempo and rubato maps did not, so the tick walk was not repeated. More than
-        // one hit, because `InsertMetricalAccentuation` derives a residual of its own as it runs
-        // — which is the very ask this cache exists to make cheap.
+        // More than one hit: `InsertMetricalAccentuation` derives a residual of its own as it runs.
         expect(residualStats.tickHits).toBeGreaterThan(tickHitsBefore);
         expect(residualStats.ticksMs).toBeGreaterThanOrEqual(ticksBefore);
         expect(getInstructions(mpm, 'accentuationPattern').length).toBeGreaterThan(0);
     });
 
     it('does not answer one alignment from another alignment’s cache', () => {
-        // Identity, not equality: `MakeChoice` and `Modify` write through the alignment, so two
-        // alignments can hold the same MPM and owe different residuals.
         const mpm = createMpm();
         const a = buildAlignment();
         new InsertTempo({ scope: 'global', from: 0, to: 16 * BEAT, bpm: 120, beatLength: 0.25 }).run(

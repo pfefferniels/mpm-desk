@@ -1,6 +1,4 @@
-/**
- * Which notes are played for a remark or a call: the ones it is about, and nothing around them.
- */
+/** The notes played for a remark or a call: the ones it is about, and nothing around them. */
 import type { RemarkReport, Roll, RollNote, Sounded, StepReport } from '../../../fitting/description/client';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import type { PlayableNote } from '../../../performance/buildMidiFile';
@@ -19,12 +17,7 @@ export interface Wrote {
     elements: string[];
 }
 
-/**
- * What a remark wrote: its steps, and the calls made by hand it points to, which it speaks of as
- * its steps would.
- *
- * @param pointed what each of those calls wrote (`DescriptionRun.wrote`).
- */
+/** What a remark wrote: its steps, and what the hand-made calls it points to wrote (`pointed`). */
 export const wroteOf = (
     { steps }: Pick<RemarkReport, 'steps'>,
     pointed: readonly Pick<StepReport, 'elements'>[] = [],
@@ -32,9 +25,7 @@ export const wroteOf = (
 
 /**
  * The notes of a remark on a passage or on single notes: the ones it names, or every one that
- * begins in its passage. Nothing before or after them is played with them.
- *
- * @returns null where the remark's place holds no note.
+ * begins in its passage; null where its place holds no note.
  */
 export const playedFor = (roll: Roll, place: DescribedPlace): RollNote[] | null => {
     const named = place.kind === 'notes' || place.kind === 'box' ? new Set(place.notes) : null;
@@ -44,10 +35,7 @@ export const playedFor = (roll: Roll, place: DescribedPlace): RollNote[] | null 
     return notes.length ? notes : null;
 };
 
-/**
- * The notes to play for a remark on the whole piece: every one the MPM has from `line` on, in ms
- * of the recording.
- */
+/** The notes to play for a whole-piece remark: every one the MPM has from `line` ms on. */
 export const playedFrom = (roll: Roll, line: number): RollNote[] | null => {
     const notes = roll.notes.filter((note) => note.mpm.ms >= line);
     return notes.length ? notes : null;
@@ -57,7 +45,7 @@ export const playedFrom = (roll: Roll, line: number): RollNote[] | null => {
 export const soundsOf = (notes: readonly RollNote[], soundOf: (note: RollNote) => Sounded): PlayableNote[] =>
     notes.map((note) => keyOf(note.id, note.pitch, soundOf(note)));
 
-/** When to begin and end playing some sounds: a moment before the first, and the last chord given time to be heard. */
+/** When to start and stop playing sounds: a moment before the first, giving the last chord time. */
 export const timesOf = (sounds: readonly Sounded[]): { from: number; until: number } => {
     const onsets = sounds.map((sound) => sound.ms);
     return {

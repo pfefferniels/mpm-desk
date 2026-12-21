@@ -42,8 +42,6 @@ const withTempo = () => {
 };
 
 describe('deriveResidual, tick domain', () => {
-  // deriveResidual adds the render on top of the tick walk; the tick figures themselves must
-  // pass through untouched.
   test('hands back exactly what the tick walk computed', () => {
     const mpm = withTempo();
 
@@ -75,8 +73,7 @@ describe('deriveResidual, tick domain', () => {
 });
 
 describe('deriveResidual, velocity', () => {
-  // meico sounds a note at 100 when no dynamics instruction covers it, so with an MPM that
-  // says nothing about dynamics the residual is the whole recorded deviation from 100.
+  // meico sounds a note at 100 where no dynamics instruction covers it
   test('measures against 100 when the MPM says nothing about dynamics', () => {
     const derived = deriveResidual(fixture(), withTempo());
     expect(derived.notes.map((n) => n.velocity)).toEqual([0, 0, -20]);
@@ -90,8 +87,6 @@ describe('deriveResidual, velocity', () => {
     expect(derived.notes.map((n) => n.velocity)).toEqual([20, 20, 0]);
   });
 
-  // `withoutMaps` is what replaces each transformer subtracting its own share: hold your own
-  // dimension out and what comes back is what the rest of the MPM leaves for you.
   test('without holds a dimension out of the measurement', () => {
     const mpm = withTempo();
     insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 80 });
@@ -114,18 +109,8 @@ describe('deriveResidual lookups', () => {
 });
 
 /**
- * The arpeggio is the one thing the chain still takes out of the recording by hand, so it is the
- * one thing the probe must not put back.
- *
- * `InsertDynamicsGradient` flattens a rolled chord's recorded velocities onto the ramp's base
- * and writes the ramp into an `<ornament>`. Render that ornament against the flattened chord and
- * the subtraction returns the ramp inverted — three notes at three heights where the recording
- * has one velocity — which is what the accentuation desk drew and what
- * `InsertMetricalAccentuation` fitted a pattern to.
- *
- * The `<ornament>` these transformers write carries `@date`, `@name.ref` and `@scale` and
- * nothing else, so it renders down espressivo's v2 path and `expandOrnaments: false` never
- * reaches it. Only removing the map does.
+ * The arpeggio is the one thing the chain still takes out of the recording, so the probe must not
+ * put it back. Only removing the ornament map does that; `expandOrnaments: false` does not.
  */
 describe('deriveResidual, ornamentation', () => {
   const rolled = (position: number, pitch: number, onset: number, velocity: number): AlignedNote =>
@@ -178,8 +163,7 @@ describe('deriveResidual, ornamentation', () => {
     const msm = arpeggio();
     const mpm = fitArpeggio(msm);
 
-    // The premise of the test below. Were the transformer to stop rewriting the recording, the
-    // ornament would have a spread to explain again and holding it out would be wrong.
+    // The premise of the test below: the transformer rewrites the recording
     expect(getInstructions(mpm, 'ornament', 'global')).toHaveLength(1);
     expect(new Set(msm.allNotes.map((n) => n.velocity)).size).toBe(1);
   });

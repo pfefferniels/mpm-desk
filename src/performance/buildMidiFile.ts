@@ -1,16 +1,6 @@
 /**
- * A performance, rendered as MIDI so that it can be heard.
- *
- * A performance is a list of notes with a moment and a pitch, however it
- * arrived. This turns any such list into something the piano can play, and puts
- * each note's id into the stream as a text event so what is on screen can light
- * up as it sounds.
- *
- * The range is what makes it useful for checking by ear: a caller may ask for
- * any stretch and get it back rebased to zero. Notes struck inside the range
- * keep their own release even where it falls beyond, cutting one off at the
- * boundary being an artefact of the listening rather than something the
- * performer did.
+ * A performance, rendered as MIDI so that it can be heard, with each note's id as a text event
+ * for score following.
  */
 
 import type { MidiFile, AnyEvent } from "midifile-ts";
@@ -49,8 +39,8 @@ interface AbsoluteEvent {
  * The notes and pedal movements of a performance, as a MIDI file starting at
  * the beginning of the range asked for.
  *
- * A pedal already moving when the range begins is put where it stood at zero
- * rather than left out, or a passage played into the sustain would be heard dry.
+ * A note struck in the range keeps its release beyond it, and a pedal already down at the start
+ * starts there.
  */
 export function midiFileOf(
     notes: Iterable<PlayableNote>,
@@ -63,8 +53,7 @@ export function midiFileOf(
 
     const events: AbsoluteEvent[] = [];
 
-    // Tempo: 60 BPM = 1,000,000 µs/beat
-    // With ticksPerBeat=1000, 1 tick = 1 ms
+    // 60 BPM at 1000 ticks per beat: one tick per millisecond
     events.push({
         absTime: 0,
         event: {
@@ -78,7 +67,6 @@ export function midiFileOf(
     for (const note of notes) {
         if (note.onsetMs < from || note.onsetMs > to) continue;
 
-        // Text meta event carrying the note ID (for score following)
         events.push({
             absTime: at(note.onsetMs),
             event: {
@@ -141,7 +129,6 @@ export function midiFileOf(
         );
     }
 
-    // End of track
     const maxTime = events.reduce((max, e) => Math.max(max, e.absTime), 0);
     events.push({
         absTime: maxTime + 1,
@@ -152,10 +139,9 @@ export function midiFileOf(
         } as AnyEvent,
     });
 
-    // Sort by absolute time (stable sort preserves insertion order for ties)
+    // Stable, so simultaneous events keep their order
     events.sort((a, b) => a.absTime - b.absTime);
 
-    // Convert to delta times
     let prevTime = 0;
     for (const e of events) {
         e.event.deltaTime = e.absTime - prevTime;
@@ -172,13 +158,7 @@ export function midiFileOf(
     };
 }
 
-/**
- * A recording read out of an MEI, as MIDI.
- *
- * The pitch comes from the score rather than from the <when>, which records
- * only when a note sounded; the key of the span map is the note's own id, which
- * is what the rendered score can be found by.
- */
+/** A recording read out of an MEI, as MIDI, each note pitched from the score by its id. */
 export function buildMidiFile(
     recording: RecordingInfo,
     pitchMap: Map<string, number>,

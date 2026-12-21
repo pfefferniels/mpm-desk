@@ -1,17 +1,11 @@
-/**
- * One call per element, when the fit credits several.
- *
- * The outcomes below are the four shapes the shipped work file holds: a chain of dynamics
- * curves sharing their joints, a tempo curve redrawn over its own date, a default that writes
- * every grace figure at once, and a style pass that touches every ornament the calls before it
- * wrote.
- */
 import { describe, expect, it } from 'vitest';
 import { useState, type ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { CallSelectionProvider, useCallSelection } from './CallSelection';
 import type { CallOutcome } from '../fitting/fit';
 
+// The four shapes the shipped work file holds: a dynamics chain sharing joints, a tempo redrawn
+// over its date, a default writing every grace figure, and a style pass over all ornaments.
 const outcomes: CallOutcome[] = [
     { id: 'first curve', elements: ['dynamics_0', 'dynamics_1440'], range: { from: 0, to: 1440 }, evidence: ['n0', 'n720', 'n1440'] },
     { id: 'second curve', elements: ['dynamics_1440', 'dynamics_2880'], range: { from: 1440, to: 2880 }, evidence: ['n1440', 'n2160', 'n2880'] },
@@ -21,8 +15,7 @@ const outcomes: CallOutcome[] = [
     { id: 'spread 1440', elements: ['ornament_1440'], range: { from: 1440, to: null }, evidence: [] },
     // Names no place either: it writes every figure of its scope, wherever they are.
     { id: 'grace default', elements: ['grace_a', 'grace_b'], range: null, evidence: ['g1', 'p1'] },
-    // Leads with the first ornament, as a pass does, lists one no other call reports, and
-    // touches the figures the default wrote.
+    // Leads with the first ornament, as a pass does, and touches the figures the default wrote.
     { id: 'style pass', elements: ['ornament_720', 'ornament_1440', 'ornament_2160', 'grace_a', 'grace_b'], range: null, evidence: [] },
 ];
 
@@ -71,8 +64,7 @@ describe('which call an element answers to', () => {
         expect(result.current.callForElement('ornament_2160')).toBe('style pass');
     });
 
-    // Neither names a place. The default reported the figure first, so it wrote it, and the
-    // pass that reports it afterwards only gave it a definition.
+    // Neither names a place; the default reported the figure first.
     it('is the default that wrote it, not the pass that styled it afterwards', () => {
         const { result } = mount();
         expect(result.current.callForElement('grace_a')).toBe('grace default');

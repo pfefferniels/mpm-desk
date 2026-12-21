@@ -8,7 +8,7 @@ const box = (start: number, end: number): TempoSegment => ({
     silent: false,
 });
 
-/** The shape every work file written before the desk was scope-aware carries. */
+/** A bag in the undivided shape. */
 const undivided: TempoSecondaryData = {
     tempoCluster: [box(0, 720)],
     silentOnsets: [{ date: 720, onset: 1.5 }],

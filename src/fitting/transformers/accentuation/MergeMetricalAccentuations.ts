@@ -54,15 +54,12 @@ export class MergeMetricalAccentuations extends AbstractTransformer<MergeMetrica
 
     const mergedPattern = this.mergePatterns(toMerge, this.options.into);
 
-    // Remove first, then insert. The merged pattern is a fresh definition rather than one of
-    // the originals mutated in place, so the two steps do not interfere: removing the
-    // originals cannot take the merged one with it.
+    // [knowledge] Remove before inserting, so that an `into` equal to a merged name survives.
     toMerge.forEach((def) =>
       removeDefinition(mpm, 'accentuationPatternDef', def.name, this.options.scope),
     );
     insertDefinition(mpm, 'accentuationPatternDef', mergedPattern, this.options.scope);
 
-    // Repoint the instructions at the merged def.
     for (const instruction of getInstructions(mpm, 'accentuationPattern', this.options.scope)) {
       if (!this.options.names.includes(instruction.accentuationPatternDefName)) continue;
       updateInstruction(mpm, instruction, { accentuationPatternDefName: this.options.into });
@@ -71,11 +68,7 @@ export class MergeMetricalAccentuations extends AbstractTransformer<MergeMetrica
 
   /**
    * The running mean of the patterns' accentuations, beat by beat, as a new definition named
-   * `into`. Beats the first pattern does not have are not introduced: the prototype decides
-   * the beat structure, and the rest only move its values.
-   *
-   * The mean is taken over the accentuations as the renderer reads them, their transitions'
-   * defaults filled in, and the definition built once at the end.
+   * `into`. Only the first pattern's beats are kept; the others only move their values.
    */
   private mergePatterns(
     patterns: DefOf<'accentuationPatternDef'>[],

@@ -10,13 +10,7 @@ import { Modify } from '../../src/fitting/transformers/modification/Modify';
 import { MergeMetricalAccentuations } from '../../src/fitting/transformers/accentuation/MergeMetricalAccentuations';
 import type { AlignedGrace } from '../../src/fitting/alignment';
 
-/**
- * What a call was fitted to — `Transformer.evidence`, which a desk marks when the call is selected.
- *
- * The default is the call's scope over its range, both ends included. Each case below is a call
- * that reads something else, and says so: the frame that stops short of its end, the unit that
- * names its notes, the pattern sampled on its beats, the press.
- */
+/** `Transformer.evidence`: by default a call's scope over its range, both ends included. */
 
 const note = (id: string, date: number, part = 1, over: Partial<AlignedNote> = {}): AlignedNote => ({
     'xml:id': id,

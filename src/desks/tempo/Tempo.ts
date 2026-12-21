@@ -13,10 +13,9 @@ export type TempoSegment = {
     selected: boolean
     silent: boolean
     /**
-     * Formed by the metre rather than measured from the recording.
+     * Whether the metre formed this box rather than the recording.
      *
-     * Derived per render and stripped again on the way into the work file — a level of the metre
-     * is not a measurement, and a stored one would be read back as one.
+     * Never stored: a stored one would be read back as a measurement.
      */
     derived?: boolean
 }
@@ -34,8 +33,7 @@ export const extractOnsets = (msm: Alignment, part: Scope): Onset[] => {
     const chords = msm.in(part).chords()
     const onsets: Onset[] = []
     for (const [date, notes] of chords) {
-        // A chord the recording never sounded gets no onset tick: the alignment expresses
-        // that as a non-finite `milliseconds.date`, which is what `wasSounded` asks about.
+        // An unsounded chord has a non-finite `milliseconds.date` and gets no onset tick.
         const first = notes[0]
         if (first === undefined || !wasSounded(first)) continue
         onsets.push({ date })
@@ -59,9 +57,7 @@ export const extractTempoSegments = (msm: Alignment, part: Scope) => {
         if (current.done) {
             const longest = notes.sort((a, b) => b.duration - a.duration)[0]
 
-            // The recording states a release rather than a length, so the sounded extent is a
-            // subtraction, and `soundedSeconds` is the one place that makes it. A final chord
-            // with no extent gives no segment.
+            // A final chord with no sounded extent gives no segment.
             if (longest.duration === 0 || soundedSeconds(longest) === 0) {
                 break
             }
@@ -81,8 +77,7 @@ export const extractTempoSegments = (msm: Alignment, part: Scope) => {
         const [nextDate, nextNotes] = current.value
 
         const next = nextNotes[0]
-        // Same reading as `extractOnsets`: a chord the recording did not sound cannot bound a
-        // segment, and not having sounded is a non-finite `milliseconds.date`.
+        // A chord the recording did not sound cannot bound a segment.
         if (first === undefined || next === undefined || !wasSounded(first) || !wasSounded(next)) {
             continue
         }
@@ -104,12 +99,7 @@ export const extractTempoSegments = (msm: Alignment, part: Scope) => {
     return segments
 }
 
-/**
- * A wrapper around an array of `TempoSegment`s. Provides
- * useful methods for working with segments, such as
- * sorting by their lengthes, finding the first and the
- * last onset times etc.
- */
+/** A list of tempo segments, with queries and edits over it. */
 export class TempoCluster {
     segments: TempoSegment[] = []
 
@@ -135,8 +125,7 @@ export class TempoCluster {
             if (a.selected !== b.selected) {
                 return a.selected ? 1 : -1
             }
-            // Tallest boxes (highest BPM) rendered first (behind),
-            // shortest boxes last (in front) so they stay clickable
+            // Tallest first, so that shorter boxes are in front and stay clickable.
             return asBPM(b.date, tickToSeconds) - asBPM(a.date, tickToSeconds)
         })
     }
@@ -273,20 +262,17 @@ export function resolveOverlaps(existing: DrawnLine[], newLine: DrawnLine): Draw
         const oldStart = Math.min(old.from.seconds, old.to.seconds)
         const oldEnd = Math.max(old.from.seconds, old.to.seconds)
 
-        // No overlap — keep as-is
         if (oldEnd <= newStart || oldStart >= newEnd) {
             result.push(old)
             continue
         }
 
-        // Completely covered — remove
         if (oldStart >= newStart && oldEnd <= newEnd) {
             continue
         }
 
         const leftToRight = old.from.seconds <= old.to.seconds
 
-        // Old extends before new — keep the part before newStart
         if (oldStart < newStart) {
             const bpmAtTrim = interpolateBpm(old, newStart)
             const trimmed = leftToRight
@@ -295,7 +281,6 @@ export function resolveOverlaps(existing: DrawnLine[], newLine: DrawnLine): Draw
             result.push({ ...trimmed, meanTempoAt: old.meanTempoAt, beatLength: old.beatLength })
         }
 
-        // Old extends after new — keep the part after newEnd
         if (oldEnd > newEnd) {
             const bpmAtTrim = interpolateBpm(old, newEnd)
             const trimmed = leftToRight

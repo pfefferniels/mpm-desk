@@ -1,21 +1,6 @@
-/**
- * Tick ⇄ millisecond conversion under a `<tempo>` instruction, at this application's resolution.
- *
- * **The arithmetic is espressivo's**, and it lives there: in its `src/mpm/timing.ts`, every
- * function that crosses between ticks and milliseconds takes the document's `@pulsesPerQuarter`
- * as an argument, the way `TempoMap.computeDiffTiming` does. What is here is that algebra bound
- * to {@link PULSES_PER_QUARTER} — 720 and only 720 is ever written, so every call site would
- * otherwise pass the same number — plus the two curve-fitting helpers the desks drive.
- *
- * espressivo's `src/mpm/timing.ts` header records why the delegation exists. A hand-copy of
- * `resolveTempo`, `tempoAt` or `computeDiffTiming`, Simpson's rule included down to the
- * sub-interval count, drifts from the renderer in four ways: `meanTempoAt` of exactly 1 reading
- * as ±Infinity, one above 1 overshooting both endpoints, a negative one giving `NaN`, and a
- * `|| 0.5` turning an explicit `meanTempoAt="0"` into a linear ramp. Do not introduce one.
- *
- * A malformed `@meanTempoAt` in a document read from text is held by espressivo's record as
- * malformed, and the instruction layer reads it as absent: a linear ramp.
- */
+/** Tick ⇄ millisecond conversion under a `<tempo>` instruction, at {@link PULSES_PER_QUARTER}. */
+// [knowledge] Delegate to espressivo's timing functions, never hand-copy them: a copy drifts from
+// the renderer on edge values of `meanTempoAt`.
 import { tempoAt, type Tempo as ResolvedTempo } from 'espressivo';
 import {
   computeElapsedMs as computeElapsedMsAt,
@@ -30,18 +15,11 @@ import {
 import type { Fields } from '../../instructions/index';
 import { beatLengthInTicks, PULSES_PER_QUARTER } from '../../ppq';
 
-/**
- * The two that answer without crossing between ticks and milliseconds — {@link resolveSpan}
- * reads attributes, {@link getTempoAt} evaluates a curve in bpm — so there is no resolution for
- * them to be bound to. Re-exported as they stand.
- */
+// Re-exported as they stand: neither depends on the resolution.
 export { getTempoAt, resolveSpan };
 export type { WithEndDate };
 
-/**
- * A `<tempo>` as this application reads it, `@xml:id` included, plus the date the next one takes
- * over: what espressivo's timing functions evaluate, and what the desks trace back to a call.
- */
+/** A `<tempo>`, `@xml:id` included, plus the date the next one takes over. */
 export type TempoWithEndDate = Fields<'tempo'> & WithEndDate;
 
 /** Elapsed milliseconds from the start of an already-resolved span to `date`, at 720 ppq. */
@@ -63,14 +41,11 @@ export const dateAtMilliseconds = (targetMilliseconds: number, tempo: ResolvedTe
   dateAtMillisecondsAtPpq(targetMilliseconds, tempo, PULSES_PER_QUARTER);
 
 /**
- * Fits the `meanTempoAt` parameter (0–1) for a power-function tempo
- * curve by minimising the squared error against a sampled trail of
- * (seconds, bpm) points drawn by the user.
+ * Fits the `meanTempoAt` parameter (0–1) for a power-function tempo curve by minimising the
+ * squared error against a sampled trail of (seconds, bpm) points drawn by the user.
  *
- * The curve is evaluated by {@link tempoAt} over a unit span, so the shape being fitted is
- * exactly the shape the renderer draws. `x` stays a fraction of *elapsed seconds* rather than of
- * ticks, which is the domain the trail is drawn in and is deliberate: the desk asks "what shape
- * did you draw", and turning that into a tick-domain instruction is the fitter's job downstream.
+ * The curve is the one the renderer draws ({@link tempoAt}), with `x` a fraction of elapsed
+ * seconds rather than of ticks.
  */
 export function fitMeanTempoAt(
   from: { seconds: number; bpm: number },
@@ -96,8 +71,6 @@ export function fitMeanTempoAt(
 
   for (let i = 2; i <= 98; i++) {
     const im = i / 100;
-    // A unit span, so `tempoAt`'s progress term is `x` itself and nothing is lost to the
-    // division. `beatLength` does not enter the tempo curve at all.
     const curve = resolveSpan({
       date: 0,
       endDate: 1,
@@ -121,18 +94,8 @@ export function fitMeanTempoAt(
 }
 
 /**
- * Computes elapsed milliseconds for a tempo segment of `segLengthBeats`
- * beats, transitioning from `startBpm` to `endBpm` with the given
- * `meanTempoAt` curve shape.
- *
- * Measured with the renderer's quadrature. A 200-step trapezoid rule of its own disagrees with
- * what the piece would actually sound like by **up to 31 ms (4.25%)** on short, steeply curved
- * segments — while {@link optimizeForElapsedTime}, its only caller of consequence, bisects
- * against it to a tolerance of 0.1 ms. Converging precisely on the wrong number is not an
- * improvement over converging loosely on the right one.
- *
- * `beatLength` cancels: elapsed time per beat is `60000 / T` whatever the beat is, so the span is
- * expressed in quarters here regardless of what the real instruction counts in.
+ * Computes elapsed milliseconds for a tempo segment of `segLengthBeats` beats, transitioning from
+ * `startBpm` to `endBpm` with the given `meanTempoAt` curve shape.
  */
 export function computeElapsedMs(
   startBpm: number,
@@ -140,15 +103,15 @@ export function computeElapsedMs(
   meanTempoAt: number,
   segLengthBeats: number,
 ): number {
+  // [knowledge] Keep the renderer's quadrature: `optimizeForElapsedTime` bisects against this to
+  // 0.1 ms, far finer than a local approximation's error.
   return computeElapsedMsAt(startBpm, endBpm, meanTempoAt, segLengthBeats, PULSES_PER_QUARTER);
 }
 
 /**
- * Adjusts `startBpm`, `endBpm`, and `meanTempoAt` so the segment
- * spanning `[startTick, endTick)` matches `targetMs` milliseconds.
- *
- * Phase 1 – bisect `meanTempoAt` (shape only, BPMs unchanged).
- * Phase 2 – scale BPMs uniformly if phase 1 cannot reach the target.
+ * Adjusts `startBpm`, `endBpm`, and `meanTempoAt` so the segment spanning `[startTick, endTick)`
+ * matches `targetMs` milliseconds, scaling the BPMs (`bpmScaled`) only when the curve shape
+ * alone cannot reach the target.
  */
 export function optimizeForElapsedTime(
   startBpm: number,

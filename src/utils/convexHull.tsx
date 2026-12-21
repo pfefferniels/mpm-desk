@@ -1,7 +1,6 @@
-// Convex Hull using the Monotone Chain algorithm
+/** The convex hull of `points`, by the monotone chain algorithm; O(n log n). */
 export const convexHull = (points: { x: number; y: number; }[]): { x: number; y: number; }[] => {
     if (points.length <= 1) return points.slice();
-    // sort points by x, then y
     const pts = points.slice().sort((a, b) => a.x === b.x ? a.y - b.y : a.x - b.x);
     const cross = (o: { x: number; y: number; }, a: { x: number; y: number; }, b: { x: number; y: number; }) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
     const lower: { x: number; y: number; }[] = [];

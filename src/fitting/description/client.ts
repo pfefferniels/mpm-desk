@@ -1,9 +1,5 @@
-/**
- * The describe desk's side of `description.worker.ts`.
- *
- * What the page imports of the description: this file holds the worker and the types of what it
- * answers, and loads none of the engine, so the fitted steps stay out of the page's registry.
- */
+/** The describe desk's side of `description.worker.ts`. */
+// [knowledge] Import none of the engine here, so the fitted steps stay out of the page's registry.
 import type { Call } from '../../model/Work';
 import type { AlignmentData } from '../fit.worker';
 import type { DescriptionReply, DescriptionRequest } from './description.worker';
@@ -23,23 +19,13 @@ export type {
 
 export interface DescriptionClient {
     /**
-     * Run a document: its calls, its remarks' steps, and what is assumed where nothing is
+     * Runs a document: its calls, its remarks' steps, and what is assumed where nothing is
      * described.
      *
-     * A run is not interrupted, and one overtaken by a newer request is wrong rather than late. So
-     * of the requests made while one runs only the newest is run after it, and every request still
-     * unanswered is answered with that newest run. A request with a `trial` is another matter: it
-     * is always run, and answered with its own.
-     *
-     * A remark on trial takes the place of the calls made by hand it stands over, and its report
-     * says which (`RemarkReport.displaced`, and per step `StepReport.displaces`); a remark the
-     * document holds stands behind them (`StepReport.gaveWayTo`, `StepReport.behind`). Where
-     * something is displaced, the reader is asked first. "Replace" is one `replaceCalls` from
-     * the trial's run: out go the displaced calls, every `Describe` call and every call one of
-     * them names; in go what is left of the displaced calls, then every remark of the run with
-     * its `concrete`, the `Describe` call naming their ids, a new remark dated after every
-     * other. "Keep" writes the remark alone, and the next plain run cuts it round what stands.
-     * The whole of it, with the reasons, is at the head of `run.ts`.
+     * Of the plain requests made while one runs, only the newest is run after it, and every request
+     * still unanswered is answered with that run. A request with a `trial` is always run, and
+     * answered with its own. What a run reports, and how a trial is written, is at the head of
+     * `run.ts`.
      *
      * @param alignment the alignment as loaded. Sent to the worker when it does not hold the
      * arrays of the one sent last.

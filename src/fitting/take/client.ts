@@ -1,8 +1,6 @@
 /**
- * The take desk's side of `take.worker.ts`.
- *
- * The worker is started by the first request and kept for as long as the page is open: it holds
- * VocalTractLab once loaded, and the inversions of the last takes.
+ * The take desk's side of `take.worker.ts`. The worker is started by the first request and kept
+ * for as long as the page is open.
  */
 import type { TakeRequest, TakeResponse } from './protocol';
 

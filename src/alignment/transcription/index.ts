@@ -1,22 +1,9 @@
 /**
- * Everything the performer did differently, written into the score in one pass.
- *
- * The alignment says which played notes have no written note, which written notes went
- * unplayed, and which were played at another pitch. This reads each of them rhythmically and by
- * pitch and writes the answer into the document as a performance reading, so that the score
- * the rest of the app works on is the score that was played. Nobody is asked first. What a
- * reader decides comes afterwards, and is a correction: this figure is grace notes, that one a
- * trill sign, this one should not be in the score at all.
- *
- * The reading of an added note is a small exercise in rhythm transcription, and `./quantise`
- * says how it is done and after whom. The rest is notation: which staff and which of its voices
- * (`./place`), what the pitch is called (`./spell`), and how the answer is written without
- * moving a single note that was already there (`./write`).
- *
- * The transcription is a function of the source score, the alignment and the reader's choices,
- * and of nothing else. So a change of mind is not a patch: the document is taken back to its
- * source and transcribed again.
+ * Everything the performer did differently, written into the score in one pass as performance
+ * readings; a reader's decision only corrects that reading.
  */
+// [knowledge] The transcription is a function of the source, the alignment and the reader's
+// choices only: a change of mind reverts to the source and transcribes again, never patches.
 
 import type { NoteSpan } from "../../performance/midiSpans";
 import type { Divergence } from "../divergences";
@@ -61,18 +48,12 @@ export type Notation =
     | "sign"
     /** As written: the played note counts for the written one */
     | "as-written"
-    /**
-     * Left as the source has it. Only for a written note that was not played: a note that
-     * *was* played is always in the score, as notes, as grace notes or as the sign for them.
-     */
+    /** Left as the source has it; only for a written note that was not played. */
     | "none";
 
-/**
- * What a reader has changed about one written-in note, by hand.
- *
- * Each is the thing itself and not a step from where the transcriber put it, so that it means
- * the same after the model has been improved and puts the note somewhere else of its own accord.
- */
+// [knowledge] Store each edit as the value itself, not a step from the transcriber's choice, so it
+// keeps its meaning when an improved model places the note elsewhere.
+/** What a reader has changed about one written-in note, by hand. */
 export interface NoteEdit {
     /** Where it is written: quarter notes from the start of the piece, one of its `places` */
     onset?: number;
@@ -80,11 +61,7 @@ export interface NoteEdit {
     staff?: string;
     /** How long it is written, in grid units, one of its `values` */
     units?: number;
-    /**
-     * The written note this played note is, by its id, where a reader said so: the two are one
-     * note, whatever the aligner made of them. At the written pitch it is that note and nothing
-     * differs; at another pitch it is written in that note's place.
-     */
+    /** The written note this played note is, by id; at another pitch it is written in its place. */
     is?: string;
 }
 
@@ -139,12 +116,9 @@ interface TranscribeInput {
     spans: readonly NoteSpan[];
     /** What the reader has asked for, by divergence id; anything absent is `auto` */
     choices?: ReadonlyMap<string, Notation>;
-    /** Which sign the reader picked, for a divergence written as one; absent, it is read off the figure */
+    /** The sign the reader picked for a divergence written as one; absent, read off the figure */
     signs?: ReadonlyMap<string, SignKind>;
-    /**
-     * Leave the notes that were not played standing. For drawing, not for the document: the
-     * page shows them in red, which it could not if they had been taken out.
-     */
+    /** Leave unplayed notes standing, for drawing them in red; never for the document. */
     omissionsStand?: boolean;
     /** What the reader has changed about single notes, by the id the note is written under */
     edits?: ReadonlyMap<string, NoteEdit>;
@@ -160,36 +134,21 @@ interface Transcribed {
     readings: string[];
 }
 
-/**
- * The id a played note is written under: when it was struck and at what pitch.
- *
- * The same name `divergences.ts` files a reader's decisions under, and for the same reason. It
- * names the material, so it is the same string however often the document is transcribed, and
- * it is an XML name, which the id a MIDI span carries is not.
- */
+/** The id a played note is written under: when it was struck and at what pitch, as an XML name. */
 export const writtenIdOf = (span: { onsetMs: number; pitch: number }): string =>
     `played-${String(Math.round(span.onsetMs))}ms-${String(span.pitch)}`;
 
-/**
- * How far from where a written note stands a played note of its pitch may fall and still be
- * that note, in quarter notes. Wide, because the pitch already says most of it: the question is
- * only whether this C is that C, and a pianist of 1905 is a third of a beat out without trying.
- */
+/** How far from a written note a played note of its pitch may fall and still be it, in quarters. */
 const SAME_NOTE_REACH = 0.35;
 
-/** How long before a note is due the note before it may be let go and still count as held into it. */
+/** How long before a note is due the one before may be let go and still count as held into it. */
 const HELD_MS = 120;
 
 /**
- * How long after a note is struck the key of the note before it may still be down, and the two
- * be one voice all the same: a legato. Longer than that and the first was being held while the
- * second was played, which is two voices.
- *
- * Measured by `scripts/transcription/legato.ts`. Of the notes of the corpus that another note
- * follows in their voice, half are let go before that note is struck and nine in ten within
- * this of it; of the notes another voice of their staff is struck against, half are still down
- * by then.
+ * How long after a note is struck the key of the note before it may still be down and the two
+ * still be one voice (legato); held longer, they are two voices.
  */
+// [knowledge] Measured by `scripts/transcription/legato.ts`.
 const LEGATO_MS = 120;
 
 /** Where the score ends, in quarter notes. */
@@ -201,12 +160,10 @@ const scoreEnd = (model: ScoreModel): number => {
 /** How many notes in a row have to go unplayed before it may be a cut rather than omissions. */
 const CUT_NOTES = 6;
 
-/** How little of its written time a passage may have been given and still count as played through. */
+/** How little of its written time a passage may get and still count as played through. */
 const CUT_SHARE = 0.35;
 
-/**
- * Transcribe every divergence of one recording into the score.
- */
+/** Transcribes every divergence of one recording into the score. */
 export function transcribe(input: TranscribeInput): Transcribed {
     const doc = new DOMParser().parseFromString(input.mei, "application/xml");
     revertWhens(doc, input.source);
@@ -228,8 +185,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
             const note = model.notes.get(id);
             return note && !note.event.grace ? [{ onset: note.event.onset, ms, pitch: note.pitch }] : [];
         }),
-        // To the ends of the score, so that a note struck before the first matched moment or
-        // after the last is read against something
         { from: model.measures[0]?.onset ?? 0, to: scoreEnd(model) },
     );
 
@@ -266,7 +221,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
     const firstMs = map.anchors[0]?.ms ?? 0;
     const lastMs = map.anchors[map.anchors.length - 1]?.ms ?? 0;
 
-    // Every tie, by the note it runs into
     const tieInto = new Map<string, Element>();
     const tiedOn = new Map<string, string>();
     for (const tie of doc.querySelectorAll("tie")) {
@@ -301,12 +255,8 @@ export function transcribe(input: TranscribeInput): Transcribed {
     const standIns: { span: NoteSpan; id: string }[] = [];
 
     /**
-     * The written note a played note is, where it is one.
-     *
-     * Two cases, and in both the score needs no new note. A written note of that pitch went
-     * unplayed at that very place: the two are one note the aligner did not pair. Or the score
-     * ties a note of that pitch over that place: the performer did not hold it but struck it
-     * again, and what changes in the score is the tie.
+     * The written note a played note is, where it is one: an unplayed written note of its pitch
+     * at that place, or a tied note the performer struck again (then the tie changes).
      */
     const writtenFor = (span: NoteSpan): { note: WrittenNote; tie?: Element } | undefined => {
         const at = onsetAt(map, Math.min(Math.max(span.onsetMs, firstMs), lastMs));
@@ -377,7 +327,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
             const span = spanById.get(id);
             if (!span) continue;
 
-            // A reader may have said which written note this is. Then it is that note
             const said = input.edits?.get(writtenIdOf(span))?.is;
             const named = said ? model.notes.get(said) : undefined;
             if (named && !named.event.grace && !taken.has(named.id)) {
@@ -387,9 +336,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
                 continue;
             }
 
-            // Before it is treated as a new note: it may be a note the score has. The written
-            // note itself, which the aligner did not pair; or the second note of a tie, which
-            // the score holds and the performer struck.
             const written = asked === "auto" ? writtenFor(span) : undefined;
             if (written) {
                 found.push({ span, divergence, ...written });
@@ -425,7 +371,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
         return info;
     };
 
-    // Per divergence, what each of its notes came to
     const fates = new Map<string, Fate[]>();
     const fate = (group: string, entry: Fate) => {
         const list = fates.get(group);
@@ -446,7 +391,7 @@ export function transcribe(input: TranscribeInput): Transcribed {
         where: string;
     }[] = [];
 
-    /** Grace moments waiting for the thing they lean on, with the written moment that would end the wait. */
+    /** Grace moments waiting for what they lean on, with the written moment that ends the wait. */
     let waiting: { moment: { span: NoteSpan; divergence: Extract<Divergence, { kind: "added" }>; confidence: number }[]; before: number }[] = [];
 
     /** Hand waiting grace notes to a written event. */
@@ -606,11 +551,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
 
     // ---- Which voice a note of its own is written in ----
 
-    // A note of its own was struck while its staff was in the middle of something, and is
-    // written into that: the voice that was silent there, or the note that was sounding, which
-    // then ends where the new one begins. One voice plays one thing after another, and a second
-    // voice for every added note would say the performer had played in two. Where they did,
-    // the first note still held down under the second, a second voice is what it gets.
     const hosted = new Map<ScoreEvent, typeof pending>();
     const voiceless: typeof pending = [];
     for (const entry of pending) {
@@ -671,9 +611,8 @@ export function transcribe(input: TranscribeInput): Transcribed {
             }
         }
 
-        // How long each is written: to the next note of its voice, which in a voice that was
-        // sounding is where that voice goes on. A voice that was silent goes on being silent,
-        // and there the note is as long as it is to the next thing in its hand
+        // How long each is written: to the next note of its voice, or in a voice that was silent,
+        // to the next thing in its hand
         const struck = silent ? struckOn(host.layer.staff) : [];
         const settle = (list: Moment[]): boolean => {
             const starts = list.map((moment) => moment.place.start);
@@ -681,7 +620,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
                 const until = struck.find((onset) => onset > moment.place.start + 1e-6);
                 const values = valuesInside(span, starts, index, measure, until);
                 if (values.length === 0) return false;
-                // And as long as a reader has said, where they have
                 const asked = moment.members
                     .map((member) => input.edits?.get(member.info.id)?.units)
                     .find((units) => units !== undefined);
@@ -749,7 +687,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
         }
     }
 
-    // And as long as a reader has said, where they have
     for (const [info, place] of places) {
         const measure = model.measures[info.measure];
         const values = valuesAt(place.start, measure);
@@ -844,9 +781,7 @@ export function transcribe(input: TranscribeInput): Transcribed {
 
     for (const divergence of input.divergences) {
         if (divergence.kind !== "missing") continue;
-        // What was not played is not in the score as it was played, as what was played is in
-        // it: an omission cannot be asked to stay, and a choice of that in an older work file
-        // reads as no choice
+        // An omission cannot be asked to stay; that choice in an older work file reads as none
         const offers: Notation[] = ["auto"];
 
         const notes = divergence.scoreIds.flatMap((id) => {
@@ -855,8 +790,6 @@ export function transcribe(input: TranscribeInput): Transcribed {
         });
         const bar = notes[0]?.event.layer.staff.measure.index;
 
-        // For the page and not for the document: a note that has been taken out cannot be
-        // seen to have been taken out, so the page is drawn with these still standing
         if (input.omissionsStand) {
             outcomes.set(divergence.id, { ...none("Left standing, to be seen.", offers), measure: bar });
             continue;
@@ -1061,12 +994,8 @@ export function transcribe(input: TranscribeInput): Transcribed {
 }
 
 /**
- * The score with every transcribed reading taken out again and the recording as the aligner left it.
- *
- * It reads a document in either of two states. One still in work carries a mark on every record
- * the transcriber repointed, and those are put back by the mark. One that was saved carries none:
- * `./strictRecordings` wrote its recordings as the as-played-by format has them, and what
- * the aligner had found is read back off the score instead ({@link restoreWhens}).
+ * The score with every transcribed reading taken out and the recording as the aligner left it,
+ * from a document still in work or one saved in the as-played-by format.
  */
 export function untranscribed(mei: string, source?: string): string {
     if (
@@ -1086,7 +1015,6 @@ export function untranscribed(mei: string, source?: string): string {
 /** What only a saved recording has: a sounded note typed as the match it is. */
 const SAVED = /type=["']match["']/;
 
-// ---------------------------------------------------------------------------------------------
 
 /** Readings that are not the performer changing the text, and so are not written unasked. */
 const NOT_THE_TEXT = new Set(["written-ornament", "repeat-pass"]);
@@ -1099,13 +1027,7 @@ const WHY_NOT: Record<string, string> = {
         "Played on a repeat the engraving shows once, so there is no bar in this score to write it into.",
 };
 
-/**
- * What an added figure may be written as.
- *
- * A sign only for a figure: something the model read as ornamenting a note, or several notes
- * around one. An octave struck with the bass decorates nothing, and offering to write it as a
- * trill would be offering nonsense with a button on it.
- */
+/** What an added figure may be written as: a sign only for an ornamental figure. */
 const offersFor = (divergence: Extract<Divergence, { kind: "added" }>): Notation[] => {
     if (divergence.reading === "written-ornament") return ["auto"];
     const figure =
@@ -1174,8 +1096,7 @@ function summarise(all: Fate[], offers: Notation[]): Outcome {
               ? `${placed.length === 1 ? "Written as a grace note" : `${String(placed.length)} grace notes`} before ${first}`
               : `${String(measured)} measured and ${String(graces)} as grace notes, from ${first}`;
 
-    // How sure, said only where it is worth a second look: most notes are where they
-    // obviously belong, and a percentage on every one of them would be noise
+        // Confidence only where a second look is worth it; on every note it would be noise
     const doubt =
         confidence >= 0.8
             ? ""
@@ -1245,12 +1166,7 @@ function around(model: ScoreModel, measure: MeasureModel, onset: number): Writte
     return found.sort((a, b) => a.away - b.away).map((entry) => entry.note);
 }
 
-/**
- * Whether a run of unplayed notes is a cut: bars the recording does not spend the time of.
- *
- * A performer who leaves a chord thin still plays through the bar, and the notes around it are
- * as far apart as ever. One who cuts sixteen bars arrives at the seventeenth at once.
- */
+/** Whether a run of unplayed notes is a cut: bars the recording does not spend the time of. */
 function isCut(notes: WrittenNote[], map: TimeMap): boolean {
     if (notes.length < CUT_NOTES) return false;
     const from = Math.min(...notes.map((note) => note.event.onset));
@@ -1353,32 +1269,17 @@ function revertWhens(doc: Document, source?: string): void {
 /** The id the transcriber gives a note it writes for a played one, and the pitch in it. */
 const PLAYED_ID = /^played-\d+ms-(\d+)$/;
 
+// [knowledge] Keep the first record as the match: the aligner's match stood there, and another
+// choice files the reader's decision about the figure under another name.
 /**
- * Put a recording that was saved in the as-played-by format back into the working form.
+ * Puts a recording saved in the as-played-by format back into the working form, reading what the
+ * aligner found off the score once {@link revertTranscription} has removed the readings. Only a
+ * saved recording, known by its typed matches, is touched.
  *
- * The format has no record of a played note without a written one, and none of a written note
- * that was not played: both are in the score by then, as readings. So what the aligner had found
- * is read back off the score, once {@link revertTranscription} has taken the readings out again.
- *
- *   A record pointing at a note the transcriber wrote was a played note with no written one. The
- *   note is gone with its reading, and its id says at what pitch it was played.
- *
- *   A record pointing at the note a tie runs into was one too: the score holds that note and
- *   the performer struck it.
- *
- *   Several records on one note are a figure on that note. One of them is the note itself, the
- *   first that sounded at the written pitch, and the others were played around it. The first in
- *   the document, because that is where the aligner's own match stands, and choosing another
- *   would file a reader's decision about the figure under another name.
- *
- *   A written note no record points at was not played.
- *
- * Two things do not come back, and neither changes what is transcribed. A played note the
- * transcriber recognised as a written one is that note's match, and no longer something to
- * decide. And a played note the score had no place for at all was not saved.
- *
- * Only a saved recording is touched. It is known by its matches, which the format types as such
- * and the working form does not.
+ * A record on a transcribed note, or on a note a tie runs into, becomes a played note with no
+ * written one. Of several records on one note, the first in the document at the written pitch
+ * stays the match. A written note no record points at was not played. A played note recognised
+ * as a written one, or with no place in the score, does not come back.
  */
 function restoreWhens(doc: Document, source?: string): void {
     let written: ScoreModel["notes"] | undefined;
@@ -1454,7 +1355,7 @@ function restoreWhens(doc: Document, source?: string): void {
 
         for (const note of doc.querySelectorAll("body note")) {
             const id = note.getAttribute("xml:id");
-            // The note a tie runs into is not struck, so nothing was left out where it has no record
+            // The note a tie runs into is not struck, so nothing without a record was left out
             if (!id || byNote.has(id) || tieEnds.has(id)) continue;
             const when = doc.createElementNS(MEI_NS, "when");
             when.setAttribute("data", `#${id}`);

@@ -1,6 +1,4 @@
-/**
- * For the tests: a request as the desk makes one, over the published transcription.
- */
+/** For the tests: a request as the desk makes one, over the published transcription. */
 import {
     bar,
     loadPublished,
@@ -24,9 +22,8 @@ export interface Fixture {
     /** The calls of the published reconstruction, every one made by hand. */
     published: readonly Call[];
     /**
-     * A request about `asked`, in a document that holds `others`, and `asked` itself where it
-     * has become steps before. The document holds the choice of take besides, or the calls
-     * handed in as `byHand`.
+     * A request about `asked`, in a document that holds `others` (and `asked` where it has steps)
+     * and the choice of take, or the calls handed in as `byHand`.
      */
     request: (
         asked: RemarkInWords,

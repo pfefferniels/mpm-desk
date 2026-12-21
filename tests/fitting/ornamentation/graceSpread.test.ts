@@ -115,10 +115,7 @@ const callTransform = (transformer: { name: string }, msm: Alignment, mpm: Mpm) 
   (transformer as unknown as Transformable).transform(msm, mpm);
 };
 
-/**
- * The figure written for a principal: its ornament, and the frame measured for it, which is
- * kept as the ornament's provisional def until the chain has stylized it.
- */
+/** The figure written for a principal: its ornament and the frame in its provisional def. */
 const figure = (mpm: Mpm, principal: string) => {
   const ornament = only(
     getInstructions(mpm, 'ornament', 'global').filter((o) => o.noteid === `#${principal}`),
@@ -156,12 +153,10 @@ describe('an untied group', () => {
       ['g1', 74],
       ['g2', 76],
     ]);
-    // In milliseconds, from the principal's date: the first grace 300 ms ahead, the principal on it.
+    // In ms from the principal's date: the first grace 300 ms ahead, the principal on it.
     expect(frame).toMatchObject({ start: -300, length: 300, domain: 'milliseconds', shift: 'monophonic' });
   });
 
-  // As an arpeggio's is: the frame is in a provisional def for the hinge to put into ticks and
-  // `StylizeOrnamentation` to fold into a shared one, and until then no style puts it in scope.
   test('leaves its frame in a def of its own, and sounds once the chain has stylized it', () => {
     const mpm = createMpm();
     callTransform(new InsertTemporalSpread({ scope: 'global', graces: 'all' }), msm(), mpm);
@@ -208,9 +203,7 @@ describe('an untied group', () => {
     expect(figure(mpm, 'p').frame).toMatchObject({ start: -240, length: 300 });
   });
 
-  // One transformer fits both, so the registry no longer orders a figure after the rolls: the
-  // calls say it of themselves. Made the other way round, the figure is still measured from the
-  // onset the roll leaves its principal on, and not from one the chain goes on to move.
+  // Made the other way round, the figure is still measured from the onset the roll leaves
   test('is spread after the rolls, whichever call was made first', () => {
     const rolled = alignment(
       [note('p', 720, 72, 2000), note('bass', 720, 48, 1880)],
@@ -263,8 +256,7 @@ describe('a group tied into its principal', () => {
     expect(getInstructions(mpm, 'ornament', 'global')).toEqual([]);
   });
 
-  // The renderer plays a figure in its principal's place, and a principal the rendered score
-  // does not hold is a figure it skips: no ornament is better than one nobody hears.
+  // The renderer plays a figure in its principal's place, and skips one whose principal is missing
   test('is skipped when the score it is rendered against will not hold its principal', () => {
     const mpm = createMpm();
     const unstruck = alignment(msm().allNotes, msm().graces);
@@ -347,9 +339,8 @@ describe('how loud a figure is', () => {
     expect(loudness(mpm, 'p')).toEqual({ scale: 0, from: undefined, to: undefined });
   });
 
-  // The roll struck the principal first and 30 under the bass, which the roll's own gradient
-  // says and the chord's velocities, flattened to 70, no longer do. The grace note inherits the
-  // 40 the roll leaves its principal at, and was played 20 under that.
+  // The roll left its principal at 40, 30 under the bass, which its gradient says and the chord's
+  // velocities, flattened to 70, do not. The grace note was played 20 under that.
   test('measures from what the roll leaves its principal at', () => {
     const msm = alignment(
       [loud(note('p', 720, 72, 1880), 40), loud(note('bass', 720, 48, 2000), 70)],
@@ -449,8 +440,7 @@ describe('the published transcription', () => {
     for (const id of tied) expect(score).toContain(`xml:id="${id}"`);
   });
 
-  // Rendered against the alignment's own score, as the app renders it, and not against the raw
-  // conversion, which holds every note of the MEI and so had the principals all along.
+  // Against the alignment's own score, as the app renders it, not the raw conversion
   test('plays bar 3’s B♭–F as the roll does: the F struck 108 ms after the B♭ and held', () => {
     const msm = asMSM(mei, movement.msm, movement.graces);
     callTransform(new MakeChoice({ prefer: '#take-c9050e75-97a8-4862-9533-0f4b1439802b' }), msm, createMpm());
@@ -471,10 +461,8 @@ describe('the published transcription', () => {
     expect((f?.milliseconds.date ?? 0) - (bb?.milliseconds.date ?? 0)).toBeCloseTo(108, 6);
   });
 
-  // The chain as published, tempo map and all, where the frame is in ticks. Bar 18 is the figure
-  // that kept grace notes in milliseconds for a while: its C leads the F of `ritard.`, the F is
-  // on a `<tempo>`, and the tempo before it does not land on the note that ends it. Measured
-  // back from the recorded boundary, as the hinge once did, the 632 ms came out as 838.
+  // The published chain, frames in ticks. Bar 18's C leads the F of `ritard.`, which is on a
+  // `<tempo>` that the tempo before it does not land on.
   test('plays bar 18’s C as far ahead of its F as the roll does, through the tempo map', () => {
     const work = parseWorkFile(readFileSync(publishedPath('work'), 'utf-8'));
     const result = runFit(work, asMSM(mei, movement.msm, movement.graces));

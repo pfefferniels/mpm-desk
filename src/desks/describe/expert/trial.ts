@@ -1,6 +1,4 @@
-/**
- * The expert's one tool: its steps tried on the roll, and what came of them.
- */
+/** The expert's one tool: its steps tried on the roll, and what came of them. */
 import type {
     DescriptionRun,
     RemarkReport,
@@ -20,7 +18,6 @@ export const TRIES = 3;
 const ELEMENTS = 8;
 const FITTED = 48;
 
-/** The tool as the API is told of it. */
 export const TRY_STEPS = {
     name: 'try_steps',
     description:
@@ -103,7 +100,7 @@ interface StepTried {
     fitted_shown?: string;
     fitted_to_notes?: number;
     withheld?: string;
-    /** The calls made by hand it would take the place of, a line to a transformer. */
+    /** The hand-made calls it would displace, one line per transformer. */
     replaces?: string[];
     /** Those it was cut round or left out for, which no trial replaces. */
     gave_way_to?: string[];
@@ -111,9 +108,7 @@ interface StepTried {
     behind?: string;
 }
 
-/** What a trial has to say of the calls made by hand that stand where the remark speaks. */
 interface MadeByHand {
-    /** What the remark would take the place of, by the id of the call. */
     displaced: ReadonlyMap<string, NonNullable<RemarkReport['displaced']>[number]>;
     /** Some of the calls made by hand, by transformer and with the ticks they speak of. */
     tell: (calls: readonly Call[]) => Told[];
@@ -167,15 +162,7 @@ const stepTried = (
     };
 };
 
-/**
- * What came of a trial: per step what it wrote or why it did not run, what made by hand the
- * remark would take the place of, and the four measures of the remark's passage and of the
- * piece, as the document stands and as the trial leaves them.
- *
- * @param tried the document run with `steps` in place of the remark's own. On trial a remark
- * takes the place of the calls made by hand it speaks over, so this is the document as it would
- * stand if the reader let it.
- */
+/** Reports the run `tried`: per step what it wrote or why not, and what it displaces. */
 export const reportOf = (
     { remark, run, piece, byHand = [] }: ExpertRequest,
     steps: readonly Step[],
@@ -203,17 +190,13 @@ export const reportOf = (
     };
 };
 
-/**
- * The tool for one remark. It counts its tries: what is asked beyond them is refused, so that a
- * remark is answered and not fitted to the last millisecond.
- */
+/** The tool for one remark; tries beyond `TRIES` are refused, so the remark gets answered. */
 export const trialOf = (request: ExpertRequest, onProgress?: (line: string) => void) => {
     let tries = 0;
     return async (input: unknown): Promise<Trial> => {
         const steps = stepsOf(input);
         if (!steps) {
-            // The form the API's guide gives for an input that could not be read, which the
-            // model takes as its cue to write it again.
+            // The API guide's form for an unreadable input: the model's cue to write it again.
             const content = JSON.stringify({ INVALID_JSON: JSON.stringify(input ?? null) });
             return { content, failed: true };
         }

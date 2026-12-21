@@ -19,29 +19,9 @@ import { truthMpm } from './truth';
 import { roundTrip, notesOf } from './harness';
 import { tierTwoCases } from './cases';
 
-/**
- * Tier 1 — the diagnostic tier.
- *
- * These compare **MPM parameters** against the truth's, which the round trip deliberately does
- * not: MPM to performance is many-to-one, so a chain is entitled to explain a performance
- * differently than the truth did. That freedom is exactly what makes a failing round trip hard
- * to read — it says the chain is wrong without saying where.
- *
- * So each case here is built to be *identifiable*: one aspect, exactly representable, and the
- * segmentation handed in, such that there is only one sensible answer and the fitter either
- * writes it or does not. When a tier-2 or tier-3 case fails, these are what say which fitter.
- */
+/** Tier 1: MPM parameters against the truth's, on identifiable cases, to name the wrong fitter. */
 
 const caseNamed = (name: string) => tierTwoCases.find((spec) => spec.name === name)!;
-
-/*
- * `the tempo fitter recovers its own curve` used to open this file — a constant tempo coming
- * back as one instruction at that bpm, and a ritardando coming back with both boundary tempos
- * to within a bpm. Both measured `ApproximateLogarithmicTempo`, which is not part of this
- * application: `InsertTempo` writes down the tempo it is given, so there is no curve to
- * recover and no fit to diagnose. The two cases they read (`tempo: constant` and
- * `tempo: ritardando 120 to 60`) went from `cases.ts` for the same reason.
- */
 
 describe('the dynamics fitter recovers its own curve', () => {
   test('a linear crescendo comes back with both boundary volumes', () => {
@@ -72,16 +52,8 @@ describe('the articulation fitter recovers its own ratios', () => {
   });
 
   /**
-   * The identity behind issue #23, isolated.
-   *
-   * `relativeVelocity` is a factor on what the dynamics curve prescribes, so its divisor has
-   * to be that prescribed value — the velocity a render of the rest of the MPM would sound —
-   * and not the performed velocity. With one articulation unit per note there is no averaging
-   * to blur the result, so the round trip is *exact*: the renderer computes `prescribed x
-   * (recorded/prescribed)` and lands back on `recorded`.
-   *
-   * Under the old divisor this same case errs by up to 43 velocity units, so a regression here
-   * is unmissable rather than a slightly worse mean.
+   * `relativeVelocity` is a factor on the velocity the dynamics curve prescribes, so with one unit
+   * per note the round trip is exact.
    */
   test('per-note articulation units reproduce the performed velocity exactly (#23)', () => {
     const score = buildScore({ beats: 8 });
@@ -115,9 +87,7 @@ describe('the articulation fitter recovers its own ratios', () => {
 
     const mpm = createMpm();
     const chain = [
-      // The truth above states 120 bpm flat, so stating it back is exactly what a tempo fit
-      // of it would land on. This test is about velocity, and needs a tempo map only so
-      // `TranslatePhysicalTimeToTicks` has one to convert the performed onsets against.
+      // The truth's flat 120 bpm, stated back so `TranslatePhysicalTimeToTicks` has a tempo map
       new InsertTempo({
         scope: 'global',
         from: 0,

@@ -48,15 +48,10 @@ describe('marking a candidate out', () => {
     });
 });
 
-/**
- * Issue #25. Both halves were the same fault: the shift branch tested `candidate` — the value
- * captured when the handler was made — instead of taking one decision over the candidate as it
- * stands.
- */
+/** Issue #25: one decision over the candidate as it stands. */
 describe('shift-clicking', () => {
     it('is not a click behind on a fresh selection', () => {
-        // The first click of a fresh selection must still mark: the branch above queues a
-        // candidate the branch below cannot see yet, so the shift is easily dropped here.
+        // The first click of a fresh selection must still mark.
         const candidate = afterClick(undefined, 720, true, mintName);
 
         expect(candidate.from).toBe(720);
@@ -64,7 +59,7 @@ describe('shift-clicking', () => {
     });
 
     it('reaches backwards without inverting the range', () => {
-        // `{ ...candidate, to: date }` left `from` at 2880 and `to` at 720.
+        // Reaching backwards must not invert the range.
         const reached = afterClick(closed(2880, 4320), 720, true, mintName);
 
         expect(reached).toMatchObject({ from: 720, to: 4320 });

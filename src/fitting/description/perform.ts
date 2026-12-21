@@ -1,6 +1,4 @@
-/**
- * The renderer's own performance of an MPM, as the roll and a bringing out read it.
- */
+/** The renderer's own performance of an MPM, as the roll and a bringing out read it. */
 import { performMsmToData } from 'espressivo';
 
 /** A note as it sounds: its onset and release in ms, and its velocity. */

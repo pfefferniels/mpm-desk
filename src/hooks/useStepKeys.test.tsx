@@ -1,6 +1,3 @@
-/**
- * `[` and `]` as a desk's Previous and Next, by the character typed.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { act } from 'react';

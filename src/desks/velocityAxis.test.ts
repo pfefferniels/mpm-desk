@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VELOCITY_TICK, velocityAxis } from './velocityAxis';
 
-/**
- * A velocity plot shows what it draws. The dynamics and corrections desks drew velocity 127 at
- * the head of a 320 pixel chart and 20 at its foot, and the notes of WM 225 that `Modify` took
- * below that, 59 dots of 430, were drawn off the chart.
- */
-
 const height = 320;
 
 /** WM 225, globally: recorded velocities from 35 to 62, corrected ones down to 8. */
@@ -29,7 +23,7 @@ describe('velocityAxis', () => {
         expect(axis.max).toBeGreaterThan(62);
         expect(axis.min % VELOCITY_TICK).toBe(0);
         expect(axis.max % VELOCITY_TICK).toBe(0);
-        // And no further than it has to: the head of the old chart was 65 steps of nothing.
+        // And no further than it has to
         expect(axis.max).toBeLessThanOrEqual(62 + 2 * VELOCITY_TICK);
     });
 

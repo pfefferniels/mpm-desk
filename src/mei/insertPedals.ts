@@ -35,7 +35,7 @@ export const insertPedals = (
             pairs
                 .forEach((pair, i) => {
                     const diff = Math.abs(pair[1].onsetMs - pedal.onsetMs)
-                    if (diff < bestStart /*&& pair[1].onsetMs > pedal.onsetMs*/) {
+                    if (diff < bestStart) {
                         bestStart = diff
                         bestStartIndex = i
                     }

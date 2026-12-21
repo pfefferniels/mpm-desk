@@ -1,24 +1,14 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-/**
- * Where a desk's own controls go.
- *
- * The node itself rather than a ref to it. Portalling into `appBarRef?.current ?? document.body`
- * reads a ref during render: on the commit where the app bar and the desk first render together
- * it is still null, so a desk's controls mount into the document body and move to the bar on some
- * later render. The bar's node arrives here through a callback ref held in state, so by the time
- * a desk reads it it is either the real bar or honestly nothing.
- */
+/** Where a desk's own controls go: the nodes themselves, null where there is no bar. */
 const DeskToolbarContext = createContext<{ row: HTMLElement | null; settings: HTMLElement | null }>({ row: null, settings: null });
 
 /**
- * Publishes the app bar as the target for `DeskToolbar`, and the place beside the desk's help for
- * `DeskSettings`.
+ * Publishes the app bar's row as the target for `DeskToolbar`, and the place beside the desk's
+ * help for `DeskSettings`, which falls back to the row.
  *
- * `target` is null wherever there is no bar to portal into — a desk mounted on its own, as in a
- * test — and a desk under a null target simply renders no toolbar. Without a `settings` place, a
- * desk's settings go to the toolbar row.
+ * Under a null `target`, as for a desk mounted alone in a test, desks render no toolbar.
  */
 export const DeskToolbarProvider = ({
     target,
@@ -39,12 +29,8 @@ export const DeskToolbarProvider = ({
  * </DeskToolbar>
  * ```
  *
- * The target is the app bar's second row, and it holds nothing but groups — see the note beside
- * `deskRow` in `App.tsx` for why anything else put there lands in the wrong place, and
- * `ToolGroup` for what its separator rule assumes about its siblings.
- *
- * Renders nothing at all where there is no bar, which is what the old `appBarRef && …` guard was
- * for. A desk no longer needs `appBarRef` in its props, nor to import `react-dom`.
+ * Its children should be `ToolGroup`s, whose rules assume group siblings. Renders nothing where
+ * there is no bar.
  */
 export const DeskToolbar = ({ children }: { children: ReactNode }) => {
     const { row } = useContext(DeskToolbarContext);

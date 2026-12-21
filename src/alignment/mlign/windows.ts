@@ -1,22 +1,11 @@
 /**
- * How a piece is cut up for the model, and the classical baseline that decides
- * where the cuts land.
- *
- * Mirrors `MLign/src/mlign/infer.py:accumulate_logits` (the whole-piece / windowed
- * choice) and `coarse_windows`, plus the `align_baseline` it leans on from
- * `MLign/src/mlign/baseline.py`.
- *
- * A piece short enough to fit `MAX_SINGLE_TOKENS` goes to the model whole. A
- * longer one is walked in overlapping windows of `WIN_SCORE` score notes at a
- * stride of half that, each paired with the stretch of the performance it
- * plausibly covers. The baseline finds that stretch: a cheap onset-cluster DTW
- * with pitch-set Jaccard costs gives a scatter of anchor pairs, and a window's
- * perf range is the span of the anchors inside it, widened by `MARGIN_SEC`.
- *
- * The baseline is only a router, so it need not be good. It does need to be
- * *identical*: one anchor moved by a note can shift a window boundary and change
- * what the model ever sees.
+ * How a piece is cut into model windows, and the classical baseline that places the cuts.
+ * Mirrors `MLign/src/mlign/infer.py` (`accumulate_logits`, `coarse_windows`) and
+ * `baseline.py:align_baseline`.
  */
+
+// [knowledge] The baseline must match the Python exactly: one anchor moved by a note can shift a
+// window boundary and change what the model sees.
 
 import { clusterPitchSets, clusterStarts, dtwPath, jaccardMatrix } from "./dtw";
 import {
@@ -32,19 +21,8 @@ import {
     type Window,
 } from "./types";
 
-/**
- * The constants the Python keeps as module-level globals.
- *
- * Options rather than hardcoded because the fixtures override them:
- * `schubert-d783-15-win128` is generated with `WIN_SCORE = 128` and
- * `MAX_SINGLE_TOKENS = 0`, so a 646-token piece yields five real windows in 1 MB
- * of fixture instead of the Berceuse's 25 MB. Its manifest records that under
- * `meta.overrides`, and reproducing the fixture means passing the same values or
- * comparing two different plans.
- *
- * Deliberately no stride knob: the Python derives it inside `coarse_windows` as
- * `WIN_SCORE // 2`, so it is not independently settable.
- */
+// [knowledge] No stride option: the Python derives the stride as `WIN_SCORE // 2`.
+/** Overrides of the Python's module-level window constants, as a manifest's `meta.overrides`. */
 export interface WindowOptions {
     /** Score notes per window. Default `WIN_SCORE`. */
     winScore?: number;
@@ -54,13 +32,8 @@ export interface WindowOptions {
     marginSec?: number;
 }
 
-/**
- * The windows the whole piece is run in.
- *
- * A piece of `maxSingleTokens` tokens or fewer is one window covering
- * everything — which is also what the golden manifests record for the pieces
- * that fit, so this is the function their `windows` array is the contract for.
- */
+// [knowledge] The golden manifests' `windows` arrays are the contract for this function.
+/** Returns the windows the piece is run in: one whole window if it fits `maxSingleTokens`. */
 export function planWindows(row: MlignRow, options: WindowOptions = {}): Window[] {
     const n = row.score.length;
     const m = row.perf.length;
@@ -69,32 +42,18 @@ export function planWindows(row: MlignRow, options: WindowOptions = {}): Window[
 }
 
 /**
- * Score windows and the perf range each is paired with.
+ * Returns the score windows and the perf range each is paired with. Windows step by half a
+ * window and stop at the first that reaches the end, so the last need not be stride-aligned.
+ * Throws a `RangeError` unless `winScore` is an integer of at least 2.
  *
- * The last window is not necessarily stride-aligned: the loop steps by half a
- * window but stops as soon as a window reaches the end of the score, so a piece
- * of 500 notes gives `[0, 384)` and `[192, 500)` and nothing after.
- *
- * **Coverage is asymmetric, and downstream code should not assume otherwise.**
- * Every score note lands in at least one window, since windows start at
- * multiples of the stride and span twice it, so their union is `[0, n)`. The
- * *performance* has no such guarantee: a window's perf range is the span of its
- * anchors widened by `marginSec`, so performed notes further out than that
- * margin are covered by no window. Verified against the reference Python: 60
- * unmatched notes before the first match leaves all 60 uncovered, and 60 after
- * the last leaves 34. Those reach the decode with `UNCOVERED_SIM` /
- * `UNCOVERED_NULL`.
+ * Every score note is covered, but performed notes further than `marginSec` outside a window's
+ * anchors are covered by none; they reach the decode with the uncovered sentinels.
  */
 export function coarseWindows(row: MlignRow, options: WindowOptions = {}): Window[] {
     const n = row.score.length;
     const m = row.perf.length;
-    // Rejected rather than repaired, as the Python rejects both:
-    // `range(0, n, 192.0)` raises TypeError and `range(0, n, 0)` ValueError.
-    // Neither has a sensible repair. A fractional size puts fractional indices
-    // into the emitted tuples, which everything downstream slices arrays with. A
-    // size below 2 gives stride 0 and a loop that never advances; flooring the
-    // stride to 1 would emit one window per note, which is a hang by another
-    // name.
+    // [knowledge] Reject rather than repair, as the Python does: a fractional size emits
+    // fractional indices, and a size below 2 never advances.
     const winScore = options.winScore ?? WIN_SCORE;
     if (!Number.isInteger(winScore) || winScore < 2) {
         throw new RangeError(
@@ -102,14 +61,8 @@ export function coarseWindows(row: MlignRow, options: WindowOptions = {}): Windo
                 " (the stride is winScore >> 1 and must not be zero)"
         );
     }
-    // `stride = WIN_SCORE // 2` in the Python — computed from the window size
-    // rather than configured beside it. `types.ts`'s `WIN_STRIDE` is this value
-    // for the default window size; a test pins the two together.
-    //
-    // `>> 1` rather than `/ 2` matches Python's flooring `//` exactly, including
-    // for negatives (an arithmetic shift right by one *is* floor-division by
-    // two). The two part company only above 2^31, where `>>` wraps through
-    // ToInt32, and for negative non-integers — both excluded by the check above.
+    // [knowledge] `>> 1` equals Python's flooring `//` for every size the check admits; a test
+    // pins `WIN_STRIDE` to this.
     const stride = winScore >> 1;
     const marginSec = options.marginSec ?? MARGIN_SEC;
 
@@ -129,8 +82,7 @@ export function coarseWindows(row: MlignRow, options: WindowOptions = {}): Windo
     const pairs = baselinePairs(sOnset, sPitch, pOnset, pPitch);
     if (pairs.length === 0) return [[0, n, 0, m]];
 
-    // With no anchors the perf range falls back to the WHOLE performance, not to
-    // whatever the neighbouring window used.
+    // Fewer than two anchors fall back to the whole performance, not a neighbour's range.
     const wholeLo = pOnset[0];
     const wholeHi = pOnset[m - 1];
 
@@ -160,10 +112,8 @@ export function coarseWindows(row: MlignRow, options: WindowOptions = {}): Windo
             tHi = hi + marginSec;
         }
 
-        // `np.searchsorted(a, v, "left")` against `"right"`: they differ exactly
-        // when `v` is present in `a`, and both sides of the range want the
-        // inclusive answer — the first note at or after `tLo`, and one past the
-        // last note at or before `tHi`.
+        // Inclusive at both ends: the first note at or after `tLo`, one past the last at or
+        // before `tHi`.
         let p0 = searchSortedLeft(pOnset, tLo);
         let p1 = searchSortedRight(pOnset, tHi);
         p0 = Math.max(0, p0);
@@ -176,18 +126,9 @@ export function coarseWindows(row: MlignRow, options: WindowOptions = {}): Windo
 }
 
 /**
- * The baseline aligner's matched pairs, flattened as `[s0, p0, s1, p1, …]` in
- * increasing score order.
- *
- * Onset clusters on both sides (score: notes sharing an onset; performance:
- * notes within `PERF_CLUSTER_EPS` of the one before), a DTW over the cluster
- * sequences with Jaccard-distance costs, then equal pitches paired inside each
- * matched cluster pair. `MLign/src/mlign/baseline.py:align_baseline` also emits
- * the leftovers as insertions and deletions, which the windowing never reads.
- *
- * Sorted by score index without sorting: the DTW path is strictly increasing in
- * both cluster indices, cluster index ranges are contiguous and increasing, and
- * each cluster is visited once.
+ * Returns the baseline aligner's matched pairs, flattened as `[s0, p0, s1, p1, ...]` in
+ * increasing score order: equal pitches paired inside the cluster pairs of an onset-cluster DTW
+ * with Jaccard-distance costs.
  */
 export function baselinePairs(
     sOnset: ArrayLike<number>,
@@ -198,10 +139,7 @@ export function baselinePairs(
     const n = sOnset.length;
     const m = pOnset.length;
 
-    // The score threshold is an exact-onset test wearing a tolerance's clothes:
-    // 1e-9 quarters is far below anything a score encodes, so a cluster is the
-    // set of notes written at the same moment. The perf one at 0.05 s is a real
-    // tolerance, grouping what a player struck as a chord.
+    // The score eps separates distinct onsets only; the perf eps groups a struck chord.
     const sStarts = clusterStarts(sOnset, SCORE_CLUSTER_EPS);
     const pStarts = clusterStarts(pOnset, PERF_CLUSTER_EPS);
     const ns = sStarts.length;
@@ -216,11 +154,8 @@ export function baselinePairs(
 
     const path = dtwPath(cost, ns, mp, DTW_GAP_BASELINE);
 
-    // `matched_s` / `matched_p` are shared across cluster pairs in the Python and
-    // are kept shared here. They cannot actually fire — the path visits each
-    // cluster once and clusters are disjoint — but the order of iteration is
-    // load-bearing either way, so the shape is left as it is rather than argued
-    // away.
+    // [knowledge] Keep these shared across cluster pairs, as in the Python, though they cannot
+    // fire: the iteration order must stay the Python's.
     const matchedS = new Uint8Array(n);
     const matchedP = new Uint8Array(m);
     const out: number[] = [];
@@ -233,9 +168,8 @@ export function baselinePairs(
         const pLo = pStarts[cj];
         const pHi = cj + 1 < mp ? pStarts[cj + 1] : m;
 
-        // Per-pitch queues in increasing perf index; the score note takes the
-        // front one (`cand.pop(0)`), so a repeated pitch inside a chord is paired
-        // in the order both tables list it.
+        // [knowledge] Take each pitch queue's front, as `cand.pop(0)` does, so a repeated pitch
+        // pairs in table order.
         const byPitch = new Map<number, number[]>();
         for (let j = pLo; j < pHi; j++) {
             if (matchedP[j]) continue;

@@ -5,10 +5,9 @@ import { createComparePlayer, type CompareControls, type CompareInput, type Comp
 export type ComparePlayback = CompareShown & CompareControls;
 
 /**
- * Hearing a passage in one version and another; see `player.ts`, which does the playing.
+ * Hearing a passage in one version and another; see `player.ts`.
  *
- * What is returned changes when what it shows does. Its functions are the same ones for as long as
- * the desk is mounted.
+ * The result changes when what it shows does; its functions are stable while the desk is mounted.
  */
 export const useComparePlayback = (input: CompareInput): ComparePlayback => {
     const piano = usePiano();

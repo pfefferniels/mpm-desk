@@ -15,34 +15,28 @@ interface RemarkCardProps {
     place: DescribedPlace;
     /** What it came to in the run on screen; null while there is none of it. */
     report: RemarkReport | null;
-    /** What is known of its way through the expert. */
     asked: Asked | null;
     bars: readonly { n: number; from: number; to: number }[];
     /** The calls made by hand in the document that was run, by their ids. */
     madeByHand: ReadonlyMap<string, Call>;
-    /** False in the viewer: it is read, and nothing of it is changed. */
     editable: boolean;
-    /** Whether there is a key to ask the expert with. */
     hasKey: boolean;
     /** The key field, shown where a remark waits for one. */
     keyField: ReactNode;
-    /** The words were changed. */
     onReword: (text: string) => void;
     onAsk: () => void;
     onStop: () => void;
     onDelete: () => void;
-    /** The reader's answer to what the expert asked. */
     onReply: (answer: string) => void;
-    /** The reader's word on what the answer would take the place of. */
+    /** The reader's choice on the hand-made calls the answer would displace. */
     onReplace: () => void;
     onKeep: () => void;
-    /** Go to a call: one the remark became, or one made by hand it met. Select it, on the desk that shows it. */
+    /** Selects a call (one the remark became, or a hand-made one) on the desk that shows it. */
     onOpenCall: (id: string) => void;
     /** How strongly what it wrote is brought out when it is played, from 1 (as written) to 1.9. */
     strength: number;
-    /** The strength moved: the notes go where the rendering now has them. */
+    /** The strength moved; the notes follow the new rendering. */
     onStrength: (strength: number) => void;
-    /** The strength let go of. */
     onStrengthSet: () => void;
 }
 
@@ -109,32 +103,7 @@ const Calls = ({
     </>
 );
 
-/**
- * A remark called up: its words, who turned them into steps and when, what each step became, and
- * whatever stands between it and being done.
- *
- * ## Where it meets what was made by hand
- *
- * An answer that would take the place of calls made on the other desks is not written until the
- * reader has said so. The card asks, in one sentence that names those calls as their own desks
- * do, and offers the two answers there are: replace them, or keep them and let the remark stand
- * behind them. It is the reader who is asked, not the expert, so there is no field to answer in.
- *
- * Afterwards each step says what became of it there: that it stands behind what was drawn by
- * hand, or was cut round it, with links to those calls.
- *
- * In the editor the words are a field: changing them is saying the remark anew, and it is asked
- * again. What a step became is a list of links to the calls it resolved to, which are plain calls
- * of the Desk: a link selects one on the desk that shows it, as a link to a call does anywhere.
- * The calls made by hand that a remark points to are links of the same kind, under its words.
- *
- * ## Brought out
- *
- * A remark that wrote something to the MPM has a slider for how strongly that is brought out
- * when it is played: it acts on nothing else, so it is here and nowhere else. One strength holds
- * for every remark, rested on or called up. It is offered in the viewer as well, since hearing a
- * remark changes nothing of it.
- */
+/** An open remark: its words, who answered it and when, and what each step became. */
 export const RemarkCard = ({
     remark,
     place,
@@ -162,7 +131,6 @@ export const RemarkCard = ({
     const [reply, setReply] = useState('');
 
     const turn = asked?.turn ?? null;
-    // What its answer would take the place of, where the reader is asked before it is written.
     const displaced = asked?.displacing ? displacedBy(asked.displacing.run, remark.id) : null;
     const awaited = turn !== null || ((asked?.answer ?? null) !== null && displaced === null);
     const question = asked?.question ?? null;
@@ -171,7 +139,6 @@ export const RemarkCard = ({
     const pointed = remark.pointsTo.flatMap((id) => madeByHand.get(id) ?? []);
     const untold =
         remark.steps.length === 0 && remark.model === null && !awaited && displaced === null && question === null && failure === null;
-    // What there is to bring out: the MPM elements its steps wrote.
     const audible = (report?.steps ?? []).some((step) => step.elements.length > 0);
     const doing =
         turn === 'waiting' ? 'Waiting…' : turn === 'asking' ? (asked?.progress ?? 'Reading…') : asked?.kept ? 'Writing…' : 'Trying it out…';
@@ -229,8 +196,7 @@ export const RemarkCard = ({
                 {caption.map((part) => (
                     <span key={part}>{part}</span>
                 ))}
-                {/* At work: the dot pulses as the remark does on the roll, and says what it is
-                    doing only to whoever asks for words. */}
+                {/* At work: a pulsing dot, whose label says what it is doing. */}
                 {awaited && (
                     <Box
                         component="span"

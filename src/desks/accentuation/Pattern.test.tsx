@@ -1,9 +1,6 @@
 /**
- * Where the desk draws a pattern's beats, against where espressivo sounds them.
- *
- * The renderer counts a pattern from the date of the time signature in force, in steps of the
- * pattern's own length — never from the instruction's `@date` (issue #47). The drawing used to
- * count from `@date`, which agrees only where the two grids coincide.
+ * Where the desk draws a pattern's beats, against where espressivo sounds them: from the date of
+ * the time signature in force, in steps of the pattern's length (issue #47).
  */
 import { describe, it, expect } from 'vitest';
 import { createRoot } from 'react-dom/client';
@@ -68,8 +65,7 @@ const drawnAt = async (date: number) => {
 
 describe('a pattern is drawn on the grid it is read on', () => {
     it('draws a cell on the grid where it has always drawn it', async () => {
-        // 720 is the downbeat the 4/4 takes effect on, so the pattern's own date is on the grid
-        // and the beats fall a quarter apart from there.
+        // 720 is the downbeat the 4/4 takes effect on.
         expect(await drawnAt(720)).toEqual([720, 1440, 2160, 2880]);
     });
 
@@ -78,9 +74,7 @@ describe('a pattern is drawn on the grid it is read on', () => {
     });
 
     it('draws a cell off the grid where it sounds, not where its box starts', async () => {
-        // Fitted at 2880 — a bar counted from tick 0, ignoring the anacrusis. The renderer counts
-        // from 720 in steps of 2880, so the first thing this pattern does at 2880 is sound beat 4
-        // of the cycle already running, and its own beat 1 does not come round until 3600.
+        // Counted from 720 in steps of 2880, the pattern at 2880 first sounds beat 4.
         expect(await drawnAt(2880)).toEqual([3600, 4320, 5040, 2880]);
     });
 });

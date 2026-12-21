@@ -2,13 +2,7 @@ import { beatLengthInTicks } from '../../fitting/ppq';
 import { clamp } from '../../fitting/utils';
 import type { DynamicsAnchor } from './anchors';
 
-/**
- * The note values a guide may be pinned to, as fractions of a whole note.
- *
- * A note value the user picks, rather than one read off the score's metre: where a guide belongs
- * is a reading of the passage, and a curve is often drawn against a subdivision the signature does
- * not name.
- */
+/** The note values a guide may be pinned to, as fractions of a whole note. */
 export const GUIDE_GRIDS = [0.5, 0.25, 0.125, 0.0625] as const;
 
 export type GuideGrid = (typeof GUIDE_GRIDS)[number];
@@ -21,11 +15,9 @@ export const gridTicks = (grid: GuideGrid): number => beatLengthInTicks(grid);
 export const gridLabel = (grid: GuideGrid): string => `1/${String(1 / grid)}`;
 
 /**
- * Where a click in the plot pencils a guide in, or nothing where none may go.
+ * Where a click in the plot pencils a guide in, or nothing off either end of the score.
  *
- * The date snaps to the nearest grid line counted from tick 0, which is where the score's own
- * dates are counted from, so an anacrusis needs no origin of its own. Off either end of the score
- * there is nothing for a curve to be fitted over, and a click there places nothing.
+ * The date snaps to the nearest grid line counted from tick 0.
  */
 export const snapGuide = (
     at: { date: number; velocity: number },

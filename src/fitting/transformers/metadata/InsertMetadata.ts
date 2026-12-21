@@ -24,10 +24,8 @@ export interface InsertMetadataOptions extends TransformationOptions {
 }
 
 /**
- * The `<metadata>` the options describe, or null where they describe nothing.
- *
- * In meico's order: each author followed by the comment of its index, and the related resources,
- * where there are any, after the first of those pairs.
+ * The `<metadata>` the options describe, or null where they describe nothing. Children follow
+ * meico's order: author and comment pairs by index, related resources after the first pair.
  */
 const metadataOf = ({
   authors = [],
@@ -65,9 +63,6 @@ const metadataOf = ({
 /**
  * Writes the document's `<metadata>`: who made this performance description, what they said
  * about it, and which files it relates to.
- *
- * The one transformer that touches nothing dated — it adds no instruction and reads no note, so
- * it can stand anywhere in a chain.
  */
 export class InsertMetadata extends AbstractTransformer<InsertMetadataOptions> {
   readonly name = 'InsertMetadata';
@@ -85,9 +80,7 @@ export class InsertMetadata extends AbstractTransformer<InsertMetadataOptions> {
     const metadata = metadataOf(this.options);
     if (metadata === null) return;
 
-    // Replaced, not added to: what the options say is the whole of the metadata, so a chain run
-    // twice over the same document lists every author once. A new `<metadata>` is written first
-    // in `<mpm>`, where MPM's content model, `metadata? performance+`, wants it.
+    // [knowledge] Replace rather than add to: a chain run twice must list each author once.
     mpm.record = unwrap(setMetadata(mpm.record, metadata));
   }
 }

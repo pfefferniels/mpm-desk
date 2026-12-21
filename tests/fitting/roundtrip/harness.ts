@@ -29,23 +29,14 @@ import { buildScore, COMMON_TIME, PPQ, type ScoreSpec } from './score';
 import { type Truth, truthMpm } from './truth';
 
 /**
- * The round trip.
+ * The round trip, compared in performance space because many MPMs render the same performance:
  *
  *     score + truth MPM  --espressivo-->  performance P
  *     score + P          --chain------->  fitted MPM
  *     score + fitted MPM --espressivo-->  performance P'
  *     assert P' ~ P
  *
- * The comparison is in **performance space**, not MPM space, because MPM to performance is
- * many-to-one: a velocity can come from `<dynamics>`, from an articulation's `relativeVelocity`
- * or from an accentuation, and timing from tempo or rubato. The chain is entitled to
- * explain the same performance differently than the truth did; what it is not entitled to do is
- * render differently. Every one of the four criticals in the 2026-08 audit is exactly that
- * shape — a well-formed MPM that renders wrong — which is why unit tests never saw them.
- *
- * `expectedParameters` on a case adds the MPM-space check on top, but only for cases built to
- * be identifiable: one aspect, exactly representable, boundaries handed in. Those are
- * diagnostic — they say *which* fitter is wrong instead of "the chain is off".
+ * `expectedParameters` on a case adds an MPM-space check for cases built to be identifiable.
  */
 
 export interface AspectError {
@@ -81,18 +72,11 @@ export interface Case {
   name: string;
   score: ScoreSpec;
   truth: Truth;
-  /**
-   * The bound each aspect's error must stay under. A bound looser than the aspect can be
-   * fitted to is a recorded gap, and `note` says which issue keeps it loose — tightening it
-   * is what "fixed" means for that issue.
-   */
+  /** The bound each aspect's error must stay under; `note` says what keeps a loose one loose. */
   bounds: Bounds;
   /**
-   * Structural checks this case currently violates, by check name.
-   *
-   * Asserted as an exact set, not a ceiling: a violation that appears fails, and so does one
-   * that has been fixed but left declared. A case may only carry this with a `note` naming the
-   * issue — it is a recorded gap, not a licence.
+   * Structural checks this case currently violates, by check name, asserted as an exact set. Only
+   * with a `note` naming the issue.
    */
   knownViolations?: string[];
   note?: string;
@@ -117,24 +101,14 @@ export interface RoundTripResult {
   refitPerformance: PerformanceData;
   errors: Errors;
   transformers: Transformer[];
-  /**
-   * How far the truth performance departs from rendering the score under an empty MPM.
-   *
-   * A round trip is trivially perfect when the truth does nothing: an inert truth MPM — a
-   * `@name.ref` that resolves to nothing, a transition with no successor, an attribute the
-   * renderer ignores — renders as the bare score, the chain fits the bare score, and the case
-   * passes while testing nothing. Every tier asserts this is non-zero, which is what stops a
-   * mis-authored fixture from reading as a success.
-   */
+  /** How far the truth performance departs from the score rendered under an empty MPM. */
   exercised: Errors;
 }
 
 export const roundTrip = (spec: Case): RoundTripResult => {
   const needsTicks = !!(spec.truth.articulation || spec.truth.rubato?.length);
   if (needsTicks && !spec.truth.tempo?.length) {
-    // `TranslatePhysicalTimeToTicks` reads the fitted tempo map to convert performed
-    // milliseconds into ticks. With no tempo in the truth there is no map to read and the
-    // case would measure that accident rather than what it means to.
+    // `TranslatePhysicalTimeToTicks` needs the fitted tempo map to convert milliseconds
     throw new Error(`case "${spec.name}": articulation and rubato need a tempo in the truth`);
   }
 
@@ -188,32 +162,13 @@ const withPerformance = (score: Alignment, performance: PerformanceData): Alignm
   return score;
 };
 
-/**
- * The transformer chain a case runs, derived from its truth — never hand-picked.
- *
- * Hand-tuning the chain per case is how a synthetic suite quietly starts measuring the person
- * who wrote it: given enough freedom to choose transformers and windows, almost any fit can be
- * made to look good. Deriving the chain mechanically from the same spec that produced the truth
- * removes that freedom, and `compareTransformers` — the registry's own order, not a hand-picked
- * one — decides what runs when.
- */
+/** The transformer chain a case runs, derived mechanically from its truth, never hand-picked. */
 const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   const transformers: Transformer[] = [];
   const end = msm.lastDate();
 
-  // Tempo is stated, not fitted. No fitter here discovers one: `InsertTempo` "writes down the
-  // one it is given".
-  //
-  // So the truth's tempo map is handed to the chain rather than recovered from the recording,
-  // and tempo is the substrate the other five aspects are measured over rather than an aspect
-  // under test. It cannot be dropped instead: `TranslatePhysicalTimeToTicks` reads the fitted
-  // tempo map to convert performed milliseconds into ticks, and with no tempo in the document
-  // every other fitter has nothing to convert against.
-  //
-  // Two consequences a reader has to know. The bounds in `cases.ts` were recorded against a
-  // chain that fitted its own tempo, so each is slack by however much that fit erred: they are
-  // ceilings that hold rather than measurements of this chain. And `cases.ts` carries no
-  // `tempo:` case, because stating a truth and rendering it back measures the writer.
+  // Tempo is stated, not fitted: the truth's map is the substrate the other aspects are
+  // measured over, and `TranslatePhysicalTimeToTicks` needs one.
   const tempo = spec.truth.tempo;
   if (tempo?.length) {
     tempo.forEach((span, index) =>
@@ -236,9 +191,7 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
   }
 
   for (const frame of spec.truth.rubato ?? []) {
-    // `InsertRubato` fits one frame per call and writes `loop="false"`, so a looping truth
-    // frame has to be met with one call per repetition. Deriving that from `loop` rather
-    // than writing the calls out by hand is what keeps the chain a function of the truth.
+    // `InsertRubato` fits one frame per call, so a looping frame gets one call per repetition
     const repetitions = frame.loop
       ? Math.max(1, Math.ceil((end - frame.date) / frame.frameLength))
       : 1;
@@ -252,12 +205,7 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
       );
     }
 
-    // A looping truth frame is one instruction; the fit is one per repetition. `CombineAdjacentRubatos`
-    // used to fold them back into a single `loop="true"` frame here, and it is not part of this
-    // application. The fold was an MPM-space tidying: each repetition's `<rubato>` covers its own
-    // stretch, so the unfolded document renders the same performance the folded one does, and this
-    // suite compares performances. What is lost is the assertion that the fit can *recognise* the
-    // repetition — which was never this suite's to make anyway, since it never read the frame count.
+    // One `<rubato>` per repetition renders the same performance as one looping frame
   }
 
   if (spec.truth.ornamentation) {
@@ -293,19 +241,8 @@ const chainFor = (spec: Case, msm: Alignment): Transformer[] => {
 };
 
 /**
- * The ornamentation chain: fit the two families, then cluster them into definitions.
- *
- * Only the families the truth actually uses are fitted, so a spread-only case does not have a
- * gradient fitter reading a chord it has nothing to say about. `StylizeOrnamentation` always
- * runs: `InsertDynamicsGradient` writes `name.ref="neutralArpeggio"` and parks the attributes
- * on the instruction, and it is the clustering step that turns those into the `<ornamentDef>`
- * the reference resolves to. Without it the map names a definition that was never written —
- * which tier 0 reports rather than measuring around.
- *
- * The registry orders `InsertTemporalSpread` before `InsertDynamicsGradient`, while the latter's
- * own doc comment says the opposite ("should always take place before inserting temporal
- * spread, since temporal spread will destroy the original order of MIDI onsets"). This chain
- * follows the registry, because the registry is what the pipeline follows. See issue #32.
+ * The ornamentation chain: the families the truth uses, then `StylizeOrnamentation`, which writes
+ * the `<ornamentDef>` their references resolve to.
  */
 const ornamentationCalls = (spec: Case): Transformer[] => {
   const ornamentation = spec.truth.ornamentation!;
@@ -345,13 +282,8 @@ const ornamentationCalls = (spec: Case): Transformer[] => {
 };
 
 /**
- * One `InsertMetricalAccentuation` per measure, then the merge.
- *
- * The transformer fits a single metrical cell per call: `extractVelocities` walks
- * `[from, to]` in `beatLength` steps and numbers the beats from 1, and the last sample only
- * closes the previous beat's transition. So a cell is one bar, its `to` is the *next* bar's
- * downbeat, and covering a piece means one call per bar — which is also why the registry has
- * `MergeMetricalAccentuations` right behind it to fold the identical ones back together.
+ * One `InsertMetricalAccentuation` per bar, each cell closing on the next bar's downbeat, then the
+ * merge.
  */
 const accentuationCalls = (spec: Case, end: number): Transformer[] => {
   const accentuation = spec.truth.accentuation!;
@@ -390,14 +322,8 @@ const accentuationCalls = (spec: Case, end: number): Transformer[] => {
 };
 
 /**
- * One `InsertArticulation` per group of notes that shares an articulation.
- *
- * A single call cannot express per-note variation: it averages its notes into one
- * `<articulationDef>` and blanks the per-note attributes, so every note it covers ends up with
- * the mean. So the truth's grouping is handed in, and a truth with no pattern gets one call.
- *
- * There is no third path withholding the grouping and letting `StylizeArticulation` cluster the
- * notes back apart: that transformer is not part of this application.
+ * One `InsertArticulation` per group of notes that shares an articulation, since one call
+ * averages its notes into one `<articulationDef>`.
  */
 const articulationCalls = (spec: Case, msm: Alignment): Transformer[] => {
   const articulation = spec.truth.articulation!;

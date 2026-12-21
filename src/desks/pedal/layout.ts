@@ -1,16 +1,9 @@
 import type { AlignedPedal } from '../../fitting/alignment'
 
-/**
- * Sustain over soft, as on the other desks that draw the two pedals: the rows of recorded presses
- * in this order, and the lanes of written movements below them in the same one.
- */
+/** Sustain over soft, as on the other pedal desks: the order of rows and of lanes. */
 const ROW_ORDER: readonly AlignedPedal['type'][] = ['sustain', 'soft']
 
-/**
- * Above the first row, which would otherwise rest on the app bar's lower edge: a press's line at
- * rest is the top of its row, and at y = 0 half of it was cut off by the top of the plot, where it
- * read as one more border of the bar.
- */
+/** Room above the first row, so that a press's line at rest is not cut off by the plot's top. */
 export const PLOT_TOP = 8
 
 /** How tall one row of recorded presses is: a full stroke of the line, as tall as a lane's. */
@@ -31,10 +24,7 @@ const AXIS_GAP = 24
 /** Under the axis, for the figures that hang off it. */
 const AXIS_LABEL_ROOM = 20
 
-/**
- * How wide the column of names is: 22 for the position figures, the rest for a name as long as
- * `unknown`.
- */
+/** How wide the column of names is: 22 for the position figures, the rest for `unknown`. */
 export const GUTTER_WIDTH = 60
 
 /** One pedal's recorded presses, on a row of their own. */
@@ -62,11 +52,7 @@ export interface PedalPlot {
 export const rowY = (type: AlignedPedal['type']): number =>
     PLOT_TOP + ROW_ORDER.indexOf(type) * ROW_HEIGHT
 
-/**
- * Where a controller's lane stands among the others: a pedal's where its row of presses does, any
- * other controller after both. A lane per controller in the order the MPM happens to mention them
- * put soft over sustain on the reconstruction, under rows that say the opposite.
- */
+/** Where a controller's lane stands: a pedal's where its row of presses does, others after. */
 const laneRank = (controller: string): number => {
     const rank = ROW_ORDER.indexOf(controller as AlignedPedal['type'])
     return rank === -1 ? ROW_ORDER.length : rank
@@ -75,12 +61,9 @@ const laneRank = (controller: string): number => {
 /**
  * The rows and lanes of one plot, given what there is to draw in them.
  *
- * A row for a pedal the residual cannot place is a name over nothing, so the rows follow the
- * presses that reached the tick grid rather than the types the recording mentions.
- *
- * @param pressed the type of every press the plot draws
- * @param controllers every `@controller` with movements. The lanes stack as the rows do, and a
- * controller that is no pedal of theirs keeps its place in this order, after them.
+ * @param pressed the type of every press the plot draws; a type with no press gets no row
+ * @param controllers every `@controller` with movements; lanes follow the rows' order, other
+ * controllers after them in the order given
  */
 export const pedalPlot = (
     pressed: readonly AlignedPedal['type'][],

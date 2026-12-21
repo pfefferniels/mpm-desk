@@ -17,9 +17,6 @@ import type { NoteSpan } from '../../../src/performance/midiSpans'
  *
  *   bar 1   right hand   c5  d5  <e5 g5>(half)        left hand   c3(half)  g3(half)
  *   bar 2   right hand   f5  e5  d5(half)             left hand   c3(whole)
- *
- * Small enough to read, and it has one of everything a performer can do something to: a single
- * note, a chord, a long note with nothing moving against it, and two staves to choose between.
  */
 export const SOURCE = 'take'
 
@@ -116,11 +113,8 @@ export const replaced = (id: string, scoreId: string, played: NoteSpan, written:
 })
 
 /**
- * The score with a recording in it, as `applyAlignment` would have written one.
- *
- * Every written note is matched where `PLAYED` says, except the ones named as unplayed or as
- * played at another pitch; every extra span is an insertion. Each key is down for `heldMs`,
- * most of a quarter note unless said otherwise.
+ * The score with a recording in it, as `applyAlignment` would write it: written notes matched
+ * where `PLAYED` says unless named unplayed or repitched, extra spans as insertions.
  */
 export const aligned = (
   mei: string,

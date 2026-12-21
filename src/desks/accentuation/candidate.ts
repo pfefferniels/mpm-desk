@@ -6,12 +6,8 @@ import { rangeCovering, reachedTo, type DateRange } from "../dateRange"
 export type Cell = Omit<InsertMetricalAccentuationOptions, 'scope'>
 
 /**
- * A cell being marked out on the plot.
- *
- * `to` arrives with the second click; until then the cell has one end and the date under the
- * cursor stands in for the other, which is what {@link rangeOf} is for. The rubato desk marks a
- * frame the same way, and for the same reason: a range drawn between two clicks shows what it
- * will cover before it is committed to.
+ * A cell being marked out on the plot. Until the second click gives `to`, the date under the
+ * cursor stands in for it (see {@link rangeOf}).
  */
 export type Candidate = PartialBy<Cell, 'to'>
 
@@ -23,11 +19,8 @@ export const isPending = (candidate: Candidate | undefined): boolean =>
     candidate !== undefined && candidate.to === undefined
 
 /**
- * A cell is a stretch, and a pattern cycles on its length: one of no length is no pattern.
- *
- * Nothing else is asked of it. A cell that starts mid-cycle — a dotted quarter an eighth into
- * the bar, the stuff hemiolas are made of — is fitted at the phase it will be read on, so
- * where it begins is the reader's business and not the format's (issue #47).
+ * Whether the candidate can be fitted: a pattern cycles on the cell's length, so it needs one.
+ * A cell may start mid-cycle (issue #47).
  */
 export const fittable = (candidate: Candidate): candidate is Cell =>
     candidate.to !== undefined && candidate.to > candidate.from
@@ -39,15 +32,8 @@ export const rangeOf = (candidate: Candidate, cursor?: number): DateRange =>
 /**
  * The candidate a click at `date` leaves behind.
  *
- * One decision, taken once, over the candidate as it stands. Read as two — start one *and* extend
- * the one that is there — it went wrong in both directions (issue #25): the extending branch saw
- * the state from before the branch above had queued a new candidate, so the first shift-click of a
- * fresh selection was dropped, and it wrote `to` without comparing it against `from`, so reaching
- * backwards left the range inverted.
- *
- * Either order of clicks marks the same stretch: the second click is an end, not a direction. A
- * shift-click on a closed candidate moves whichever end is nearer it and holds the far one, so
- * the same gesture reaches further out or pulls back in.
+ * Either order of clicks marks the same stretch. A shift-click on a closed candidate moves
+ * whichever end is nearer it and holds the far one.
  */
 export const afterClick = (
     candidate: Candidate | undefined,

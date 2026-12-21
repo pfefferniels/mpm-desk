@@ -21,8 +21,7 @@ export interface View {
     readonly playhead: Seconds | null;
 }
 
-// the prototype's palette, which the Desk's light theme sits well with; the shades and translucent
-// lines are MUTED, LIPS and VOICE
+// The prototype's palette.
 const INK = '#16181d';
 const MUTED = '#5b6270';
 const RULE = '#e5e7eb';
@@ -124,7 +123,7 @@ function plotOf(c: CanvasRenderingContext2D, width: number, view: View): Plot {
     };
 }
 
-/** The bars hummed set off from what is around them, the bar lines and numbers, the lanes' rules. */
+/** The bars hummed set off from their surroundings, the bar lines and numbers, the lanes' rules. */
 function drawGrid(p: Plot): void {
     const { c, width, view } = p;
     c.fillStyle = SOFT;
@@ -198,9 +197,9 @@ function drawPitch(p: Plot, { result, timing, frameTime }: Drawn): void {
 }
 
 /**
-  * The body: the lips' opening, the folds' adduction, the lung pressure and the effort read from it,
-  * the values the voice gives between the roll's notes, and the effort's turns.
-  */
+ * The body: the lips' opening, the folds' adduction, the lung pressure and the effort read from
+ * it, the values the voice gives between the roll's notes, and the effort's turns.
+ */
 function drawBody(p: Plot, { result, timing, frameTime }: Drawn): void {
     const { c, view } = p;
     const { tracks, voiced, movements } = result;
@@ -296,7 +295,7 @@ function drawFitted(
     c.stroke();
 }
 
-/** The roll's tempo from beat to beat, the beats tapped where no note sounds, and the fitted tempos. */
+/** The roll's tempo beat to beat, the beats tapped where no note sounds, and the fitted tempos. */
 function drawTempo(p: Plot, { result, timing }: Drawn): void {
     const { clock, fitted, silentOnsets } = result.reading;
     const steps = clock.slice(0, -1).flatMap((point, i) => {

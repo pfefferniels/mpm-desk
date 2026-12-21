@@ -22,15 +22,7 @@ import {
 import { validate } from '../../../src/fitting/transformers/Order';
 import { only } from '../../support/at';
 
-/**
- * `StylizeOrnamentation` moves the def fields an ornament was fitted with into an
- * `<ornamentDef>` and points the ornament at it. The failure mode this file pins is the one in
- * issue #28: the two halves coming apart, so that the map names a definition that was never
- * written and the ornament has been emptied of the fields that would have described it.
- *
- * These drive the transformer directly with ornaments already in the MPM, because that is where
- * the fitters leave them and the shapes below are ones the ordinary chain no longer produces.
- */
+/** `StylizeOrnamentation` moves an ornament's fitted fields into an `<ornamentDef>` it names. */
 
 const callTransform = (transformer: StylizeOrnamentation, msm: Alignment, mpm: Mpm) => {
   interface Transformable {
@@ -56,13 +48,8 @@ const defNames = (mpm: Mpm) =>
 const ornaments = (mpm: Mpm) => getInstructions(mpm, 'ornament', 'global');
 
 /**
- * An `<ornament>` as the fitters leave it — in the two goes it takes to write one.
- *
- * What MPM lets the instruction say goes through `fillInAt`, which is what the fitters
- * themselves write through; the frame, the ramp and the intensity are `<ornamentDef>` fields with
- * no place on an `<ornament>`, so they are kept in the ornament's provisional def for
- * `StylizeOrnamentation` to collect. Both halves are the fixture, and a test that stated only
- * the first would describe an ornament nothing had fitted.
+ * An `<ornament>` as the fitters leave it: the instruction through `fillInAt`, and the frame, ramp
+ * and intensity in its provisional def.
  */
 const insertOrnament = (
   mpm: Mpm,
@@ -93,8 +80,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
 
     run(mpm);
 
-    // `InsertDynamicsGradient` fits exactly this shape. Clustering keys on the frame, so
-    // these used to fall out of it and keep pointing at a name no definition carried.
+    // `InsertDynamicsGradient` fits exactly this shape, and clustering keys on the frame
     const defs = getDefinitions(mpm, 'ornamentDef', 'global');
     expect(defs).toHaveLength(1);
     expect(only(defs, 'ornamentDef').dynamicsGradients).toHaveLength(1);
@@ -187,11 +173,7 @@ describe('the definition it writes', () => {
     expect(spread.getAttribute('time.unit')).toBeNull();
   });
 
-  /**
-   * The hinge's ms-to-ticks round trip leaves a roll that began on its beat a few 1e-9 ticks off
-   * it. Written as is, that is `7.3e-9ticks`, which the v3 grammar refuses, so every later parse
-   * logged an error and dropped the attribute.
-   */
+  /** The hinge's ms-to-ticks round trip leaves a roll a few 1e-9 ticks off its beat. */
   test('writes float noise around zero as zero, which the v3 grammar can read back', () => {
     const mpm = createMpm();
     insertOrnament(
@@ -210,10 +192,6 @@ describe('the definition it writes', () => {
 });
 
 describe('the styles it previews', () => {
-  /**
-   * The Styles desk labels its axes and its frame tolerance from this. It said milliseconds for
-   * frames the hinge had put into ticks, which is every frame of a chain a tempo covers.
-   */
   test('say which unit the frames are in, each once', () => {
     const mpm = createMpm();
     const frames = [
@@ -236,12 +214,7 @@ describe('the styles it previews', () => {
   });
 });
 
-/**
- * Two fitters write a provisional def for this to collect, one of them for a roll and for a
- * grace figure, and any one of the three is enough to stylize. It used to `require` both fitters
- * by name, which asks for both: a chain could not stylize its rolls, or its grace figures,
- * without also fitting a gradient.
- */
+/** Either fitter's provisional def is enough to stylize. */
 describe('what a chain needs before it can stylize', () => {
   test.each([
     ['rolls', () => new InsertTemporalSpread()],

@@ -1,11 +1,6 @@
 /**
- * The alignment as three documents, and back.
- *
- * `Alignment.serialize()` states the score and the recording together, in MSM's own attributes,
- * so the document half is readable by anything that reads MSM. Two things the alignment holds
- * have no MSM spelling and travel beside it as JSON: `<pedal>` is `date`/`state`/`date.end` in
- * ticks and a recorded pedal has no symbolic date at all, and `source` — which reading of the
- * passage a note came from, what `MakeChoice` selects on — is not an MSM attribute either.
+ * The alignment as three documents, and back: the MSM from `Alignment.serialize()`, and as JSON
+ * beside it the pedals and each note's `source`, which MSM cannot spell.
  */
 import {
   isMalformed,
@@ -29,9 +24,8 @@ interface FixturePedal {
 }
 
 /**
- * The source of one `<note>`, positionally — the nth entry belongs to the nth `<note>` of the
- * document. A note the alignment holds twice, once per reading, is two `<note>` elements under
- * one `xml:id`, so `id` is a checksum and not a key.
+ * The source of one `<note>`, by position; `id` is a checksum and not a key, since a note held
+ * once per reading is two `<note>` elements under one `xml:id`.
  */
 interface FixtureSource {
   id: string;

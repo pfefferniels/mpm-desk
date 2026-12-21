@@ -14,13 +14,7 @@ import {
 } from '../../../src/fitting/instructions/index';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/index';
 
-/**
- * `silentOrnaments` says which ornaments the renderer will pass over, and the claim it makes is
- * about espressivo rather than about this application: an `<ornament>` whose `@name.ref` reaches
- * no `<ornamentDef>` sounds as nothing. These tests put it either side of the transformer that
- * writes the definitions, because that is the transition the readouts in the bar are there to
- * report — an ornament a desk has fitted but nothing has stylized.
- */
+/** `silentOrnaments` names ornaments whose `@name.ref` reaches no `<ornamentDef>`. */
 
 const callTransform = (transformer: StylizeOrnamentation, msm: Alignment, mpm: Mpm) => {
   interface Transformable {
@@ -91,8 +85,7 @@ describe('the ornaments the renderer passes over', () => {
     const mpm = createMpm();
     insertOrnament(mpm, 0, { id: 'first_part', date: 0, nameRef: 'neutralArpeggio' }, roll);
 
-    // `StylizeOrnamentation` walks every scope and writes each part's definitions into that
-    // part's own `<header>`. Resolution has to reach them there, not only in the global one.
+    // Each part's definitions are written into that part's own `<header>`
     stylize(mpm);
 
     expect(silentOrnaments(mpm, 0)).toHaveLength(0);

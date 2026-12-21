@@ -1,16 +1,8 @@
 /**
- * The three files welte225.org publishes beside the MEI, produced from the MEI and the work file
- * as published.
- *
- * `performance.mpm` and `score.msm` are what the chain and the conversion make of the MEI, and
- * the landing page reads them without running either. `Call.elements` and `Call.range` cannot be
- * worked out by a reader either: `elements` is a diff over the document before and after a call,
- * and `range` needs the residual wherever a pedal is involved. That is what makes the three a
- * build output rather than a source, and what `recordOutcomes.ts` writes and
- * `recordArtefacts.test.ts` checks has not gone stale.
- *
- * Nothing here writes. The script does that, and the test must not.
+ * Produces the three files welte225.org publishes beside the MEI, from the MEI and the published
+ * work file.
  */
+// [knowledge] Keep this module free of writes: `recordArtefacts.test.ts` imports it.
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 

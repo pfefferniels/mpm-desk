@@ -13,14 +13,7 @@ import { InsertRubato } from '../../fitting/transformers/rubato/InsertRubato';
 import type { Residual } from '../../fitting/residual';
 import { RubatoDesk } from './RubatoDesk';
 
-/**
- * An identity screen matrix, which jsdom has no notion of.
- *
- * Every gesture on the row goes through `svgPoint`, and `svgPoint` answers `null` where there is
- * no CTM. Under jsdom that is always, so without this stub no click in this file could name a
- * date. Identity means a client coordinate is a user coordinate, which keeps the arithmetic in
- * the assertions readable.
- */
+/** An identity screen matrix, which jsdom lacks; without it `svgPoint` names no date. */
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity };
     const proto = SVGSVGElement.prototype as unknown as {
@@ -56,13 +49,7 @@ const note = (id: string, date: number): AlignedNote => ({
 const alignment = () =>
     new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)]);
 
-/**
- * The recording landing exactly on the score grid.
- *
- * The row draws a note only where the residual has a tick date for it, so a stub that answers
- * `undefined` — which is what deriving one against an MPM with no tempoMap gives — would draw an
- * empty row. What the fit made of the timing is not this file's subject; where a click lands is.
- */
+/** The recording landing exactly on the score grid; an `undefined` one would draw nothing. */
 const residual = (): Residual => ({
     of: (note) => ({
         note,
@@ -84,8 +71,7 @@ const mount = ({
     const msm = alignment();
     const addTransformer = vi.fn();
 
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
+    // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
@@ -142,7 +128,7 @@ const surface = () => {
     return rect;
 };
 
-/** A client x, which under the identity CTM is a user x — so `date * STRETCH_X`. */
+/** A client x, which under the identity CTM is the user x `date * STRETCH_X`. */
 const at = (date: number) => date * STRETCH_X;
 
 const pointAt = (clientX: number, type: 'click' | 'mousemove') => {
@@ -254,7 +240,7 @@ describe('the desk in the viewer', () => {
 });
 
 describe('what a selected call was fitted to', () => {
-    /** A frame over the second and third quarters: the chords it reads, and not the one at its end. */
+    /** A frame over the second and third quarters, and the chords it reads. */
     const fitted = {
         outcomes: [
             {

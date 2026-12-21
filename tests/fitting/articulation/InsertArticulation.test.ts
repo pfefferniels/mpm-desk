@@ -9,10 +9,7 @@ import {
 } from '../../../src/fitting/instructions/index';
 import { InsertArticulation } from '../../../src/fitting/transformers/index';
 
-/**
- * Quickly generates a simple MSM note
- * @note Example for duration and position: 0.25 = quarter note etc.
- */
+/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
 const generateNote = (position: number, duration: number, id: string, part = 1) => ({
   'xml:id': id,
   date: position * 4 * 720,
@@ -27,16 +24,8 @@ const generateNote = (position: number, duration: number, id: string, part = 1) 
 });
 
 /**
- * Two notes of a chord, one played half as long as written, one twice.
- *
- * The played lengths are stated as what was recorded rather than as tick figures, because the
- * fitter derives the tick figures from the recording and the tempo. At 60bpm with a quarter-note
- * beat, 1000 ms is one quarter note is 720 ticks — so a note released 500 ms after it sounded is
- * the 360 ticks this used to assert directly, and one released after 2000 ms is the 1440.
- *
- * The rest gives the piece a second date, which is what the assertions below were recorded
- * against. It no longer affects what the two notes measure: the last tempo window runs open, so
- * a note held past `msm.end` is still measured (issue #27).
+ * Two notes of a chord, one played half as long as written, one twice, at 60 bpm (1000 ms is 720
+ * ticks). The rest only gives the piece a second date.
  */
 const msmFixture = () =>
   new Alignment(
@@ -91,9 +80,7 @@ const run = (msm: Alignment, mpm: Mpm) =>
   );
 
 test('it writes one <articulation> per note, each naming the definition', () => {
-  // The two notes share a date, and used to share an instruction: `noteid="#note0 #note1"`.
-  // `@noteid` is a single reference — espressivo strips the `#` and looks the rest up as an
-  // id — so that instruction named no note and articulated none of them (issue #53).
+  // Two notes sharing a date: `@noteid` is a single reference, so each needs its own
   const msm = msmFixture();
   const mpm = atSixtyBpm();
 
@@ -105,9 +92,7 @@ test('it writes one <articulation> per note, each naming the definition', () => 
   expect(articulations.map((a) => a.nameRef)).toEqual(['my-articulation', 'my-articulation']);
   // One id each: they share a date, and `generateId` numbers by what the map already holds.
   expect(new Set(articulations.map((a) => a.id)).size).toBe(2);
-  // The measured values moved into the definition; the instructions only refer to it. Read
-  // as options rather than as rendering data, so an absent `@relativeDuration` is `undefined`
-  // here and not the 1.0 the renderer would apply in its place.
+  // The values live in the definition; read as options, an absent `@relativeDuration` is undefined
   expect(articulations.map((a) => a.relativeDuration)).toEqual([undefined, undefined]);
 });
 
@@ -122,15 +107,3 @@ test('the definition holds the mean of the measured aspect', () => {
   // 360/720 = 0.5 and 1440/720 = 2 → mean 1.25
   expect(def!.relativeDuration).toBeCloseTo(1.25, 10);
 });
-
-// The <style> switch is now checked on every fitted MPM the round-trip suite produces: see
-// the 'a map that references definitions switches to a style' invariant in
-// tests/fitting/roundtrip/invariants.ts.
-
-// Removed with the accumulated residual: this asserted that the fit divided its own definition
-// back out of every note it covered, so the next step would measure against what the document
-// now said. Nothing is written back any more — a later step derives the residual from the
-// document itself — so there is no intermediate value left to assert. What the mechanism was
-// for is covered by tests/fitting/roundtrip's tier-1 case 'a uniform legato comes back as one def at
-// that relativeDuration', which renders the fit and compares it against the performance it was
-// fitted to.

@@ -1,22 +1,6 @@
 /**
  * What mpm-desk calls the parts of an MPM document, every one of them derived from espressivo's
  * record types.
- *
- * espressivo models a document as a record: every node a plain value, every attribute a field
- * that holds what the document says — `null` where it says nothing, a `Malformed` where it says
- * something unreadable. A fitter wants to read `tempo.transitionTo` as a number or nothing, so a
- * query answers with a {@link Plain} view of the node: the same fields under the same names, an
- * absent or unreadable one left out. The view is derived from the record type, and `record.ts`
- * derives it from the node, so there is nothing per kind to keep in step with espressivo.
- *
- * Three things are this module's own:
- *
- * - **`Scope`.** The alignment names a part `'global'` or by index; MPM names a `<part>` by its
- *   `@number`. `scope.ts` converts.
- * - **The element names.** MPM calls the element `<tempo>` and the map it lives in `tempoMap`,
- *   and the questions here are asked in element names. {@link mapNames} is that pairing.
- * - **{@link requiredFields}**: the fields without which an instruction says nothing a fitter
- *   can use. A query passes over a node that lacks one, and a write must state them.
  */
 import type {
   DefRecord,
@@ -39,11 +23,13 @@ import {
   TEMPO_MAP,
 } from 'espressivo';
 
+/** A part by its 0-based index, or the whole document. */
 export type Scope = number | 'global';
 
 export const isScope = (value: unknown): value is Scope =>
   value === 'global' || typeof value === 'number';
 
+/** The map each instruction type lives in, by MPM element name. */
 export const mapNames = {
   articulation: ARTICULATION_MAP,
   asynchrony: ASYNCHRONY_MAP,
@@ -108,8 +94,8 @@ export type Fields<K extends InstructionType> = Plain<NodeOf<K>> & {
 };
 
 /**
- * An instruction a query found: what it says, its kind, the key to find its node by again — its
- * `xml:id`, or, for one read without one, its ref — and the scope it was found in.
+ * An instruction a query found: what it says, its kind, the key to find its node by again (its
+ * `xml:id`, or its ref where it has none), and the scope it was found in.
  */
 export type Instruction<K extends InstructionType> = Fields<K> & {
   readonly kind: K;

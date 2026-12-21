@@ -17,10 +17,8 @@ interface PreviewProps {
 /**
  * What the candidate covers, over the dots it is fitted to.
  *
- * Pending — one click made, the far end still on the cursor — it is drawn dashed and untouchable,
- * a promise about the next click rather than something to click on. The anchor keeps a solid line
- * of its own, so a candidate that covers a single date is on screen at all: a hull of one column
- * of dots has no area to fill.
+ * Pending, it is drawn dashed and takes no clicks; its anchor has a solid line of its own, so a
+ * candidate of a single date is still visible.
  */
 export const Preview = ({ candidate, cursor, height, stretchX, getScreenY, segments, onClick }: PreviewProps) => {
     const pending = candidate.to === undefined;
@@ -68,8 +66,7 @@ export const Preview = ({ candidate, cursor, height, stretchX, getScreenY, segme
     // The end still on the cursor. Where the pointer has gone the other way, that is the range's
     // start rather than its end.
     const free = candidate.from === from ? to : from;
-    // Above the dots, but never above the plot: a loud enough residual puts a dot off the top,
-    // and the readout is no use where it follows it out of view.
+    // Above the dots, but never above the plot.
     const top = Math.max(cellPoints.reduce((highest, p) => Math.min(highest, p.y), getScreenY(0)), 10);
 
     return (

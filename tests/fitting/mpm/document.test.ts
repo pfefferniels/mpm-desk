@@ -57,8 +57,7 @@ describe('instructions', () => {
     const [first] = getInstructions(mpm, 'tempo', 'global');
     const [again] = getInstructions(mpm, 'tempo', 'global');
 
-    // Equal, not identical: a per-element cached view would look like data and silently not
-    // be, so nothing may rely on reference identity here.
+    // Equal, not identical: nothing may rely on reference identity here
     expect(again).not.toBe(first);
     expect(again).toEqual(first);
   });
@@ -110,10 +109,7 @@ describe('instructions', () => {
   });
 });
 
-/**
- * The one merge contract in the layer: two transformers describing one element, the second
- * landing inside the first's rather than beside it.
- */
+/** The merge contract: a second transformer describing one element lands inside the first's. */
 describe('filling in at a date', () => {
   const fillIn = (mpm: Mpm, options: Fields<'dynamics'>) =>
     fillInAt(mpm, 'dynamics', 'global', options);
@@ -130,11 +126,7 @@ describe('filling in at a date', () => {
   });
 
   test('a value already there wins even when it is 0', () => {
-    // "Already has a value" and "already has a truthy value" are different rules, and only
-    // the first is the one this mechanism needs. A volume of 0 is not an exotic value here:
-    // it is what `InsertDynamics.closeTransition` writes to end a diminuendo al
-    // niente, so under the truthy rule the next segment's fit silently replaced the point
-    // the previous one had been fitted to reach (issue #46).
+    // A volume of 0 is what `closeTransition` writes to end a diminuendo al niente
     const mpm = createMpm();
     fillIn(mpm, { id: 'dynamics_720', date: 720, volume: 0 });
     fillIn(mpm, { id: 'dynamics_720_1', date: 720, volume: 60, curvature: 0.4 });
@@ -194,10 +186,7 @@ describe('mapOf and the writes', () => {
   });
 });
 
-/**
- * What `AbstractTransformer.run` relies on: the instructions a write changed, by id, and a
- * document that refuses an instruction it could not attribute or render.
- */
+/** What `AbstractTransformer.run` relies on: changed instructions by id, and refusals. */
 describe('changes and refusals', () => {
   test('name every instruction a write added', () => {
     const mpm = createMpm();

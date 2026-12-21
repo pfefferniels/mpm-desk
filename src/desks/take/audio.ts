@@ -1,13 +1,9 @@
 /**
- * The take desk's sound: the bars of the roll played on a sampled piano, a voice played over them,
- * and the microphone recorded, all on one audio context.
- *
- * Not the Desk's own piano. A take is the voice set against what was heard while it was sung, to
- * the millisecond, so the playing and the recording have to be stamped by one clock; the Desk's
- * piano schedules on Tone's transport, some way ahead of what it says it has reached. This plays
- * the same samples (`@tonejs/piano`'s Salamander grand, which the browser has cached once the
- * Desk's piano has played) straight onto the context the microphone is recorded on.
+ * The take desk's sound: the roll's bars on a sampled piano, a voice over them, and the
+ * microphone recorded, all on one audio context.
  */
+// [knowledge] Do not use the Desk's piano: playing and recording must share one clock to the
+// millisecond, and that piano schedules ahead on Tone's transport.
 import { SAMPLE_RATE, type Midi, type Seconds } from '../../fitting/take/units';
 import type { Press, Roll } from '../../fitting/take/roll';
 import { resample } from '../../fitting/take/wav';
@@ -25,7 +21,7 @@ export interface HeldNote {
 const MIN_HELD: Seconds = 0.3;
 const RING_ON: Seconds = 0.6;
 
-/** The roll's notes as the sampler plays them: at least `MIN_HELD`, and held while the sustain pedal is down. */
+/** The roll's notes as the sampler plays them: at least `MIN_HELD`, and held while pedalled. */
 export function heldNotes(roll: Roll): HeldNote[] {
     const sustain = roll.presses.filter((p: Press) => p.kind === 'sustain');
     const lastOff = Math.max(...roll.notes.map((n) => n.end));
@@ -39,7 +35,7 @@ export function heldNotes(roll: Roll): HeldNote[] {
         .sort((a, b) => a.on - b.on);
 }
 
-/** Where `@tonejs/piano` fetches its samples from, and what it holds: every third semitone, three layers. */
+/** Where `@tonejs/piano` fetches its samples: every third semitone, three layers. */
 const SAMPLES = 'https://tambien.github.io/Piano/audio/';
 const BASES = Array.from({ length: 30 }, (_, k) => 21 + 3 * k);
 /** The velocity layers the Desk's piano loads (`PIANO_VELOCITIES`, 3), of Salamander's 16. */
@@ -49,7 +45,7 @@ const fileOf = (midi: number, layer: number): string =>
     `${NAMES[midi % 12]}${String(Math.floor(midi / 12) - 1)}v${String(layer)}.mp3`;
 /** The samples' level against the voice's. */
 const LEVEL = 1.2;
-/** How long a note takes to die away once let go, and how long its source runs on after that (s). */
+/** How long a released note takes to die away, and how long its source runs on after (s). */
 const RELEASE = 0.12;
 const STOP_AFTER = 0.03;
 /** How far ahead playback is scheduled. */
@@ -67,7 +63,7 @@ class Sampler {
         this.#context = context;
     }
 
-    /** Resolves once every sample is there; the first ask fetches them, and a failed one is asked again. */
+    /** Resolves once every sample is there; the first call fetches them, a failed one retries. */
     loaded(): Promise<void> {
         this.#loading ??= Promise.all(
             BASES.flatMap((base) =>
@@ -139,10 +135,10 @@ export class TakeAudio {
     #context: AudioContext | null = null;
     #sampler: Sampler | null = null;
     #recorder: Recorder | null = null;
-    /** What is playing: its sources, the context time `from` sounds at, and the timer that ends it. */
+    /** What is playing: its sources, the context time `from` sounds at, and its ending timer. */
     #sounding: { sources: AudioScheduledSourceNode[]; at: number; from: Seconds; timer: number } | null = null;
 
-    /** The context, resumed, with the piano's samples loaded; `loading` hears when they have to be fetched. */
+    /** The context, resumed, with the samples loaded; `loading` hears when they must be fetched. */
     async #ready(loading?: () => void): Promise<{ context: AudioContext; sampler: Sampler }> {
         this.#context ??= new AudioContext({ latencyHint: 'interactive' });
         await this.#context.resume();

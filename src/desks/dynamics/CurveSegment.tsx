@@ -16,8 +16,8 @@ interface CurveSegmentProps {
 export const CurveSegment = ({ instruction, stretchX, axis, active, onClick }: CurveSegmentProps) => {
     const [hovered, setHovered] = useState(false)
 
-    // The attributes the curve is made of, and not the instruction: the desk reads the map afresh
-    // on every render, so keying the path on the object would rebuild it every time.
+    // [knowledge] Key the path on the attributes, not on the instruction, which the desk reads
+    // afresh on every render.
     const { date, endDate, volume, transitionTo, curvature, protraction } = instruction
 
     const path = useMemo(() => {
@@ -26,16 +26,13 @@ export const CurveSegment = ({ instruction, stretchX, axis, active, onClick }: C
             endDate,
             volume,
             transitionTo,
-            // `<dynamics>` defaults both to 0.0 — what `resolveDynamics` fills in and what
-            // `computeError` scores against. A literal 0.5 here drew a bend the renderer never
-            // sounded, and `||` did it to an explicit `curvature="0"` as well. See issue #15.
+            // Absent, both are 0.0, as `resolveDynamics` fills them. See issue #15.
             ...computeInnerControlPointsXPositions(curvature ?? 0.0, protraction ?? 0.0)
         }
 
         const samples = sampleTransition(span, at => volumeAtDate(span, at), stretchX)
 
-        // Filled down to the foot of the axis rather than to velocity 0, which the plot need not
-        // reach: it shows the range its velocities span, and no more.
+        // Filled to the foot of the axis, which need not be velocity 0.
         return areaPath(
             samples.map(({ x, value }) => ({ x, y: axis.y(value) })),
             axis.y(axis.min),

@@ -1,10 +1,4 @@
-/**
- * What the piano is handed for a hearing: the notes to strike and the sustaining pedal's presses,
- * in ms of the recording.
- *
- * The Desk's piano has a pedal, so a note is handed over with the end it has and the pedal beside
- * it. The prototype's piano had none, and held every note until its pedal came up.
- */
+/** What the piano is handed for a hearing, in ms of the recording. */
 import type { Roll, Sounded } from '../../../fitting/description/client';
 import type { PlayableNote, PlayablePedal } from '../../../performance/buildMidiFile';
 import type { Hearing } from './types';
@@ -45,10 +39,7 @@ export const struck = <Key extends PlayableNote>(keys: readonly Key[]): Key[] =>
     return ordered;
 };
 
-/**
- * The presses of the sustaining pedal, from its moves in time order: down from the first move
- * past half-way to the next that is not, or to `end`.
- */
+/** The sustaining pedal's presses: from a move past half-way to the next that is not, or `end`. */
 export const pressesOf = (
     moves: readonly { ms: number; value: number }[],
     end: number,

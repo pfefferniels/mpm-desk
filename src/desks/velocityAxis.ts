@@ -1,39 +1,16 @@
-/**
- * The vertical extent of a plot of MIDI velocity, and where a velocity sits in it.
- *
- * Three plots draw velocity upwards: the dynamics desk, the corrections desk's velocity plot and
- * the dynamics gradient desk. Each drew it against a scale fixed in advance — the first two at
- * three pixels a step down from 127 at the head of a 320 pixel chart, the third from 0 to 100 —
- * and labelled a stretch of it chosen just as far in advance. On WM 225 that put the head of the
- * chart over velocities the recording never reaches, and the floor above the softest notes it
- * has: `Modify` takes some of them down to 8, so 59 of the 430 dots were drawn below
- * the chart and never seen, and the gradient desk ran its line past the end of its axis.
- *
- * So the extent is read off what the plot draws, and the axis labels the whole of it.
- */
-
 /** Ticks are this many steps apart, and the range starts and ends on one. */
 export const VELOCITY_TICK = 5;
 
 /**
- * How many steps, at least, the range reaches past the softest and the loudest value drawn.
- *
- * A dot on the corrections desk is dragged within the range, so this is also how far the
- * outermost one can be taken in one drag.
+ * How many steps, at least, the range reaches past the softest and loudest values; also how far
+ * one drag can take the outermost dot on the corrections desk.
  */
 const PADDING = 5;
 
-/**
- * The fewest steps a range spans, so a part struck at one velocity throughout is not magnified
- * until a single step is a hundred pixels.
- */
+/** The fewest steps a range spans, so a part struck at one velocity is not magnified. */
 const MIN_SPAN = 30;
 
-/**
- * Pixels kept clear at the head and the foot of the plot. A value on the very edge of the range
- * (velocity 0 or 127, which the range cannot reach past) still has its whole dot, and the label
- * on the outermost tick is not cut in half by the edge.
- */
+/** Pixels kept clear at the head and foot, so an edge dot and the outermost label are whole. */
 const INSET = 8;
 
 /** Where a plot of velocity puts what it draws. */
@@ -51,12 +28,10 @@ export interface VelocityAxis {
 }
 
 /**
- * The axis that shows every one of `velocities` on a plot `height` high.
+ * The axis that shows every one of `velocities` (everything the plot draws) on a plot `height`
+ * high, from and to multiples of {@link VELOCITY_TICK} within 0 to 127.
  *
- * `velocities` is everything the plot draws, not just the dots: a ghost at the value the roll scan
- * read, a curve's ends, a guide pencilled in. Two plots handed the same values draw them at the
- * same heights. Values that are not finite numbers are passed over, and with none left the axis
- * is the whole MIDI range.
+ * Non-finite values are passed over; with none left the axis is the whole MIDI range.
  */
 export const velocityAxis = (velocities: Iterable<number>, height: number): VelocityAxis => {
     let low = Infinity;
@@ -79,7 +54,7 @@ export const velocityAxis = (velocities: Iterable<number>, height: number): Velo
         high += short / 2;
     }
 
-    // Past 0 or 127 there is nothing a velocity can be, and a tick labelled -5 would say there is.
+    // No tick past 0 or 127, where no velocity can be.
     const min = Math.max(0, Math.floor(low / VELOCITY_TICK) * VELOCITY_TICK);
     const max = Math.min(127, Math.ceil(high / VELOCITY_TICK) * VELOCITY_TICK);
     const perStep = (height - 2 * INSET) / (max - min);

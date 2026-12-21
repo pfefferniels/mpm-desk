@@ -17,21 +17,7 @@ import {
   type TransformationOptions,
 } from '../../../src/fitting/transformers/Transformer';
 
-/**
- * mpmify never authors a non-finite attribute; it still reads one.
- *
- * `String(NaN)` is `'NaN'`, and `'NaN'` is a perfectly well-formed attribute value — the
- * document stays schema-valid while saying something no renderer can act on, and the fit that
- * produced it is several steps away by the time anyone notices.
- *
- * The guard is espressivo's authoring: every write is a call that returns a new document or a
- * fault, and a NaN or an infinity, like an instruction with no `xml:id`, is a fault. There is no
- * way into the document around it — no live map to write through — so a check at the write
- * covers every path in. `AbstractTransformer.run` names the transformer that made the write.
- *
- * Reading is deliberately not symmetrical: files written before the guard existed contain such
- * values, and refusing to parse them would make old work unopenable rather than diagnosable.
- */
+/** mpmify never authors a non-finite attribute, but still reads one so old files open. */
 
 /** A transformer that writes exactly what it is told, so the guard is what is under test. */
 class WritesTempo extends AbstractTransformer<TransformationOptions> {
@@ -39,8 +25,7 @@ class WritesTempo extends AbstractTransformer<TransformationOptions> {
   readonly requires = [];
   constructor(
     private readonly bpm: number,
-    // Not `id` — the base class has a public one. No default: a default fires on an
-    // explicit `undefined`, which is exactly the case one of these tests is about.
+    // Not `id`, which the base class has; no default, since one fires on an explicit `undefined`
     private readonly elementId?: string,
   ) {
     super({});
@@ -104,9 +89,7 @@ describe('a non-finite number never survives a transformer', () => {
   });
 
   test('an instruction with no xml:id is refused for the same reason', () => {
-    // Not about finiteness, but the same guard and the same moment: one without an id
-    // cannot be named in a call's `elements`, so the call that wrote it goes unattributed and
-    // the editor cannot select it from the plot.
+    // One without an id cannot be named in a call's `elements`
     expect(() => run(new WritesTempo(60), createMpm())).toThrow(/^WritesTempo wrote <tempo> has no @xml:id/);
   });
 });
@@ -115,8 +98,7 @@ describe('a non-finite number already in a document', () => {
   test('a number attribute reads as absent, and is written back as it was found', () => {
     const mpm = read('bpm="60" meanTempoAt="NaN"');
 
-    // `@meanTempoAt` is a number and nothing else, so `NaN` is text that spells no value of its
-    // kind: the record keeps it as malformed, and the instruction reads it as unstated.
+    // `@meanTempoAt` is a number only, so "NaN" is kept as malformed and read as unstated
     const tempo = at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo');
     expect(tempo.meanTempoAt).toBeUndefined();
     const node = at(mapOf(mpm, 'tempo', 'global')!.entries, 0, 'tempo node');
@@ -128,8 +110,7 @@ describe('a non-finite number already in a document', () => {
   test('@bpm is number-or-name, so a NaN there reads back as NaN, and an edit is refused', () => {
     const mpm = read('bpm="NaN"');
 
-    // `@bpm` may name a tempo ("Allegro"), but "NaN" is not taken for one: it reads as the
-    // number it spells, and the document says something no renderer can act on.
+    // `@bpm` may name a tempo, but "NaN" reads as the number it spells
     const tempo = at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo');
     expect(tempo.bpm).toBeNaN();
     // Any write of the instruction is a write of its `@bpm` as well, and is refused for it.

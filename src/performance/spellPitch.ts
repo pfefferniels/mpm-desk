@@ -17,11 +17,9 @@ const FIFTHS_INDEX_MAJOR: Record<string, number> = {
   "F": -1, "Bb": -2,"Eb": -3,"Ab": -4,"Db": -5,"Gb": -6,"Cb": -7
 };
 
-// Compute number of sharps (positive) or flats (negative) for a key.
+/** Sharps (positive) or flats (negative) in the key signature; throws for an unsupported tonic. */
 function keyAccidentalCount(tonic: string, mode: Mode): number {
-  // For minor, use the relative major a minor third up (add 3 semitones on the circle: +3 fifths ≡ relative major).
-  // On the circle of fifths, relative major is +3 steps from the minor tonic name *as spelled*;
-  // but to keep things simple, we map minor tonic to its relative major name explicitly via a table.
+  // Minor keys take their relative major's signature.
   const REL_MAJ_FOR_MINOR: Record<string, string> = {
     "A":"C","E":"G","B":"D","F#":"A","C#":"E","G#":"B","D#":"F#","A#":"C#",
     "D":"F","G":"Bb","C":"Eb","F":"Ab","Bb":"Db","Eb":"Gb","Ab":"Cb"
@@ -35,10 +33,10 @@ function keyAccidentalCount(tonic: string, mode: Mode): number {
 
   const k = FIFTHS_INDEX_MAJOR[majorTonic];
   if (k === undefined) throw new Error(`Unsupported tonic '${tonic}'.`);
-  return k; // +n sharps, -n flats
+  return k;
 }
 
-// Build the key signature: which letters carry # or b in this key
+/** The key signature: which letters carry # or b in the key. */
 function keySignature(tonic: string, mode: Mode): Record<string, "" | "#" | "b"> {
   const n = keyAccidentalCount(tonic, mode);
   const sig: Record<string, "" | "#" | "b"> = { A:"", B:"", C:"", D:"", E:"", F:"", G:"" };
@@ -51,18 +49,17 @@ function keySignature(tonic: string, mode: Mode): Record<string, "" | "#" | "b">
   return sig;
 }
 
-// Map letter + accidental (nat/#/b) to pitch class
+/** The pitch class of a letter with an accidental. */
 function letterAccToPc(letter: string, acc: "" | "#" | "b"): number {
   const base = NAT_PC[letter];
   const delta = acc === "#" ? 1 : acc === "b" ? -1 : 0;
   return (base + delta + 12) % 12;
 }
 
-// Given a pitch class and a key signature, choose a (letter, accidental) spelling.
-// Strategy:
-//  1) Prefer a candidate whose accidental matches the key signature for that letter (i.e., diatonic).
-//  2) Otherwise, prefer # in sharp keys, b in flat keys.
-//  3) Tie-break by choosing the alphabetically first letter (stable & deterministic).
+/**
+ * A spelling of `pc` in the key: the diatonic one where there is one, else one with the key's
+ * accidental (sharp unless the key has flats), else a natural; ties go to the first letter.
+ */
 function spellPcInKey(pc: number, sig: Record<string, "" | "#" | "b">): { letter: string; accidental: "" | "#" | "b" } {
   const letters = ["A","B","C","D","E","F","G"];
   const candidates: Array<{ letter: string; accidental: "" | "#" | "b" }> = [];
@@ -73,15 +70,12 @@ function spellPcInKey(pc: number, sig: Record<string, "" | "#" | "b">): { letter
     }
   }
 
-  // 1) Diatonic match
   const diatonic = candidates.filter(c => sig[c.letter] === c.accidental);
   if (diatonic.length) {
-    // If multiple, choose stable alphabetical
     diatonic.sort((a, b) => a.letter.localeCompare(b.letter));
     return diatonic[0];
   }
 
-  // 2) Preference by signature tendency
   const sharpCount = Object.values(sig).filter(a => a === "#").length;
   const flatCount  = Object.values(sig).filter(a => a === "b").length;
   const prefer: "#" | "b" = sharpCount >= flatCount ? "#" : "b";
@@ -92,14 +86,12 @@ function spellPcInKey(pc: number, sig: Record<string, "" | "#" | "b">): { letter
     return preferSet[0];
   }
 
-  // 3) Fallback: naturals if nothing else matched (should only happen in C major/A minor with odd pcs)
   const naturals = candidates.filter(c => c.accidental === "");
   if (naturals.length) {
     naturals.sort((a, b) => a.letter.localeCompare(b.letter));
     return naturals[0];
   }
 
-  // Should never get here, but just in case:
   candidates.sort((a, b) => a.letter.localeCompare(b.letter));
   return candidates[0];
 }

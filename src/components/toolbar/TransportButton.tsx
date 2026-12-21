@@ -38,25 +38,8 @@ interface TransportButtonProps {
 }
 
 /**
- * The app bar's one Play, and what it plays.
- *
- * Two controls side by side: Play, which plays what is chosen or stops whatever sounds, and the
- * name of what is chosen, which opens the menu of everything there is to hear. The document's MPM
- * heads the menu, and the open desk's options follow under its name; see `Transport.tsx` for who
- * offers them and what is chosen when.
- *
- * ## Picking from the menu plays
- *
- * An item is a thing to hear, so picking one is hearing it, rather than readying the button to.
- * Where something sounds already that is a turn from it to the item picked: a desk that has the
- * same passage in another version takes it up at the same place, as its number keys do. An item
- * that sounds already sounds on.
- *
- * ## The width holds
- *
- * The name is cut short rather than let grow, for the reason everything in row one holds its
- * width: what moves pushes everything beside it. On a phone the name is left out, and the arrow
- * alone opens the menu, which says what is chosen by marking it.
+ * The app bar's one Play, and beside it the name of what it plays, which opens a menu of
+ * everything there is to hear. Picking an item plays it.
  */
 export const TransportButton = ({ deskName }: TransportButtonProps) => {
     const { offered, chosen, sounding, pending, play, toggle } = useTransport();
@@ -89,8 +72,7 @@ export const TransportButton = ({ deskName }: TransportButtonProps) => {
             </ListItemIcon>
             <ListItemText
                 primary={option.label}
-                // Disabled, an item takes no pointer and so shows no tooltip: why it cannot be
-                // played is said under it instead of what it is.
+                // A disabled item shows no tooltip, so its reason is its secondary text.
                 secondary={option.unavailable ?? option.detail}
                 secondaryTypographyProps={{ sx: { maxWidth: 320, whiteSpace: 'normal' } }}
             />
@@ -102,8 +84,7 @@ export const TransportButton = ({ deskName }: TransportButtonProps) => {
 
     return (
         <>
-            {/* Stop, not Pause: no player here has a pause. And a press waiting for the samples
-                is stopped like a sounding one, so the button offers Stop for it. */}
+            {/* Stop, not Pause: no player here pauses. A waiting press is stopped too. */}
             <ToolbarButton
                 icon={
                     samples.loading ? (
@@ -127,8 +108,7 @@ export const TransportButton = ({ deskName }: TransportButtonProps) => {
                 aria-haspopup="menu"
                 aria-expanded={anchor !== null}
                 aria-controls={anchor ? menuId : undefined}
-                // Off the focus, so that Space after picking plays rather than opening the menu
-                // again. The keyboard still reaches it with Tab.
+                // Off the focus, so Space after picking plays rather than reopening the menu.
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => setAnchor(event.currentTarget)}
                 sx={{
@@ -162,8 +142,8 @@ export const TransportButton = ({ deskName }: TransportButtonProps) => {
                 onClose={() => setAnchor(null)}
                 MenuListProps={{ dense: true, 'aria-label': 'What to play' }}
             >
-                {/* Arrays, not fragments: MUI's `Menu` reads its children to move the focus, and
-                    does not look inside a fragment. */}
+                {/* [knowledge] Arrays, not fragments: MUI's `Menu` reads its direct children to
+                    move the focus. */}
                 {ofDocument.map(item)}
                 {ofDesk.length > 0 && [
                     ...(ofDocument.length > 0 ? [<Divider key="rule" />] : []),

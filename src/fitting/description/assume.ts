@@ -1,13 +1,7 @@
 /**
- * What a run assumes where nothing is described.
- *
- * A rendering needs a `<tempo>` and a `<dynamics>` everywhere, and an ornament sounds only once it
- * has a definition. So where no call states a tempo a steady one is assumed, joining what is
- * described on either side; where none states a level, one level; and where ornaments are written
- * and nothing gives them their definitions, `StylizeOrnamentation` with its usual tolerances.
- *
- * None of it is a call of the document: it serves the describe desk's own picture, and is
- * reported apart.
+ * What a run assumes where nothing is described: a steady tempo where no call states one, one
+ * level where none states dynamics, and `StylizeOrnamentation` where written ornaments have no
+ * definitions. None of it is a call of the document; it is reported apart.
  */
 import { Alignment } from '../alignment';
 import type { Mpm } from '../instructions/index';

@@ -4,17 +4,14 @@ import { createPlayer } from './player';
 import type { DescribePlayback, PlaybackInput } from './types';
 
 /**
- * Hearing the describe desk's roll; see `player.ts`, which does the playing.
- *
- * What is returned changes when what it shows does, and at no tick of the line. Its functions are
- * the same ones for as long as the desk is mounted.
+ * Playback of the describe desk's roll (`player.ts`). The result changes only when what it shows
+ * does, not with the playhead; its functions are stable while mounted.
  */
 export const useDescribePlayback = (input: PlaybackInput): DescribePlayback => {
     const piano = usePiano();
     const [player] = useState(createPlayer);
 
-    // After every render: `usePiano` hands back another object each time, and the run is told
-    // from the last one by being another.
+    // Every render: `usePiano` returns a new object each time, and a new run is told by identity.
     useEffect(() => {
         player.update(input, piano);
     });

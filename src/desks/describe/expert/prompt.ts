@@ -1,7 +1,4 @@
-/**
- * What the expert is told: what it knows whatever it is asked, and one remark with the piece it
- * was made on.
- */
+/** What the expert is told: its standing knowledge, and one remark with its piece. */
 import type { Roll, RollNote, Step } from '../../../fitting/description/client';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import describing from './knowledge/00-describe-desk.md?raw';
@@ -13,9 +10,8 @@ import { placesOf, type Places } from './places';
 import type { ExpertRequest } from './types';
 
 /**
- * The desk and its steps, the transformers of the chain, and what the instructions mean to the
- * renderer. The same text for every remark of every piece, which is what lets the API keep it
- * from one request to the next: nothing of a piece or a remark may find its way in here.
+ * The desk and its steps, the chain's transformers, and what the instructions mean to the
+ * renderer. Identical for every remark and piece, so the API can cache it across requests.
  */
 export const KNOWLEDGE = [describing, transformers, instructions]
     .map((text) => text.trim())
@@ -32,10 +28,7 @@ interface Scored {
 interface Sheet extends Places {
     roll: Roll;
     byId: ReadonlyMap<string, RollNote>;
-    /**
-     * Every note of the score by its id. It holds what the roll has no row for: a principal
-     * struck only as the grace note tied into it.
-     */
+    /** Every score note by id, including principals struck only as their tied grace note. */
     scored: ReadonlyMap<string, Scored>;
 }
 

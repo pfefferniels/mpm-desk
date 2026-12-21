@@ -1,14 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/ornamentation/StylizeOrnamentation';
 
-/**
- * A tolerance of `0` is a request, not a missing argument.
- *
- * Folding a caller's options into defaults with `||` sends a legitimate `0` back to the default,
- * and `0` is meaningful here: it asks dbscan for exact matches only, which is what the
- * `noteoff.shift` dimension of `StylizeOrnamentation.generateClusters` does deliberately. See
- * issue #33.
- */
+/** A tolerance of `0` is a request (exact matches only), not a missing argument. */
 describe('StylizeOrnamentation options', () => {
   test('defaults stand when nothing is passed', () => {
     expect(new StylizeOrnamentation().options).toEqual({

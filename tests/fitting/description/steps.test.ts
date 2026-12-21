@@ -27,8 +27,8 @@ describe('FitTempo', () => {
             [],
         );
         const mpm = createMpm();
-        // A tempo stands in the middle of the two beats that are fitted, and none where they end:
-        // `InsertTempo` removes it, and writes the tempo that was in force back on the end.
+        // A tempo stands inside the fitted beats: `InsertTempo` removes it and restates the
+        // tempo in force at the end.
         new InsertTempo({ scope: 'global', from: 720, to: 2880, bpm: 90, beatLength: 0.25 }).run(
             msm,
             mpm,

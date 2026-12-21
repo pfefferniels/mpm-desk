@@ -1,7 +1,4 @@
-/**
- * Which notes are played for a remark, on two bars: the right hand in quarters (`r0` to `r7`),
- * the left hand a whole note to the bar (`l0`, `l1`).
- */
+// On two bars: right-hand quarters (`r0` to `r7`), and a left-hand whole note per bar (`l0`, `l1`).
 import { describe, expect, it } from 'vitest';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { aRun, places, QUARTER, step } from './fixture';

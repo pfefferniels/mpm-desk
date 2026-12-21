@@ -31,16 +31,16 @@ import { useTheme } from "@mui/material/styles"
 
 interface ArticulatedNoteProps extends SVGProps<SVGRectElement> {
     note: AlignedNote
-    /** What the MPM does not yet explain about this note — where its recorded span went. */
+    /** What the MPM does not yet explain about this note: where its recorded span went. */
     residual: Residual
     stretchX: number
     /** The middle of the note's row. */
     y: number
-    /** By spelling, the accidental the note is drawn with, and how large; null where it has none. */
+    /** The accidental the note is drawn with by spelling, and how large; null for none. */
     accidental: { alter: number; size: number } | null
 
     selected: boolean
-    /** One of the selected calls was fitted to this note — see `../evidence.ts`. */
+    /** Whether a selected call was fitted to this note. */
     evidence: boolean
     onClick: MouseEventHandler
 }
@@ -54,12 +54,8 @@ const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, sel
     const placed = residual.of(note)
 
     const isOnset = note.date
-    // The recorded duration on the score grid — this desk's ground, since what it plots is
-    // recorded duration against score duration. `undefined` means the MPM cannot place the note
-    // yet (no `<tempo>` covers it), and a zero-length recorded span is what that is drawn as:
-    // the `Math.max(1, …)` floor below turns it into a sliver at the onset and the solid release
-    // line lands on the onset, which says "nothing measured here" rather than inventing a
-    // release.
+    // The recorded duration on the score grid. `undefined` (no `<tempo>` covers the note) is
+    // drawn as a zero-length span: a sliver at the onset, with the release line on it.
     const isDuration = placed?.tickDuration ?? 0
     const shouldDuration = note.duration
     // Recorded velocity minus rendered, in MIDI units. The bar is as thick as it is far from zero,
@@ -158,19 +154,11 @@ export type UnitWithDef = {
 }
 
 /**
- * Where articulations are fitted: each note's recorded span against its notated one, at its pitch.
+ * Where articulations are fitted: each note's recorded span against its notated one, at its
+ * pitch, on the Desk's rows (`./rows.ts`).
  *
- * The notes stand on the Desk's rows, as on the describe desk's roll (`./rows.ts`): by their
- * spelling, a row to each staff position from the lowest note in scope to the highest, the name of
- * every C beside them and a line under it.
- *
- * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a written
- * articulation marks the notes of its unit in the evidence colour (`../evidence.ts`).
- *
- * In the viewer the desk only reads. The toolbar offers only how the notes are drawn, since the
- * unit and the default exist to write one; a click on a note with no articulation starts no unit.
- * A note still sounds on hover, and an articulated note or an overlay still selects the call that
- * wrote it.
+ * A unit is the notes one articulation is fitted to, picked by clicking them; selecting a
+ * written articulation marks the notes of its unit.
  */
 export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: ScopedTransformerViewProps<InsertArticulation | MakeDefaultArticulation>) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
@@ -200,9 +188,8 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
 
     const stretchX = useSymbolicZoom()
 
-    // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
-    // what leaves a residual to plot: the type system catching up with that, not a case being
-    // handled. Below the hooks, so the desk keeps calling the same ones either way.
+    // `needsChoice` keeps the desk shut until a residual exists. Below the hooks, so that the
+    // hooks called stay the same.
     if (!residual) return null
 
     const artics = performedInstructions(mpm, 'articulation', part)
@@ -294,14 +281,6 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
         <div style={{ display: 'flex', alignItems: 'flex-start', width: '100vw' }}>
             <DeskToolbar>
                 {editable && (<>
-                    {/*
-                        Unlabelled: a group caption is never the desk's own name.
-
-                        The two unit controls stay mounted and disabled, with the readout between them
-                        carrying the signal. Behind a `{currentUnit && …}` guard they would materialise
-                        on the first click and shove the permanent `Insert Default` to the right,
-                        leaving the one always-available control the one that never holds still.
-                    */}
                     <ToolGroup>
                         <ToolbarButton
                             primary
@@ -336,8 +315,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
                 </>)}
             </DeskToolbar>
 
-            {/* The names of the octaves have a column of their own beside the scroller, as on the
-                describe desk's roll, so that they stay in sight once the plot has been scrolled on. */}
+            {/* The octave names have a column of their own beside the scroller. */}
             <PitchGutter rows={placed.rows} signature={placed.notation.signature} signatureY={SIGNATURE_Y} height={placed.height} />
 
             <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden', position: 'relative' }}>
@@ -350,9 +328,8 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addTransformer }: S
 
             {(unitDialogOpen && currentUnit) && (
                 <UnitDialog
-                    // Keyed by the unit, so a dialog opened on a different unit is a fresh mount
-                    // with fresh fields. Re-seeding from an effect instead would write over
-                    // whatever had been typed in the meantime.
+                    // [knowledge] Keyed by the unit, so a different unit mounts fresh fields; an
+                    // effect re-seeding them would overwrite what was typed.
                     key={currentUnit.name}
                     open={unitDialogOpen}
                     onClose={() => setUnitDialogOpen(false)}

@@ -1,7 +1,4 @@
-/**
- * What the desk has to do to a document before anyone can read it, over the reconstruction the
- * app ships.
- */
+/** Making a document readable, over the reconstruction the app ships. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { publishedPath } from '../../test/published';
@@ -11,26 +8,15 @@ const performanceMpm = readFileSync('src/test/fixtures/performance.mpm', 'utf-8'
 const scoreMsm = readFileSync('src/test/fixtures/score.msm', 'utf-8');
 
 /**
- * A saved performance, the published one rather than `src/test/fixtures/` on purpose.
- *
- * The fixture beside it is indented, and espressivo's serializer re-emits the whitespace of the
- * document it parsed — so a round trip through the fixture would prove nothing about what the app
- * writes. This is one of `buildWorkArchive`'s four files as it actually landed on disk, and it is
- * the shape every save takes.
+ * A saved performance as the app writes it. The indented fixture would prove nothing: the
+ * serializer re-emits the whitespace it parsed.
  */
 const savedMpm = readFileSync(publishedPath('performance'), 'utf-8');
 
 describe('indexMarkup', () => {
-    /**
-     * The regression the desk exists for, asked of the app's own writer rather than of a file
-     * that happens to be indented. espressivo's serializer is pinned to bytes a Java original
-     * produced, so it adds no whitespace at all: what `exportMPM` hands back is the XML
-     * declaration and then the entire document on one line. Shown raw, the desk was a horizontal
-     * ribbon a few hundred screen-widths long.
-     */
+    /** espressivo's serializer adds no whitespace, so the document arrives on one line. */
     it('turns the two-line document the app writes into something with lines in it', () => {
-        // The declaration, and then the whole document. Trailing newline aside, that is all
-        // of it: 111,158 characters on the second line of the reconstruction this app ships.
+        // The declaration, then the whole document on one line.
         const written = savedMpm.trimEnd().split('\n');
         expect(written.length).toBe(2);
         expect(Math.max(...written.map((line) => line.length))).toBeGreaterThan(50000);
@@ -75,8 +61,7 @@ describe('indexMarkup', () => {
         expect(types).toContain('tempo');
         expect(types).toContain('rubato');
         expect(types).toContain('movement');
-        // A line with no id claims no type: the two are what make a line something the editor
-        // can talk about, and they are present together or not at all.
+        // `id` and `type` come together or not at all.
         expect(lines.every((line) => (line.id === undefined) === (line.type === undefined))).toBe(
             true,
         );

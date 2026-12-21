@@ -7,13 +7,8 @@ import { buildChain } from '../../../src/fitting/chain';
 import { parseWorkFile, serializeWorkFile, type WorkFile } from '../../../src/model/Work';
 
 /**
- * A `Modify` that states `points` is an expansion: it maps a range of recorded values onto
- * another — the roll's floor of 35 to 20 and its loudest 54 to 46, say — where one that states a
- * `change` shifts each by the same amount. Its subject is the scale the roll recorded on, so the
- * case on disk is a call with no selector at all.
- *
- * Until November 2026 an expansion was a transformer of its own, `Expand`, and these were its
- * tests; `Modify.test.ts` has the shifts.
+ * A `Modify` that states `points` maps a range of recorded values onto another; one that states a
+ * `change` shifts each by the same amount (`Modify.test.ts`).
  */
 
 const note = (id: string, over: Partial<AlignedNote> = {}): AlignedNote => ({

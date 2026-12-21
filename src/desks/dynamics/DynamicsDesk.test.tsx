@@ -1,7 +1,4 @@
-/**
- * The dynamics desk in its two modes: the editor draws a curve by dragging between two dots, the
- * viewer only reads — and in both, selecting a curve marks the dots it was fitted over.
- */
+/** The dynamics desk, editable and read-only; selecting a curve marks its evidence dots. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Alignment, type AlignedNote } from '../../fitting/alignment';
@@ -16,11 +13,7 @@ import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { ZoomContext } from '../../hooks/ZoomProvider';
 import { DynamicsDesk } from './DynamicsDesk';
 
-/**
- * An identity screen matrix, which jsdom has no notion of — see the same stub in
- * `AccentuationDesk.test.tsx`. With it a client coordinate is a user coordinate, so the drag below
- * is aimed at `date * STRETCH_X`.
- */
+/** An identity screen matrix, which jsdom lacks, so the drag is aimed at `date * STRETCH_X`. */
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity };
     const proto = SVGSVGElement.prototype as unknown as {
@@ -75,8 +68,7 @@ const mount = ({
     );
     const addTransformer = vi.fn();
 
-    // The app bar's second row. A desk under a null target renders no toolbar at all, so without
-    // this the absence of the controls in the viewer would prove nothing.
+    // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
@@ -207,11 +199,7 @@ const ticks = () =>
     );
 
 describe('what the plot shows', () => {
-    /**
-     * WM 225 was recorded between 35 and 62, and `Modify` took its softest notes down to 8. The
-     * plot drew velocity 127 at its head and 20 at its foot whatever it held, and 59 of its 430
-     * dots went below the foot.
-     */
+    /** Corrections take the softest notes down to 8, below the recorded 35 to 62. */
     it('draws every chord inside the plot, the softest and the loudest', () => {
         mount({ editable: false, velocities: [8, 35, 62, 120] });
 

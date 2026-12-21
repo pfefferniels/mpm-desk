@@ -4,11 +4,7 @@ import type { Normalized } from 'espressivo'
 import { createMpm, getInstructions, insertInstruction, type Instruction } from '../../fitting/instructions/index'
 import { MovementSegment } from './MovementSegment'
 
-/**
- * A segment must not hold one point per tick, which would make its cost a property of the
- * score's grid. The soft lane of the shipped fixture spends 46,267 ticks at `position="0"`
- * between one press and the next, which comes to a `d` of 1,450,337 characters. See issue #31.
- */
+/** A segment's `d` must not hold one point per tick (issue #31). */
 
 const movement = (position: number, transitionTo?: number): Instruction<'movement'> => {
     const mpm = createMpm()
@@ -59,7 +55,6 @@ describe('MovementSegment', () => {
             .toBe(Math.ceil(span * zoomedIn) + 2)
         expect(corners(drawn(movement(0, 1), end, zoomedOut)))
             .toBe(Math.ceil(span * zoomedOut) + 2)
-        // The whole of the bug, stated as the thing that must no longer be true.
         expect(corners(drawn(movement(0, 1), end, zoomedIn))).toBeLessThan(span)
     })
 

@@ -1,12 +1,6 @@
 import { createContext, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-/**
- * One thing the app bar's Play can play, as whoever offers it describes it.
- *
- * The document offers its MPM, and a desk offers what it has to hear besides: the recording, a
- * passage in one version or another, the roll as played. They share the one button and the one
- * piano; see {@link TransportProvider}.
- */
+/** One thing the app bar's Play can play, as the document or a desk offers it. */
 export interface TransportOption {
     /** Names it from render to render, among the options of the one offer. */
     key: string;
@@ -16,7 +10,7 @@ export interface TransportOption {
     detail?: string;
     /** The colour the desk draws it in, where it has one. */
     colour?: string;
-    /** Why it cannot be played now, where it cannot. It is still offered, greyed out, with this. */
+    /** Why it cannot be played now, where it cannot; it is still offered, disabled. */
     unavailable?: string;
     /** Whether it sounds now, or waits for the samples to sound. */
     sounding: boolean;
@@ -106,9 +100,8 @@ const sameAll = (a: readonly Offered[], b: readonly Offered[]) =>
     a.length === b.length && a.every((shown, index) => sameShown(shown, b[index]));
 
 /**
- * What Play plays where the reader has picked nothing, or what they picked is gone: the desk's
- * own before the document's, since a desk that has something to hear is open to hear it; the
- * preferred before the rest; and one that can be played before one that cannot.
+ * What Play plays when the reader's pick is not offered: the desk's before the document's, the
+ * preferred first, and a playable one before one that is not.
  */
 const fallback = (offered: readonly Offered[]): Offered | undefined => {
     const rank = (option: Offered) => (option.document ? 2 : 0) + (option.preferred ? 0 : 1);
@@ -116,10 +109,7 @@ const fallback = (offered: readonly Offered[]): Offered | undefined => {
     return ranked.find((option) => option.unavailable === undefined) ?? ranked[0];
 };
 
-/**
- * The options of every offer, the choice among them, and what plays and stops them. No part of
- * React: the hook hands it each offer after every render, and the bar reads it as a store.
- */
+/** The store of every offer, the choice among them, and what plays and stops them. */
 const createTransport = () => {
     const offers = new Map<string, Offer>();
     /** What the reader picked, or what last began to sound; null for the fallback. */
@@ -174,11 +164,9 @@ const createTransport = () => {
             const changed = !before || !sameAll(before.shown, shown);
             offers.set(owner, { document, options, shown: changed ? shown : before.shown });
             if (!changed) return;
-            // A desk arriving is the reader turning to it: its own is what plays now, whatever
-            // was picked on the desk before.
+            // A desk arriving resets the pick to its own options.
             if (!before && !document) chosen = null;
-            // What began to sound is what the button plays from now on, however it was begun: by
-            // a version's key, a reading's button in a legend, a note clicked to hear it.
+            // Whatever began to sound becomes the pick, however it was begun.
             const began = shown.find(
                 (option) => option.sounding && !before?.shown.find((was) => was.id === option.id)?.sounding,
             );
@@ -219,27 +207,8 @@ const TransportContext = createContext<Store | null>(null);
 /**
  * The app bar's one transport, over every player the Desk has.
  *
- * The Desk has one piano and many things to hear on it: the MPM, the recording a desk aligns, a
- * passage in one version and another, the roll as played, a take of a voice. Each desk used to
- * bring its own Play for its own, beside the bar's, and Space played whichever of them had taken
- * the key. Now each offers what it has to the bar instead (`useTransportOptions`), and the bar
- * has the one Play, with the offers in a menu beside it.
- *
- * ## What Play plays
- *
- * What the reader picks from the menu, until they turn to another desk. Before they have picked
- * anything, and once they turn to another desk, the desk's own, since a desk with something to
- * hear is open to hear it; the document's where the desk has none that can be played.
- *
- * And whatever begins to sound, however it was begun: a version's number key, a reading's button
- * in a legend, a correction heard from its card. The button then stops what is heard, and plays
- * it again after, rather than something the reader has not heard for a while.
- *
- * ## One piano
- *
- * Playing one offer's option stops what another's sounds first, so that two players never both
- * believe they have the piano. Within an offer it is the offer's own business: its options are
- * one player's, which can turn from one to the other without starting again.
+ * Play plays what the reader picked or what last began to sound, and on a desk's arrival that
+ * desk's own option. Playing one offer's option first stops what any other offer sounds.
  */
 export const TransportProvider = ({ children }: { children: ReactNode }) => {
     const [store] = useState(createTransport);
@@ -247,13 +216,11 @@ export const TransportProvider = ({ children }: { children: ReactNode }) => {
 };
 
 /**
- * Offers options to the app bar's transport, for as long as the caller is mounted.
+ * Offers options to the app bar's transport while the caller is mounted, and returns what makes
+ * one of them, by key, the one Play plays.
  *
- * Call it with every option there is, after every render, those that cannot be played included:
- * a greyed-out option, with why, says what the desk would have to hear. Outside a transport, as
- * for a desk mounted on its own in a test, it offers nothing and choosing does nothing.
- *
- * Returns what makes one of them the one Play plays, by its key.
+ * Call it after every render with every option, unplayable ones included. Without a
+ * `TransportProvider` it does nothing.
  */
 export const useTransportOptions = (
     options: readonly TransportOption[],

@@ -1,16 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { fix } from '../../../src/fitting/utils';
 
-/**
- * `fix` rounds one numeric property of an object in place.
- *
- * It rounds through the decimal *spelling* of the number rather than by multiplying, because
- * multiplying reintroduces the binary error the rounding exists to remove. The spelling is also
- * where it breaks: JavaScript switches to exponential notation below 1e-7 and at or above 1e21,
- * and appending `'e2'` to `'1e-7'` produces text that is not a number, so the property comes back
- * `NaN` (issue #36). A temporal spread's frame reaches values that small after a
- * milliseconds-to-ticks conversion of a short arpeggio.
- */
+/** `fix` rounds one numeric property of an object in place, through its decimal spelling. */
 describe('fix', () => {
   test('rounds an ordinary number to the requested precision', () => {
     const obj = { value: 0.12345 };

@@ -22,10 +22,7 @@ import { deriveResidual } from '../../fitting/residual';
 import { publishedPath } from '../../test/published';
 import { DynamicsGradientDesk } from './DynamicsGradientDesk';
 
-/**
- * The shipped transcription on one reading, as in `ArticulationDesk.test.tsx` — `asMSM` makes a
- * note per `<when>`, and a desk only ever sees a score `MakeChoice` has run over.
- */
+/** The shipped transcription on one reading, as a desk sees it after `MakeChoice`. */
 let msm: Alignment;
 
 beforeAll(() => {
@@ -93,7 +90,7 @@ const renderDesk = (part: Scope, { editable = true, selected, score = msm }: Ren
     );
 
     return {
-        /** One group per chord whose ramp is still to be drawn, which with an empty MPM is all of them. */
+        /** One group per chord whose ramp is still to be drawn: all of them, with an empty MPM. */
         chords: () => document.querySelectorAll('svg g[data-date]'),
         /** The hull, one quadrilateral joining each chord to the next. */
         hull: () => document.querySelectorAll('svg polygon'),
@@ -115,24 +112,18 @@ describe('what the dynamics gradient desk plots', () => {
             return counts;
         };
 
-        // The two parts together hold more chords than the score does, because 100 of the 215
-        // carry notes from both. Drawn globally, either part would draw all 215.
+        // 100 of the 215 chords carry notes from both parts.
         expect(msm.in('global').chords()).toHaveProperty('size', 215);
         expect(msm.in(0).chords()).toHaveProperty('size', 183);
         expect(msm.in(1).chords()).toHaveProperty('size', 132);
 
-        // The hull joins consecutive chords, so it is one short of them wherever the two agree.
-        // Where they did not, the ramps drawn were the extremes of chords the hull never covered.
+        // The hull joins consecutive chords, so it is one short of them.
         expect(inScope('global')).toEqual({ chords: 215, hull: 214 });
         expect(inScope(0)).toEqual({ chords: 183, hull: 182 });
         expect(inScope(1)).toEqual({ chords: 132, hull: 131 });
     });
 
-    /**
-     * The axis ran from 30 to 70 whatever the chords were. The shipped transcription is recorded
-     * between 35 and 62, but the corrections in WM 225 take its softest notes down to 8, and the
-     * hull ran on below the end of the axis.
-     */
+    /** The recording lies between 35 and 62; a correction takes a note down to 8. */
     it('runs its axis past every chord, the softest a correction left included', () => {
         const [, chord] = [...msm.in('global').chords()].find(([, notes]) => notes.length > 1)!;
         const softened = chord[0]!;
@@ -168,16 +159,11 @@ describe('what the dynamics gradient desk plots', () => {
 });
 
 /**
- * Both handles commit the velocity the pointer is on as the chord's standard, and what they hand
- * the transformer is a ramp in the units a `<dynamicsGradient>` takes. Not the two extremes'
- * onsets in seconds (issue #29), and not a pair read off the band from soft to loud whichever way
- * the chord actually rolled.
+ * Both handles commit the velocity under the pointer as the chord's standard, and hand the
+ * transformer a ramp in the units a `<dynamicsGradient>` takes.
  */
 describe('what a click on a chord commits', () => {
-    /**
-     * A chord every note of which the recording sounded and whose ramp, the velocities sorted,
-     * runs the given way. The shipped transcription rolls both ways.
-     */
+    /** A fully sounded chord whose ramp, the velocities sorted, runs the given way. */
     const chordRunning = (upwards: boolean) => {
         for (const [date, notes] of msm.in('global').chords()) {
             if (notes.length < 2 || !notes.every(wasSounded)) continue;
@@ -190,9 +176,8 @@ describe('what a click on a chord commits', () => {
     };
 
     /**
-     * Click one of a chord's handles with the pointer this far down its band: 0 on the loudest
-     * note along the top edge, 1 on the softest along the bottom. jsdom lays nothing out, so the
-     * band is given its height by hand.
+     * Clicks a handle of the chord this far down its band: 0 on the loudest note, 1 on the
+     * softest. jsdom lays nothing out, so the band's height is given by hand.
      */
     const click = (date: number, handle: 'line' | 'circle', down: number) => {
         const group = document.querySelector(`svg g[data-date="${String(date)}"]`)!;

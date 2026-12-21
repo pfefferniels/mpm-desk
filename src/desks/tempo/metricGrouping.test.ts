@@ -32,8 +32,7 @@ describe('metricLevels', () => {
     });
 
     it('reads a numerator of three as simple triple time', () => {
-        // The eighth is the beat and the three of them are the bar, where 6/8 reads the same
-        // 1080 ticks as one beat and puts a bar of 2160 over it.
+        // The eighth is the beat and three of them the bar.
         expect(metricLevels({ numerator: 3, denominator: 8 })).toEqual([45, 90, 180, 360, 1080]);
     });
 
@@ -66,16 +65,14 @@ describe('combineByMeter', () => {
     });
 
     it('leaves a cell the boxes do not fill alone', () => {
-        // Three quarters of the bar: the first half is tiled, the second is not, and so neither
-        // is the bar.
+        // Three quarters: the first half is tiled, the second half and the bar are not.
         const formed = combineByMeter(run(0, QUARTER, 3));
 
         expect(formed).toEqual([{ start: 0, end: HALF }]);
     });
 
     it('will not combine off the grid', () => {
-        // Two quarters starting an eighth late span a quarter's worth of a half, aligned to
-        // neither.
+        // Two quarters starting an eighth late align to no half.
         expect(combineByMeter(run(EIGHTH, QUARTER, 2))).toEqual([]);
     });
 
@@ -112,8 +109,7 @@ describe('combineByMeter', () => {
     });
 
     it('counts the bars of a score with an anacrusis from its downbeat', () => {
-        // 1/4 of upbeat, then 4/4 — the map `latest/score.msm` states. The bars run 720..3600
-        // and 3600..6480, and nothing of the piece is grouped from tick 0.
+        // 1/4 of upbeat, then 4/4: the bars run 720..3600 and 3600..6480.
         const anacrusis = [
             { date: 0, numerator: 1, denominator: 4 },
             { date: QUARTER, numerator: 4, denominator: 4 },

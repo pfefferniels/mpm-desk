@@ -7,7 +7,7 @@ import { leave, type Places } from '../../../src/fitting/description/settle';
 import { getTempoAt } from '../../../src/fitting/transformers/index';
 import type { Call } from '../../../src/model/Work';
 
-/** A chord on every quarter of four bars, and one roll over every chord that describes two of them. */
+/** A chord on every quarter of four bars, and one roll over every chord describing two. */
 const places: Places = {
     dates: Array.from({ length: 17 }, (_, quarter) => quarter * 720),
     rolled: () => new Set([720, 2160]),
@@ -52,7 +52,7 @@ describe('a tempo', () => {
         expect(leave(call('InsertTempo', { from: 1440, to: 2880, bpm: 50 }), said, places)).toEqual(
             [],
         );
-        // Stated on one date, with no span of its own: its `<tempo>` would stand inside all the same.
+        // Stated on one date with no span: its `<tempo>` would stand inside all the same.
         expect(leave(call('InsertTempo', { from: 2160, to: 2160, bpm: 50 }), said, places)).toEqual(
             [],
         );
@@ -72,8 +72,7 @@ describe('a tempo', () => {
             );
         }
 
-        // From the cut on it starts at the tempo it had there, arrives where it was going, and
-        // reaches its own mean tempo on the date the line did: as near as one `<tempo>` comes.
+        // From the cut on it starts at the tempo it had there and arrives where it was going.
         expect(after?.options).toMatchObject({ from: 4320, to: 5760, transitionTo: 96 });
         expect(after?.options['bpm']).toBe(getTempoAt(4320, lineOf(drawn)));
         const mean = ((after!.options['bpm'] as number) + 96) / 2;

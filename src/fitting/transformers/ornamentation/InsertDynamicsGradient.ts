@@ -16,11 +16,8 @@ import { noteOrderOf } from './noteOrder';
 import { type Range, rangeAt } from '../range';
 
 /**
- * The velocity ramp across an arpeggio, in the units a `<dynamicsGradient>`'s
- * `transition.from`/`transition.to` use: relative, and no further out than -1 and 1, the bounds
- * MPM puts on both attributes. The `<ornament>`'s `@scale` is what turns them into velocities.
- * Named apart from espressivo's `DynamicsGradient`, the `<ornamentDef>` child it is fitted into
- * but is not.
+ * The velocity ramp across an arpeggio, as a `<dynamicsGradient>`'s `transition.from` and
+ * `transition.to`: relative, within [-1, 1]. The `<ornament>`'s `@scale` makes them velocities.
  */
 export interface GradientRange {
   from: number;
@@ -80,12 +77,8 @@ export const leanOf = (chord: readonly AlignedNote[]): ArpeggioDirection | undef
 
 /**
  * The velocities the ramp is fitted along: those of the chord's sounded notes in the order they
- * were struck, or, with `sortVelocities`, the same velocities redealt so that they rise or fall
- * monotonically in the chord's own direction, which is what the fit then writes onto the notes.
- * The first and the last entry are the two ends the ramp is measured between.
- *
- * Exported for the Dynamics Gradient desk, whose handles choose a standard velocity on this ramp
- * and have to know where its ends lie; see {@link gradientThrough}.
+ * were struck, or, with `sortVelocities`, the same velocities redealt to rise or fall
+ * monotonically in the chord's own direction. The first and last entry are the ramp's ends.
  */
 export const rampVelocities = (
   chord: readonly AlignedNote[],
@@ -103,24 +96,16 @@ const positionBetween = (velocity: number, first: number, second: number): numbe
   first === second ? 0 : Math.min(1, Math.max(0, (velocity - first) / (second - first)));
 
 /**
- * The gradient that leaves a chord's standard velocity, the one every note carries once the ramp
- * explains the rest, at `standard` on a ramp between the first and the last of these velocities.
- *
- * Unit width, so that `@scale` becomes the velocity difference itself and the two ends decide
- * only where on the ramp the standard sits: `{ from: 0, to: 1 }` keeps the first note's velocity,
- * `{ from: -1, to: 0 }` the last note's. A standard beyond either end lands on that end, which is
- * what keeps both attributes within the -1…1 MPM allows.
+ * The unit-width gradient that puts `standard` at its position on a ramp between the first and
+ * last of `ramp`, clamped to the ends: `{ from: 0, to: 1 }` keeps the first note's velocity,
+ * `{ from: -1, to: 0 }` the last's.
  */
 export const gradientThrough = (standard: number, ramp: readonly number[]): GradientRange => {
   const position = isNonEmpty(ramp) ? positionBetween(standard, head(ramp), last(ramp)) : 0;
-  // The unit ramp, slid so that the standard's position on it lands at 0.
   return { from: 0 - position, to: 1 - position };
 };
 
-/**
- * Refuse a ramp MPM cannot hold. A `<dynamicsGradient>` runs between -1 and 1, and one whose two
- * ends coincide has no slope for `@scale` to stretch, so nothing finite could be written.
- */
+/** Throws unless the gradient lies within [-1, 1] and its ends differ. */
 const requireWithinSpec = ({ from, to }: GradientRange): void => {
   const within = (end: number) => end >= -1 && end <= 1;
   if (!within(from) || !within(to))
@@ -136,14 +121,8 @@ const requireWithinSpec = ({ from, to }: GradientRange): void => {
 };
 
 /**
- * Interpolates arpeggiated chords as ornaments, inserts them as physical
- * values into the MPM and substracts accordingly from the recorded onsets, so
- * that after the transformation all notes of the chord will have the same
- * onset.
- *
- * @note Inserting the dynamics gradient should always take place before
- * inserting temporal spread, since temporal spread will destroy the original
- * order of the recorded onsets.
+ * Fits the velocity ramp across each arpeggiated chord as an `<ornament>`'s dynamics gradient,
+ * leaving the chord's notes at the standard velocity that remains.
  */
 export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGradientOptions> {
   readonly name = 'InsertDynamicsGradient';
@@ -161,14 +140,9 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
   }
 
   /**
-   * Fit one chord: write the `<ornament>` whose gradient, chosen by `gradientFor` from the
-   * chord's direction, explains the velocity difference between the first and the last note
-   * struck, and leave every note of the chord at the standard velocity that remains.
-   *
-   * @note The chord is passed in rather than looked up. Opening with
-   * `msm.in(scope).chords().get(date)` would be a full walk-and-group of every note in the score,
-   * while the only bulk caller is already iterating exactly that map — so the whole score would
-   * be regrouped once per chord in it.
+   * Fits one chord: writes the `<ornament>` whose gradient, chosen by `gradientFor` from the
+   * chord's direction, explains the velocity difference between the first and last note struck,
+   * and leaves every note of the chord at the remaining standard velocity.
    */
   private readonly applyGradient = (
     mpm: Mpm,
@@ -180,7 +154,7 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
     const struck = struckOrder(chord);
     if (struck.length === 0) return;
 
-    // Read off the recorded velocities, before the sort below makes every chord a crescendo.
+    // [knowledge] Read the direction before the sort below, which makes every chord a crescendo.
     const gradient = gradientFor(directionOf(struck));
     requireWithinSpec(gradient);
 
@@ -191,7 +165,6 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
       });
     }
 
-    // The dynamics gradient is the transition between the first and the last note struck.
     const firstVel = numberAt(ramp, 0, 'the ramp');
     const lastVel = numberAt(ramp, ramp.length - 1, 'the ramp');
     const diffVel = lastVel - firstVel;
@@ -200,27 +173,21 @@ export class InsertDynamicsGradient extends AbstractTransformer<InsertDynamicsGr
     const scale = diffVel / (gradient.to - gradient.from);
     const standard = firstVel - gradient.from * scale;
 
-    // `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` describes the other half of
-    // this same `<ornament>`, and whichever runs second has to find the first's element.
+    // [knowledge] `fillInAt`, not `insertInstruction`: `InsertTemporalSpread` writes the other
+    // half of this `<ornament>`.
     const id = generateId('ornament', date, mpm);
     const options: Fields<'ornament'> = {
       id,
       date,
-      // Its provisional def's name: see `ornamentFit.ts`.
+      // The name of its provisional def.
       nameRef: id,
       scale,
-      // The ramp above was measured from the first note struck to the last, so the element has
-      // to say which notes those were. Left off, espressivo does not abstain: it walks the chord
-      // by ascending pitch, rendering the ramp along a sequence nothing fitted it to. Written
-      // here as well as by `InsertTemporalSpread`, since a spread is not always asked for over
-      // the same chord. See issue #20.
+      // [knowledge] Written here too: a spread is not always fitted over the same chord.
       noteOrder: noteOrderOf(struck, unseen),
     };
     const ornament = fillInAt(mpm, 'ornament', this.options.scope, options);
 
-    // The ramp's two ends belong on the `<dynamicsGradient>` of a def, and MPM has no place for
-    // them on the instruction. The ornament's provisional def holds them until
-    // `StylizeOrnamentation` decides which ornaments share a definition.
+    // The ramp's ends wait on the provisional def until `StylizeOrnamentation` assigns defs.
     setOrnamentFit(mpm, ornament, {
       transitionFrom: gradient.from,
       transitionTo: gradient.to,

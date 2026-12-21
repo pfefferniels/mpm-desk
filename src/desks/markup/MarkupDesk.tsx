@@ -28,19 +28,15 @@ type Pane = 'MPM' | 'MSM';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
-// The gray ramp `theme.ts` collects, written out here because the rows are raw elements rather
-// than `sx` — over a thousand of them, and Emotion has no business serialising one style object
-// per line.
+// The gray ramp of `theme.ts`, written out because the rows are raw elements rather than `sx`:
+// over a thousand of them.
 const GRAY_200 = '#e5e7eb';
 const GRAY_400 = '#9ca3af';
 const GRAY_100 = '#f3f4f6';
 
 /**
- * One colour per MPM element type, for the rule at the left of the line that opens one.
- *
- * `movement` is the deliberate odd one out. The pedal is a condition rather than a gesture — it is
- * what the other instructions are heard through — so it stays neutral and lets the rest carry the
- * hue. A type with no entry answers `#666`, which is the neutral this wants.
+ * One colour per MPM element type, for the rule at the left of the line that opens one; a type
+ * with no entry answers `#666`. `movement` is neutral: the pedal is a condition, not a gesture.
  */
 const TYPE_COLORS: Record<string, string> = {
     dynamics: '#8e44ad',
@@ -53,16 +49,11 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 /**
- * Two shapes, because the row's width and the wrap setting are the same decision.
+ * Two shapes, because the row's width and the wrap setting are one decision.
  *
- * Unwrapped, the row is as wide as its longest line — `min-width: 100%` so a short one still
- * fills the pane — and that is what lets a selected line's background reach across the part of
- * the document that is scrolled out to the right. A row left at the pane's width would paint its
- * highlight only over the first screenful of a 202-character line.
- *
- * Wrapped, `max-content` would be a bug rather than a nicety: it sizes the row to the unbroken
- * line and nothing ever wraps. So the row goes back to the pane's width and the text is allowed
- * to shrink into it — `min-width: 0`, because a flex item defaults to `auto` and refuses.
+ * Unwrapped, the row is as wide as its longest line, so a selected line's background reaches
+ * across what is scrolled out to the right. Wrapped, it is the pane's width and the text shrinks
+ * into it (`min-width: 0`).
  */
 const ROW: CSSProperties = {
     display: 'flex',
@@ -82,7 +73,7 @@ const TEXT_WRAPPED: CSSProperties = {
 interface RowProps {
     line: number;
     text: string;
-    /** The element this line opens, where it carries an id — the type colour's key. */
+    /** The element this line opens, where it carries an id: the type colour's key. */
     type?: string;
     id?: string;
     /** One of the selected calls wrote this element. */
@@ -94,12 +85,8 @@ interface RowProps {
 /**
  * One line, and every state it can be in.
  *
- * `memo` because the list is over a thousand long and both things that change here — the
- * selection and the wrap — change while the user is looking at it. Every prop is a primitive
- * except `onOpen`, which the desk holds stable, so the comparison is the default one.
- *
- * The line *number* is not here. It is drawn by the container as a CSS counter, for the reason
- * given where that rule is written.
+ * `memo`, since the list is over a thousand long; every prop but the stable `onOpen` is a
+ * primitive. The line number is drawn by the container as a CSS counter.
  */
 const Row = memo(({ line, text, type, id, active, wrap, onOpen }: RowProps) => {
     const style: CSSProperties = {
@@ -126,36 +113,11 @@ const Row = memo(({ line, text, type, id, active, wrap, onOpen }: RowProps) => {
 Row.displayName = 'Row';
 
 /**
- * The document, as text.
+ * The document, as text: what every other desk writes, read back.
  *
- * Every other desk draws one dimension of the performance. This one draws the artefact all of
- * them are writing, so what a gesture put in the file can be read back. `CallSelection` speaks in
- * the same `xml:id`s the markup carries, so reading it and acting on it are the same place:
- * selecting a call lands here on its elements, and clicking an instruction opens the desk that
- * wrote it.
- *
- * ## One export
- *
- * `buildWorkArchive` already writes `transcription.mei`, `work.json`, `performance.mpm` and
- * `score.msm` into the archive Save produces, and its `performance.mpm` is the document this desk
- * shows, so a Download MPM or a Copy would hand the user a file they have just been given. The
- * MIDI renders something the archive does not contain, so it stays, and it is this desk's single
- * `primary`.
- *
- * The viewer has no Save. There the markup is where welte225.org publishes it, beside the other
- * three files.
- *
- * ## No find field
- *
- * Deliberately none. Every line of the document is in the DOM — there is no virtualisation to
- * hide a match from the browser — so the browser's own find is better at this than anything
- * worth building here, and it is the one search UI nobody has to learn. The line numbers stay
- * out of its way by being CSS counters rather than text.
- *
- * ## No scroll registration
- *
- * `ScrollSyncProvider`'s two domains are ticks and the recording's elapsed seconds. This desk's
- * axis is neither — it is a document — so it joins no domain and must not be given one.
+ * Selecting a call lands on its elements, and clicking an instruction opens the desk that wrote
+ * it. The browser's own find searches it, since every line is in the DOM. It joins no
+ * `ScrollSyncProvider` domain: its axis is a document, neither ticks nor seconds.
  */
 export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
     const { metadata } = useWorkDocument();
@@ -195,19 +157,8 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
     }, [firstActive, doc]);
 
     /**
-     * Open the desk that wrote this element.
-     *
-     * `focusCall` is the editor's existing answer to "take me to the decision behind this": it
-     * switches desk by the call's `transformerName` — through `TRANSFORMER_ALIASES`, so a call another
-     * desk serves still lands — puts the call's own scope on the picker, names it in the URL hash and
-     * selects it. A call whose transformer has no desk of its own is still selected and still
-     * linkable; it simply has nowhere to go, which is the honest outcome.
-     *
-     * The miss is left silent on purpose. Which call wrote an element is only answerable by
-     * scanning the run's outcomes, and asking it of all 684 identified lines up front would be a
-     * few hundred thousand comparisons on every refit to grey out a state that barely occurs —
-     * everything in the MPM was written by something. So the question is asked once, on the
-     * click, and an element no call answers for leaves the editor where it was.
+     * Opens the desk that wrote this element, through `focusCall`. An element no call answers
+     * for leaves the editor where it was; the question is asked only on the click.
      */
     const open = useCallback(
         (id: string) => {
@@ -218,19 +169,14 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
     );
 
     /**
-     * The performance as MIDI, through the module that owns rendering rather than around it.
-     *
-     * `renderPerformance` is where spotlighting, the exaggeration scalar and the render cache
-     * live; this was the one MIDI path in the app that reached past it to `renderExpressiveMidi`.
-     * The file is a plain render — the document as it stands, not as the playback knob is
-     * currently colouring it.
+     * The performance as MIDI, a plain render through `renderPerformance`: the document as it
+     * stands, not as the playback knob colours it.
      */
     const downloadMidi = useCallback(() => {
         try {
             const midi = renderPerformance({
-                // The score half only. The recording states itself in the very attributes a
-                // render writes, so a document carrying both is ambiguous about which timing it
-                // means — `Alignment.serializeScore` exists for exactly this call.
+                // The score half only: with the recording's timing as well, the document would be
+                // ambiguous about which it means.
                 msm: msm.serializeScore() ?? '',
                 mpm: performanceXml,
             });
@@ -253,9 +199,8 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                     <ToggleButtonGroup
                         value={pane}
                         exclusive
-                        // An exclusive group answers a click on the pressed button with `null`,
-                        // and types it `any` so nothing catches it. There is no "no document"
-                        // here, so that click leaves the switch where it is.
+                        // The pressed button answers a click with `null`, typed `any`; that click
+                        // keeps the pane.
                         onChange={(_, next: Pane | null) => {
                             if (next === null || next === pane) return;
                             setPane(next);
@@ -282,19 +227,12 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                     >
                         Download MIDI
                     </ToolbarButton>
-                    {/* A failed export has to say so, or it looks exactly like a successful
-                        one; a successful one the browser's download says already. */}
                     <ToolStatus width={52} tone='warning'>
                         {exported === 'failed' ? 'failed' : ''}
                     </ToolStatus>
                 </ToolGroup>
 
-                {/*
-                    The whole document, not a scope: this is the desk the markup is read and
-                    exported from, and an ornament naming no definition is the one thing here that
-                    is well-formed on screen and absent from every render — the MIDI the button
-                    beside it writes included.
-                */}
+                {/* The whole document, not a scope: the markup is read and exported whole. */}
                 <ToolGroup>
                     <SilentOrnaments mpm={mpm} />
                 </ToolGroup>
@@ -325,20 +263,8 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
                         '& [data-id]': { cursor: 'pointer' },
                         '& [data-id]:hover': { background: GRAY_100 },
                         '& [data-line]': { counterIncrement: 'markup-line' },
-                        /*
-                            The line number, as generated content rather than a `<span>`.
-
-                            Find-in-page does not match CSS generated content, so the numbers stay
-                            out of the browser's own search, which is this desk's search. A gutter
-                            of real text would answer a hunt for `1440` with line 1440 as well as
-                            every `date="1440"`, and win by being first. It also takes a thousand
-                            elements out of the tree.
-
-                            `position: sticky` works because the row is a flex container, so its
-                            `::before` is a flex item with a box of its own. The opaque background
-                            is what makes sticking worth anything: the longest line in the shipped
-                            MPM is 202 characters and wrapping is off by default.
-                        */
+                        // [knowledge] Generated content, not text: find-in-page must not match
+                        // line numbers. Sticky works because the row is a flex container.
                         '& [data-line]::before': {
                             content: 'counter(markup-line)',
                             position: 'sticky',

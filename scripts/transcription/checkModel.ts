@@ -24,9 +24,8 @@ for (const pair of readManifest(dir)) {
     const mei = readFileSync(join(dir, 'mei', `${pair.score}.mei`), 'utf-8');
     const model = readScore(new DOMParser().parseFromString(mei, 'application/xml'));
 
-    // Verovio counts a measure from where it lets it start, which a Humdrum conversion can move
-    // by the length of a note straddling the barline. What a new note is fitted into is the
-    // layer, so what has to agree is where a note stands within its measure.
+    // Compare positions within the measure: a Humdrum conversion can move verovio's measure
+    // start by the length of a note straddling the barline.
     const deltas = new Map<Element, number[]>();
     let pitchOff = 0, missing = 0, graces = 0;
     for (const row of cached.scoreNotes) {

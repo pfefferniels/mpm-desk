@@ -12,16 +12,7 @@ import { InsertMetricalAccentuation } from '../../../src/fitting/transformers/ac
 import { PULSES_PER_QUARTER, PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
 import { at } from '../../support/at';
 
-/**
- * The loop in `InsertMetricalAccentuation` is driven entirely by the *residual* velocity — what
- * the rest of the MPM leaves unexplained — so a fixture that wants to steer it has to steer that
- * quantity rather than the recorded velocities directly.
- *
- * A single flat `<dynamics>` makes the two the same thing up to a constant: espressivo renders
- * every note at `volume`, so `residual = velocity - volume` exactly, with no rounding to
- * work around. Everything below is written in terms of the residual and the fixture adds the
- * constant back.
- */
+/** One flat dynamics volume: the residual the fitter reads is `velocity - VOLUME`. */
 const VOLUME = 64;
 
 const note = (index: number, velocity: number): AlignedNote =>
@@ -40,30 +31,16 @@ const note = (index: number, velocity: number): AlignedNote =>
   }) as AlignedNote;
 
 /**
- * The residual shape one bar carries, as a fraction of that bar's scale.
- *
- * The peak sits on beat 2 rather than on the downbeat on purpose. A cell's last sample is the
- * *next* bar's downbeat, so a bar whose strongest beat is its first would hand its own scale to
- * the bar before it and no cell's scale would be its own. With the peak inside the bar, each
- * cell's `calculateScale` reads back exactly the scale this fixture gave it — as long as the
- * downbeat fraction is small enough that a louder following bar still does not outweigh it.
- * At 0.3 that holds while no bar is more than three times the strength of the one before it,
- * which every list of scales below respects.
- *
- * Rounded to the nearest integer the shape is `[0, 1, 1, 0]` whatever the scale, which is what
- * `hasSameBeatStructure` compares, so every bar built from it is accepted as the same pattern.
+ * The residual shape one bar carries, as a fraction of that bar's scale. The peak is off the
+ * downbeat so that each cell's scale is its own, which holds while no bar is more than three
+ * times the one before it. Rounded, it is `[0, 1, 1, 0]`: every bar is the same pattern.
  */
 const SHAPE = [0.3, 1, 0.5, 0.2];
 
 /**
  * One bar per entry of `scales`, each carrying `SHAPE` at that strength, then a closing downbeat
- * with no residual at all. The closing note ends the loop the way the end of a piece does: the
- * cell after the last bar has a scale of 0, and a scale of 0 is not a pattern.
- *
- * Dropping it (`closingDownbeat: false`) ends the piece the *other* way it can end — flush with
- * the last bar line, so `msm.end` is a cell boundary and the loop runs out of piece rather than
- * out of pattern. That is a different exit from the same `while`, and issue #43 is about the two
- * exits disagreeing.
+ * with no residual. Without it (`closingDownbeat: false`) the piece ends flush with the last bar
+ * line, and the loop runs out of piece rather than out of pattern.
  */
 const fixture = (scales: number[], { closingDownbeat = true } = {}) => {
   const notes: AlignedNote[] = [];
@@ -107,8 +84,6 @@ const fitted = (mpm: Mpm) =>
   )!;
 
 describe('the fixture drives the loop it claims to', () => {
-  // Everything below reads `@scale` as a mean over a known set of bars. That only means
-  // anything if the loop really did take in the bars the test names, so establish it once.
   test('three bars of the same shape are folded into one looping pattern', () => {
     const { msm, mpm } = fixture([10, 20, 30]);
     run(msm, mpm, 25);
@@ -123,9 +98,7 @@ describe('the fixture drives the loop it claims to', () => {
     )!;
     expect(neutral.date).toBe(12 * PULSES_PER_QUARTER);
 
-    // The definition is the prototype's shape, normalised by the prototype's own scale.
-    // Each accentuation is espressivo's `[beat, value, transition.from, transition.to]`
-    // tuple, so the first two slots are what the shape is read out of.
+    // The prototype's shape over its own scale, read from espressivo's `[beat, value, …]` tuples
     const def = getDefinitions(mpm, 'accentuationPatternDef', 'global').find(
       (d) => d.name === 'metre',
     )!;
@@ -136,13 +109,7 @@ describe('the fixture drives the loop it claims to', () => {
 });
 
 describe('the cell is the cycle, not the bar', () => {
-  /**
-   * MPM's default is `stickToMeasures="true"` (`accentuationPattern.xml`:
-   * `<defaultVal>true</defaultVal>`), which re-aligns the pattern at every barline. A cell fitted
-   * here is not a bar — the loop repeats it on its own length, and `extractVelocities` numbers
-   * its beats on that cycle — so the pattern the fitter means is one that cycles on `@length`,
-   * and the attribute has to be written to say so.
-   */
+  /** MPM defaults `stickToMeasures` to true; a fitted cell cycles on `@length` instead. */
   test('every pattern written says it does not re-align at the barline', () => {
     const { msm, mpm } = fixture([10, 20, 30]);
     run(msm, mpm, 25);
@@ -153,15 +120,7 @@ describe('the cell is the cycle, not the bar', () => {
   });
 });
 
-/**
- * A cell need not start where its own cycle does.
- *
- * espressivo counts a pattern from the date of the time signature in force, in steps of the
- * pattern's own length — so a dotted-quarter cell beginning an eighth into the bar opens on beat
- * 1.5 and comes round to beat 1 before it ends. Numbered from the cell instead, the accentuations
- * were written at beats the renderer indexes elsewhere and the pattern sounded rotated against
- * the one that had been fitted (issue #47).
- */
+/** espressivo counts a pattern from the time signature's date, in steps of its length. */
 describe('a cell that starts mid-cycle', () => {
   const EIGHTH = PULSES_PER_QUARTER / 2;
   /** The residual at 360, 720, 1080 and 1440 ticks. Distinct, so each beat names its own sample. */
@@ -208,20 +167,16 @@ describe('a cell that starts mid-cycle', () => {
     )!;
     const accentuations = accentuationTuplesOf(def);
 
-    // Ascending, which is the order `getAccentuationAt` walks — and not the order the samples
-    // were taken in: the cell opens on 1.5 and wraps to 1 at its last sample.
+    // Ascending, as `getAccentuationAt` walks; the cell opens on 1.5 and wraps to 1
     expect(accentuations.map(([beat]) => beat)).toEqual([1, 1.5, 2]);
 
-    // Each beat carries the residual measured at the tick the renderer will sound it at: beat 1
-    // is the sample at 1080, beat 1.5 the one at 360, beat 2 the one at 720, over a scale of 9.
+    // Beat 1 is the sample at 1080, beat 1.5 at 360, beat 2 at 720, over a scale of 9
     expect(accentuations.map(([, value]) => value)).toEqual([6 / 9, 3 / 9, 1]);
   });
 });
 
 describe('@scale, the running mean over the cells the pattern covers', () => {
-  // Issue #41. The accumulator counted the prototype as zero samples, so the first pass
-  // replaced its scale instead of averaging it in and the reported figure was the mean of
-  // the repeats alone: 25 here, the mean of 20 and 30, with the prototype's 10 gone.
+  // The prototype's 10 is in the mean
   test('counts the cell the pattern was derived from', () => {
     const { msm, mpm } = fixture([10, 20, 30]);
     run(msm, mpm, 25);
@@ -230,8 +185,7 @@ describe('@scale, the running mean over the cells the pattern covers', () => {
   });
 
   test("is the prototype's own scale when no repeat is taken in", () => {
-    // A second bar well outside the tolerance breaks the loop on its first pass, so the
-    // pattern covers the prototype alone and reports the prototype's own scale.
+    // A second bar well outside the tolerance breaks the loop on its first pass
     const { msm, mpm } = fixture([10, 25]);
     run(msm, mpm, 5);
 
@@ -249,18 +203,8 @@ describe('@scale, the running mean over the cells the pattern covers', () => {
 });
 
 describe('the scale tolerance is measured against the prototype', () => {
-  // Second-order finding of issue #41. The comparison used to run against the running mean,
-  // which every accepted cell moves, so the acceptance window walked along with the data.
   test("a drifting run is cut where it leaves the prototype's window", () => {
-    // Steps of 2 against a tolerance of 5. Measured against the prototype the run is cut
-    // where it should be: bars of 12 and 14 are 2 and 4 away and join, 16 is 6 away and
-    // does not, leaving a mean of 12 over three bars.
-    //
-    // Measured against the running mean it would not be. The mean lags the data by half a
-    // step per bar, so the gap it sees grows at half the rate the real one does: 16 reads
-    // as 4 away and 18 as 5, both inside the window. The fold would run two bars further
-    // and report 14 — a pattern covering a bar 80% stronger than the one that defined it,
-    // under a tolerance that said 50%.
+    // Steps of 2, tolerance 5: 12 and 14 join, 16 is 6 from the prototype and does not
     const { msm, mpm } = fixture([10, 12, 14, 16, 18, 20]);
     run(msm, mpm, 5);
 
@@ -283,20 +227,13 @@ describe('the scale tolerance is measured against the prototype', () => {
 });
 
 describe('the closing neutral marks the end of the last accepted cell', () => {
-  // Issue #43. The loop advances `currentCell` before judging it and the neutral was placed
-  // at `currentCell.start`. On the `break` path that is the start of the *rejected* cell,
-  // which is also the end of the last accepted one — right by coincidence. On the path where
-  // the `while` condition simply goes false there is no rejected cell: `currentCell` is the
-  // one that was just accepted, and the neutral landed a bar early, on top of a repetition
-  // the loop had validated, cancelling it.
   const neutralsIn = (mpm: Mpm) =>
     getInstructions(mpm, 'accentuationPattern', 'global').filter(
       (p) => p.accentuationPatternDefName === 'neutral',
     );
 
   test('a piece ending on the bar line closes the loop after the last bar, not before it', () => {
-    // Without the closing downbeat the last note fills bar 3, so `msm.end` is the bar line
-    // itself and the third repetition is accepted by the last pass the `while` allows.
+    // Without the closing downbeat `msm.end` is the bar line, and the last pass accepts bar 3
     const { msm, mpm } = fixture([10, 10, 10], { closingDownbeat: false });
     expect(msm.end).toBe(12 * PULSES_PER_QUARTER);
 
@@ -314,8 +251,7 @@ describe('the closing neutral marks the end of the last accepted cell', () => {
   test('a following desk on the bar line does not pull the neutral back into the loop', () => {
     const { msm, mpm } = fixture([10, 10, 10]);
 
-    // A second accentuation desk starting at bar 4 — the ordinary shape of two adjacent
-    // desks, and what makes this exit reachable on a piece that does not end flush.
+    // A second accentuation desk at bar 4, as two adjacent desks are
     insertInstruction(mpm, 'accentuationPattern', 'global', {
       id: 'next_desk',
       accentuationPatternDefName: 'other',
@@ -329,16 +265,8 @@ describe('the closing neutral marks the end of the last accepted cell', () => {
     expect(pattern.loop).toBe(true);
     expect(pattern.scale).toBe(10);
 
-    // The run was accepted right up to the following desk, so nothing may cancel it before
-    // then, and the desk's own pattern has to survive intact.
-    //
-    // Note what this no longer covers. The neutral is due at 12 quarters, which is the date
-    // the next desk already occupies. The write this replaces merged the two: the desk
-    // carried a `@name.ref` and a `@scale` already, so the neutral's were dropped and no
-    // second element ever appeared. `insertInstruction` appends instead, so the map now
-    // holds the desk *and* a neutral at that date, the neutral last. The assertions below
-    // still hold — they ask about dates strictly before 12 quarters, and about the desk
-    // element itself — but they do not see the neutral sitting on top of it.
+    // The run is accepted up to the next desk, so nothing cancels it and the desk survives.
+    // [knowledge] Not covered: the neutral appended at the desk's own date, 12 quarters.
     expect(neutralsIn(mpm).filter((n) => n.date < 12 * PULSES_PER_QUARTER)).toEqual([]);
 
     const nextDesk = getInstructions(mpm, 'accentuationPattern', 'global').find(
@@ -349,15 +277,7 @@ describe('the closing neutral marks the end of the last accepted cell', () => {
   });
 });
 
-/**
- * Beats are counted as integers and converted to ticks once, rather than accumulated.
- *
- * `for (let beat = 0; …; beat += beatLength)` is exact for a binary basis like 0.25 and drifts
- * for anything else. A triplet basis is the ordinary case that is not: adding 1/6 three times
- * gives 0.49999999999999994, so the date it asks about is 1439.9999999999998 — and `notesAtDate`
- * compares dates with `===`, so the beat silently matched no note and dropped out of the pattern
- * (issue #42).
- */
+/** Beats are counted as integers and converted to ticks once, rather than accumulated. */
 describe('a beat grid that is not a power of two', () => {
   const TRIPLET = 1 / 6;
   const TRIPLET_TICKS = 4 * PULSES_PER_QUARTER * TRIPLET;
@@ -400,14 +320,8 @@ describe('a beat grid that is not a power of two', () => {
       (d) => d.name === 'triplets',
     )!;
 
-    // Seven samples, and an accentuation for every one but the last — which only names where
-    // the one before it transitions to. The accumulating loop lost the samples at 3 and 6
-    // beats, which is where the drift first shows.
-    //
-    // The expectation is the tick each sample was taken at, divided by the beat, because that is
-    // the arithmetic the renderer does — and `getAccentuationAt` compares a beat position with
-    // `===`, so a def written from `4 · index · beatLength + 1` instead can miss its own
-    // accentuation by an ulp and interpolate where it should have hit.
+    // An accentuation for every sample but the last, at the tick it was taken divided by the beat,
+    // as the renderer computes it (`getAccentuationAt` compares with `===`).
     const beatTicks = PULSES_PER_WHOLE / 4;
     const beats = accentuationTuplesOf(def).map(([beat]) => beat);
     expect(beats).toHaveLength(6);

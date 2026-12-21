@@ -1,10 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Where the reader's key is kept: in the browser's storage where there is one, and for the visit
- * where there is none. The hook is loaded anew for every test, as it is for every visit.
- */
+// Where the reader's key is kept; the hook is loaded anew for every test, as for every visit.
 
 const STORED_AS = 'mpm-desk.expert-key';
 

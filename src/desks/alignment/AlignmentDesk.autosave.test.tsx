@@ -10,14 +10,7 @@ import { initialHistory, workHistoryReducer } from '../../model/workReducer';
 import { aligned, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
-/**
- * The desk over a document that lives: what the desk writes is what it reads next.
- *
- * Nothing is pressed to keep a change. That is only true if *every* change reaches the document,
- * and the ones that nearly did not are the quiet ones: a note put on the other staff is the same
- * note with the same name in the same reading, and a desk that asks whether the document holds
- * the page's notes is told that it does.
- */
+// The desk over a live document: what it writes is what it reads next.
 
 const octave = span('x1', 5, 36);
 const start = aligned(scoreMei(), { extra: [octave], unplayed: ['n6'] });

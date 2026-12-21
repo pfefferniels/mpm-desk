@@ -43,7 +43,7 @@ const colors = [
     "#911eb4"
 ]
 
-/** What the choice being made covers: some notes, or a stretch, and of a stretch maybe its pedals. */
+/** What the choice being made covers: some notes, or a stretch and maybe its pedals. */
 type Scope = NoteChoice | RangeChoice
 
 /** Where the scope is, in words: `3 notes`, `ticks 720–1440`, `the whole piece`. */
@@ -58,43 +58,12 @@ const stretchOf = ([first, ...more]: readonly number[]) =>
 const BASE_TEXT = 'base text'
 
 /**
- * The readings of the score side by side, aspect by aspect, and the choice of which to take.
+ * The readings of the score side by side on one roll (`ReadingsRoll`), and the choice of which
+ * reading to take for each aspect.
  *
- * ## One roll for all three
- *
- * A note's velocity and its timing can be taken from different readings over different stretches,
- * and so can the pedalling. All three are on one roll (`ReadingsRoll`): each reading's notes where
- * it strikes and releases them, in the recording's own time, each bar as tall as it is loud, with
- * each reading's pedalling in the lanes beneath. What is clicked says what a choice covers, and
- * the dialog what it takes, starting from the timing of a note or the pedalling of a press.
- *
- * Every reading the document holds is drawn, whatever has been chosen: they come from the
- * alignment as loaded (`readingsOnFittedAxis`), since `msm` is the chain's output and keeps only
- * the rows a choice of timing took. `msm` says what was taken of each, so the roll can mark it.
- * The editor draws the same, so a choice made over the whole piece leaves the other reading there
- * to narrow it against.
- *
- * ## The whole window, and the choices over it
- *
- * The roll fills what the window leaves under the bars. Over it are the choices made, a
- * mark each as wide as what it covers, in the colour of the reading it prefers (`ChoiceLane`): a
- * `MakeChoice` writes nothing a plot can draw, so its mark is the handle that selects it, in the
- * editor and the viewer alike. Under them, the legend, which says which colour is which reading
- * and no more; the desk's help keys the marks.
- *
- * ## Heard against each other
- *
- * What the roll shows can be listened to: the bars of what is clicked, or the whole piece, in one
- * reading, and in another from the same place on at a click, without the passage starting again
- * (`../compare`). Each reading is played from its line in the legend. Once every note has its
- * reading, the base text as the choices take it is a version of its own, which the bar plays, so
- * that what has been put together can be heard against what it was put together from. What
- * sounds is lit in the reading heard.
- *
- * In the viewer the readings are only shown: nothing is chosen, so the bar has only the way through
- * the places where the readings differ, and a click on a note scopes nothing. It opens the symbol
- * of the roll the reading performs instead, where the transcription names one. A choice is
- * selected from its mark; the notes it chose for are marked. A note clicked on another desk of the viewer opens this one scrolled to it and marked.
+ * Every reading the document holds is drawn, whatever has been chosen, with what was taken
+ * marked. Each reading, and the base text once every note has one, can be heard. In the viewer
+ * nothing is chosen, and a click on a note opens the symbol of the roll that sounds it.
  */
 export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerViewProps<MakeChoice>) => {
     const editable = useEditable()
@@ -114,15 +83,12 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     const [choosing, setChoosing] = useState(false)
     useHotkeys('escape', () => setScope(undefined), { enabled: scope !== undefined && !choosing })
 
-    // Pedals count towards the colouring as well: a reading that only differs in its pedalling
-    // still has a line to draw, and it has to be the colour its notes carry elsewhere. Off the
-    // alignment as loaded, as `Alignment.sources` asks, or a reading the chain set aside would
-    // lose its colour and the ones after it would move up into its place.
+    // Pedals count towards the colouring as well. Off the alignment as loaded (see
+    // `Alignment.sources`), so a reading the chain set aside keeps its colour.
     const sources = Array.from(recorded.sources())
     const colorFor = (source: string) => {
         const index = sources.indexOf(source)
-        // An event written outside any `<recording>` belongs to no reading, so it borrows no
-        // reading's colour.
+        // An event outside any `<recording>` belongs to no reading, so it is grey.
         return index < 0 ? '#9e9e9e' : colors[index % colors.length]
     }
     const nameFor = (source: string) => readingName(source, sources)
@@ -137,7 +103,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         return date === undefined ? [] : [date]
     })
 
-    /** The notes the scope covers, by `xml:id`, to mark on either plot. */
+    /** The notes the scope covers, by `xml:id`. */
     const selectedNotes = useMemo(() => {
         if (!scope) return new Set<string>()
         if ('noteIDs' in scope) return new Set(scope.noteIDs)
@@ -157,8 +123,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
     const onNote = (e: MouseEvent<Element>, ids: readonly string[], date: number) => {
         const next = selectNotes(scope, { ids, date }, e, id => dateOf.get(id))
-        // A stretch of the pedalling stays one as it reaches: the note says how far, not what is
-        // taken. Only a stretch can carry pedals, and a click leaves one a stretch only by reaching.
+        // A stretch of the pedalling stays one as it reaches: the note says how far, not what.
         const pedals = 'from' in next && scope && 'pedals' in scope ? scope.pedals : undefined
         setScope(pedals ? { ...next, pedals } : next)
     }
@@ -184,8 +149,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
         const named = pedals.length < lanes.length ? { pedals } : {}
         let where: Partial<MakeChoiceOptions> = {}
         if (aspect === 'pedalling') {
-            // A press has no date in the score, so the pedalling is chosen over a stretch of it:
-            // the notes picked are where.
+            // A press has no score date, so the pedalling is chosen over the notes' stretch.
             const stretch = !scope
                 ? undefined
                 : 'noteIDs' in scope
@@ -265,8 +229,7 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
 
     useHearOptions(playback, versions, passage)
 
-    // A reading's button in the legend: plays the passage in it, turns to it from what sounds, or
-    // stops it where it is the one sounding.
+    // A reading's button in the legend: plays the passage in it, turns to it, or stops it.
     const sounding = playback.playing || playback.pending
     const hearReading = (source: string) => {
         if (sounding && playback.heard === source) {
@@ -302,13 +265,8 @@ export const ChoiceDesk = ({ msm, chosen, addTransformer }: ScopedTransformerVie
     return (
         <>
             <DeskToolbar>
-                {/*
-                    `Make Choice` is the primary and is deliberately *not* disabled when nothing is
-                    selected: a choice with no scope is the documented way to take a reading for the
-                    whole piece, so no selection is a legitimate scope rather than a missing
-                    precondition. The roll marks the scope in force, and the dialog names it.
-                    does not reflow under the cursor on its way over from the plot.
-                */}
+                {/* [knowledge] Make Choice is never disabled: with no scope it takes a reading
+                    for the whole piece. */}
                 {editable && (
                     <ToolGroup>
                         <ToolbarButton

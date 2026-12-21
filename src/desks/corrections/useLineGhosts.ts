@@ -14,11 +14,8 @@ export interface LineGhost {
 }
 
 /**
- * How far the chain has moved the recording's zero.
- *
- * `InsertTempo` shifts every event to the first onset, so a pristine time has to move by the same
- * amount to be drawn against the fitted recording. Measured on one note present in both, less
- * what the corrections moved that note by, which the pristine copy knows nothing of.
+ * How far the chain (`InsertTempo`) has moved the recording's zero: measured on one note present
+ * in both, less what the corrections moved that note by.
  */
 const chainShiftMs = (
     pristine: Alignment,
@@ -35,12 +32,8 @@ const chainShiftMs = (
 };
 
 /**
- * The line each press had before the chain redrew it, keyed by pedal id.
- *
- * Read off the pristine alignment, since the fitted one shows the corrected line and has no
- * memory of what it was; the calls say which presses to look up. Cumulative, as the other ghosts
- * are: a press redrawn twice shows the recording's own line, not the first redraw's. A press a
- * call added had no line before it, and gets no ghost.
+ * The line each press had before the chain redrew it, keyed by pedal id, read off the pristine
+ * alignment. A press redrawn twice shows the recording's own line; one a call added has no ghost.
  */
 export const useLineGhosts = (
     msm: Alignment,

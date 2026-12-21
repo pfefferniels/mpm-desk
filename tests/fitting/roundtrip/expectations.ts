@@ -9,14 +9,8 @@ import {
 import { assertWellFormed, findViolations } from './invariants';
 
 /**
- * What every render-tier case asserts, in one place.
- *
- * Three things, in this order, because each is only meaningful once the one before it holds:
- *
- * 1. the truth actually does something — otherwise the case round-trips the bare score;
- * 2. the fitted MPM is structurally sound — a document with a dangling `@name.ref` or a `NaN`
- *    is wrong regardless of how it measures;
- * 3. the rendered error stays inside the case's recorded bounds.
+ * What every render-tier case asserts, in order: the truth moves the render, the fitted MPM is
+ * structurally sound, and the rendered error stays inside the case's bounds.
  */
 export const expectCase = (spec: Case): RoundTripResult => {
   const result = roundTrip(spec);
@@ -70,13 +64,7 @@ const checkBound = (
   }
 };
 
-/**
- * A case that declares known violations must produce exactly those and no others.
- *
- * The exactness is the point. A ceiling ("at most these") would let a second, unrelated defect
- * hide behind a declared one, and would let a fix go unnoticed. Failing in both directions makes
- * the declaration a statement about the current state that has to be maintained.
- */
+/** A case that declares known violations must produce exactly those and no others. */
 const expectExactlyTheKnownViolations = (spec: Case, xml: string) => {
   const found = [...new Set(findViolations(xml).map((violation) => violation.check))].sort();
   const declared = [...new Set(spec.knownViolations)].sort();

@@ -7,9 +7,7 @@ import { usePiano } from "../../performance/piano";
 import { asMIDI, type PartialBy } from "../../utils/utils";
 import { soundingAt } from "../noteTiming";
 import { sequenceOf } from "../../fitting/transformers/ornamentation/noteOrder";
-// Two named imports rather than `import * as Tone`. The namespace import defeats tree
-// shaking, and the whole of Tone — 345 KB — was landing in this desk's chunk *as well as*
-// in the entry, where `react-pianosound` already pulls it. All this file wants is a click.
+// [knowledge] Named imports, not `import * as Tone`: the namespace import defeats tree shaking.
 import { NoiseSynth, now as toneNow } from "tone";
 
 interface TemporalSpreadInstructionProps {
@@ -25,7 +23,7 @@ interface TemporalSpreadInstructionProps {
     onClick: () => void;
     beatLength: number;
     refBPM?: number;
-    /** What the frame is filled with while it is not selected. A written spread's grey by default. */
+    /** The frame's fill while not selected; a written spread's grey by default. */
     colour?: string;
 }
 
@@ -65,11 +63,8 @@ export const TemporalSpreadInstruction = ({
         [refBPM, beatLength]
     );
 
-    // The order the ornament states, not the order pitch happens to give. A roll that turns —
-    // struck low, high, then in between — is named note by note rather than by a keyword, and
-    // reading only the two keywords auditioned those chords in an order they were never played
-    // in. `sequenceOf` reads the attribute the way the renderer reads it, so the preview and
-    // the performance roll alike. See issue #20.
+    // The order the ornament states, read by `sequenceOf` as the renderer reads it, not pitch
+    // order: a roll can turn. See issue #20.
     const sortedNotes = useMemo(
         () => sequenceOf(ornament.noteOrder, notes),
         [notes, ornament],
@@ -82,11 +77,8 @@ export const TemporalSpreadInstruction = ({
         const intensity = spread.intensity;
         const { start: frameStart, length: frameLength } = frame;
 
-        // The one place a desk states `milliseconds.*` rather than asking `noteTiming` for it.
-        // These notes are not recorded — they are a preview, synthesized at computed offsets —
-        // and `asMIDI` reads a preview exactly as it reads a recording: an absolute onset and an
-        // absolute release, in milliseconds. `soundingAt` states both from seconds, which is
-        // what everything here computes in — the 0.3 s sounding length included.
+        // A synthesized preview, so it states `milliseconds.*` itself: `asMIDI` reads absolute
+        // onsets and releases in ms.
         const reconstructed: PartialBy<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>[] = sortedNotes.map((note, i) => {
             const t = n === 1 ? 0 : Math.pow(i / (n - 1), intensity);
             const offsetTicks = frameStart + t * frameLength;

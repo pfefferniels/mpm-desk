@@ -37,10 +37,7 @@ interface ExplodedDotProps {
     onLeave: () => void;
 }
 
-/**
- * How far apart the slots are: as close as two names such as C♯4 can stand, about 15 wide at the
- * label's size, without running into each other.
- */
+/** How far apart the slots are: as close as two names such as C♯4 can stand. */
 const SLOT = 16;
 /** The dot's own slot, set apart from the notes' ids. */
 const ALL = 'all';
@@ -52,21 +49,10 @@ const nameOf = ({ pitchname, accidentals, octave }: AlignedNote): string => {
     return `${pitchname.toUpperCase()}${sign}${String(octave)}`;
 };
 
+// [knowledge] The dot's own slot stays where the dot was, so the pointer that opened it presses it.
 /**
- * A dot of several notes, opened into a row of them so that each can be pressed on its own.
- *
- * A dot on the velocity plot stands for every note of a chord struck at one velocity — on a roll
- * that is most chords — and pressing it is about all of them, there being nothing to tell them
- * apart by. Opened, the dot keeps its place and its meaning as the first slot of the row, marked
- * "all", and its notes follow beside it, lowest first, each under its name: pressing one selects
- * and drags that note alone. The dot staying where it was is what lets a press go on meaning what
- * it meant: the pointer that rested on the dot to open it is still on the dot's slot when it
- * presses.
- *
- * Each slot sits at the height of the velocity its notes were struck at, so the row is a reading
- * of the plot and a dragged note moves along the same scale as any other dot. Only the dates are
- * not to scale: the notes are laid out to the right of the dot (to the left at the end of the
- * piece), over whatever follows it, on a ground that hides it until the row closes again.
+ * A dot of several notes, opened into a row so that each can be pressed on its own: the dot's own
+ * slot ("all") first, then its notes, lowest first, each at its velocity's height under its name.
  */
 export const ExplodedDot = ({
     dot,
@@ -88,8 +74,7 @@ export const ExplodedDot = ({
     const toRight = x + (count + 0.5) * SLOT <= right;
     const noteX = (k: number) => (toRight ? x + (k + 1) * SLOT : x - (count - k) * SLOT);
 
-    // The names above the row, unless that is off the top of the plot. The foot needs no such
-    // care: the plot keeps its softest dot far enough off it for the ground under the row.
+    // The names above the row, unless that is off the top of the plot.
     const above = y >= 19;
     const top = above ? y - 19 : y - 8;
     const bottom = above ? y + 8 : y + 19;
@@ -100,8 +85,7 @@ export const ExplodedDot = ({
     const names = members.map(({ note }) => nameOf(note)).join(' ');
     // A corrected velocity need not be a whole number, and its last decimals say nothing.
     const struck = `at velocity ${String(Math.round(velocity * 10) / 10)}`;
-    // A drag moves every selected note by the same steps, so a dot wholly displaced is
-    // displaced as far as any of its notes is.
+    // A drag moves every selected note alike, so a wholly displaced dot moves as any note does.
     const allOffset = members.every((member) => member.offset !== 0) ? (members[0]?.offset ?? 0) : 0;
 
     const slot = (

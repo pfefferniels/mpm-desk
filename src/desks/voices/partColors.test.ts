@@ -15,8 +15,7 @@ const onWhite = (hex: string): number => 1.05 / (luminance(hex) + 0.05);
 
 describe('the part palette', () => {
     test('every hue is visible on white at notehead size', () => {
-        // 3:1 is WCAG's threshold for a non-text graphic. It is what rules out Okabe–Ito's yellow
-        // (1.1), orange (2.25) and sky blue (2.31), which is why this is not that palette.
+        // 3:1 is WCAG's threshold for a non-text graphic.
         const failing = PART_COLORS.filter((color) => onWhite(color) < 3);
         expect(failing).toEqual([]);
     });

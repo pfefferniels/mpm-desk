@@ -15,13 +15,7 @@ import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes'
 import { publishedPath } from '../../src/test/published'
 import { canonical } from './transcription/fixture'
 
-/**
- * The round trip a reopened project rests on.
- *
- * A reader's decisions are filed under divergence ids, and the work file holds them across a save.
- * For that to mean anything, opening the archive again has to produce *the same divergences* out
- * of the MEI alone — no model, no MIDI, no second run. This is the check that it does.
- */
+/** Reopening the archive yields the same divergences from the MEI alone: no model, no MIDI. */
 
 const mei = readFileSync(publishedPath('mei'), 'utf-8')
 
@@ -38,12 +32,7 @@ beforeAll(async () => {
   spans = asSpans(midi, true).filter((span): span is NoteSpan => span.type === 'note')
 }, 120_000)
 
-/**
- * A small alignment over real notes: most matched, a few not played, one note the score lacks.
- *
- * Paired by position rather than by what the original scan matched, because the point is the
- * shape of the three lists and the ids in them, not whether the pairing is musically right.
- */
+/** Real notes paired by position: most matched, a few not played, one the score lacks. */
 const asAligned = () => {
   const notes = scoreNotes.slice(0, 30)
   const played = spans.slice(0, 30)
@@ -173,9 +162,7 @@ describe('an alignment read back out of the recording it was written into', () =
     expect(back.deletions.map((d) => d.scoreId)).toContain(scoreId)
     expect(back.insertions).toHaveLength(1)
 
-    // By the moment and the pitch, not by the id: `@corresp` names the symbol a note was
-    // transcribed from wherever the file has one, so the played note comes back under a name of
-    // its own. That is exactly what a divergence is no longer called after.
+    // By moment and pitch: `@corresp` gives the played note a name of its own
     const insertion = back.spans.find((span) => span.id === back.insertions[0].performanceId)!
     expect(Math.round(insertion.onsetMs)).toBe(Math.round(played.onsetMs))
     expect(insertion.pitch).toBe(played.pitch)

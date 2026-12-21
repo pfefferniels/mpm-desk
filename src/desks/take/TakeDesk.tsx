@@ -25,19 +25,8 @@ import { report } from './report';
 import { TakeView } from './TakeView';
 
 /**
- * The take desk: a few bars of the recording hummed and tapped along with, and the calls the
- * voice is read as against them.
- *
- * The reader chooses the bars and listens, then records: while the bars play, they hum the
- * leading voice and tap the beat on any key. The worker reads the voice back into a body with
- * VocalTractLab (`src/fitting/take`); where its effort grows, turns or breathes, one tempo and one
- * dynamics call ends and the next begins, the taps place the beat, and what the roll does within
- * the beats is read as rubato and accents. Written into the document, the take is a `Take` call
- * with those calls after it, and its voice goes into the project.
- *
- * One worker and one audio context for as long as the page is open: the worker holds
- * VocalTractLab once loaded and the inversions of the last takes, so that a take called up again
- * is read again without being inverted again.
+ * One worker and audio context for the page's lifetime: the worker keeps VocalTractLab loaded
+ * and the last takes' inversions, so a take called up again is not inverted again.
  */
 const client = createTakeClient();
 const audio = new TakeAudio();
@@ -108,11 +97,7 @@ const voiceOf = (bytes: Uint8Array): Float32Array => {
     return resample(samples, sampleRate, SAMPLE_RATE);
 };
 
-/**
- * How far into the window the list of aspects reaches from its right edge, in pixels. It floats
- * over the desk's top right corner, and the drawing stops short of it; folded away, it takes
- * next to nothing.
- */
+/** The aspect list floating over the desk's top right corner; the drawing stops short of it. */
 const cardOf = () => document.querySelector('[data-aspect-select]');
 const subscribeToCard = (notify: () => void) => {
     const observer = new ResizeObserver(notify);
@@ -194,7 +179,7 @@ export const TakeDesk = () => {
     const [analysed, setAnalysed] = useState<number>();
     /** Waiting for the piano before something can sound. */
     const [loadingPiano, setLoadingPiano] = useState(false);
-    /** What the desk sounds: the bars, the bars recorded over, or the take or its copy over them. */
+    /** What the desk sounds: the bars, recorded over or not, or the take or its copy over them. */
     const [sounding, setSounding] = useState<'listening' | 'recording' | 'take' | 'copy' | null>(null);
     const [withRoll, setWithRoll] = useState(true);
     /** What stands where a take is about to be written, while the reader is asked about it. */
@@ -207,8 +192,8 @@ export const TakeDesk = () => {
     const [retry, setRetry] = useState(0);
     const opener = useRef<HTMLInputElement>(null);
 
-    // The roll is the recording as played: a function of the calls that edit it, and of nothing
-    // else the document holds, so a tempo drawn elsewhere does not read it again.
+    // The roll is a function of the calls that edit it alone, so a tempo drawn elsewhere does
+    // not read it again.
     const groundKey = useMemo(
         () => serializeWorkFile({ name: '', mei: '', mpm: '', provenance: calls.filter((call) => GROUND.has(call.name)) }),
         [calls],
@@ -325,8 +310,8 @@ export const TakeDesk = () => {
         setSounding(null);
     };
 
-    // While anything sounds, Esc stops it; while recording, every other key is a tap and is
-    // the desk's alone, so that no shortcut of the editor goes off under a tapping hand.
+    // Esc stops whatever sounds; while recording, every other key is a tap that the editor's
+    // shortcuts do not see.
     useEffect(() => {
         if (!sounding) return;
         const onKey = (event: KeyboardEvent) => {
@@ -511,9 +496,8 @@ export const TakeDesk = () => {
         }
     };
 
-    // What the desk has to hear, on the app bar's transport: the bars, to learn them before
-    // recording over them, and a take's voice over them, or the model's copy of it. Recording is
-    // not among them: it is what the desk is for, and has its own button and its own Stop.
+    // The app bar's transport plays the bars, and a take's voice or the model's copy over them.
+    // Recording has its own button and Stop.
     const recording = sounding === 'recording';
     const reading = !take ? 'Record or open a take first' : !take.result ? 'The take is being read' : undefined;
     useTransportOptions([
@@ -573,8 +557,6 @@ export const TakeDesk = () => {
                         </ToolbarToggle>
                     ))}
                 </ToolGroup>
-                {/* Listening to the bars, and hearing a take, are the app bar's Play: see the
-                    options offered above. */}
                 <ToolGroup label='Take'>
                     <ToolbarButton
                         primary
@@ -628,7 +610,6 @@ export const TakeDesk = () => {
 
             {problem && <Alert severity='info'>{problem}</Alert>}
 
-            {/* Words for what went wrong; a bar for what is under way, the analysis by its rounds. */}
             {!status && (busy || loadingPiano) ? (
                 <LinearProgress
                     variant={busy && analysed !== undefined ? 'determinate' : 'indeterminate'}

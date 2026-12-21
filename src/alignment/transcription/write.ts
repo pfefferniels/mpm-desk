@@ -1,39 +1,11 @@
 /**
- * Writing the transcription into the document, as readings.
- *
- * Everything the performer did differently goes into an `<app>` holding what the source writes
- * in `<rdg source="original">` beside what was played in `<rdg source="performance">`, the
- * vocabulary the alignment desk has always written by hand. Nothing of the source is changed or
- * lost: taking the first reading of every `<app>` gives the score back as it was, and
- * {@link revertTranscription} does exactly that.
- *
- * The readings are kept as small as the notation allows, because a note that stands in both
- * readings stands in the document twice:
- *
- *   a note added to a written chord    an `<app>` inside the `<chord>`, holding the new note
- *   a note of a chord not played       an `<app>` around that note, its performance reading empty
- *   a note played at another pitch     an `<app>` around that note, holding the played one
- *   a note on its own not played       an `<app>` around it, holding a rest of its length
- *   a grace note                       an `<app>` before the note it leans on
- *   a note at a place of its own       an `<app>` around what its voice was doing there: the
- *                                      note it was played during, ending where the new one
- *                                      begins, or the silence, with the new note in it
- *   the same, where no voice takes it  a new `<layer>` in the staff, inside an `<app>`
- *   a tied note struck again           an `<app>` around the `<tie>`, its performance reading empty
- *   a note held instead of struck      an `<app>` in the measure, holding a `<tie>`
- *
- * Two things need a written note in both readings. A note added to a *single* written note,
- * because one note and another make a `<chord>`, and a chord is a different element from a
- * note. And a note a new one was played during, because one voice plays one thing at a time:
- * the written note is as long in the performance reading as it took the performer to get to the
- * next, one value where that is one and tied values where it is not, and the tie is a reading
- * of its own in the measure, as every tie written here is.
- *
- * Every measure stays as long as it was. What is written into an event takes exactly that
- * event's time, a new layer is padded with `<space>` to the barline, a note taken out leaves a
- * rest, and a triplet is closed inside its quarter, so that verovio counts the other voices
- * exactly as before.
+ * Writing the transcription into the document as readings: each change is an `<app>` holding
+ * the source in `<rdg source="original">` and what was played in `<rdg source="performance">`,
+ * kept as small as the notation allows. Taking the first reading of every `<app>` gives the
+ * source back ({@link revertTranscription}).
  */
+// [knowledge] Keep every measure as long as it was (`<space>` to the barline, a rest for a removed
+// note, triplets closed inside their quarter), so verovio counts the other voices unchanged.
 
 import { ownAccidental } from "../../score/accidentals";
 import type { FigureSign } from "./figure";
@@ -66,7 +38,7 @@ export interface NewNote {
     spelling: Spelling;
     /** The divergence it belongs to, which is what a reader's decision is filed under */
     group: string;
-    /** Why the performance has it, for `@cause`: `added-octave`, `ornamentation`, `substitution`, … */
+    /** Why the performance has it, for `@cause`: `added-octave`, `ornamentation`, ... */
     cause: string;
     /** How sure the placement is, in [0, 1] */
     confidence: number;
@@ -146,10 +118,8 @@ const EVENT_ATTRIBUTES = [
 ];
 
 /**
- * Carry the edits out.
- *
- * Returns the ids of the notes actually written, by divergence, which is not always all of
- * them: a note whose staff or event could not be found again is left out rather than guessed.
+ * Carries the edits out and returns the ids of the notes written, by divergence. A note whose
+ * staff or event cannot be found again is left out rather than guessed.
  */
 export function applyEdits(
     model: ScoreModel,
@@ -214,11 +184,8 @@ export function applyEdits(
         element.localName === "note" ? [element] : [...element.querySelectorAll("note")];
 
     /**
-     * An event as it was played, in one piece: what was not played gone from it, what was played
-     * otherwise changed, what joined it added. Undefined where nothing of it sounded.
-     *
-     * Only for an event that is written again whole, which one that a note was played during
-     * is. Everywhere else the changes are readings inside the event, so that nothing is said twice.
+     * An event as it was played, in one piece, or undefined where nothing of it sounded. Only for
+     * an event written again whole; elsewhere the changes are readings inside the event.
      */
     const asPlayed = (edit: EventEdit): Element | undefined => {
         const { event } = edit;
@@ -266,10 +233,7 @@ export function applyEdits(
         return notesOf(chord).length > 0 ? chord : undefined;
     };
 
-    /**
-     * A note held on from the piece of it before: the same notes under names of their own, with
-     * nothing on them that belongs to the moment a note is struck.
-     */
+    /** A note held on from the piece before: the same notes, new ids, no strike-time marks. */
     const heldOn = (played: Element, count: number): Element => {
         const held = played.cloneNode(true) as Element;
         for (const named of [held, ...held.querySelectorAll("*")]) {
@@ -293,11 +257,8 @@ export function applyEdits(
     };
 
     /**
-     * Write an event again around the moments played during it.
-     *
-     * The source's event goes into the original reading as it stands. The performance reading has
-     * the event as it was played, as long as it took to get to the first of the moments, and then
-     * each moment for its length: together exactly the time the event took.
+     * Writes an event again around the moments played during it: the source event in the original
+     * reading; in the performance reading, the event up to the first moment, then each moment.
      */
     const writeInside = (edit: EventEdit): void => {
         const { event } = edit;
@@ -374,7 +335,6 @@ export function applyEdits(
         }
     };
 
-    // The events first: what joins, leaves or changes inside the notation there is
     for (const edit of [...edits.events].sort((a, b) => a.event.onset - b.event.onset)) {
         const { event } = edit;
         const element = event.element;
@@ -428,8 +388,7 @@ export function applyEdits(
             continue;
         }
 
-        // A single written note. Played at another pitch it stays a note; joined by another
-        // it becomes a chord, which is the one place the written note has to be said twice
+        // A single written note stays a note at another pitch; joined by another it becomes a chord
         const only = event.notes[0];
         const replacement = edit.replace.get(only);
         const unplayed = removed.has(only);
@@ -467,10 +426,8 @@ export function applyEdits(
         performance.appendChild(chord);
     }
 
-    // The voice the added notes go into is the same one all through the piece: the first
-    // number no layer of that staff uses anywhere. Numbered bar by bar instead it would be
-    // voice 2 where the bar has one voice and voice 3 where it has two, and a reader sorting
-    // voices into parts would find the performer's additions scattered among the composer's.
+    // One voice for the added notes all through the piece, the first number no layer of the staff
+    // uses anywhere, so a reader sorting voices into parts finds the additions together.
     const highestLayer = new Map<string, number>();
     for (const measure of model.measures) {
         for (const staff of measure.staves) {
@@ -480,7 +437,6 @@ export function applyEdits(
         }
     }
 
-    // Then the places of their own that no voice of the staff could take, a layer at a time
     for (const addition of edits.staves) {
         const { staff } = addition;
         const measure = staff.measure;
@@ -542,8 +498,7 @@ export function applyEdits(
         measure.appendChild(app);
     }
 
-    // A tie is a line between two notes and not a note, so a tie that was not held and a tie
-    // that was not written are both a reading of the line alone. The notes stand as they are.
+    // A tie not held, or not written, is a reading of the line alone; the notes stand as they are.
     for (const edit of edits.unties) {
         const parent = edit.tie.parentElement;
         if (!parent) continue;
@@ -565,12 +520,11 @@ export function applyEdits(
     return written;
 }
 
+// [knowledge] Name by content, never by count: transcribing the same differences again must give
+// the same names, which recorded decisions are filed under.
 /**
- * Give every reading a name, said by what it holds: the first note written into it, or else the
- * first note of the source it changes, or else the line it draws or takes away.
- *
- * By what it holds and not by a count, so that transcribing the same differences again names
- * the same readings, and a decision recorded against one still finds it.
+ * Names every reading by what it holds: its first written note, else the first source note it
+ * changes, else the line it draws or removes.
  */
 function nameReadings(doc: Document): void {
     const taken = new Set<string>();
@@ -601,13 +555,8 @@ export function readingsOf(doc: Document): string[] {
 }
 
 /**
- * What a grace note is written in front of, so that it is not beamed to the note it leans on.
- *
- * A grace note goes directly before its note. Where that note opens a beam, directly before it
- * is the first place inside the beam, and a beam takes in whatever it begins with: the grace
- * note would hang from the beam of the notes it ornaments. So it goes in front of the beam, the
- * outermost one the note opens, through any tuplet on the way. In the middle of a beam it stays
- * where it is: a grace note between beamed notes is left out of their beam as it stands.
+ * What a grace note is written in front of: its note, or the outermost beam (through tuplets)
+ * that note opens, so the grace is not beamed with it. Mid-beam it stays before its note.
  */
 function outsideItsBeam(element: Element): Element {
     let before = element;
@@ -654,10 +603,7 @@ function restLike(doc: Document, event: Element): Element {
     return rest;
 }
 
-/**
- * The played note standing where a written one stood: the written note's length, stem and
- * articulation, the played note's pitch and name.
- */
+/** The played note where a written one stood, given its length, stem and articulation. */
 function substituteFor(written: WrittenNote, played: Element): Element {
     for (const attribute of written.element.attributes) {
         if (played.hasAttribute(attribute.name)) continue;
@@ -671,10 +617,8 @@ function substituteFor(written: WrittenNote, played: Element): Element {
 }
 
 /**
- * Sort places into as few layers as hold them.
- *
- * Moments at one place and of one length are one chord. The rest go into the first layer they
- * fit beside what is already in it, and a new one when they fit none.
+ * Sorts places into layers: moments at one place and of one length are one chord, and each goes
+ * into the first layer it fits, or a new one.
  */
 function packLayers(places: readonly OwnPlace[], measure: MeasureModel): OwnPlace[][] {
     const merged: OwnPlace[] = [];
@@ -716,21 +660,10 @@ interface NoteNotation {
 }
 
 /**
- * Work out what every new note prints, and keep the notes around them meaning what they meant.
- *
- * An accidental holds to the end of its bar, on its line, for every voice of the staff. So what
- * a note prints depends on everything written on that line before it, and what it prints
- * changes everything after it. Three things can therefore go wrong when a reading changes the
- * notes of a bar, and one pass over each line settles all of them:
- *
- *   a new note needs an accidental the bar has not yet said, and gets it;
- *   a new note carries one that would change a written note after it, which the performer
- *     played as written, so that note has its own accidental restated;
- *   a written note with an accidental was not played, and the note after it that relied on
- *     that accidental has it restated too.
- *
- * A restated accidental is one the source does not print. It says nothing the source does not
- * mean, it is marked, and {@link revertTranscription} takes it off again.
+ * Works out what every new note prints, and restates accidentals so the notes around them keep
+ * their meaning: where a new note's accidental would change a later written note, or an unplayed
+ * note's accidental was what a later one relied on. Restated accidentals are marked, and
+ * {@link revertTranscription} removes them.
  */
 function planNotation(edits: Edits): Map<NewNote, NoteNotation> {
     const plan = new Map<NewNote, NoteNotation>();
@@ -846,11 +779,8 @@ function writtenAccidental(note: Element): string | undefined {
 }
 
 /**
- * Take every reading written here out again, leaving the score as its source has it.
- *
- * The inverse of {@link applyEdits}, and what lets a reader change their mind: the document is
- * taken back to the source and transcribed again with the new decision, rather than patched.
- * Readings somebody made by hand carry no mark and are left alone.
+ * Takes every reading written here out again, leaving the score as its source has it; the
+ * inverse of {@link applyEdits}. Readings made by hand carry no mark and are left alone.
  */
 export function revertTranscription(doc: Document): void {
     for (const app of [...doc.querySelectorAll(`app[type="${TRANSCRIPTION}"]`)]) {

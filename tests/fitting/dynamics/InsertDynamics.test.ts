@@ -10,10 +10,7 @@ import { InsertDynamics } from '../../../src/fitting/transformers/index';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { at } from '../../support/at';
 
-/**
- * Quickly generates a simple aligned note
- * @note Example for duration and position: 0.25 = quarter note etc.
- */
+/** A simple aligned note, position and duration in wholes (0.25 is a quarter). */
 const generateNote = (position: number, duration: number, part = 1) => ({
   'xml:id': `n_${part}_${position}`,
   date: position * 4 * 720,
@@ -84,24 +81,16 @@ test('it fits one <dynamics> across the range, from the first velocity to the la
   expect(at(dynamics, 0, 'dynamics').transitionTo).toBe(100);
 });
 
-// The closing instruction (issue #24) is now checked structurally on *every* fitted MPM the
-// round-trip suite produces, rather than on this one fixture: see the 'every transition is
-// closed' invariant in tests/fitting/roundtrip/invariants.ts.
-
 test('the fitted curve explains the notes at both ends of its span exactly', () => {
   const msm = msmFixture();
   const mpm = createMpm();
 
   run(msm, mpm);
 
-  // The reduction: recorded minus explained. Asked of the document rather than read off the
-  // notes — the fit no longer leaves anything behind for the next step to find.
+  // The reduction: recorded minus explained, asked of the document
   const residual = deriveResidual(msm, mpm);
 
-  // The curve starts at the instruction's own volume, so the note under it is fully
-  // explained. What the curve misses in between is exactly what survives. The tail no longer
-  // does: closing the transition makes the span the residual is measured over the same span
-  // the curve was fitted over (see old-bugs.md §1, and issue #24).
+  // The curve starts at the instruction's own volume, so the note under it is fully explained.
   expect(residual.of(at(msm.allNotes, 0, 'note'))!.velocity).toBeCloseTo(0, 5);
   expect(residual.of(at(msm.allNotes, msm.allNotes.length - 1, 'note'))!.velocity).toBeCloseTo(
     0,
@@ -115,20 +104,11 @@ test('the fitting window is not written into the document', () => {
 
   run(msm, mpm);
 
-  // `endDate` is a working field of the fit, not an MPM attribute. See old-bugs.md.
+  // `endDate` is a working field of the fit, not an MPM attribute.
   expect(exportMPM(mpm)).not.toContain('endDate');
 });
 
-// Superseded by tests/fitting/roundtrip: 'dynamics: linear crescendo 40 to 100' renders the fit and
-// measures the velocity error against the performance it was fitted to, which is strictly
-// stronger than asserting the middle note lies between the outer two.
-
-/**
- * A guide is what the caller says the curve should pass through at a date, and it
- * stands in for the chord's own mean whether or not it happens to be `0`. `guide ||
- * velocity` read a guide of 0 as no guide at all — and a dynamics fading to silence is
- * precisely the case a caller reaches for one (issue #46).
- */
+/** A guide of 0 is a guide: a dynamics fading to silence is where a caller reaches for one. */
 test('a guide of 0 is used, not read as an absent one', () => {
   const msm = msmFixture();
   const mpm = createMpm();
@@ -147,11 +127,7 @@ test('a guide of 0 is used, not read as an absent one', () => {
   expect(at(getInstructions(mpm, 'dynamics', 'global'), 0, 'dynamics').transitionTo).toBe(0);
 });
 
-/**
- * A guide is not tied to a chord. Over a rest or inside a held note there is no recorded
- * velocity for it to stand in for, and it is a point of the fit all the same — one the curve can
- * depart from, as here, or arrive at.
- */
+/** A guide over a rest or inside a held note is a point of the fit all the same. */
 test('a guide at a date no chord sounds at is a point of its own', () => {
   const msm = msmFixture();
   const mpm = createMpm();
@@ -173,10 +149,6 @@ test('a guide at a date no chord sounds at is a point of its own', () => {
   expect(at(fitted, 0, 'the guide-anchored curve').transitionTo).toBe(100);
 });
 
-/**
- * `0 / 0` is not a velocity. A date with neither a guide nor a note carrying a `velocity` has
- * nothing to contribute, and a point whose velocity is NaN is not a point.
- */
 test('a chord with no measured velocity contributes no point rather than a NaN one', () => {
   const msm = msmFixture();
   for (const note of msm.allNotes) {

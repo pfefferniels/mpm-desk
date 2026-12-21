@@ -45,12 +45,8 @@ export const AccentuationDialog = ({ open, onClose, cell, scaleTolerance: initia
     const [neutralEnd, setNeutralEnd] = useState(cell.neutralEnd || false);
     const [scaleTolerance, setScaleTolerance] = useState(initialScaleTolerance);
 
-    // The four fields above are drafts: they start from the candidate and then belong to whoever
-    // is editing them, so they cannot just be derived from the props. But the desk keeps this
-    // dialog mounted for as long as a candidate exists, and shift-clicking another note hands
-    // over a *different* candidate while it stands — the draft then has to start again from the
-    // new one. React's way to do that is to compare the input against the last one seen during
-    // render; an effect would commit the stale draft first and only then correct it.
+    // The fields are drafts. A different candidate handed over while the dialog stays mounted
+    // restarts them, compared during render so the stale draft is never committed.
     const [lastCell, setLastCell] = useState(cell);
     const [lastScaleTolerance, setLastScaleTolerance] = useState(initialScaleTolerance);
     if (cell !== lastCell || initialScaleTolerance !== lastScaleTolerance) {

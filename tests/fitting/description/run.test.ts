@@ -1,10 +1,4 @@
-/**
- * A document run for the describe desk, over the published transcription: that with nothing
- * described the MPM's rendering is a steady tempo and one level laid against the recording, that
- * the calls made by hand run as the Desk runs them, that the steps of a remark are resolved
- * against the recording and against one another, and that what they resolve to, written into the
- * document, is what the Desk's own chain turns into the same instructions.
- */
+/** A document run for the describe desk, over the published transcription. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runFit } from '../../../src/fitting/fit';
 import { buildChain } from '../../../src/fitting/chain';
@@ -29,7 +23,7 @@ const run = (calls: readonly Call[], options?: DescribeRunOptions) =>
 const fit = (calls: Call[]) =>
     runFit({ ...published.work, provenance: calls }, published.alignment.deepClone());
 
-/** The document a run's remarks are written into: what was made by hand, each remark, and what it resolved to. */
+/** The document a run's remarks are written into: the calls by hand, each remark, its result. */
 const written = (byHand: Call[], remarks: Call[], result: DescriptionRun): Call[] => [
     ...byHand,
     ...result.remarks.flatMap(({ id, concrete }) => {
@@ -95,9 +89,7 @@ describe('the calls made by hand', () => {
         const after = left(result);
         // The choice of take, the corrections and the rest: none is refused as not for a reader.
         expect(result.problems).toEqual([]);
-        // Its remarks are said of what was made by hand and come to no call of their own, but
-        // for one that says what to do as well: it comes to the calls the document holds for it,
-        // and to nothing more.
+        // Its remarks come to no calls, but one saying what to do comes to the document's for it
         const document = new Map(published.work.provenance.map((call) => [call.id, call]));
         for (const { id, concrete, steps } of result.remarks) {
             const said = document.get(id)!;
@@ -337,7 +329,7 @@ describe('what a description adds to the chain', () => {
             expect(later.steps[0]?.fitted).toHaveLength(1);
             expect(later.steps[0]?.fitted[0]).toMatchObject({ from: bar(6), to: bar(8) });
             expect(later.concrete.map((call) => call.id)).toEqual(['broadening.0.0']);
-            // What is left of the earlier span, either side of the cut, each piece read off its own bars.
+            // What is left of the earlier span either side of the cut, read off its own bars.
             expect(
                 earlier.concrete.map((call) => [call.id, call.options['from'], call.options['to']]),
             ).toEqual([
@@ -582,17 +574,15 @@ describe('what a description adds to the chain', () => {
         const last = Math.max(...base.roll.notes.map((note) => note.msEnd));
         expect(played.length).toBeGreaterThan(10);
         expect(new Set(played.map((press) => press.kind))).toEqual(new Set(['sustain', 'soft']));
-        // On the notes' own clock, in order, each press let go after it was made. The soft pedal goes
-        // down before the first note is struck.
+        // On the notes' own clock, in order, each press let go after it was made; the soft
+        // pedal goes down before the first note is struck.
         for (const [i, press] of played.entries()) {
             expect(press.msEnd).toBeGreaterThan(press.ms);
             expect(press.ms).toBeGreaterThanOrEqual(i ? played[i - 1]!.ms : -5000);
             expect(press.ms).toBeLessThan(last);
         }
-        // Each goes by the id the recording gives it, which is what a call names it by: traced
-        // alone, it is the one press the step was fitted to and the one the MPM holds.
-        // The presses the choices leave: the preferred take's, and over a range chosen otherwise
-        // that range's.
+        // Each by the id the recording gives it, which a call names it by: the preferred take's
+        // presses, and over a range chosen otherwise that range's.
         const ids = played.map((press) => press.id);
         expect(new Set(ids).size).toBe(played.length);
         const chosen = published.alignment.deepClone();
@@ -620,7 +610,7 @@ describe('what a description adds to the chain', () => {
 
 describe('a remark in the document', () => {
     const [yesterday, today] = ['2026-11-27T12:00:00.000Z', '2026-11-28T12:00:00.000Z'];
-    /** Two remarks that meet: a tempo by the bar and a level, then a broadening and a roll said a day later. */
+    /** A tempo by the bar and a level, then a broadening and a roll said a day later. */
     const remarks = () => [
         remark(
             'r1',
@@ -649,7 +639,7 @@ describe('a remark in the document', () => {
             name: 'InsertTempo',
             options: { scope: 'global', from, to: from + BAR, bpm, beatLength: 0.25 },
         });
-        // What the steps resolved to once, by now out of date, and a call the remark has since lost.
+        // What the steps resolved to once, now out of date, and a call the remark has lost.
         const owned = [tempo('r1.0.0', bar(1), 10), tempo('stale', bar(10), 200)];
         const fresh = run([...choice, remark('r1', steps)]);
         const again = run([
@@ -679,8 +669,7 @@ describe('a remark in the document', () => {
         expect(said.mpm).toBe(byHand.mpm);
         expect(said.mpm).toContain('bpm="200"');
         expect(said.remarks).toEqual([{ id: 'r1', concrete: [], steps: [] }]);
-        // Where they acted, which is where the remark is: it holds no place of its own. Said of
-        // every call made by hand, pointed to or not, and of nothing a remark owns.
+        // Where they acted: each call made by hand, pointed to or not, and nothing a remark owns
         expect(said.reaches['drawn']).toEqual({ from: bar(10), to: bar(11) });
         expect(byHand.reaches['drawn']).toEqual({ from: bar(10), to: bar(11) });
         expect(Object.keys(said.reaches)).not.toContain('r1');

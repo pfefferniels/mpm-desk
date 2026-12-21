@@ -11,32 +11,14 @@ import { deserializeAlignment, parseAlignmentFixture } from './alignmentFixture'
 import { type AspectError, type Errors, EMPTY_MPM, statistics } from './harness';
 
 /**
- * The round trip on a performance no MPM produced.
- *
- * Every case in `cases.ts` states its ground truth *as an MPM*, which is what makes the truth
- * exact — and also what bounds it: the chain is asked to recover something the renderer could
- * have written in the first place. A real recording is not in that image. Nothing guarantees a
- * Welte roll's onsets are a tempo curve plus a rubato frame, and what the chain cannot express
- * has nowhere to go but the error.
- *
- *     aligned MEI          --convertMeiToMsm--> score MSM
- *     alignment.*          --the fixture------> the recording, on the score
- *     that + chain.json    --the chain--------> MPM
- *     score MSM + MPM      --espressivo-------> a performance
- *                                               assert it is the recording again
- *
- * The check issue #51 asks for, over the real chain: the calls a person wrote for this passage,
- * rebuilt by `buildChain` and run call by call rather than assembled to suit the measurement.
- *
- * It is also what says every transformer the reconstruction names is still registered.
- * `chain.json` is 84 calls over 14 transformers, 83 taken from the file and one the injected
- * `TranslatePhysicalTimeToTicks`, and {@link runChain} throws if any is missing.
+ * The round trip on a performance no MPM produced: the chain a person wrote for this passage,
+ * rebuilt by `buildChain`, fitted to a Welte roll and rendered back against it.
  */
 
 const fixture = (name: string) =>
   readFileSync(join(__dirname, '..', 'fixtures', 'roundtrip', name), 'utf-8');
 
-/** The frozen alignment — the fixtures' README says where it was cut from. */
+/** The frozen alignment (the fixtures' README says where it was cut from). */
 const fromFixture = (): Alignment =>
   deserializeAlignment(
     parseAlignmentFixture(
@@ -47,7 +29,7 @@ const fromFixture = (): Alignment =>
   );
 
 export interface AlignedRun {
-  /** The MEI as MSM — what the render performs. */
+  /** The MEI as MSM, which the render performs. */
   scoreMsm: string;
   /** The chain's MPM. */
   mpmXml: string;
@@ -55,35 +37,18 @@ export interface AlignedRun {
   observed: Alignment;
   rendered: PerformanceData;
   errors: Errors;
-  /**
-   * How far the recording departs from the bare score under an empty MPM.
-   *
-   * A fixture that lost its `milliseconds.*` attributes — or a chain that resolved to nothing —
-   * would leave the round trip comparing the score against itself and passing. This is what
-   * says the fixture still carries a performance.
-   */
+  /** How far the recording departs from the bare score under an empty MPM. */
   exercised: Errors;
   /** How much of the recording the chain's MPM actually accounts for, per aspect. */
   explained: { onset: number; duration: number; velocity: number };
   /**
-   * How many of the chain file's own calls there are, and how many of them ran.
-   *
-   * Both counts leave out what the run does not take from the file: the calls `buildChain`
-   * injects, and the ones it drops because it injects them. Counting the chain whole made these
-   * two equal only while the run injected exactly as many calls as it dropped, so a third
-   * injected call broke an assertion about the *file* by adding something the file never said.
+   * How many of the chain file's own calls there are and how many ran, leaving out the calls
+   * `buildChain` injects and drops.
    */
   calls: { declared: number; ran: number };
 }
 
-/**
- * Build a saved chain and run it, the way the desk does.
- *
- * `src/fitting/chain.ts` builds and orders the chain, `src/model/Work.ts` reads the file, and
- * running it is three lines the caller owns. A chain naming a transformer this build does not
- * have is an error here rather than a quiet shortfall: `buildChain` reports those instead of
- * throwing, which is right for the desk and wrong for a measurement.
- */
+/** Builds a saved chain and runs it as the desk does; throws on a transformer this build lacks. */
 const runChain = (alignment: Alignment, json: string) => {
   const { transformers, unknown } = buildChain(parseWorkFile(json).provenance);
   if (unknown.length)
@@ -104,8 +69,7 @@ export const runAligned = (): AlignedRun => {
   if (!movements.length) throw new Error('MEI holds no convertible movement');
   const scoreMsm = at(movements, 0, 'movement').msm;
 
-  // Its own alignment, not the one `recording` returns: the chain writes through what it is
-  // given, and the recording has to survive the run unedited to be a target.
+  // Its own alignment: the recording has to survive the run unedited to be a target
   const { mpmXml, transformers } = runChain(fromFixture(), info);
 
   const rendered = performMsmToData({ msm: scoreMsm, mpm: mpmXml });
@@ -135,16 +99,9 @@ export const runAligned = (): AlignedRun => {
 };
 
 /**
- * The recording as the chain was asked to reproduce it.
- *
- * Three of the chain's transformers are about the observation rather than about the MPM, and all
- * have to be applied before the recording is a target. `MakeChoice` picks one of the two
- * readings the fixture carries — without it every note is in it twice, once per source —
- * `CorrectPedal` and `Modify` are the editor saying a press or a note went otherwise than the roll
- * scan says, or that the roll squeezed a whole range of values together. Reading the
- * fixture afresh rather than taking back the alignment the chain ran on is deliberate: a
- * transformer that quietly wrote its answer into the observations would otherwise be measured
- * against its own writing and score perfectly.
+ * The recording as the chain was asked to reproduce it: the fixture with `MakeChoice`,
+ * `CorrectPedal` and `Modify` applied. Read afresh, so that a transformer writing into the
+ * observations is not measured against its own writing.
  */
 const recording = (info: string): Alignment => {
   const observed = fromFixture();
@@ -162,7 +119,7 @@ const recording = (info: string): Alignment => {
   return observed;
 };
 
-/** The calls the file makes that the run takes from it — see {@link AlignedRun.calls}. */
+/** The calls the file makes that the run takes from it (see {@link AlignedRun.calls}). */
 const declaredCalls = (info: string): number => {
   const parsed = JSON.parse(info) as { provenance: { name: string }[] };
   return parsed.provenance.filter(
@@ -175,13 +132,8 @@ const explained = (exercised: AspectError, remaining: AspectError) =>
   exercised.mean === 0 ? 0 : 1 - remaining.mean / exercised.mean;
 
 /**
- * The recording against a render of it, note by note, matched on `xml:id`.
- *
- * The score MSM holds notes the recording does not: a note whose date and pitch a longer one
- * already claims was folded into that longer one, and a note the alignment never reached is not
- * in the fixture at all. Those are absent from the comparison rather than counted as error —
- * what they measure is the alignment, not the chain. A note the recording *does* have and the
- * render does not is `missing`, and that is a failure.
+ * The recording against a render of it, note by note, matched on `xml:id`. Score notes the
+ * recording lacks are left out; a recorded note the render lacks is `missing`.
  */
 const compareToRecording = (observed: Alignment, rendered: PerformanceData): Errors => {
   const byId = new Map<string, PerformedNote>();

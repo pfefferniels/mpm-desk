@@ -18,10 +18,7 @@ type OptionPair<P extends string, T> =
 
 type ZoomControlsProps = OptionPair<'x', number> & OptionPair<'y', number>;
 
-/**
- * How much of the left edge the vertical slider takes, so that what a desk draws there can stand
- * clear of it. The tempo desk's BPM scale sat under it, its figures behind the rail.
- */
+/** How much of the left edge the vertical slider takes, so that a desk can draw clear of it. */
 export const VERTICAL_SLIDER_WIDTH = 32;
 
 export const ZoomControls = ({ stretchX, setStretchX, rangeX, stretchY, setStretchY, rangeY }: ZoomControlsProps) => {
@@ -42,12 +39,6 @@ export const ZoomControls = ({ stretchX, setStretchX, rangeX, stretchY, setStret
                 </div>
             )}
 
-            {/* The vertical slider's wrapper was `.verticalStretch` in `src/App.css`. Its
-                declarations are unchanged: auto top and bottom margins against a stated height
-                are the old trick for centring an absolutely positioned box vertically. It moves
-                here because the containing block it positions itself against belongs to
-                `TempoDesk`, and a stylesheet two directories away could not say so — the rule's
-                whole meaning sat in a class name that only this one element ever used. */}
             {(stretchY && rangeY) && (
                 <Box sx={{
                     position: 'absolute',
@@ -64,10 +55,7 @@ export const ZoomControls = ({ stretchX, setStretchX, rangeX, stretchY, setStret
                             '& input[type="range"]': {
                                 WebkitAppearance: 'slider-vertical',
                             },
-                            // A vertical slider puts its value to the left of the thumb, which
-                            // against the window's left edge is off the screen. Mirrored to the
-                            // right, arrow and all; the figures beside it are covered only while
-                            // the thumb is held.
+                            // Value label right of the thumb: on the left it would be off screen.
                             '& .MuiSlider-valueLabel': {
                                 right: 'auto',
                                 left: 30,

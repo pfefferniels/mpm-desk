@@ -25,10 +25,8 @@ import { TemporalSpreadDesk } from './TemporalSpreadDesk';
 /**
  * The click track `TemporalSpreadInstruction` auditions a written spread with.
  *
- * Answered here rather than loaded: Tone 14's ESM imports its own files without an extension,
- * which Vite resolves in the browser and Node, resolving an externalised dependency itself, does
- * not. The one written spread this file draws is never auditioned — it is the import that needs
- * an answer.
+ * Mocked because Tone 14's ESM imports its own files without an extension, which Node does not
+ * resolve.
  */
 vi.mock('tone', () => ({
     NoiseSynth: class {
@@ -62,12 +60,7 @@ const note = (
     velocity: 64,
 });
 
-/**
- * Rolled chords over two parts: what a default insert is for.
- *
- * The chord at tick 0 spans both, which is the case the scope has to survive — in the shipped
- * transcription 100 of the 215 chords are shared that way.
- */
+/** Rolled chords over two parts; the chord at tick 0 spans both. */
 const alignment = () =>
     new Alignment([
         note('a', 0, 0, 60),
@@ -147,8 +140,7 @@ const mount = (
     const onRemoveCalls = vi.fn();
     const addTransformer = vi.fn();
 
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
+    // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
@@ -245,8 +237,7 @@ describe('what the desk plots', () => {
             return counts;
         };
 
-        // The parts together draw one chord more than the whole score does, because the chord at
-        // tick 0 belongs to both. Drawn unscoped they would each draw all three.
+        // The chord at tick 0 belongs to both parts.
         expect(inScope('global')).toEqual({ chords: 3, notes: 7 });
         expect(inScope(0)).toEqual({ chords: 2, notes: 4 });
         expect(inScope(1)).toEqual({ chords: 2, notes: 3 });
@@ -300,8 +291,6 @@ describe('the spreads it draws as written', () => {
 
     const fillOf = (group: Element | null) => group?.querySelector('rect')?.getAttribute('fill');
 
-    // Both are ornaments with a frame in ticks once the chain has stylized them, and both are
-    // drawn. What says which is which is the colour.
     it('is a roll in grey and a grace figure in its own colour', () => {
         const desk = mount('global', { mpm: stylized(), msm: withGraces() });
 
@@ -311,9 +300,7 @@ describe('the spreads it draws as written', () => {
         desk.dispose();
     });
 
-    // In the viewer too, where nothing is chosen for an insert: the figure is where a reader
-    // looks, and the call that wrote it is what a click on anything written selects. The default
-    // that wrote it, and not the style pass that gave it a definition afterwards.
+    // The default that wrote it, not the style pass that defined it afterwards.
     it('selects the call that wrote a figure from a click on the figure itself', () => {
         const { figures, setActiveCallIds, dispose } = mount('global', {
             mpm: stylized(),
@@ -341,8 +328,7 @@ describe('the spreads it draws as written', () => {
         dispose();
     });
 
-    // The figure names one note of the chord and is no roll of it: taken for one, the chord
-    // would read as written and lose the line that says where an insert would place it.
+    // Taken for a roll, the chord would read as written and lose its placement line.
     it('does not take a figure on one of its notes for the roll of a chord', () => {
         const mpm = createMpm();
         framed(mpm, 'figure', -300, 300);
@@ -401,7 +387,6 @@ describe('the grace figures it plots', () => {
         dispose();
     });
 
-    // One selection between the two, so that Insert never has to say which it means.
     it('lets go of the figure when a chord is chosen', () => {
         const { figures, dispose } = mount('global', { msm: withGraces() });
 
@@ -430,7 +415,6 @@ describe('the grace figures it plots', () => {
         dispose();
     });
 
-    // What the table of the grace notes desk said in its columns, where the figure is.
     it('names its grace notes and how long it took, under the pointer', () => {
         const { figures, dispose } = mount('global', { msm: withGraces() });
 
@@ -443,8 +427,7 @@ describe('the grace figures it plots', () => {
         dispose();
     });
 
-    // `InsertTemporalSpread` skips such a group, having no strike to measure to. It is drawn all the
-    // same, and as what it is: there, and nothing to be done with it.
+    // `InsertTemporalSpread` skips such a group, having no strike to measure to.
     it('draws a figure whose principal the recording does not strike, and offers nothing for it', () => {
         const msm = withGraces();
         msm.graces = [...msm.graces, grace('g3', 'lost', 'nobody', 2160, 2500)];
@@ -570,7 +553,7 @@ describe('the default insert', () => {
         expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 0 });
     });
 
-    /** The box has to be emptiable, and an empty box is no threshold at all — see `useNumberField`. */
+    /** An empty box is no threshold at all; see `useNumberField`. */
     it('lets the box be cleared, and falls back while it is', () => {
         const { addTransformer } = mount();
 
@@ -600,8 +583,7 @@ describe('the single insert', () => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
 
-        // The dialog is open on the chord, and the threshold is absent from it because a single
-        // spread is placed by date.
+        // A single spread is placed by date, so the dialog asks no threshold.
         expect(screen.getByRole('dialog')).toHaveTextContent('Temporal Spread @0');
         expect(screen.queryByLabelText('Duration Threshold (ms)')).toBeNull();
 

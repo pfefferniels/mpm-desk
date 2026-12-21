@@ -10,23 +10,7 @@ import { buildChain, validateChain } from '../../src/fitting/chain';
 import '../../src/fitting/transformers/Order';
 import { at } from '../support/at';
 
-/**
- * The work file, and the chain built from it.
- *
- * Two modules rather than one: `src/model/Work.ts` reads and writes the document and knows
- * nothing of transformers, and `src/fitting/chain.ts` is the registry lookup that turns
- * provenance into a chain. This file tests the pair and says at each point which owns the
- * invariant.
- *
- * Two things a combined `work.ts` would pin have no subject here, both deliberately:
- *
- * - **A call's `elements` filled in from `transformer.created`.** `serializeWorkFile` writes
- *   the `WorkFile` it is handed and derives nothing; what a run produced is folded onto the calls
- *   by `provenanceOf` in `src/model/exportWork.ts`, from the outcomes the chain reports.
- * - **An import that throws, naming the part of the file it could not read.** `parseWorkFile`
- *   deliberately does not validate: a file naming a transformer this build does not have is a
- *   real case, and reporting it is `buildChain`'s job. The last test below is that check.
- */
+/** The work file (`src/model/Work.ts`) and the chain built from it (`src/fitting/chain.ts`). */
 
 const work = { name: 'Träumerei', mei: 'roll.mei', mpm: 'performance.mpm' };
 
@@ -52,11 +36,7 @@ describe('the work file', () => {
     expect(read.name).toBe('Träumerei');
   });
 
-  /**
-   * A file saved before November 2026 groups its calls under claims: `segments` beside the
-   * provenance, a `segment` on each call. Nothing reads them any more, so they are dropped on the
-   * way in, and the next save writes a file without them. The rest of the call is left alone.
-   */
+  /** Claims are `segments` beside the provenance and a `segment` on each call. */
   test('drops the claims an older file grouped its calls under', () => {
     const older = JSON.stringify({
       ...work,
@@ -78,11 +58,7 @@ describe('the work file', () => {
     expect(serializeWorkFile(read)).not.toContain('segment');
   });
 
-  /**
-   * Until November 2026 the guides of a dynamics curve were saved as `phantomVelocities`. A file
-   * that names them so is read as if it named them `guides`, where they stood among the options,
-   * so the next save differs from it by the name alone.
-   */
+  /** Guides an older file saved as `phantomVelocities` are read as `guides`, in place. */
   test('reads the guides an older file saved as phantom velocities', () => {
     const older = JSON.stringify({
       ...work,
@@ -135,12 +111,7 @@ describe('the work file', () => {
     });
   });
 
-  /**
-   * `InsertDynamics` was saved as `InsertDynamicsInstructions` until November 2026, and a call
-   * saved under that name saved its guides as `phantomVelocities` too. It is renamed on the way
-   * in, so the chain can build it and the desk that made it can open it, and its guides are read
-   * as guides. Its id and the order of its options are left alone.
-   */
+  /** Its id and the order of its options are left alone, and its guides read as guides. */
   test('renames a call saved under the name its transformer had before', () => {
     const older = JSON.stringify(
       file([
@@ -164,10 +135,6 @@ describe('the work file', () => {
     expect(serializeWorkFile(read)).not.toContain('"name": "InsertDynamicsInstructions"');
   });
 
-  /**
-   * `AlignSource` was saved as `Align`. What it holds is what was decided about a recording, so
-   * a file that loses it on the way in loses the decisions: it is renamed, with everything on it.
-   */
   test('renames an Align call to AlignSource, keeping what was decided on it', () => {
     const older = JSON.stringify(
       file([
@@ -191,10 +158,7 @@ describe('the work file', () => {
     expect(serializeWorkFile(read)).not.toContain('"name": "Align"');
   });
 
-  /**
-   * An expansion was saved as an `Expand` until November 2026, when that was a transformer beside
-   * `Modify`. It took the options a `Modify` now takes for one, so the name is all that changes.
-   */
+  /** `Expand` took the options a `Modify` takes for an expansion, so only the name changes. */
   test('renames an Expand call to Modify, with its points as they were', () => {
     const options = { scope: 'global', aspect: 'velocity', points: [[35, 20], [54, 46]] };
     const read = parseWorkFile(JSON.stringify(file([call('Expand', options)])));
@@ -204,13 +168,7 @@ describe('the work file', () => {
     expect(serializeWorkFile(read)).not.toContain('"name": "Expand"');
   });
 
-  /**
-   * The lead of a grace figure was saved as an `InsertGraceNotes` until November 2026, a
-   * transformer beside `InsertTemporalSpread`, which now fits it as it fits the roll of a chord.
-   * A call naming one group has the options a spread over that group takes. One naming none
-   * wrote every figure of its scope, which a spread has to say: without a date it would be the
-   * default over the chords.
-   */
+  /** A call naming no group wrote every figure of its scope, which a spread has to say. */
   test('renames an InsertGraceNotes call to InsertTemporalSpread, saying which figures it wrote', () => {
     const read = parseWorkFile(
       JSON.stringify(
@@ -231,14 +189,7 @@ describe('the work file', () => {
     expect(parseWorkFile(serializeWorkFile(read)).provenance).toEqual(read.provenance);
   });
 
-  /**
-   * The `Map` and `Set` envelopes, which are the whole reason these are not `JSON.parse` and
-   * `JSON.stringify` at the call site.
-   *
-   * A reviver without a matching replacer turns every envelope in the shipped file into `{}` —
-   * and `{}` has no `.get`, so the first guide read throws somewhere else entirely.
-   * The espressivo tests never pinned this; the shipped reconstruction holds 87 of them.
-   */
+  /** The `Map` and `Set` envelopes, which plain `JSON.parse` and `JSON.stringify` would lose. */
   test('a Set and a Map option survive the round trip as themselves', () => {
     const written = serializeWorkFile(
       file([
@@ -289,11 +240,7 @@ describe('the chain built from it', () => {
     const { transformers, unknown } = buildChain(read.provenance);
 
     expect(unknown).toEqual([]);
-    // Three of the five the file never asked for. `buildChain` always heads the chain with an
-    // `InsertMetadata` of its own — an MPM needs a `<metadata>` whether or not the chain says so
-    // — and always adds a `TranslatePhysicalTimeToTicks` and a `RoundNumbers`, neither of which
-    // is a decision any file gets to make. Then it sorts into reduction order, which is why they
-    // are not where they were put.
+    // Three of the five the file never asked for, sorted into reduction order
     expect(transformers.map((t) => t.name)).toEqual([
       'MakeChoice',
       'InsertRubato',
@@ -326,14 +273,6 @@ describe('the chain built from it', () => {
     });
   });
 
-  /**
-   * What replaced `importWork`'s throw.
-   *
-   * espressivo's importer wrote the name to `console.error` and dropped it, so a chain quietly
-   * ran with fewer calls than the file declared. `buildChain` hands the unknown calls back —
-   * which is the only reason a reconstruction saved before the six transformers were retired
-   * can still be opened here at all, and the only way anything can say what it lost.
-   */
   test('reports a call this build cannot run rather than dropping it silently', () => {
     const { transformers, unknown } = buildChain([
       rubato(),
@@ -341,9 +280,7 @@ describe('the chain built from it', () => {
       call('InventASonata', {}),
     ]);
 
-    // `InsertAsynchrony` is a real espressivo fitter this build does not have, and
-    // `InventASonata` never existed anywhere — a chain can name either, and both have to come
-    // back named rather than quietly missing from the result.
+    // A real espressivo fitter this build lacks, and a name that never existed
     expect(unknown.map((c) => c.name)).toEqual(['InsertAsynchrony', 'InventASonata']);
     expect(transformers.map((t) => t.name)).toEqual([
       'InsertRubato',
@@ -353,14 +290,7 @@ describe('the chain built from it', () => {
     ]);
   });
 
-  /**
-   * The calls a run makes for itself, and the reason a file may not make one of them twice.
-   *
-   * `TranslatePhysicalTimeToTicks` was a button on the tempo desk, and every file written while
-   * it was one names it. Injecting it without filtering those out would put two in the chain:
-   * harmless to the document, since the second finds every ornament already in ticks, and still
-   * wrong, because one call would be credited with all of them and the other with none.
-   */
+  /** A file naming an injected call gets it once: two would credit one with every ornament. */
   test('substitutes rather than repeats the injected call', () => {
     const name = 'TranslatePhysicalTimeToTicks';
     const { transformers, unknown } = buildChain([call(name, {}), rubato()]);
@@ -372,22 +302,14 @@ describe('the chain built from it', () => {
       'InsertMetadata',
       'RoundNumbers',
     ]);
-    // Rebuilt, not reused — the same thing the metadata call proves above: it is not in the
-    // document at all.
+    // Rebuilt, not reused: it is not in the document at all
     expect(at(transformers, 1, 'transformer').id).not.toBe(`call-${name}`);
     expect(at(transformers, 1, 'transformer').options).toEqual({
       translatePhysicalModifiers: true,
     });
   });
 
-  /**
-   * Three transformers name `TranslatePhysicalTimeToTicks` in `requires`, and a chain missing it
-   * does not fit worse: `runFit` throws and nothing renders. Injection is what closes that, so
-   * the assertion is that a chain naming none of it validates clean.
-   *
-   * `InsertRubato` is in the chain as the fourth that used to: it runs before the conversion now,
-   * which has to see the rubato, and so must validate without it having run.
-   */
+  /** Without `TranslatePhysicalTimeToTicks`, `runFit` throws for the three that require it. */
   test('a chain that never mentions it still satisfies what requires it', () => {
     const { transformers } = buildChain([
       call('InsertRubato', { scope: 'global', date: 0, length: 2880 }),
@@ -399,15 +321,7 @@ describe('the chain built from it', () => {
     expect(validateChain(transformers)).toEqual([]);
   });
 
-  /**
-   * The call the document holds and the chain does not run.
-   *
-   * `AlignSource` says which sounding event realises which written note, and that is applied to the MEI
-   * — before it is converted — rather than to the `Alignment` the fold runs over. So there is
-   * nothing left for it to do here, and the two wrong answers are both worth ruling out: running
-   * it would need a transformer whose body is empty, and *not knowing about it* would report it
-   * as a name this build cannot run, which is the report that is supposed to mean something.
-   */
+  /** `AlignSource` is applied to the MEI before conversion, so the fold has nothing to run. */
   test('leaves an AlignSource to the document: neither run, nor reported as unknown', () => {
     const { transformers, unknown } = buildChain([
       call('AlignSource', { source: 'take-1', midi: 'take-1.mid' }),

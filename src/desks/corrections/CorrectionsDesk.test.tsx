@@ -22,25 +22,7 @@ import type { Travel } from '../../performance/pedalTravel';
 import { CorrectionsDesk } from './CorrectionsDesk';
 import { defaultPress } from './lineDraft';
 
-/**
- * The desk, mounted.
- *
- * Not a screenshot in prose: what this checks is the one thing the hook tests below cannot, that
- * the two plots draw the recording and that a gesture on one of them turns into a `Modify` or a
- * `CorrectPedal` with the right selector and the right aspect. The velocity plot auditions notes
- * as the pointer passes them, which with no `PianoProvider` mounted reaches a piano that never
- * comes, so nothing needs stubbing.
- */
-
-/**
- * An identity screen matrix, which jsdom has no notion of.
- *
- * Every drag on either plot goes through `svgPoint`, and `svgPoint` answers `null` where there is
- * no CTM — deliberately, so a caller decides what to do rather than being handed a plausible
- * origin. Under jsdom that is *always*, so without this stub no drag in this file could travel a
- * single pixel. Identity means a client coordinate is a user coordinate, which keeps the
- * arithmetic in the assertions readable.
- */
+// An identity screen matrix, which jsdom lacks: without one `svgPoint` is null and no drag moves.
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity };
     const proto = SVGSVGElement.prototype as unknown as {
@@ -102,18 +84,7 @@ const alignment = (notes: readonly AlignedNote[] = [note('a', 0), note('b', 720,
     return msm;
 };
 
-/**
- * The desk under the providers it reads, with the editor's own answer to `addTransformer`.
- *
- * A sent call lands in the chain immediately — that is what `App` does, and the desk depends on
- * it: the correction it is optimistically drawing is held out of the ghosts by *matching* the
- * call now in `calls`. A spy that recorded the call and dropped it would leave the hold-out with
- * nothing to cancel, and the ghost would appear on the wrong side of the dot.
- *
- * `msm` deliberately does not change. The alignment is an output of the fit, which does not run
- * here, so the desk stays in the state it is in between sending a correction and being answered.
- * The pristine copy the line ghosts are read from is therefore the same recording.
- */
+/** How to mount the desk; a sent call lands in the chain at once, and `msm` never changes. */
 interface MountOptions {
     /** False to mount the desk as the viewer has it. */
     editable?: boolean;
@@ -131,11 +102,9 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     const mpm = createMpm();
     const addTransformer = vi.fn();
 
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
+    // The app bar's second row: under a null target a desk renders no toolbar.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
-    // And its Play, which the desk offers what it has to hear.
     transport = document.createElement('div');
     document.body.appendChild(transport);
 
@@ -143,8 +112,7 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     const state: { calls: readonly Call[]; active: ReadonlySet<string> } = { calls: initialCalls, active: new Set() };
 
     const Harness = () => {
-        // The editor's own reducer, so that a call removed or edited from the desk's list is
-        // removed or edited as `App` would do it.
+        // The editor's own reducer, so that a call removed or edited here is handled as in `App`.
         const [history, dispatch] = useReducer(
             workHistoryReducer,
             initialHistory({ ...EMPTY_WORK, provenance: [...initialCalls] }),
@@ -212,10 +180,7 @@ const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, 
     return { msm, addTransformer, state };
 };
 
-/**
- * The hollow rings of the ghosts on the plot. Not the transport's, whose ring while the piano's
- * samples load is hollow too, and loads from the first test that asked for sound on.
- */
+/** The hollow ghost rings on the plot, leaving out the transport's loading ring. */
 const plotGhosts = () =>
     [...document.querySelectorAll('circle[fill="none"]')].filter((circle) => !transport.contains(circle));
 
@@ -234,21 +199,13 @@ const ticks = () =>
             .map((label) => [Number(label.textContent), Number(label.getAttribute('y'))]),
     );
 
-/**
- * How far up the velocity plot `steps` velocity steps reach, read off its scale as a reader
- * would. The plot shows the range its velocities span, so a step is no fixed number of units.
- */
+/** How far up the velocity plot `steps` velocity steps reach, read off its scale. */
 const stepsUp = (steps: number) => {
     const at = ticks();
     return (steps * (at.get(60)! - at.get(70)!)) / 10;
 };
 
-/**
- * Press a dot, which is where both plots take their selection from.
- *
- * Not a click: a drag that ends off the dot fires no click on it, so selecting on the press is
- * the only way the same gesture can both name the notes and say how far they move.
- */
+/** Presses a dot; both plots select on the press, since a drag ending off it fires no click. */
 const pressDot = (date: number, modifiers: MouseEventInit = {}) => {
     act(() => {
         dotAt(date).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, ...modifiers }));
@@ -346,7 +303,7 @@ describe('the velocity plot', () => {
 
         pressDot(0);
 
-        // Selected, but not moved — the button names the notes and stays out of reach.
+        // Selected, but not moved: the button names the notes and stays disabled.
         expect(screen.getByRole('button', { name: 'Apply to 1 note' })).toBeDisabled();
         expect(addTransformer).not.toHaveBeenCalled();
     });
@@ -360,15 +317,10 @@ describe('the velocity plot', () => {
             },
         ]);
 
-        // One ghost, drawn three velocity steps above the dot it belongs to.
         const ghosts = plotGhosts();
         expect(ghosts).toHaveLength(1);
     });
 
-    /**
-     * WM 225 was recorded between 35 and 62, and corrected down to 8. The plot drew velocity 127
-     * at its head and 20 at its foot whatever it held, and 59 of its 430 dots went below the foot.
-     */
     it('draws every velocity inside the plot, however far a correction took it', () => {
         mount([
             {
@@ -388,7 +340,7 @@ describe('the velocity plot', () => {
             expect(y).toBeLessThan(height);
         }
 
-        // And the scale labels what is drawn, rather than a stretch chosen in advance.
+        // The scale labels what is drawn.
         const labelled = [...ticks().keys()];
         expect(Math.min(...labelled)).toBeLessThanOrEqual(8);
         expect(Math.max(...labelled)).toBeGreaterThanOrEqual(80);
@@ -415,10 +367,6 @@ describe('the timing roll', () => {
         expect(screen.getByText('sustain')).toBeInTheDocument();
     });
 
-    /**
-     * The roll gave each of the 88 keys a row of 300 pixels, so a note was three pixels tall
-     * whatever the piece reached. Now it gives a row to each staff position the notes reach.
-     */
     it('stands each note on the row of its spelling, as tall as the rows allow, and a C under the name of its octave', () => {
         mount([], {
             notes: [
@@ -464,8 +412,7 @@ describe('the timing roll', () => {
     });
 
     it('draws a press with a line holding each position until the next vertex', () => {
-        // Three seconds in at a zoom of 20 is 60 units; one lane 160 tall from 312 puts the rail
-        // at 344 and the floor at 432, so half down is 388.
+        // 3 s at a zoom of 20 is 60 units; the lane's rail is at 344, half down 388, floor 432.
         mount();
         showRoll();
 
@@ -497,7 +444,6 @@ describe('the timing roll', () => {
 
 describe('the toolbar', () => {
     it('says nothing about a selection there is none of', () => {
-        // No readout standing at "—" and "nothing": with nothing selected the bar is two controls.
         mount();
 
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
@@ -530,7 +476,7 @@ describe('the toolbar', () => {
     });
 
     it('has exactly one filled button, which is Apply', () => {
-        // The bar's rule: one primary per desk, the thing the desk is for.
+        // One primary per desk.
         mount();
 
         const filled = document.querySelectorAll('.MuiButton-contained');
@@ -539,10 +485,6 @@ describe('the toolbar', () => {
     });
 });
 
-/**
- * A chord struck at one velocity is one dot, and pressing it is about every note of it. Resting on
- * it opens it into its notes, so that one of them can be corrected on its own.
- */
 describe('a dot of several notes', () => {
     /** C, E and G struck together at 50, and a note of its own after them. */
     const chord = () => [
@@ -722,8 +664,7 @@ describe('what a gesture turns into', () => {
         const { addTransformer } = mount();
         showRoll();
 
-        // The line is drawn without pointer events, so the press is grabbed by the box behind it.
-        // 2 seconds at a zoom of 20 puts the lift at 40, which the grab has to be within six of.
+        // Grabbed by the box behind the line: the lift at 2 s is at 40, within six of the grab.
         drag(element('rect[data-id="p1"]'), { clientX: 38, clientY: 400 }, { clientX: 58, clientY: 400 });
 
         clickToolbarButton('Apply +1000 ms to 1 pedal');
@@ -737,8 +678,7 @@ describe('what a gesture turns into', () => {
     });
 
     it('a stretch selected by shift-click is sent as a stretch, not as the notes it happens to hold', () => {
-        // The three selector arms are what the user drew, not something derived from it: a range
-        // re-resolves against whatever the alignment holds when the chain runs.
+        // A range re-resolves against the alignment when the chain runs.
         const { addTransformer } = mount();
 
         pressDot(0);
@@ -765,18 +705,14 @@ describe('what a gesture turns into', () => {
 
         expect(addTransformer).toHaveBeenCalledTimes(1);
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
-        // The sent correction is previewed once and only once: the blue ghost that says where the
-        // dot came from, and no grey one beside it double-counting the call now in the chain.
+        // Previewed once: the blue ghost, and no grey one double-counting the call in the chain.
         const ghosts = plotGhosts();
         expect(ghosts).toHaveLength(1);
         expect(ghosts[0]?.getAttribute('stroke')).toBe('hsl(220, 60%, 50%)');
     });
 });
 
-/**
- * The line of a press, edited. `p2` sits three seconds in with its vertices at 60, 70, 90 and
- * 100 on the axis; in its lane a position of 0.5 is drawn at 388, 0.75 at 410, 1 at 432.
- */
+/** `p2` has vertices at 60, 70, 90 and 100; in its lane 0.5 is at 388, 0.75 at 410, 1 at 432. */
 describe('what a gesture on the pedal line turns into', () => {
     const selectPress = (id: string) => press(element(`rect[data-id="${id}"]`), { clientX: 80, clientY: 400 });
 
@@ -1026,8 +962,6 @@ describe('in the viewer', () => {
         press(element('rect[data-id="p2"]'), { clientX: 80, clientY: 400 });
 
         expect(document.querySelectorAll('circle[data-vertex]')).toHaveLength(0);
-        // An empty stretch of a lane takes a new press in the editor, and is not there to be
-        // pressed in the viewer.
         expect(document.querySelector('rect[data-lane]')).toBeNull();
         expect(element('rect[data-id="b"]').getAttribute('style')).toBeNull();
         expect(addTransformer).not.toHaveBeenCalled();
@@ -1135,7 +1069,6 @@ describe('the corrections already made', () => {
             'expansion',
             'shift',
         ]);
-        // Named in full, and labelled with what it does where the plot says the rest.
         expect(markOf('expansion', 'Expand velocity 35 → 20, 54 → 46 on every note')).toBeInTheDocument();
         expect(rowOf('expansion')).toHaveTextContent('35 → 20, 54 → 46');
         expect(markOf('shift', '-6 velocity on 1 note')).toBeInTheDocument();
@@ -1165,9 +1098,7 @@ describe('the corrections already made', () => {
                 Number(mark.getAttribute('data-row')),
             ]),
         );
-        // The expansion runs first and reaches every note; the range runs next and reaches both
-        // notes; the two shifts of one note each run last, and reach different notes, so they
-        // share a row.
+        // The expansion runs first, the range next; the two shifts reach different notes: one row.
         expect(Object.fromEntries(rows)).toEqual({ expansion: 0, 'over-both': 1, shift: 2, 'on-a': 2 });
 
         // Each stands where its dots do: the shift of `b` under 720, the shift of `a` under 0.

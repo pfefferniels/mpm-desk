@@ -31,28 +31,21 @@ import { useNotes } from "../../hooks/NotesProvider"
 import { asMIDI } from "../../utils/utils"
 import { MidiFile } from "midifile-ts"
 
-/** One array, so that a desk with no drawn curve keeps the same identity from render to render. */
+/** The empty drawn-line list, one instance so that its identity is stable across renders. */
 const noDrawnLines: DrawnLine[] = []
 
 /**
- * The tempo desk: the recording's inter-onset intervals as a skyline of boxes, the tempo curves
- * the document holds drawn over them, and in the editor the strokes that become new ones.
+ * The tempo desk: the recording's inter-onset intervals as a skyline of boxes, with the
+ * document's tempo curves over them and, when editable, strokes that become new curves.
  *
- * In the viewer it is the same skyline with nothing to draw with: no Draw or Split, no Insert or
- * Combine, and the boxes neither select, split nor delete. What stays is reading — hovering a box
- * or a curve to hear it, clicking a curve to select the call that wrote it — and with a call
- * selected, the onsets it was fitted to and the boxes between them are marked in the evidence
- * colour (`../evidence.ts`), in either mode.
+ * With a call selected, the onsets it was fitted to and the boxes between them are marked.
  */
 export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecondary }: ScopedTransformerViewProps<InsertTempo>) => {
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection()
     const editable = useEditable()
     const tempoData = useMemo(() => scopeData(secondary.tempo, part), [secondary.tempo, part])
 
-    /**
-     * The dates of this part's chords any of whose notes a selected call was fitted to. Dates
-     * rather than ids, because the skyline is drawn from onsets and the boxes between them.
-     */
+    /** The dates of this part's chords with a note that a selected call was fitted to. */
     const evidenceDates = useMemo(
         () => new Set(
             msm.in(part).notes()
@@ -63,17 +56,10 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
     )
 
     /**
-     * The boxes, the split onsets and the drawn curves live in the work file alone, under the
-     * scope they were measured in.
+     * The boxes, split onsets and drawn curves the work file stores under this scope.
      *
-     * They were never two values to begin with: a `TempoCluster` wraps the very array it is
-     * handed, so the copy mirrored into `secondary` was the same array under another name — three
-     * hand-written mirrors of one thing, each free to drift. The setters below write only to
-     * `secondary`, and everything the desk draws is read back out of it.
-     *
-     * With nothing stored, the segments the recording itself implies stand in. That seed is not
-     * written back: opening a file would otherwise dirty it before the editor had touched
-     * anything, so it is the first real edit that puts boxes in the work file.
+     * With nothing stored, the segments the recording implies stand in. They are not written
+     * back, so opening a file leaves it clean.
      */
     const tempoCluster = useMemo(() => {
         const stored = tempoData.tempoCluster
@@ -84,18 +70,13 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
     const [groupByMetre, setGroupByMetre] = useState(true)
 
     /**
-     * The boxes the metre implies over the measured ones: the beat, the bar, and every level
-     * between that the boxes under it fill exactly.
-     *
-     * Derived, so they are handed to the skyline and kept out of {@link setTempoCluster}.
-     *
-     * The whole signature map, so that each stretch of the piece is grouped under the signature
-     * governing it and the bar lines are counted from where that signature took effect. In
-     * `latest/score.msm` the map opens 1/4 for the anacrusis and turns to 4/4 on the downbeat at
-     * 720; grouped under the first entry alone, no level above the quarter would form at all.
+     * The boxes the metre implies over the measured ones: the beat, the bar, and each level
+     * between that the boxes under it fill exactly. Derived, so never stored.
      */
     const metricSegments = useMemo<TempoSegment[]>(() => {
         if (!groupByMetre) return []
+        // [knowledge] Group under the whole signature map, not its first entry: a 1/4 anacrusis
+        // before 4/4 would otherwise form no level above the quarter.
         return combineByMeter(tempoCluster.segments.map(s => s.date), msm.timeSignatures)
             .map(date => ({ date, selected: false, silent: false, derived: true }))
     }, [groupByMetre, tempoCluster, msm.timeSignatures])
@@ -115,9 +96,8 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
         () => [...silentOnsets],
         [silentOnsets]
     )
-    // Anchored on this part's own onsets. The table deduplicates by tick, keeping the first pair
-    // it is handed, so a chord the hands spread across two parts is timed by whichever part comes
-    // first in the score — which is the wrong reading of every other part's tempo.
+    // [knowledge] Anchor on this part's own onsets: the table keeps the first pair per tick, so
+    // a chord spread across two parts would be timed by the part that comes first.
     const { tickToSeconds, secondsToTick } = useTimeMapping(msm, silentOnsetPairs, part)
     const drawnLines = tempoData.drawnLines ?? noDrawnLines
     const [mode, setMode] = useState<SkylineMode>(undefined)
@@ -154,16 +134,8 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
     }
 
     /**
-     * The curves the Insert click has handed to the chain, and the document they were handed
-     * against.
-     *
-     * The fold answers in seconds. In the work file the curves are gone at the click — they are
-     * the chain's now — but on the skyline they stay until the fit carrying them lands, which is
-     * the `mpm` arriving as a new object. Otherwise the desk would show neither the stroke nor
-     * the tempo it becomes for as long as the fold runs.
-     *
-     * Held here rather than in the work file: a desk switch drops them, and dropping them is
-     * right, because what is left behind is a document the fit will draw on its own.
+     * The curves Insert has handed to the chain, and the document they were handed against.
+     * They stay on the skyline until the fit carrying them arrives as a new `mpm`.
      */
     const [inFlight, setInFlight] = useState<{ against: Mpm, scope: Scope, lines: DrawnLine[] }>()
     if (inFlight && (inFlight.against !== mpm || inFlight.scope !== part)) setInFlight(undefined)
@@ -174,9 +146,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
         [inFlight, drawnLines]
     )
 
-    // A <tempo> has no end in MPM: it is in force until the next one, and the last
-    // one until the piece ends. (The fitting chain reads the same span through
-    // `resolveSpan`. There is no `endDate` attribute in the format to read instead.)
+    // A <tempo> is in force until the next one, and the last one until the piece ends.
     const committedTempos = useMemo<TempoWithEndDate[]>(() => {
         const tempos = performedInstructions(mpm, 'tempo', part)
             .slice()
@@ -211,11 +181,8 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
 
         const scratchMPM = createMpm()
 
-        // First, apply all existing committed tempos to the scratch MPM. The scratch document is
-        // empty and the committed tempos are unique by date, so a plain insert per tempo can
-        // overwrite nothing. An insert needs an `@xml:id`, which a tempo read from a file may
-        // lack: such a one gets a stand-in, taken off again below, so the preview traces it back
-        // to no call, as the committed curve does not.
+        // Committed tempos first. One without an `@xml:id` gets a stand-in id, removed again
+        // below, so the preview traces it to no call.
         const standIns = new Set<string>()
         for (const ct of committedTempos) {
             let id = ct.id
@@ -235,7 +202,6 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
             })
         }
 
-        // Then apply drawn lines as InsertTempo transformers
         for (const line of shownLines) {
             if (line.startTick === undefined || line.endTick === undefined) continue
             const isTransition = Math.abs(line.from.bpm - line.to.bpm) > 0.01
@@ -266,23 +232,14 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
             .filter((t): t is NonNullable<typeof t> => t !== null)
     }, [shownLines, committedTempos, msm, part])
 
-    /**
-     * The curves the skyline draws.
-     *
-     * What the document says, always. A drawn curve is shown as the tempo it will become on top
-     * of that — except under Draw, where the stroke itself is already on the skyline and the
-     * preview would be a second reading of the same line.
-     */
+    /** The curves the skyline draws; under Draw the stroke itself stands for its preview. */
     const displayTempos = shownLines.length > 0 && mode !== 'draw' ? previewTempos : committedTempos
 
     const buildTempoMidi = useCallback((tempo: TempoWithEndDate): MidiFile | undefined => {
         const notes = structuredClone(slice(tempo.date, tempo.endDate))
 
-        // The preview restates the passage under this one <tempo>, so each note is re-timed
-        // from the start of its span. `computeMillisecondsAt` already answers in milliseconds,
-        // which is what the alignment holds, so nothing is divided here; and the second
-        // attribute is an absolute release rather than a length, so it is a second
-        // `computeMillisecondsAt` call rather than the difference of two.
+        // Re-time each note from the start of its <tempo>'s span. Both attributes are absolute
+        // milliseconds, as `computeMillisecondsAt` answers.
         for (const note of notes) {
             if (note.date >= tempo.date && note.date < tempo.endDate) {
                 note['milliseconds.date'] = computeMillisecondsAt(note.date, tempo)
@@ -301,7 +258,7 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                 'midi.pitch': i === tempo.endDate ? 120 : 127,
                 'xml:id': `metronome-${i}`,
                 part: 0,
-                // The click is on no staff and in no voice — it is not part of the score.
+                // The click is not part of the score.
                 staff: '',
                 layer: '',
                 pitchname: 'C',
@@ -360,13 +317,9 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
 
     const selectedSegments = tempoCluster.segments.filter(s => s.selected)
 
-    /**
-     * Two or more boxes become the one box that spans them all.
-     *
-     * The guard repeats what the button's `disabled` already says, and is kept: the button is one
-     * way in, and nothing stops a later caller from being another.
-     */
+    /** Replaces the selected boxes (two or more) with one box spanning them all. */
     const combineSegments = () => {
+        // [knowledge] Keep the guard: the button is not the only possible caller.
         if (selectedSegments.length < 2) return
 
         const fromDate = Math.min(...selectedSegments.map(s => s.date.start))
@@ -385,19 +338,8 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
             <DeskToolbar>
                 {editable && (
                     <>
-                        {/*
-                            Draw and Split are one state, so they are one group.
-
-                            They were two — a "Mode" holding Draw and a "Segments" holding Split beside
-                            Combine — which put two values of the same `SkylineMode` under different
-                            captions with a rule between them, reading as two independent switches that
-                            could both be on. An exclusive `ToggleButtonGroup` says what the state
-                            actually is, and says it in one place.
-
-                            The `?? undefined` keeps today's click-to-deselect: an exclusive group
-                            answers a click on the pressed button with `null`, which is a third spelling
-                            of "no mode" that `SkylineMode` does not have.
-                        */}
+                        {/* [knowledge] `?? undefined`: the group answers a click on the pressed
+                            button with `null`, which `SkylineMode` spells `undefined`. */}
                         <ToolGroup label='Mode'>
                             <ToggleButtonGroup
                                 size='small'
@@ -434,7 +376,6 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                     </>
                 )}
 
-                {/* What is drawn, and so the viewer's as much as the editor's. */}
                 <ToolGroup>
                     <ToolCheckbox
                         checked={groupByMetre}
@@ -452,8 +393,6 @@ export const TempoDesk = ({ msm, mpm, addTransformer, part, secondary, setSecond
                     rangeY={[1, 2]}
                 />
 
-                {/* Beside the stretch slider, where it was under it: the figures 0 to 140 sat
-                    behind the slider's rail and its marks. */}
                 {tickToSeconds && (
                     <svg style={{
                         position: 'absolute',

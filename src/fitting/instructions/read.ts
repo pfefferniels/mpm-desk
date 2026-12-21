@@ -1,9 +1,6 @@
 /**
  * Reading instructions out of the document, and the comparison that says what a transformer just
  * did to it.
- *
- * espressivo's record holds each map's entries as nodes; the question here is "every `<tempo>`
- * in scope S", answered as the nodes' {@link Plain} views.
  */
 import {
   globalEnvironmentOf,
@@ -106,8 +103,8 @@ const sweep = (
 };
 
 /**
- * Every instruction of a kind, in date order. `<style>` switches are excluded — `getStyles`
- * answers those — and so is a node without the {@link requiredFields} of its kind.
+ * Every instruction of a kind, in date order, except `<style>` switches (see `getStyles`) and
+ * nodes without the {@link requiredFields} of their kind.
  *
  * @param kind the instruction kind to read; all kinds if omitted
  * @param scope the part to read; every scope if omitted
@@ -128,15 +125,7 @@ export function getInstructions(mpm: Mpm, kind?: InstructionType, scope?: Scope)
 
 /**
  * The instructions of a kind that a scope performs: a part's own where it has a map of that kind,
- * the global ones where it has none.
- *
- * MPM does not merge the two. The renderer resolves a part's map as its own map of the name, else
- * the global one, so a part with no map of the kind, or no `<part>` at all, performs the global
- * map whole, and a part with a map performs that alone, even an empty one. {@link getInstructions}
- * reads the one map it is pointed at, which is what a writer wants and not what a reader looking
- * at one part wants: over a document whose maps are all global it answers nothing for every part.
- *
- * Each instruction keeps the scope it is written in, so an inherited one says `'global'`.
+ * the global ones where it has none. An inherited instruction keeps the scope `'global'`.
  */
 export const performedInstructions = <K extends InstructionType>(
   mpm: Mpm,
@@ -181,8 +170,7 @@ const saying = (record: MpmRecord): Map<string, unknown> => {
 
 /**
  * The `xml:id`s of the instructions `after` holds that `before` does not, or that say something
- * else there. The record is a value, so an instruction no write reached is the very node it was,
- * and comparing it costs nothing.
+ * else there.
  */
 export const changedIds = (before: MpmRecord, after: MpmRecord): string[] => {
   if (before === after) return [];
@@ -192,24 +180,10 @@ export const changedIds = (before: MpmRecord, after: MpmRecord): string[] => {
 
 /**
  * The instructions of a kind in force at a date: those at it, and the one before it whose span
- * reaches it.
+ * reaches it. No instruction is named twice.
  *
- * A **set**: no instruction is named twice. Otherwise one can be named three times, an
- * instruction exactly at the date being pushed by the filter and again as `ongoing`, and a
- * looping rubato covering the date qualifying on more than one count. Every caller takes `[0]`,
- * so nothing goes visibly wrong, but the name promises a set (issue #47). Deduplicated by `key`:
- * two readings of one instruction are equal in every field and identical in none.
- *
- * `articulation`, `ornament` and `asynchrony` have no branch. They are instantaneous, so being in
- * force at a date and being *at* it are the same thing and the filter has answered. A statement
- * about MPM rather than an omission.
- *
- * @param signatures the score's `<timeSignatureMap>`. An MPM document does not carry the metre —
- * the score does — so a caller that knows it has to say, and common time is the assumption rather
- * than the truth. The whole map because a pattern is counted in the beats in force where it
- * begins, which in a score with an anacrusis is not the first entry (issue #22). Spelling the
- * conversion `* 720 * 4 / 4` instead hides the denominator's place in the arithmetic as a
- * cancelling `4 / 4` (issue #42).
+ * @param signatures the score's `<timeSignatureMap>`, which an MPM does not carry; common time
+ * where it is empty.
  */
 export const instructionsEffectiveAtDate = <K extends InstructionType>(
   mpm: Mpm,
@@ -240,23 +214,17 @@ export const instructionsEffectiveAtDate = <K extends InstructionType>(
       .find((i) => i.date <= date);
     if (!ongoing) continue;
 
-    // `Instruction<K>` for a generic `K` is not a discriminated union, so `.kind` does not
-    // narrow it. Widening to the union first is what makes the three arms readable.
+    // `.kind` does not narrow `Instruction<K>` for a generic `K`: it is no discriminated union.
     const running = ongoing as AnyInstruction;
 
     if (running.kind === 'tempo' || running.kind === 'dynamics' || running.kind === 'movement') {
       take(ongoing);
     } else if (running.kind === 'rubato') {
-      // `@frameLength` is optional on the instruction — absent, the `rubatoDef` it names
-      // supplies one. Reading that would mean resolving the def here; treating absence as
-      // a zero-length frame gives the same reading as the arithmetic on an absent one,
-      // which is `NaN` and so falls through the same way.
+      // An absent `@frameLength` (the `rubatoDef` supplies one) reads as a zero-length frame here.
       if (running.loop || date < running.date + (running.frameLength ?? 0)) take(ongoing);
     } else if (running.kind === 'accentuationPattern') {
       const def = getDefinition(mpm, 'accentuationPatternDef', running.accentuationPatternDefName);
-      // `@length` is in beats, and a beat is `4 * ppq / denominator` ticks under the signature
-      // the pattern begins in — the same conversion the renderer makes when it renders the
-      // pattern.
+      // `@length` is in beats of `4 * ppq / denominator` ticks, under the signature it begins in.
       const denominator = timeSignatureAt(signatures, running.date)?.denominator ?? 4;
       const length = def ? (def.length ?? DEFAULT_PATTERN_LENGTH) : undefined;
       if (length !== undefined && date < running.date + (length * PULSES_PER_WHOLE) / denominator) {

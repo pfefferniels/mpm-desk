@@ -1,14 +1,8 @@
 /**
  * The document, and where a {@link Scope} meets it.
  *
- * The document is espressivo's {@link MpmRecord}: an immutable value, every node plain data. A
- * transformer is handed an {@link Mpm}, a cell that holds the document as it stands, and writes
- * by replacing what the cell holds (`write.ts`). Nothing is ever mutated in place, so a snapshot
- * is a copy of the cell, and two snapshots share every node neither changed.
- *
- * What is here is the one question espressivo does not answer: the transformers and the
- * alignment name a part `'global'` or by index, and turning that into a `<global>` or a numbered
- * `<part>` is a step no transformer should repeat.
+ * The document is an immutable value: a transformer writes by replacing what an {@link Mpm} cell
+ * holds, so a snapshot is a copy of the cell, sharing every node.
  */
 import {
   addPart,
@@ -35,22 +29,14 @@ import { PULSES_PER_QUARTER } from '../ppq';
 import { type InstructionType, mapNames, type Scope } from './types';
 
 /**
- * The document a transformer chain writes, as it stands.
- *
- * A cell and not the document itself, because the document is a value: writing one makes a new
- * one, and the transformers' contract — `run(msm, mpm)`, the document changed when it returns —
- * needs somewhere to put it. Plain data throughout, so it crosses a worker boundary as it is.
+ * The document a transformer chain writes, as it stands: a cell, since writing the document makes
+ * a new one. Plain data, so it crosses a worker boundary as it is.
  */
 export interface Mpm {
-  /** The document. */
   record: MpmRecord;
   /**
-   * How the source of a document read from text lays it out, for writing it back as it was read:
-   * a node the record still holds is written into its element, an attribute the record does not
-   * model kept. Absent for a document built here, every node of which is new.
-   *
-   * Not plain data: a structured clone drops it. Only a parsed document has one, and the fit
-   * builds its document fresh, so nothing a worker posts carries one.
+   * How the source of a document read from text lays it out, for writing it back as it was read.
+   * Absent for a document built here. Not plain data: a structured clone drops it.
    */
   readonly layout?: MpmLayout;
 }
@@ -100,11 +86,7 @@ export const describeFault = (fault: AuthoringFault): string => {
   }
 };
 
-/**
- * A write espressivo refused. Thrown, not returned: every write here is total over what a
- * correct transformer hands it, so a refusal is a bug in the caller and not a case to branch on.
- * `AbstractTransformer.run` names the transformer it came from.
- */
+/** A write espressivo refused. Thrown, not returned: a refusal is a bug in the caller. */
 export class AuthoringError extends Error {
   readonly fault: AuthoringFault;
   constructor(fault: AuthoringFault, message = describeFault(fault)) {
@@ -170,10 +152,8 @@ const scopeOfPartNumber = (number: unknown): number | null =>
     : null;
 
 /**
- * Every scope the document has something in — `'global'` first, then parts by number.
- *
- * A performance's `<global>` is listed where it has one; a transformer looping over scopes finds
- * no instructions there and moves on.
+ * Every scope the document has something in: `'global'` first, where the performance has a
+ * `<global>`, then parts by number.
  */
 export const scopesOf = (mpm: Mpm): Scope[] => {
   const performance = performanceOf(mpm.record);
@@ -202,11 +182,9 @@ export const environmentOf = (record: MpmRecord, scope: Scope): EnvironmentView 
 };
 
 /**
- * Where a scope is, as espressivo addresses it.
- *
- * A part's `@number` is `scope + 1` and its `@midi.channel` is `scope`, which is the numbering
- * `ScopedScore` assumes. With `create`, a part not there yet is made by the write that needs it,
- * named `part_${scope}` unless {@link nameScope} named it first.
+ * Where a scope is, as espressivo addresses it: a part's `@number` is `scope + 1` and its
+ * `@midi.channel` is `scope`. With `create`, a part not there yet is made by the write that needs
+ * it, named `part_${scope}` unless {@link nameScope} named it first.
  */
 export const placeOf = (scope: Scope, create: boolean): Place => {
   if (scope === 'global') return { performance: 0, environment: 'global' };
@@ -219,16 +197,7 @@ export const placeOf = (scope: Scope, create: boolean): Place => {
   };
 };
 
-/**
- * Name a part, creating it if the performance has none yet.
- *
- * `ProcessVoices` calls this, so that the `<part>` a later write reaches already knows what it is
- * called and {@link placeOf}'s `part_${scope}` only ever names a part nobody laid out.
- *
- * An MPM part's `@name` is not output-visible: the renderer matches a part on `@number` first,
- * and the number always matches. The MSM `<part @name>` is the one that reaches a renderer — see
- * the note on the program change in `Alignment.build`.
- */
+/** Names a part, creating it if the performance has none yet. */
 export const nameScope = (mpm: Mpm, scope: Scope, name: string): void => {
   if (scope === 'global') return;
   ensurePerformance(mpm);
@@ -244,15 +213,8 @@ export const mapOf = (mpm: Mpm, type: InstructionType, scope: Scope): MapRecord 
   environmentOf(mpm.record, scope)?.maps.get(mapNames[type]) ?? null;
 
 /**
- * A copy of this document with the maps of these instruction types taken out.
- *
- * The point is to ask what the rest of the MPM explains. Rendering `withoutMaps(mpm,
- * ['articulation'])` and comparing against the recording gives the deviation articulation still
- * has to account for — the same quantity transformers would accumulate by each subtracting
- * their own share from the alignment, obtained by construction instead of by bookkeeping.
- *
- * The document is a value, so this never disturbs the one being fitted, and costs only the path
- * to each map it takes out. It is a probe: render it and throw it away.
+ * A copy of this document with the maps of these instruction types taken out: a probe for what
+ * the rest of the MPM explains. Leaves `mpm` as it is.
  */
 export const withoutMaps = (mpm: Mpm, types: readonly InstructionType[]): Mpm => ({
   ...mpm,

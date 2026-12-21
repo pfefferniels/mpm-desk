@@ -56,8 +56,7 @@ describe('a played note the score does not write', () => {
   })
 
   it('is written into the voice it was played in, and the note before it ends where it begins', () => {
-    // Halfway between the second quarter and the third, held to the third, with the second
-    // quarter let go as it is struck
+    // Between the second and third quarters, held to the third; the second let go as it is struck
     const passing = span('x1', 750, 73, 250)
     const result = transcribe({
       mei: aligned(scoreMei(), { extra: [passing], heldMs: 240 }),
@@ -87,8 +86,7 @@ describe('a played note the score does not write', () => {
   })
 
   it('is given a voice of its own where the note it was played during was still held down', () => {
-    // The same note, struck while the second quarter is down for another fifth of a second:
-    // two keys at once are two voices, and the quarter stays the quarter it was played as
+    // Struck while the second quarter is still down: two keys at once are two voices
     const passing = span('x1', 750, 73, 250)
     const result = transcribe({
       mei: aligned(scoreMei(), { extra: [passing] }),
@@ -214,8 +212,7 @@ describe('a played note the score does not write', () => {
   })
 
   describe('where no voice the staff has can take it', () => {
-    // Five in the time of four: a note on the second quarter falls inside the second of them,
-    // which stands at no place the grid has and cannot be cut in two there
+    // Five in the time of four: a note on the second quarter falls at no place the grid has
     const five = (prefix: string, oct: number) =>
       `<tuplet num="5" numbase="4">${['c', 'd', 'e', 'f', 'g'].map((pname, index) => `<note xml:id="${prefix}${index + 1}" pname="${pname}" oct="${oct}" dur="4"/>`).join('')}</tuplet>`
     const quintuplets = scoreMei(five('q', 5)).replace(
@@ -342,8 +339,7 @@ describe('a played note the score does not write', () => {
   })
 
   it('is written at the nearest end of the score where it was played outside it', () => {
-    // Before the first note and after the last: there is no tempo out there, and a note that
-    // was played is in the score all the same
+    // Before the first note and after the last, where there is no tempo
     const early = span('x1', -4000, 60)
     const late = span('x2', 9000, 36)
     const result = transcribe({
@@ -462,8 +458,7 @@ describe('what a reader may ask for instead', () => {
   })
 
   it('does not leave a played note out of the score, whatever an older file asked for', () => {
-    // `none` is what a decision to "record only" reads as. It is no longer a way of writing
-    // a note that was played, so it is read as no decision at all
+    // `none` is what an older "record only" decision reads as: no decision at all
     expect(canonical(ask('none').mei)).toBe(canonical(ask('auto').mei))
     expect(ask('none').outcomes.get('a')?.written).not.toBe('none')
   })
@@ -634,8 +629,7 @@ describe('a written note that was not played', () => {
 })
 
 describe('a played note a reader says is a written note', () => {
-  // n6, the e5 of bar 2, was due at 2500 ms and nothing played it. Something was struck 300 ms
-  // later, further off than the transcriber will take for the same note on its own account
+  // n6 (e5) was due at 2500 ms; a key struck 300 ms later is too far to match on its own
   const base = (pitch: number) => {
     const late = span('x1', 2800, pitch)
     return {
@@ -972,7 +966,7 @@ describe('taking a transcription out again', () => {
     const doc = parse(changed.mei)
 
     expect(doc.querySelector(`[*|id="${writtenIdOf(extras[2])}"]`)?.getAttribute('grace')).toBe('unacc')
-    // The note that was not played is taken out as before: that was never a thing to change
+    // The unplayed note is taken out as before
     expect(doc.querySelector('rdg[source="original"] > note[*|id="n6"]')).not.toBeNull()
     // And what was not changed is still there
     expect(doc.querySelector(`[*|id="${writtenIdOf(extras[0])}"]`)).not.toBeNull()

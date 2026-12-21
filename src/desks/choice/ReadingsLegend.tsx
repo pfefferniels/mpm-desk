@@ -17,18 +17,7 @@ interface ReadingsLegendProps {
     where: string
 }
 
-/**
- * Which colour is which reading, over the plot in front, and a button to hear each.
- *
- * A reading to a line, its button first: it plays the passage in that reading, or, while another
- * version plays, turns to this one at the same place, and stops it where it is the one sounding.
- * The base text as the choices take it is the bar's to play, as the one version that is not a
- * reading.
- *
- * Nothing more: what each choice prefers where is its mark over the plot (`ChoiceLane`), what the
- * chain took of each note is drawn on the note, solid or in brackets, and the rest the plot
- * says by itself; the help of the desk has the marks in full.
- */
+/** Which colour is which reading, with a button to hear each. */
 export const ReadingsLegend = ({ readings, colorFor, sounding, playing, onPlay, where }: ReadingsLegendProps) => (
     <Box
         data-legend
@@ -63,8 +52,8 @@ export const ReadingsLegend = ({ readings, colorFor, sounding, playing, onPlay, 
                             aria-label={heard ? `Stop ${name}` : `Hear ${name}`}
                             aria-pressed={heard}
                             onClick={() => onPlay(source)}
-                            // Off the focus, so that Space after a click plays rather than pressing
-                            // the button again.
+                            // [knowledge] Keep focus off the button: Space after a click must
+                            // play, not press it again.
                             onMouseDown={event => event.preventDefault()}
                             sx={{ p: 0.25 }}
                         >
@@ -81,10 +70,7 @@ export const ReadingsLegend = ({ readings, colorFor, sounding, playing, onPlay, 
     </Box>
 )
 
-/**
- * Where a plot sets its legend: over its top left, under the marks of the choices, clear of the
- * column beside it. It stands over the plot rather than taking rows from it.
- */
+/** Where a plot sets its legend: over its top left, under the marks of the choices. */
 export const PlotLegend = ({ top, left, children }: { top: number; left: number; children: ReactNode }) => (
     <Box sx={{ position: 'absolute', top: top + 6, left: left + 8, zIndex: 2 }}>
         {children}

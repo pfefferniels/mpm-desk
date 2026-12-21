@@ -1,17 +1,6 @@
 import type { DescribedPlace } from '../../fitting/transformers/description/Describe';
 import type { Remark } from './document';
 
-/**
- * Where a remark is.
- *
- * A remark said of calls made by hand holds no place of its own: it is where those calls act, as
- * the last run placed them, and it moves with them when they are redrawn, added or taken out.
- * Only a remark drawn on the describe desk holds a place, the notes, the passage or the arrow the
- * reader drew it over, which is what the expert is asked about. It is where it was drawn until it
- * points to calls that name a place; on the describe desk it is drawn as it was drawn all the
- * same, an arrow saying more than the stretch its calls cover (`drawnAt`).
- */
-
 /** Where a call acts, as the last run reported it, in ticks: `to` is null where it names a date. */
 export type Reach = { from: number; to: number | null } | null;
 
@@ -21,7 +10,6 @@ export interface Ground {
     end: number;
 }
 
-/** The ground of some notes of the score. */
 export const groundOf = (notes: readonly { date: number; duration: number }[]): Ground => ({
     onsets: [...new Set(notes.map((note) => note.date))].sort((a, b) => a - b),
     end: notes.reduce((end, note) => Math.max(end, note.date + note.duration), 0),
@@ -41,7 +29,6 @@ export const nextOnset = ({ onsets, end }: Ground, tick: number): number => {
 
 export const WHOLE_PIECE: DescribedPlace = { kind: 'piece', from: 0, to: 0, notes: [] };
 
-/** Where one call acts, in ticks. */
 interface CallSpan {
     id: string;
     from: number;
@@ -60,10 +47,7 @@ export const spansOfCalls = (ids: Iterable<string>, reaches: ReadonlyMap<string,
         return [{ id, from: reach.from, to }];
     });
 
-/**
- * The place some calls are about: from the first to the last of them, a call placed at a date
- * reaching to the next onset; the whole piece where none of them names a place.
- */
+/** The place some calls are about, from the first to the last; the piece where none names one. */
 export const placeOfCalls = (
     ids: Iterable<string>,
     reaches: ReadonlyMap<string, Reach>,
@@ -79,10 +63,7 @@ export const placeOfCalls = (
     };
 };
 
-/**
- * Where a remark is: where the calls it points to act; where none of them names a place, where
- * it was drawn; and the whole piece where it was drawn nowhere.
- */
+/** Where a remark is: where its pointed calls act, else where drawn, else the whole piece. */
 export const placeOfRemark = (
     remark: Pick<Remark, 'about' | 'pointsTo'>,
     reaches: ReadonlyMap<string, Reach>,
@@ -92,10 +73,7 @@ export const placeOfRemark = (
     return pointed.kind === 'piece' ? (remark.about ?? WHOLE_PIECE) : pointed;
 };
 
-/**
- * Where a remark is drawn on the describe desk: as it was drawn, where it was drawn over some
- * place; otherwise where it is. A drawing of the whole piece says nothing of where.
- */
+/** Where the describe desk draws a remark: as drawn over a place, else at `placeOfRemark`. */
 export const drawnAt = (
     remark: Pick<Remark, 'about' | 'pointsTo'>,
     reaches: ReadonlyMap<string, Reach>,

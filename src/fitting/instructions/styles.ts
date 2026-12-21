@@ -47,12 +47,8 @@ const switchesOf = (mpm: Mpm, kind: InstructionType, scope: Scope): StyleSwitchR
 const styleOf = (node: StyleSwitchRecord): Style => ({ id: '', date: 0, nameRef: '', ...plain(node) });
 
 /**
- * Add a `<style>` switch to an instruction map.
- *
- * It goes in *before* anything else at its date, so the style is in force for the instructions
- * that share it. Appended to the end of the map regardless of date, a switch leaves the
- * renderer's backwards scan for the style in force finding nothing, and every `@name.ref` in that
- * map unresolvable.
+ * Adds a `<style>` switch to an instruction map, before anything else at its date, so the style
+ * is in force for the instructions that share it.
  */
 export const insertStyle = (mpm: Mpm, style: Style, kind: InstructionType, scope: Scope): Style => {
   const node = nodeOf('style', style);
@@ -64,14 +60,7 @@ export const insertStyle = (mpm: Mpm, style: Style, kind: InstructionType, scope
  * The `<style date="0">` switch that puts this module's own `<styleDef>` in scope for a map,
  * creating it only if the map has none.
  *
- * A `<style>` switch is what makes a `@name.ref` resolvable: without one in the map, the
- * renderer's backwards scan finds no style and every definition the header holds is unreachable.
- * Six transformers need one, and having each write the same literal itself is a latent duplicate,
- * since nothing deduplicates a switch. Asking for the switch rather than inserting one makes that
- * unrepresentable, and lets the second caller amend what the first wrote instead of shadowing it.
- *
  * @param extras fields to set on the switch, whether it was just created or already there.
- * `defaultArticulation` is the only one any caller has ever needed.
  */
 export const ensureDefaultStyle = (
   mpm: Mpm,
@@ -83,7 +72,6 @@ export const ensureDefaultStyle = (
     (node) => node.date === 0 && node.nameRef === DEFAULT_STYLE_NAME,
   );
   if (!existing) {
-    // One switch per map, at date 0, so the map it is in names it (issue #48).
     const id = `style_${kind}_${String(scope)}`;
     return insertStyle(mpm, { id, date: 0, nameRef: DEFAULT_STYLE_NAME, ...extras }, kind, scope);
   }
@@ -183,8 +171,8 @@ export const DEFAULT_PATTERN_LENGTH = 4;
 
 /**
  * A pattern's accentuations as the renderer reads them: by beat, each with its value and the two
- * ends of its transition — `@transition.from` the value where absent, `@transition.to` the
- * `@transition.from` where absent.
+ * ends of its transition (`@transition.from` the value where absent, `@transition.to` the
+ * `@transition.from` where absent).
  */
 export const accentuationTuplesOf = (def: DefOf<'accentuationPatternDef'>): AccentuationTuple[] =>
   (def.accentuations ?? []).flatMap(({ beat, value = 0, transitionFrom, transitionTo }) => {

@@ -1,7 +1,4 @@
-/**
- * The board, mounted on the editor's own document: badges dragged into a box, from one box to
- * another, and out of every box.
- */
+// The board on the editor's own document: badges dragged into, between and out of boxes.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useReducer, useState } from 'react';
@@ -223,7 +220,6 @@ describe('the board', () => {
             act(() => vi.advanceTimersByTime(300));
             fireEvent.pointerLeave(badge('tempo-3'));
             act(() => vi.advanceTimersByTime(1000));
-            // Passed over, not rested on: nothing.
             expect(heard.bring).not.toHaveBeenCalled();
 
             fireEvent.pointerEnter(badge('tempo-3'));

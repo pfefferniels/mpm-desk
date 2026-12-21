@@ -16,16 +16,7 @@ import { buildScore, QUARTER } from './score';
 import { assertWellFormed } from './invariants';
 import { MODELLED_PRESS } from '../pedal/pressLine';
 
-/**
- * Pedalling.
- *
- * `InsertPedal` fits the bend of each traversal of a press's line; where the press starts, how
- * deep it goes and where it lifts are read off the record. What is asserted is that the
- * movements land where the line says, that the document is structurally sound, and — the part no
- * unit test can see — that the renderer actually produces a pedal from it. The shortcut that
- * hangs a ramp of stated length on one end of the press is kept for calls already written, and
- * checked as such.
- */
+/** Pedalling: `InsertPedal` fits each traversal's bend, and the renderer produces the pedal. */
 
 const SUSTAIN_DEPTH = 1;
 /** Long enough that the ramp is a ramp, short enough to stay inside the first beat. */
@@ -54,7 +45,7 @@ const pedalledScore = (pedals: AlignedPedal[]) => {
   return score;
 };
 
-/** Down on beat 1 and again on beat 5, as switches — 0 ms and 2000 ms at the 120 bpm the onsets describe. */
+/** Down on beat 1 and again on beat 5, as switches: 0 ms and 2000 ms at 120 bpm. */
 const switches = () => pedalledScore([press('ped0', 0), press('ped1', 2000)]);
 
 /** One press with the line a Welte's bellows drew, three seconds long. */
@@ -64,11 +55,7 @@ const modelled = () =>
 const fitPedals = (score: ReturnType<typeof pedalledScore>, options: InsertPedalOptions = {}) => {
   const mpm = createMpm();
   const chain = [
-    // The tempo is stated, not fitted: `pedalledScore` lays the onsets out at exactly 500 ms
-    // to the quarter, so 120 bpm is the tempo those milliseconds describe rather than a guess
-    // about them. What this file is about is downstream of it — `TranslatePhysicalTimeToTicks`
-    // needs *a* tempo map to convert the pedal's milliseconds against, and the assertions read
-    // 120 bpm back out of the render.
+    // Stated, not fitted: `pedalledScore` lays the onsets out at 120 bpm
     new InsertTempo({
       scope: 'global',
       from: 0,
@@ -141,11 +128,6 @@ describe('a press written from its line', () => {
     assertWellFormed(exportMPM(fitPedals(switches())), 'the switched pedal MPM');
   });
 
-  /**
-   * The assertion the unit tests cannot make. A `movementMap` can be perfectly well-formed and
-   * still produce no pedal — which is the shape every critical in the 2026-08 audit had — so
-   * the only way to know a pedal was described is to ask the renderer for one.
-   */
   test('espressivo renders the line as a sustain stream that reaches full depth and comes back', () => {
     const score = modelled();
     const mpm = fitPedals(score);
@@ -162,8 +144,7 @@ describe('a press written from its line', () => {
   });
 
   test('and the pedal comes from the MPM, not from the score alone', () => {
-    // The vacuity guard, in the form this file can state it: without the movementMap the
-    // same score renders no sustain stream at all, so the test above is about the fit.
+    // Without the movementMap the same score renders no sustain stream
     const score = modelled();
     const empty =
       '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -176,7 +157,7 @@ describe('a press written from its line', () => {
 });
 
 describe('a press guided through the points it is to pass', () => {
-  /** Down over 200 ticks from 100 before the press, held, and up over 300 from 1440: four guides. */
+  /** Down over 200 ticks from 100 before the press, held, up over 300 from 1440: four guides. */
   const guided = (pedal = 'ped0'): InsertPedalOptions => ({
     pedal,
     guides: new Map([
@@ -255,11 +236,6 @@ describe('the shortcut, kept for calls already written', () => {
     expect(Math.max(...stream!.points.map((point) => point.value))).toBe(127);
   });
 
-  /**
-   * `depth` is optional and defaults to a fully depressed pedal, and `|| 1` read a depth of
-   * `0` as "not given" — so a caller asking for no depression got the opposite of what they
-   * asked for, silently (issue #46).
-   */
   test('a depth of 0 is a depth, not an absent option', () => {
     const movements = movementsOf(fitPedals(switches(), ramp(0)));
 

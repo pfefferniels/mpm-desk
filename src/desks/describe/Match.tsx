@@ -25,13 +25,7 @@ const Track = ({ share, width, stale }: { share: number; width: number | string;
     </Box>
 );
 
-/**
- * One figure for how well the MPM matches the playing, which opens under the pointer into the
- * four it is made of.
- *
- * In the toolbar, and of one width whatever it reads, so that nothing beside it moves while the
- * figure changes.
- */
+/** How well the MPM matches the playing as one figure, opening on hover into its four parts. */
 export const Match = ({ now, was, stale }: MatchProps) => {
     const match = now && was ? matchOf(now, was) : null;
     const figure = match === null ? '–' : `${String(Math.round(match * 100))} %`;

@@ -4,25 +4,10 @@ import { join } from 'path'
 import { N_CONT, featurizeWindow, tablesToRow } from '../../src/alignment/mlign/featurize'
 import type { MlignRow, PerfNote, PerfRow, ScoreNote, ScoreRow, Window } from '../../src/alignment/mlign/types'
 
-/**
- * Golden-fixture parity for the featurize port.
- *
- * Each fixture stores, per window, the exact tensors the Python handed the
- * model: `pitch`, `segment` and `position` inline in the manifest, and `cont` as
- * a raw little-endian float32 dump. The integer arrays have to match exactly —
- * they are indices and embedding lookups, and being off by one is not a rounding
- * error — while `cont` is allowed 1e-6, which is roughly ten float32 ulps at the
- * magnitudes involved and covers a libm disagreeing with NumPy about `log1p`.
- */
+/** Golden-fixture parity for the featurize port: integer tensors exact, `cont` within 1e-6. */
 
 const LOCAL_GOLDEN = join(__dirname, 'golden')
-/**
- * The berceuse is 25 MB of fixtures — too large to commit. Point `MLIGN_GOLDEN` at the MLign
- * tree's `test/golden` to run against it; unset, those cases skip.
- *
- * An env var rather than a fixed relative path, which would say where somebody's checkouts
- * happen to sit and resolve to nothing at all from a git worktree.
- */
+/** The MLign tree's `test/golden`, for the 25 MB berceuse fixtures; unset, those cases skip. */
 const MLIGN_GOLDEN = process.env.MLIGN_GOLDEN
 
 interface Manifest {
@@ -82,12 +67,8 @@ function firstMismatch(got: BigInt64Array, want: number[]): number {
   return -1
 }
 
-// The four that fit in the app repo, then the windowed one that does not.
-// `synth-flat-map` and `synth-rescue` are deliberately absent: being decode-only
-// fixtures they carry no note tables and a null `featurized`, so there is nothing
-// here to check them against — they appear in the windowing test instead. Every
-// slug is optional: a fixture that has not been generated skips rather than fails,
-// so a missing 25 MB directory never looks like a broken port.
+// The windowed fixture last. Decode-only fixtures carry no note tables and are absent; every
+// slug is optional and skips when not generated.
 const SLUGS = [
   'schubert-d783-15',
   'mozart-k331-1st-mov',
@@ -130,8 +111,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
 
       const { worst, at } = worstDiff(got.cont, wantCont)
       if (worst > worstCont) worstCont = worst
-      // Thrown rather than asserted, so the message names the one token and
-      // channel that drifted instead of dumping ~5000 floats.
+      // Thrown rather than asserted, so the message names the one token and channel that drifted
       if (worst >= 1e-6) {
         throw new Error(
           `window ${expected.window}: cont token ${Math.floor(at / N_CONT)} ` +
@@ -144,9 +124,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
 })
 
 describe('the token layout', () => {
-  // Two score notes a quarter apart, two performed notes a second apart. Small
-  // enough that every number below is arrived at by hand from the sidecar's
-  // cont_channels expressions.
+  // Two score notes a quarter apart, two performed notes a second apart, worked by hand
   const row: MlignRow = {
     score: [
       [720, 720, 60, 2],
@@ -173,8 +151,7 @@ describe('the token layout', () => {
   })
 
   it('gives the first note of each half a delta of exactly zero', () => {
-    // np.diff(onset, prepend=onset[0]) subtracts the first onset from itself.
-    // The trap is emitting the onset (1.0 quarter, 1.0 s) instead.
+    // np.diff(onset, prepend=onset[0]) subtracts the first onset from itself
     expect(channel(1)[0]).toBe(0)
     expect(channel(4)[0]).toBe(0)
     expect(channel(2)[0]).toBeCloseTo(Math.log1p(1.0 * 2), 6)
@@ -234,14 +211,13 @@ describe('tablesToRow', () => {
   })
 
   it('folds voice with Python\'s modulo, not JavaScript\'s', () => {
-    // Python's -1 % 5 is 4; JavaScript's is -1, which would index an embedding
-    // out of range.
+    // Python's -1 % 5 is 4; JavaScript's is -1, which would index an embedding out of range
     expect(tablesToRow([score({ voice: 7 })], []).score[0][3]).toBe(2)
     expect(tablesToRow([score({ voice: -1 })], []).score[0][3]).toBe(4)
   })
 
   it('survives a score note before the first barline', () => {
-    // Schubert D783/15 opens on an upbeat, so onset -1 quarter is real data.
+    // Schubert D783/15 opens on an upbeat
     expect(tablesToRow([score({ onset: -1 })], []).score[0][0]).toBe(-720)
   })
 })

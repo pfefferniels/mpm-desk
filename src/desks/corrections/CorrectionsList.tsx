@@ -16,19 +16,8 @@ interface CorrectionsListProps {
 }
 
 /**
- * Every correction the document holds that the roll draws, and the handles on each.
- *
- * A correction writes nothing into the performance, so no desk draws it as an instruction to
- * click; what it changed is drawn only as the grey ghosts it left, which do not say which call
- * left them. This is where a correction can be reached at all: clicking one selects it, which
- * rings what it changed, and beside it are the two things to do with it — say something else
- * (Edit…) or take it back (✕), each one step of undo.
- *
- * A pedal's line has no Edit…: it is a line, redrawn on the roll, which then states it again.
- *
- * The velocity plot has no list: it draws its corrections under the dots they reach, which a
- * correction of the roll — a shift in time, a press's line — has no one place to be drawn under
- * (see `CorrectionLane`).
+ * The corrections the roll draws, each selectable and, where `editable`, with Edit… and ✕.
+ * Renders nothing when there are none.
  */
 export const CorrectionsList = ({
     corrections,
@@ -40,7 +29,6 @@ export const CorrectionsList = ({
 }: CorrectionsListProps) => {
     const { forCall } = useCallMenu();
 
-    // The rows are the count; with none, there is nothing to list.
     if (corrections.length === 0) return null;
 
     return (

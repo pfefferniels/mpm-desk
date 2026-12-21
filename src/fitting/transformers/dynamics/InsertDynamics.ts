@@ -17,11 +17,8 @@ import type { WithEndDate } from '../tempo/tempoCalculations';
 import { type Range } from '../range';
 
 /**
- * A fitted `<dynamics>` plus the window it was fitted over.
- *
- * `endDate` is not an MPM attribute and is not in `Fields<'dynamics'>`; it travels with the fit
- * only as far as {@link InsertDynamics.transform}, which takes it back off before the
- * record reaches the document.
+ * A fitted `<dynamics>` plus the window it was fitted over. `endDate` is not an MPM attribute
+ * and must not reach the document.
  */
 export type DynamicsWithEndDate = Fields<'dynamics'> & WithEndDate;
 
@@ -58,37 +55,21 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
     const fitted = approximateDynamics(relevantPoints);
     if (!fitted) return;
 
-    // `endDate` is the window the curve was fitted over — a working field, not an MPM
-    // attribute. It must not reach the document; a reader gets the span from the next
-    // <dynamics> instead.
-    //
-    // Taken off here, so the options handed on say what the element says and nothing else.
     const { endDate: fittingWindow, ...fit } = fitted;
     const instruction: Fields<'dynamics'> = {
       ...fit,
       id: generateId('dynamics', fit.date, mpm),
     };
 
-    // `fillInAt`, not `insertInstruction`: in a chain, each segment's fit lands on the date the
-    // previous segment's `closeTransition` already wrote a closing `<dynamics>` at. One
-    // element has to carry both — the closing volume and this curve — or the closer sits in
-    // front of the curve and shadows it.
+    // [knowledge] `fillInAt`, not `insertInstruction`: the previous segment's closing <dynamics>
+    // may sit at this date, and one element must carry both or the closer shadows this curve.
     fillInAt(mpm, 'dynamics', this.options.scope, instruction);
     this.closeTransition(mpm, instruction, fittingWindow);
   }
 
   /**
-   * Write the instruction that ends the fitted transition.
-   *
-   * A `transition.to` with no successor is not a curve stretched to the end of the piece —
-   * the renderer drops the transition and holds `volume`, so a fit that nothing happens to
-   * follow describes nothing at all. Closing the span at the last point the curve was fitted
-   * over is what makes the transition render, and it makes the rendered span the fitted one —
-   * which is what the renderer needs, and with it every later fitter, since the residual is
-   * derived from the rendered document.
-   *
-   * An instruction already at that date already closes the span — in a chain each segment is
-   * closed by the next — and is left alone.
+   * Closes the fitted transition at `endDate` unless an instruction is already there; the
+   * renderer drops a transition that has no successor.
    */
   private closeTransition(mpm: Mpm, instruction: Fields<'dynamics'>, endDate: number) {
     const target = instruction.transitionTo;
@@ -108,23 +89,16 @@ export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
     const chords = msm.in(part).chords();
     const { guides } = this.options;
 
-    // A guide is not tied to a chord. Pencilled in over a rest or inside a held note
-    // it is a date the recording has nothing to say about, and the curve is to pass through it
-    // all the same — so the two sets of dates are merged rather than the chords being walked.
+    // A guide need not fall on a chord, so guide dates are merged with chord dates.
     const dates = [...new Set([...chords.keys(), ...guides.keys()])].sort(
       (a, b) => a - b,
     );
 
     return dates.flatMap((date) => {
-      // Not dead, though the type says so: `AlignedNote.velocity` is declared `number` and
-      // nothing in this package builds a note, so the declaration is the aligner's promise
-      // rather than a fact. A note that arrives without one reaches the mean below as `NaN`.
+      // [knowledge] Keep this filter: the aligner may omit `velocity` despite its type (NaN mean).
       const notesWithVolume = (chords.get(date) ?? []).filter((n) => n.velocity !== undefined);
 
-      // Where a chord sounds too, the guide stands in for its mean whether or not it happens
-      // to be `0` — `||` read a guide of 0 as no guide at all (issue #46). Where there is
-      // neither, the mean is `0 / 0`: no chord to measure is not a velocity of NaN, and a point
-      // with no velocity is not a point.
+      // [knowledge] `??`, not `||`: a guide of 0 still replaces the chord mean (issue #46).
       const guide = guides.get(date);
       if (guide === undefined && notesWithVolume.length === 0) return [];
 

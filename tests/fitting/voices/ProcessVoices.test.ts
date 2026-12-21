@@ -44,8 +44,7 @@ describe('ProcessVoices', () => {
 
     new ProcessVoices().run(msm, createMpm());
 
-    // `toBe`, not `toEqual`: the chain of an untouched file must not even reallocate, or every
-    // memo keyed on a note's identity is invalidated for nothing.
+    // `toBe`: an untouched file must not reallocate, or every memo keyed on a note is invalidated
     expect(msm.allNotes).toHaveLength(before.length);
     before.forEach((original, index) => {
       expect(msm.allNotes[index]).toBe(original);
@@ -114,10 +113,7 @@ describe('ProcessVoices', () => {
   });
 
   test('a move by voice and range takes that voice over a half-open interval', () => {
-    // `to` is the first tick *after* the stretch — the desk builds it as the downbeat of the bar
-    // following the range — so `late` is outside it. An inclusive end took the first note of the
-    // next bar as well, which showed up as a move previewing twelve notes and applying to
-    // thirteen.
+    // `to` is the first tick after the stretch, so `late` is outside it
     const msm = new Alignment([
       note('early', '2', '2', 0),
       note('inside', '2', '2', 720),
@@ -171,7 +167,7 @@ describe('ProcessVoices', () => {
       parts: [
         { number: 1, name: 'melody', voices: ['1/1', '1/2'] },
         { number: 2, name: 'accompaniment', voices: ['2/1', '2/2'] },
-        // Named, but nothing is in it — an empty `<part>` in the performance describes nothing.
+        // Named, but empty: an empty `<part>` in the performance describes nothing
         { number: 4, name: 'nobody', voices: [] },
       ],
       moves: [],
@@ -192,8 +188,7 @@ describe('ProcessVoices', () => {
       moves: [],
     });
 
-    // `run` diffs every instruction before and after, so a named part — a write to the
-    // document that adds no instruction — is what this exercises as much as the emptiness.
+    // `run` diffs every instruction, and naming a part writes no instruction
     call.run(msm, mpm);
 
     expect(call.created).toEqual([]);
@@ -201,8 +196,7 @@ describe('ProcessVoices', () => {
   });
 
   test('has no range — a layout is not a place in the score', () => {
-    // Even with a move selecting notes: a call that writes no instruction is about no place,
-    // and so has no evidence to mark either.
+    // Even with a move selecting notes: a call that writes no instruction is about no place
     const call = new ProcessVoices({
       parts: [{ number: 1, name: '', voices: ['1/1'] }],
       moves: [{ part: 1, select: { noteIDs: ['a1'] } }],
@@ -227,8 +221,7 @@ describe('ProcessVoices', () => {
     });
 
     test('a part on the drum channel', () => {
-      // `Alignment.build` writes `midiChannel: number - 1` with no channel-10 skip, unlike
-      // espressivo's own converter. A layout is the first thing that can make ten parts.
+      // `Alignment.build` writes `midiChannel: number - 1` with no channel-10 skip
       expect(
         layoutIsReported({ parts: [{ number: 10, name: '', voices: ['1/1'] }], moves: [] }),
       ).toContain('drum channel');

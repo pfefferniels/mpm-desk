@@ -41,8 +41,7 @@ describe('writing an alignment into the MEI', () => {
   it('leaves out a match against an element the document does not contain', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    // Verovio names material it unfolds itself, e.g. the second pass through a
-    // repeated section, and those ids need not exist in the document it read
+    // An id verovio invents for unfolded material, such as a repeat's second pass
     const invented = `${scoreId}-rend7`
     const result = applyAlignment(mei, midi, [{ score_id: invented, performance_id: performanceId }], {
       source,
@@ -93,11 +92,7 @@ describe('writing an alignment into the MEI', () => {
   })
 })
 
-/**
- * A document holds one `<recording>` per take, and which one a passage is read from is a decision
- * made later — by a `MakeChoice`, and by verovio's `performanceRecording` when the score is drawn.
- * Both select by `@source`, so the name is what makes a second take possible at all.
- */
+/** Takes are selected by `@source`, so the name is what allows a second take. */
 describe('two takes of the same score', () => {
   const sourcesOf = (xml: string) =>
     [...new DOMParser().parseFromString(xml, 'application/xml').querySelectorAll('recording')].map(
@@ -130,8 +125,7 @@ describe('two takes of the same score', () => {
       { source },
     )
 
-    // Written twice, and the document still holds the takes it started with, in the order it
-    // held them — `performanceRecording` will take an index, so the order is nameable too
+    // The takes keep their order: `performanceRecording` will take an index
     expect(sourcesOf(twice)).toEqual(sourcesOf(mei))
   })
 })

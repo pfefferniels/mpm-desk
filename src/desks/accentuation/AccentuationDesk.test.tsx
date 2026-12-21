@@ -13,14 +13,7 @@ import { InsertMetricalAccentuation } from '../../fitting/transformers/accentuat
 import type { Residual } from '../../fitting/residual';
 import { AccentuationDesk } from './AccentuationDesk';
 
-/**
- * An identity screen matrix, which jsdom has no notion of.
- *
- * Every gesture on the plot goes through `svgPoint`, and `svgPoint` answers `null` where there is
- * no CTM. Under jsdom that is always, so without this stub no click in this file could name a
- * date. Identity means a client coordinate is a user coordinate, which keeps the arithmetic in
- * the assertions readable.
- */
+/** An identity screen matrix, which jsdom lacks; without it `svgPoint` names no date. */
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity };
     const proto = SVGSVGElement.prototype as unknown as {
@@ -61,11 +54,8 @@ const alignment = () =>
     ]);
 
 /**
- * A recording that is louder and softer than the MPM renders it, note by note.
- *
- * The plot draws a dot only where the residual has a velocity — an unmeasurable note is not a
- * zero — so a stub answering `undefined` would draw an empty plot with nothing to mark a range
- * between. What the fit made of the loudness is not this file's subject; where a gesture lands is.
+ * A recording louder and softer than the MPM renders it, note by note. A residual of
+ * `undefined` would draw no dots.
  */
 const residual = (): Residual => ({
     of: (note) => ({
@@ -92,8 +82,7 @@ const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOpti
     const msm = alignment();
     const addTransformer = vi.fn();
 
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
+    // The app bar's second row; without it the desk renders no toolbar.
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
@@ -157,7 +146,7 @@ const dotAt = (date: number) => {
     return dot;
 };
 
-/** A client x, which under the identity CTM is a user x — so `date * STRETCH_X`. */
+/** A client x, which under the identity CTM is the user x `date * STRETCH_X`. */
 const at = (date: number) => date * STRETCH_X;
 
 const pointAt = (
@@ -237,8 +226,7 @@ describe('marking a candidate', () => {
         act(() => {
             insertButton().click();
         });
-        // The dialog's own Insert. The toolbar's is behind a modal by now, and so out of the
-        // accessible tree — which is what leaves this name unambiguous.
+        // The dialog's own Insert; the toolbar's is hidden behind the modal.
         act(() => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });

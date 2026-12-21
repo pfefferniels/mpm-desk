@@ -1,10 +1,5 @@
-/**
- * The map an expansion — a `Modify` that states `points` — draws through them, and the way back.
- *
- * Kept apart from the transformer, so that what reads an expansion without running one — the
- * desks drawing where an event was before it, the work file moving its guides with it — takes
- * the same arithmetic without taking the chain along.
- */
+/** The map an expansion (a `Modify` that states `points`) draws through them, and the way back. */
+// [knowledge] Keep this free of the transformer chain: desks and the work file import it alone.
 
 /** A value as the recording has it, and the value it is to have instead. */
 export type ExpansionPoint = [from: number, to: number];
@@ -15,8 +10,7 @@ const rising = (values: readonly number[]) => values.every((v, k) => k === 0 || 
  * The map the points draw, or `null` where they draw none: fewer than two, a value that is not a
  * finite number, or recorded values that do not rise.
  *
- * Between two points the map is linear; beyond the outermost ones the outermost line carries
- * on, so the points need not span the values they are applied to.
+ * The map is linear between points and extends the outermost lines beyond them.
  */
 export const expansion = (points: readonly ExpansionPoint[]): ((value: number) => number) | null => {
     if (points.length < 2) return null;
@@ -24,7 +18,6 @@ export const expansion = (points: readonly ExpansionPoint[]): ((value: number) =
     if (!rising(points.map(([from]) => from))) return null;
 
     return (value) => {
-        // The segment the value falls in; below the first point the first, above the last the last.
         let k = 1;
         while (k < points.length - 1 && value > points[k][0]) k++;
         const [x0, y0] = points[k - 1];
@@ -33,13 +26,7 @@ export const expansion = (points: readonly ExpansionPoint[]): ((value: number) =
     };
 };
 
-/**
- * The map back, from a new value to the recorded one, or `null` where there is none: the map has
- * to rise throughout for every new value to come from one recorded value only.
- *
- * It is the map through the same points read the other way round, beyond the outermost ones as
- * well, since a line carried on is a line carried on in both directions.
- */
+/** The map back, from a new value to the recorded one, or `null` unless new values also rise. */
 export const inverseExpansion = (
     points: readonly ExpansionPoint[],
 ): ((value: number) => number) | null => {

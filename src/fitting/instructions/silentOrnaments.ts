@@ -1,26 +1,13 @@
-/**
- * Which `<ornament>`s the renderer passes over.
- *
- * An ornament carries no performance data of its own. The roll and the ramp live on the
- * `<ornamentDef>` its `@name.ref` points at, so an ornament whose reference reaches no definition
- * is well-formed, plainly visible in the markup, and silent. That is the state the fitters leave
- * their ornaments in: `InsertTemporalSpread` and `InsertDynamicsGradient` point each at a
- * provisional def of its own (see `ornamentFit.ts`) that no `<style>` puts in scope, and
- * `StylizeOrnamentation` is what turns those into shared definitions, in scope, and repoints the
- * ornaments at them. Until it has run, an arpeggiation desk shows a fit that changes
- * nothing in the sound.
- */
+/** Which `<ornament>`s the renderer passes over. */
 import { findStyleDef, globalEnvironmentOf, ORNAMENTATION_STYLE } from 'espressivo';
 import { datedEntriesOf, getInstructions } from './read';
 import { environmentOf, type Mpm, performanceOf, scopesOf } from './scope';
 import { mapNames, type Instruction, type Scope } from './types';
 
 /**
- * The ornaments in scope that reach no definition, in date order.
- *
- * Resolution takes three steps, as the renderer takes them: a `@name.ref`, the `<style>` switch
- * in force at the ornament's position, and an `<ornamentDef>` of that name in the style that
- * switch names — the part's own `ornamentationStyles` first, wholesale, then the global one.
+ * The ornaments in scope that reach no definition, in date order, resolved as the renderer
+ * resolves them: `@name.ref`, the `<style>` switch in force, then the part's styles before the
+ * global ones.
  *
  * @param scope the part to ask about; the whole document if omitted
  */

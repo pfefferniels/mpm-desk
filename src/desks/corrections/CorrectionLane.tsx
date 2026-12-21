@@ -8,7 +8,7 @@ import { reachOf, stack, type Reach } from './correctionLane';
 import { useCallMenu } from '../../components/CallMenu';
 
 export interface CorrectionLaneProps {
-    /** The velocity corrections that reach the scope on the picker, in the order the chain runs them. */
+    /** The velocity corrections reaching the picker's scope, in the order the chain runs them. */
     corrections: readonly Correction[];
     active: ReadonlySet<string>;
     /** False in the viewer: a mark can be selected and read, and nothing else. */
@@ -40,17 +40,13 @@ const DOT = 4;
 const FONT = 11;
 /** Between a label and the edges of its mark. */
 const INSET = 4;
-/**
- * The width of a label, guessed rather than measured: the marks are packed before anything is
- * drawn, and a guess on the generous side only costs a little air between two marks.
- */
+/** The width of a label, guessed generously: the marks are packed before anything is drawn. */
 const labelWidth = (label: string, icon: boolean) => label.length * FONT * 0.6 + (icon ? FONT + 2 : 0);
 
 /** The colours of a mark at rest and selected, each with its fill under the pointer. */
 const COLOURS = {
     rest: { fill: '#f3f4f6', hover: '#e5e7eb', edge: '#9ca3af', text: '#374151' },
-    // Warm, as a selected call is on the other desks; the dots it changed are ringed in the
-    // evidence colour, the blue of `../evidence.ts`.
+    // Warm, as a selected call is on the other desks.
     selected: { fill: '#fed7aa', hover: '#fdba74', edge: '#ea580c', text: '#7c2d12' },
 } as const;
 /** Over the dots the mark under the pointer reaches. */
@@ -65,11 +61,8 @@ const ordinal = (n: number) => {
 /**
  * Where the mark of a call goes, in pixels from tick 0, how wide it is, and the ticks it reaches.
  *
- * A stretch is drawn as wide as it is, reaching half a dot past either end, and its label is set
- * inside where it fits and after it where not. One date — a single tick, or the notes of one
- * chord — is a label centred on its column: its middle is what says where it is, and a mark one
- * dot wide would have the label beside it, over the next column. So is a call that reaches
- * nothing the plot draws, at the start.
+ * A stretch reaches half a dot past either end, its label inside where it fits and after it where
+ * not. A single date, or a call reaching nothing drawn, is a label centred on its column.
  */
 const place = (reach: Reach, end: number, stretchX: number, room: number) => {
     if (reach.kind === 'everything')
@@ -92,26 +85,12 @@ const place = (reach: Reach, end: number, stretchX: number, room: number) => {
 };
 
 /**
- * The velocity corrections, drawn under the dots they reach: the list the desk used to keep
- * under the plot, laid out on the plot's own time axis.
+ * The velocity corrections, drawn under the dots they reach on the plot's own time axis, each a
+ * mark labelled with what it does.
  *
- * Each correction is a mark as wide as the stretch of the score its selector names — a range of
- * ticks, the dates of the notes it names, or the whole plot for one about every note — labelled
- * with what it does there: `-6`, or the points of an expansion. It scrolls and zooms with the dots,
- * and resting on it shades the columns it reaches.
- *
- * ## In the order they run
- *
- * Reading down is reading in the chain's order: a mark lies below every earlier one that reaches
- * the same stretch (see `stack`). The expansion about every note is first, the shifts under it.
- *
- * ## What it is a handle on
- *
- * A correction writes no instruction, so nothing else on the plot stands for the call; the grey
- * ghosts say that a dot was moved, not by which call. Clicking a mark selects the call, which
- * rings what it changed and lights the mark; ⌘ or shift adds it to the selection. A selected mark
- * carries the two things to do with it — retype it (Edit…, or a double click) and take it back
- * (✕, or Delete, as any selected call) — and the viewer offers neither.
+ * A mark lies below every earlier one reaching the same stretch (see `stack`), so reading down is
+ * reading in the chain's order. Clicking a mark selects the call; a selected mark offers Edit… and
+ * ✕ in the editor.
  */
 export const CorrectionLane = ({
     corrections,

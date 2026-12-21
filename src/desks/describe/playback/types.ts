@@ -9,17 +9,10 @@ export interface PlaybackInput {
     run: DescriptionRun | null;
     /** Where each remark of the run was made, by the id of its `Describe` call. */
     places: ReadonlyMap<string, DescribedPlace>;
-    /**
-     * The calls made by hand each remark points to, by the id of its `Describe` call, as the
-     * document holds them now: brought out with the remark. None where it is left out.
-     */
+    /** The hand-made calls each remark points to, by remark id; brought out with the remark. */
     pointsTo?: ReadonlyMap<string, readonly string[]>;
     client: DescriptionClient;
-    /**
-     * Stops whatever else plays on the Desk's one piano, the app bar's transport above all. Called
-     * before the desk plays, so that the other does not go on believing that it does and stop the
-     * piano under the desk later.
-     */
+    /** Stops whatever else plays on the Desk's one piano; called before the desk plays. */
     silence?: () => void;
 }
 
@@ -35,10 +28,8 @@ export interface DescribePlayback {
     /** Puts the line at `ms` of the recording. Playing goes on from there. */
     seek: (ms: number) => void;
     /**
-     * Plays a remark's passage, its own notes and nothing around them, as the MPM renders the
-     * plain score: what the remark wrote, and what the calls made by hand it points
-     * to wrote, brought out, everything else held back. Given the id of a call, made by hand or by
-     * a remark's step, plays that call alone so. Null stops and puts every note back.
+     * Plays a remark's passage alone, with its own and its pointed calls' instructions brought
+     * out; given a call's id, that call alone. Null stops and restores every note.
      */
     bring: (remark: string | null) => void;
     /** The remark, or the call, brought out now. */
@@ -46,15 +37,8 @@ export interface DescribePlayback {
     /** How strongly, from 1 (as written) to 1.9. */
     readonly strength: number;
     setStrength: (strength: number) => void;
-    /**
-     * While a remark is brought out: the notes of the stretch that is heard as that rendering has
-     * them, on the recording's clock, for the roll to draw them there. Every other note stays
-     * where the MPM has it. For a remark on the whole piece it is every note.
-     */
+    /** Where the brought-out rendering puts the heard notes, in recording ms; null otherwise. */
     readonly moved: ReadonlyMap<string, Sounded> | null;
-    /**
-     * Where the line is, in ms of the recording. A store rather than a value, so that only what
-     * draws the line follows it.
-     */
+    /** The playhead in recording ms, as a store so only what draws it re-renders. */
     readonly line: { subscribe: (listener: () => void) => () => void; read: () => number };
 }

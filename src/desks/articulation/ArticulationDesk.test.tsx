@@ -18,11 +18,7 @@ import { publishedPath } from '../../test/published';
 import { ArticulationDesk } from './ArticulationDesk';
 import { STEP } from './rows';
 
-/**
- * The shipped transcription as loaded: two staves, every note with its recorded onset, and each
- * score note here once per take. `asMSM` makes a note per `<when>`, so the file's two readings
- * stand side by side until `MakeChoice` drops the one that was not preferred.
- */
+/** The shipped transcription as loaded: each score note once per take, until `MakeChoice`. */
 let takes: Alignment;
 
 /** The same file on one reading, which is what the desk sees once a base text has been chosen. */
@@ -38,7 +34,7 @@ beforeAll(() => {
     );
 });
 
-/** An `<articulation>` in one scope, naming one note — what an overlay is drawn from. */
+/** An `<articulation>` in one scope, naming one note: what an overlay is drawn from. */
 const articulate = (scope: Scope, note: { 'xml:id': string; date: number }): Mpm => {
     const mpm = createMpm();
     insertInstruction(mpm, 'articulation', scope, {
@@ -67,8 +63,7 @@ const renderDesk = (
     const bar = document.createElement('div');
     document.body.appendChild(bar);
 
-    // No residual over readings that still stand: `deriveResidual` refuses one rather than
-    // measuring one take against another, and the editor hands the desk the same null.
+    // `deriveResidual` refuses readings that still stand; the editor hands the desk null too.
     const residual = score.unchosenNotes() === 0 ? deriveResidual(score, mpm) : null;
 
     const addTransformer = vi.fn();
@@ -163,13 +158,7 @@ describe('what the articulation desk plots', () => {
         expect(inScope(1)).toEqual({ bars: notes.second, markers: notes.second * 2 });
     });
 
-    /**
-     * On an unchosen document each score note would be on the plot once per take, all of them
-     * carrying the one `xml:id` — 900 bars over 450 ids, and no way to tell the reader which take
-     * a bar came from. There is nothing to plot them against either: `deriveResidual` refuses an
-     * alignment on more than one reading, so the desk is handed no residual and draws nothing.
-     * `needsChoice` is what keeps the reader from arriving here in the first place.
-     */
+    /** With readings still standing there is no residual, so the desk draws nothing. */
     it('draws nothing while the readings still stand', () => {
         const desk = renderDesk('global', createMpm(), takes);
         const bars = desk.bars().length;
@@ -192,11 +181,7 @@ describe('what the articulation desk plots', () => {
     });
 });
 
-/**
- * A bar was drawn `residual + 2` thick, and the residual is recorded minus rendered velocity: every
- * note more than two steps softer than the MPM renders it got a negative height, which the browser
- * refuses to draw. On WM 225, 23 notes were missing from the desk.
- */
+/** A note far softer than the MPM renders it still gets a bar of positive height. */
 describe('how thick a note is drawn', () => {
     it('draws every note, as thick as its velocity is far from the rendered one, either way', () => {
         // One level for the whole piece, which the transcription's notes, recorded from 35 to 62,
@@ -205,7 +190,7 @@ describe('how thick a note is drawn', () => {
         insertInstruction(mpm, 'dynamics', 'global', { date: 0, volume: 50, id: 'd1' });
         const residual = deriveResidual(msm, mpm)!;
         const off = msm.allNotes.map((note) => residual.of(note)!.velocity!);
-        // The notes that went missing are there to be drawn.
+        // Notes far softer than rendered are there to be drawn.
         expect(off.filter((velocity) => velocity < -2).length).toBeGreaterThan(100);
 
         const desk = renderDesk('global', mpm);
@@ -223,11 +208,7 @@ describe('how thick a note is drawn', () => {
     });
 });
 
-/**
- * Three of the four aspects are measured against the recorded duration on the tick grid, and only
- * a `<tempo>` puts it there. Offered without one they write an `<articulationDef>` stating
- * nothing at all.
- */
+/** Three of the four aspects are measured on the tick grid, which only a `<tempo>` provides. */
 describe('what the unit dialog offers', () => {
     it('holds back the tick-borne aspects while no tempo places the notes', () => {
         const desk = renderDesk(0);
@@ -255,10 +236,7 @@ describe('what the unit dialog offers', () => {
     });
 });
 
-/**
- * The notes stand on the Desk's rows, as on the describe desk's roll: by spelling, a row to each
- * staff position the notes in scope reach, and the name of every C beside them.
- */
+/** The notes stand on the Desk's rows, by spelling, as on the describe desk's roll. */
 describe('where a note is drawn down the plot', () => {
     /** The middle of a bar, down the plot. */
     const middle = (rect: Element) => Number(rect.getAttribute('y')) + Number(rect.getAttribute('height')) / 2;
@@ -273,7 +251,7 @@ describe('where a note is drawn down the plot', () => {
         const [cBar, sharpBar] = [barOf(c), barOf(cSharp)];
         expect(Math.abs(middle(cBar) - octave('C4'))).toBeLessThan(1);
         expect(middle(sharpBar)).toBeCloseTo(middle(cBar), 6);
-        // F major, as the notes have it: the C sharp departs from the key signature, and the C does not.
+        // F major: the C sharp departs from the key signature, and the C does not.
         expect(document.querySelector(`[data-accidental="${cSharp['xml:id']}"]`)?.textContent).toBe('');
         expect(document.querySelector(`[data-accidental="${c['xml:id']}"]`)).toBeNull();
         expect(document.querySelector('[data-signature]')?.getAttribute('data-signature')).toBe('-1');
@@ -281,8 +259,7 @@ describe('where a note is drawn down the plot', () => {
     });
 
     it('is as tall as the notes in scope reach, and keeps every one of them inside it however high it is written', () => {
-        // Träumerei reaches no higher than the B flat over the treble staff. A note at E7 is far
-        // over that, and the plot used to begin at F sharp 6, which drew such a note off its top.
+        // Träumerei reaches no higher than the B flat over the treble staff; E7 is far above.
         const notes = msm.in(0).notes();
         const high = { ...notes[0]!, 'midi.pitch': 100, pitchname: 'e', accidentals: 0, octave: 6 };
         const desk = renderDesk(0, createMpm(), new Alignment([high, ...notes.slice(1)], msm.timeSignatures));
@@ -293,7 +270,6 @@ describe('where a note is drawn down the plot', () => {
             expect(Number(rect.getAttribute('y'))).toBeGreaterThanOrEqual(0);
             expect(Number(rect.getAttribute('y')) + Number(rect.getAttribute('height'))).toBeLessThanOrEqual(height);
         }
-        // The plot was 900 pixels tall whatever it held, and scrolled down as well as along.
         expect(height).toBeLessThan(900);
         expect(document.querySelector('[data-octave="C7"]')).not.toBeNull();
         desk.dispose();

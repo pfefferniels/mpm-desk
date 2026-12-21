@@ -1,43 +1,19 @@
-/**
- * The MLign encoder running under onnxruntime-web.
- *
- * The exported graph is encoder-only: it stops at `s` / `p` / `match_s` /
- * `match_p` / `scale` and leaves the bilinear match head to the host, which is
- * `accumulate.ts`. This module is only responsible for getting the weights into
- * the browser and turning one window's feeds into those tensors.
- *
- * The ornament-attribution head is exported on the same terms (`attr_s` /
- * `attr_p` per token plus two constants, dot products left to the host) but is
- * asked for rather than always returned: its two per-token tensors are as large
- * as `s` and `p` together.
- *
- * The contract is the `.onnx.json` sidecar beside each model file. The shapes
- * below are `mlign-v3-fp16.onnx.json`'s `graph` block, which extends v2's by one
- * output.
- *
- * Nothing here touches the DOM, so the module can move behind a Web Worker
- * without changing anything but the caller.
- */
+/** The MLign encoder under onnxruntime-web; `accumulate.ts` computes the heads from its outputs. */
+
+// [knowledge] The `.onnx.json` sidecar beside each model file is the contract for these shapes.
+// [knowledge] Keep this module DOM-free, so it can move behind a Web Worker.
 
 import { defaultModelUrl } from "./models";
 import type { AttrConditioned } from "./types";
 import * as ort from "onnxruntime-web/wasm";
-// The package exports the binary at this root-level subpath. The `dist/` path
-// that most write-ups show is *not* exported and is a hard build error under
-// Vite 8. `?url` makes Vite emit the binary as a hashed asset and rewrite the
-// specifier with the configured `base`, which is what lets the app deploy under
-// a GitHub Pages sub-path with no further configuration.
+// [knowledge] Import the binary from this root-level subpath: `dist/` is not exported (a build
+// error under Vite 8). `?url` emits a hashed asset under the configured `base`.
 import wasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.wasm?url";
 
 
-/**
- * One window's model inputs, as `featurize.ts` produces them.
- *
- * `T === 2 + n + m`, and the token layout is
- * `[MARKER] s_1..s_n [MARKER] p_1..p_m`. The three integer inputs really do have
- * to be `BigInt64Array`: the graph declares them int64 and ORT throws at run
- * time — not at compile time — on an `Int32Array`.
- */
+// [knowledge] Keep the integer inputs `BigInt64Array`: the graph declares int64 and ORT throws
+// at run time on an `Int32Array`.
+/** One window's model inputs, as `featurize.ts` produces them; `T === 2 + n + m`. */
 export interface ModelFeeds {
     /** Score notes in this window. */
     n: number;
@@ -54,11 +30,8 @@ export interface ModelFeeds {
 }
 
 /**
- * The raw graph outputs for one window.
- *
- * Everything is still indexed by *token*, not by note — the marker tokens are
- * included — so `s` row `1 + i` is score note `i` and `p` row `2 + n + j` is
- * performed note `j`. Slicing that back to notes is the head's job.
+ * The raw graph outputs for one window, indexed by token: `s` row `1 + i` is score note `i` and
+ * `p` row `2 + n + j` is performed note `j`.
  */
 export interface EncoderOutput {
     n: number;
@@ -69,7 +42,7 @@ export interface EncoderOutput {
     s: Float32Array;
     /** `out_p(encoder output)`, row-major `(T, D_MODEL)`. */
     p: Float32Array;
-    /** Deletion logit per token, length `T`. Pre-projection — see `accumulate.ts`. */
+    /** Deletion logit per token, length `T`, taken before the projection. */
     matchS: Float32Array;
     /** Insertion logit per token, length `T`. */
     matchP: Float32Array;
@@ -84,20 +57,15 @@ export interface EncoderOutput {
     /** The attribution head's own logit scale, which is not `scale`. */
     attrScale?: number;
     /**
-     * `attr_gate` per token, length `T`. Only a `"factored"` graph emits it: it
-     * is the logit of "this insertion elaborates a written note", read at the
-     * performed tokens.
+     * Per-token logit that an insertion elaborates a written note, length `T`; only a
+     * `"factored"` graph emits it.
      */
     attrGate?: Float32Array;
 }
 
 /** What one forward pass should return. */
 export interface RunOptions {
-    /**
-     * Also return the attribution head's vectors. Off by default because they
-     * double what a window carries back, and most of the pipeline never looks
-     * at them.
-     */
+    /** Also return the attribution head's vectors, which double what a window carries back. */
     attribution?: boolean;
 }
 
@@ -105,23 +73,11 @@ export interface RunOptions {
 export interface MlignSession {
     /** Forward one window. Rejects rather than hanging if the window is too big. */
     run(feeds: ModelFeeds, options?: RunOptions): Promise<EncoderOutput>;
-    /**
-     * Whether this graph carries the ornament-attribution head at all.
-     *
-     * The alignment outputs are the same either way, so an older model still
-     * runs; it simply cannot be asked which written note a played note
-     * decorates. Read it rather than assuming, so that swapping the file in
-     * `public/` is the only thing swapping a model takes.
-     */
+    /** Whether this graph carries the ornament-attribution head; alignment works either way. */
     readonly hasAttribution: boolean;
     /**
-     * How this graph's attribution row has to be put together.
-     *
-     * Read off the graph's own output names, the only thing true of the weights
-     * themselves. A file can be renamed, copied or served from anywhere, so a
-     * host deciding this from the URL would quietly read a v3 row as a v2 one
-     * and get a number meaning something else. `"none"` for a graph with no
-     * attribution head, which downstream reads as v2's: nothing to read.
+     * How this graph's attribution row is built, read off its output names; `"none"` for a graph
+     * with no attribution head.
      */
     readonly attrConditioned: AttrConditioned;
     /** Free the WASM-side session. */
@@ -141,14 +97,9 @@ function configureOrt(): void {
 
     ort.env.wasm.wasmPaths = { wasm: wasmUrl };
 
-    // GitHub Pages cannot send COOP/COEP, so the page is never cross-origin
-    // isolated, `SharedArrayBuffer` cannot cross to a worker, and threads can
-    // never start. ORT falls back on its own, but pinning it keeps timings the
-    // same on every machine instead of depending on that fallback.
-    //
-    // If this ever becomes a feature detect, test `crossOriginIsolated`, not
-    // `typeof SharedArrayBuffer`: Chrome exposes the constructor even when the
-    // page is not isolated, so the latter reports threads that cannot work.
+    // [knowledge] One thread: GitHub Pages cannot send COOP/COEP, so threads never start, and
+    // pinning keeps timings equal everywhere. A feature detect must test `crossOriginIsolated`,
+    // not `SharedArrayBuffer`, which Chrome exposes even when the page is not isolated.
     ort.env.wasm.numThreads = 1;
 }
 
@@ -160,8 +111,8 @@ interface CreateSessionOptions {
 }
 
 /**
- * Fetch the weights and create the session. ~3.1 MB over the wire and a couple
- * of hundred milliseconds to build the graph, so do this once and keep it.
+ * Fetches the weights and creates the session. Create one and keep it: each call downloads the
+ * model and builds the graph.
  */
 export async function createMlignSession(
     options: CreateSessionOptions = {}
@@ -184,8 +135,6 @@ export async function createMlignSession(
     });
 
     const hasAttribution = session.outputNames.includes("attr_s");
-    // The graph is the authority on which head it carries. `attr_gate` is the
-    // one output v3 adds, and its presence is the whole of the detection.
     const attrConditioned: AttrConditioned =
         hasAttribution && session.outputNames.includes("attr_gate") ? "factored" : "none";
 
@@ -210,9 +159,7 @@ export async function createMlignSession(
 
             let results: ort.InferenceSession.OnnxValueMapType;
             try {
-                // Named rather than "everything": the attribution vectors are as
-                // big as `s` and `p` together, and this is what makes asking for
-                // them a choice rather than a cost the whole pipeline pays.
+                // Name the outputs: the attribution vectors are as large as `s` and `p` together.
                 results = await session.run(
                     {
                         pitch: new ort.Tensor("int64", feeds.pitch, [1, T]),
@@ -223,10 +170,8 @@ export async function createMlignSession(
                     wantAttribution ? ATTRIBUTION_OUTPUTS : ALIGNMENT_OUTPUTS
                 );
             } catch (cause) {
-                // The relative-position bias is a dense (1, H, T, T) tensor and
-                // ORT's WASM heap is 32-bit, so a long enough window exhausts it
-                // as a `std::bad_alloc`. It is recoverable — the session stays
-                // usable — so name the size rather than letting the UI hang.
+                // [knowledge] A long window exhausts ORT's 32-bit WASM heap (the dense (1, H, T, T)
+                // position bias) as a `std::bad_alloc`; the session survives, so report the size.
                 throw new Error(
                     `MLign: inference failed at ${T} tokens (${n} score, ${m} performed notes)`,
                     { cause }

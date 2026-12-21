@@ -25,16 +25,8 @@ interface ChangeDialogProps {
 }
 
 /**
- * The amount of a shift the document holds, typed in again.
- *
- * The drag that made it said how far by where the pointer stopped, which is the right way to find
- * an amount and the wrong way to correct one by a step: a second drag adds a second shift beside
- * the first instead. Here the call itself says something else, where it stands.
- *
- * A shift of nothing is no correction, and is refused rather than kept: the list beside the plot
- * removes one.
- *
- * Mounted only while open, so it starts afresh each time.
+ * The amount of a shift the document holds, typed in again; a shift of nothing is refused.
+ * Mount it only while open: it reads its props into state once.
  */
 export const ChangeDialog = ({ about, aspect, change, onClose, onApply }: ChangeDialogProps) => {
     const [typed, setTyped] = useState(String(change));

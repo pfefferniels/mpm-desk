@@ -1,9 +1,6 @@
 /**
- * The take's worker: inverts a take with VocalTractLab and reads it against the roll.
- *
- * It keeps the inversions of the last few takes, so that a take can be read again, with other
- * settings or against a roll since corrected, without being inverted again: the inversion is most
- * of the work, some seconds of synthesis for every second of the take.
+ * The take's worker: inverts a take with VocalTractLab and reads it against the roll. It keeps the
+ * inversions of the last few takes, so a take can be read again without being inverted again.
  */
 import { readBody, type Body } from './body';
 import { readTake } from './index';

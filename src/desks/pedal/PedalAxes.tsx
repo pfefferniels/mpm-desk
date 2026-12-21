@@ -41,11 +41,8 @@ const PositionScale = ({ y }: { y: number }) => (
 )
 
 /**
- * What each row of the plot holds, in a column beside it.
- *
- * Drawn left of x = 0 in the plot's own vertical coordinates, as `PedalLaneLabels` is: the desk
- * puts it beside the scroller, so a name meets its own row and stays where it is once the plot
- * has been scrolled past the opening bars.
+ * What each row of the plot holds, in a column beside it: drawn left of x = 0 in the plot's own
+ * vertical coordinates, so that a name meets its row.
  */
 export const PedalGutter = ({ plot }: { plot: PedalPlot }) => (
     <>
@@ -76,9 +73,7 @@ const labelStep = (stretchX: number): number => {
 }
 
 /**
- * The grid everything on this desk is placed against: the score's own ticks.
- *
- * It scrolls with the plot, since a figure names the place it stands over.
+ * The axis of the score's own ticks, which everything on this desk is placed against.
  *
  * @param end where the piece ends, in ticks
  */

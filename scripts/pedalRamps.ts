@@ -1,23 +1,9 @@
 /**
- * The published reconstruction's pedal ramps, turned into the guides they were drawn through.
+ * Replaces the published reconstruction's pedal ramps with the guides they were drawn through.
  *
- * The reconstruction of WM 225 pedalled every press with two calls of `InsertPedal`'s shortcut, a
- * ramp down and a ramp up, typed in ticks off the press's ends at a depth typed rather than read.
- * What the two describe is a curve through four points: where the pedal leaves rest, where it
- * arrives at its depth, where it leaves that, and where it is back at rest, with the bend a
- * `<movement>` takes by default between them. That is what an `InsertPedal` stating guides says,
- * in one call: a curve through its guides, the default bend between two of them.
- *
- * The guides are read off the performance the ramps wrote, each ramp's two movements being where
- * it starts and where it arrives, so they are the ramps' own dates to the precision the published
- * file keeps, and the curve through them is the curve the ramps drew. A ramp the renderer skipped,
- * dated before the score begins, is a guide there all the same: the renderer skips the movement
- * from it as it skipped the ramp.
- *
- * Each press keeps one call and one id: its ramp down's, which a link to the ramp down already
- * opens the press with. Its ramp up's goes.
- *
- * Nothing here reads or writes a file; `migratePedalRamps.ts` is the command.
+ * Each press's ramp down and ramp up become one `InsertPedal` call through the four points read
+ * off the performance the ramps wrote, under the ramp down's id. A ramp dated before the score is
+ * a guide all the same.
  */
 import type { Call, WorkFile } from '../src/model/Work';
 
@@ -49,11 +35,10 @@ export interface Migration {
 }
 
 /**
- * The work file with each press's two ramps replaced by one call guiding the press through the
- * points they ran between. Calls other than the ramps are left as they are, in place.
+ * Replaces each press's two ramps with one call guiding the press through the points they ran
+ * between, leaving other calls in place.
  *
- * @param performance the MPM the chain wrote from `work`, whose movements the ramps' calls name as
- * their elements
+ * @param performance the MPM the chain wrote from `work`
  */
 export const migratePedalRamps = (work: WorkFile, performance: string): Migration => {
     const ramps = new Map<string, { down?: Call; up?: Call }>();

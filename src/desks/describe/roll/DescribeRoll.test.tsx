@@ -8,16 +8,7 @@ import { DescribeRoll, type DescribeRollProps } from './DescribeRoll';
 import { RULER, TOP } from './geometry';
 import type { About, RollNote, RollRemark, Sounded } from './types';
 
-/**
- * The roll, mounted: that it draws what it is handed, and that a gesture on it is reported as
- * what it would be about. Where things are is the business of the pure helpers and their tests;
- * here a place is read off the drawing, the way a hand finds it.
- */
-
-/**
- * An identity screen matrix, which jsdom has no notion of: every gesture goes through `svgPoint`,
- * which answers `null` where there is none. With it a client coordinate is a place on the roll.
- */
+/** An identity screen matrix, which jsdom lacks and `svgPoint` needs for every gesture. */
 beforeAll(() => {
     const identity = { a: 1, inverse: () => identity };
     const proto = SVGSVGElement.prototype as unknown as { getScreenCTM: () => unknown; createSVGPoint: () => unknown };
@@ -42,11 +33,7 @@ const note = (id: string, over: Partial<RollNote> & Pick<RollNote, 'pitch' | 'le
     ...over,
 });
 
-/**
- * A rising line over a bass. `a` is rendered where it was played; `b` is rendered late and `c`
- * too soft, so each has a shadow; `d` is an F and `e` an F sharp, which is loud, so there is no
- * key for the sharp to belong to; `f` is middle C written for the left hand, and was corrected.
- */
+/** A rising line over a bass; `b` (late) and `c` (soft) have shadows, `f` was corrected. */
 const notes: RollNote[] = [
     note('a', { pitch: 72, letter: 'c', date: 0, played: sound(1000, 2000) }),
     note('b', { pitch: 76, letter: 'e', date: 720, played: sound(2000, 3000), rendered: sound(2400, 3400) }),
@@ -188,9 +175,7 @@ describe('DescribeRoll draws the notes', () => {
         expect(ids(all('[data-shadow]'), 'data-shadow').sort()).toEqual(['b', 'c']);
         // The shadow of `b` stands where it was played, four tenths of a second before the note.
         expect(boxOf('[data-shadow="b"]').x).toBeCloseTo(200.5, 6);
-        // The shadow of `c` is taller than the note: it was played louder than it is rendered.
         expect(boxOf('[data-shadow="c"]').h).toBeGreaterThan(boxOf('[data-note="c"]').h);
-        // Gray and dashed.
         expect(one('[data-shadow="b"]').getAttribute('fill')).toBe(theme.palette.text.secondary);
         expect(one('[data-shadow="b"]').getAttribute('stroke-dasharray')).toBe('3 2');
     });
@@ -200,7 +185,6 @@ describe('DescribeRoll draws the notes', () => {
         expect(ids(all('[data-accidental]'), 'data-accidental').sort()).toEqual(['e', 'g']);
         expect(one('[data-accidental="e"]').textContent).toBe('\ue262');
         expect(one('[data-accidental="g"]').textContent).toBe('\ue262');
-        // To the left of its note, and of its grace note.
         expect(Number(one('[data-accidental="e"]').getAttribute('x'))).toBeLessThan(boxOf('[data-note="e"]').x);
         expect(Number(one('[data-accidental="g"]').getAttribute('x'))).toBeLessThan(90);
     });
@@ -226,7 +210,6 @@ describe('DescribeRoll draws the notes', () => {
         // From F2 to G5: C3, C4 and C5.
         expect(ids(all('[data-octave]'), 'data-octave')).toEqual(['C3', 'C4', 'C5']);
         expect(one('[data-octave="C4"]').closest('[data-layer="gutter"]')).not.toBeNull();
-        // Middle C has its name beside its row.
         expect(Math.abs(Number(one('[data-octave="C4"]').getAttribute('y')) - boxOf('[data-note="f"]').cy)).toBeLessThan(1);
         expect(all('[data-signature]')).toHaveLength(0);
     });
@@ -237,7 +220,6 @@ describe('DescribeRoll draws the notes', () => {
         expect(ids(all('[data-signature]'), 'data-signature')).toEqual(['-1']);
         expect(one('[data-signature]').closest('[data-layer="gutter"]')).not.toBeNull();
         expect(one('[data-signature] text').textContent).toBe('\ue260');
-        // And a note the signature covers needs no accidental of its own.
         expect(all('[data-accidental]')).toHaveLength(0);
     });
 
@@ -264,7 +246,6 @@ describe('DescribeRoll draws the notes', () => {
         const { all, one } = mount({ notes: [], graces: [], pedals: { played: [], rendered: [] }, beats: [], bars: [], assumed: [], remarks: [] });
         expect(all('[data-note]')).toHaveLength(0);
         expect(all('[data-pedal]')).toHaveLength(0);
-        // Middle C is named all the same.
         expect(ids(all('[data-octave]'), 'data-octave')).toEqual(['C4']);
         expect(Number(one('[data-layer="roll"]').getAttribute('width'))).toBeGreaterThan(0);
     });
@@ -294,7 +275,6 @@ describe('DescribeRoll draws the notes', () => {
         const { one } = mount({ playheadMs: 2500 });
         expect(one('[data-playhead]').getAttribute('transform')).toBe('translate(250.5 0)');
         expect(Number(one('[data-playhead] line').getAttribute('y1'))).toBe(RULER);
-        // At the very start it is still drawn: nought is a place too.
         expect(mount({ playheadMs: 0 }).all('[data-playhead]')).toHaveLength(1);
     });
 });
@@ -308,7 +288,6 @@ describe('DescribeRoll writes the remarks', () => {
         expect(all('[data-layer="lanes"]')).toHaveLength(0);
         expect(one('[data-remark="all"]').getAttribute('data-kind')).toBe('piece');
         expect(one('[data-remark="passage"]').getAttribute('data-kind')).toBe('span');
-        // It goes on past where it is written; nothing else does.
         expect(one('[data-words="all"] [data-onward]').textContent).toBe(' →');
         expect(all('[data-onward]')).toHaveLength(1);
         expect(all('[data-remark="all"] [data-mark]')).toHaveLength(0);
@@ -317,13 +296,11 @@ describe('DescribeRoll writes the remarks', () => {
     it('writes what is said of the whole piece where it was written, and keeps it there', () => {
         const at = { date: 2160, step: 30 };
         const { wordsOf, one, boxOf } = mount({ remarks: [remark('there', 'from here on', whole), { ...remark('here', 'broader', whole), at }] });
-        // At the beat it was written at, four seconds in (its ground reaching a little before the
-        // words), and on the row it was written on: E4, five under the C5 that `a` is, two under `b`.
+        // At its beat, 4 s in (its ground starts 4 px early), on its row E4: five under `a`'s C5.
         const here = wordsOf('here');
         expect(here.x + 4).toBe(400);
         const [a, b] = [boxOf('[data-note="a"]'), boxOf('[data-note="b"]')];
         expect(here.cy).toBeCloseTo(a.cy + (5 * (a.cy - b.cy)) / 2, 6);
-        // Its words are kept to their own width: they do not follow the window along the roll.
         const stretch = one<HTMLElement>('[data-said="here"]').style;
         expect(Number.parseFloat(stretch.width)).toBeCloseTo(here.w, 6);
         // One written at no place is written where the piece begins, under the ruler.
@@ -338,10 +315,8 @@ describe('DescribeRoll writes the remarks', () => {
         expect(one('[data-remark="line"] [data-mark]').getAttribute('data-mark')).toBe('arrow');
         // The brace runs from the first beat of its stretch to the beat it ends before.
         expect(one('[data-remark="passage"] [data-mark]').getAttribute('d')).toMatch(/^M100 .* 300 [\d.]+$/);
-        // The hull is closed, and filled with a breath of the pencil.
         expect(one('[data-remark="set"] [data-mark]').getAttribute('d')).toMatch(/Z$/);
         expect(one('[data-remark="set"] [data-mark]').getAttribute('fill')).not.toBe('none');
-        // The arrow leaves from just over the first note and has a head.
         const arrow = one('[data-remark="line"] [data-mark]').getAttribute('d') ?? '';
         const first = boxOf('[data-note="a"]');
         expect(arrow.startsWith(`M${String(first.x + 5)} ${String(Math.round((first.y - 3) * 100) / 100)}`)).toBe(true);
@@ -358,7 +333,6 @@ describe('DescribeRoll writes the remarks', () => {
         }
         // Over the middle of the brace, which runs from one second to three.
         expect(wordsOf('passage').cx).toBeCloseTo(200, 6);
-        // And they may be anywhere along it: the box they are kept in is the brace's own stretch.
         const stretch = one<HTMLElement>('[data-said="passage"]').style;
         expect([Number.parseFloat(stretch.left), Number.parseFloat(stretch.left) + Number.parseFloat(stretch.width)]).toEqual([100, 300]);
     });
@@ -372,16 +346,13 @@ describe('DescribeRoll writes the remarks', () => {
             remark('fine', 'as it should be', whole),
         ];
         const { one, all } = mount({ remarks: states });
-        // A badge where the expert asks back, and where something went wrong.
         expect(one('[data-words="asked"]').textContent).toBe('what do you mean →?');
         expect(one('[data-words="wrong"]').textContent).toBe('cannot be done →!');
         expect(one('[data-words="wrong"] circle').getAttribute('fill')).toBe(theme.palette.error.main);
         expect(all('[data-words="fine"] circle')).toHaveLength(0);
-        // Struck through and pale when it is set aside.
         expect(screen.getByText('set aside').getAttribute('fill')).toBe(theme.palette.text.disabled);
         expect(all('[data-words="aside"] line')).toHaveLength(1);
         expect(all('[data-words="fine"] line')).toHaveLength(0);
-        // Pulsing while it waits, its mark drawn all the same.
         expect(screen.getByText('being read')).toHaveClass('describe-roll-pending');
         expect(screen.getByText('as it should be')).not.toHaveClass('describe-roll-pending');
         expect(one('[data-remark="wait"] [data-mark]').getAttribute('data-mark')).toBe('brace');
@@ -407,7 +378,6 @@ describe('DescribeRoll writes the remarks', () => {
         expect(all('[data-words] line')).toHaveLength(1);
         expect(ids(all('[data-dim]'), 'data-note').sort()).toEqual(['c', 'e', 'f']);
         expect(number(one('[data-note="c"]'), 'fill-opacity')).toBeLessThan(number(one('[data-note="a"]'), 'fill-opacity') / 2);
-        // And its mark is drawn firmer than the others'.
         expect(number(one('[data-remark="passage"] [data-mark]'), 'stroke-opacity')).toBe(1);
         expect(number(one('[data-remark="line"] [data-mark]'), 'stroke-opacity')).toBe(0.7);
     });
@@ -432,7 +402,6 @@ describe('DescribeRoll writes the remarks', () => {
         const over = mount({ lit: 'all', popover: <p>of the whole piece</p> });
         expect(over.all('[data-held="popover"]')).toHaveLength(1);
         expect(screen.getByText('of the whole piece')).toBeInTheDocument();
-        // With no remark lit there is nowhere to hold it.
         expect(mount({ popover: <p>unasked</p> }).all('[data-held]')).toHaveLength(0);
     });
 });
@@ -445,7 +414,6 @@ describe('DescribeRoll draws what is being described', () => {
         expect(one('[data-draft]').getAttribute('data-draft')).toBe('span');
         expect(one('[data-draft] [data-mark]').getAttribute('data-mark')).toBe('brace');
         expect(all('[data-draft] text')).toHaveLength(0);
-        // The stretch is tinted from its first beat to where it ends.
         expect(number(one('[data-draft-span]'), 'x')).toBe(200);
         expect(number(one('[data-draft-span]'), 'width')).toBe(200);
         expect(ids(all('[data-dim]'), 'data-note').sort()).toEqual(['a', 'd', 'f']);
@@ -481,16 +449,13 @@ describe('DescribeRoll draws what is being described', () => {
     it('gives a remark about the whole piece begun at no place the first free line at the left of the view', () => {
         const onPlace = vi.fn();
         const { all } = mount({ draft: whole, onPlace, pen: <input aria-label="Your remark" /> });
-        // Where the piece begins, the window being at the start of the roll, and under the ruler,
-        // where nothing about the whole piece is written yet but `arpeggio throughout`.
+        // At the start of the roll, under the ruler, on the line after `arpeggio throughout`.
         expect(onPlace).toHaveBeenCalledTimes(1);
         const [{ date, step }] = onPlace.mock.calls[0] as [{ date: number; step: number }];
         expect(date).toBe(0);
         const placed = mount({ remarks: [{ ...remark('new', 'written', whole), at: { date, step } }] });
         expect(placed.wordsOf('new').cy).toBeCloseTo(TOP + 14 + 22, 0);
-        // Until it has a place its pen has none either.
         expect(all('[data-held="pen"]')).toHaveLength(0);
-        // And a reader who may not write is given none.
         const viewer = vi.fn();
         mount({ draft: whole, onPlace: viewer, editable: false });
         expect(viewer).not.toHaveBeenCalled();
@@ -548,7 +513,6 @@ describe('DescribeRoll reports gestures', () => {
         const [a, c] = [boxOf('[data-note="a"]'), boxOf('[data-note="c"]')];
         pointer.down(a.cx, a.cy);
         pointer.move(a.cx + 30, a.cy - 40);
-        // On the way, over empty paper, it is a stroke like any other.
         expect(all('[data-preview="arrow"]')).toHaveLength(0);
         pointer.move(c.cx, c.cy);
         expect(one('[data-preview]').getAttribute('data-preview')).toBe('arrow');
@@ -621,10 +585,8 @@ describe('DescribeRoll reports gestures', () => {
         const [at] = on.onBlank.mock.calls[0] as [{ date: number; step: number }];
         // Eight seconds in is the eighth beat after the first, at a beat a second.
         expect(at.date).toBe(5040);
-        // The line is the ruler's to set.
         expect(on.onSeek).not.toHaveBeenCalled();
         expect(on.onPick).not.toHaveBeenCalled();
-        // What is written there is written where the click was.
         const { wordsOf } = mount({ remarks: [{ ...remark('there', 'from here on', whole), at }] });
         expect(wordsOf('there').x + 4).toBeCloseTo(nowhere.x, 6);
         expect(wordsOf('there').cy).toBeCloseTo(nowhere.y, 0);
@@ -676,18 +638,15 @@ describe('DescribeRoll reports gestures', () => {
     it('reports the remark the pointer comes to rest on, once, and when it leaves', () => {
         const on = handlers();
         const { pointer, roll, boxOf, one } = mount(on);
-        // On the brace, and along it.
         const band = boxOf('[data-remark="passage"] rect');
         pointer.move(band.cx, band.cy, undefined, one('[data-remark="passage"] rect'));
         pointer.move(band.cx + 20, band.cy, undefined, one('[data-remark="passage"] rect'));
         expect(on.onHover.mock.calls).toEqual([['passage']]);
         pointer.move(nowhere.x, nowhere.y);
         expect(on.onHover.mock.calls).toEqual([['passage'], [null]]);
-        // On the words of another, and off them.
         fireEvent.pointerEnter(one('[data-words="line"]'));
         fireEvent.pointerLeave(one('[data-words="line"]'));
         expect(on.onHover.mock.calls).toEqual([['passage'], [null], ['line'], [null]]);
-        // Off the roll and on to what is said of the whole piece, and away.
         fireEvent.pointerLeave(roll());
         fireEvent.pointerEnter(one('[data-words="all"]'));
         fireEvent.pointerLeave(one('[data-words="all"]'));
@@ -705,7 +664,6 @@ describe('DescribeRoll reports gestures', () => {
         expect(Number(one('[data-apart] line').getAttribute('x2'))).toBe(200);
         pointer.move(nowhere.x, nowhere.y);
         expect(all('[data-apart]')).toHaveLength(0);
-        // That is for reading, and is shown to a reader who may not write as well.
         const viewer = mount({ editable: false });
         const there = viewer.boxOf('[data-note="b"]');
         viewer.pointer.move(there.cx, there.cy);
@@ -720,7 +678,6 @@ describe('DescribeRoll reports gestures', () => {
         pointer.move(e.cx, e.cy);
         expect(one('[data-pitch]').getAttribute('data-pitch')).toBe('e');
         expect(one('[data-pitch]').textContent).toBe('F♯3');
-        // At the note, over it.
         expect(Number(one('[data-pitch]').getAttribute('x'))).toBe(e.x);
         expect(Number(one('[data-pitch]').getAttribute('y'))).toBeLessThan(e.y);
         const b = boxOf('[data-note="b"]');
@@ -728,7 +685,6 @@ describe('DescribeRoll reports gestures', () => {
         expect(one('[data-pitch]').textContent).toBe('E5');
         pointer.move(nowhere.x, nowhere.y);
         expect(all('[data-pitch]')).toHaveLength(0);
-        // And to a reader who may not write as well.
         const viewer = mount({ editable: false });
         const there = viewer.boxOf('[data-note="e"]');
         viewer.pointer.move(there.cx, there.cy);
@@ -802,8 +758,6 @@ describe('DescribeRoll in the viewer', () => {
         expect(on.onRemark.mock.calls).toEqual([['passage'], ['all'], ['passage']]);
         pointer.click(800, 5);
         expect(on.onSeek).toHaveBeenCalledExactlyOnceWith(8000);
-        // A click on nothing is reported as one, and does not set the line: the desk puts away
-        // what is called up, and begins no remark for a reader who may not write.
         pointer.click(800, 300);
         expect(on.onBlank).toHaveBeenCalledTimes(1);
         expect(on.onSeek).toHaveBeenCalledTimes(1);

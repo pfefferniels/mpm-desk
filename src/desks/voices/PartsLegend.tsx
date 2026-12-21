@@ -13,22 +13,15 @@ interface PartsLegendProps {
     onSelectVoice: (key: string | undefined) => void;
     onRename: (part: number, name: string) => void;
     onIsolate: (part: number | undefined) => void;
-    /**
-     * False in the viewer: a part's name is text rather than a field, its voices are labels
-     * rather than buttons, and a row is not picked. Hovering one still fades the others.
-     */
+    /** False in the viewer: names are text, voices are labels, and rows are not picked. */
     editable?: boolean;
 }
 
 /**
  * What the colours mean, and where a part is named.
  *
- * The authority on the mapping rather than a key to it: hue alone is not accessible — six
- * categorical hues cannot all be pairwise safe under deuteranopia — so each row states its voices
- * in words, and hovering one dims every other part in the score.
- *
- * The desk sets it at the left of the score, out from under the aspect menu; the rule on its right
- * is the edge between the two.
+ * Each row states its voices in words, since hue alone is not accessible, and hovering one dims
+ * every other part in the score.
  */
 export const PartsLegend = ({
     parts,
@@ -93,9 +86,8 @@ const PartRow = ({
     onIsolate,
     editable,
 }: PartRowProps) => {
-    // The field is uncontrolled between commits, so typing does not dispatch. It commits on blur
-    // and on Enter, and the reducer answers an unchanged layout by reference — which is what keeps
-    // tabbing through the names from filling the undo stack with steps that undo nothing.
+    // The field is uncontrolled between commits and commits on blur and Enter. The reducer
+    // answers an unchanged layout by reference, so tabbing through names adds no undo steps.
     const [draft, setDraft] = useState<string | null>(null);
     const value = draft ?? part.name;
 
@@ -161,9 +153,7 @@ const PartRow = ({
                         {part.name || `Part ${String(part.number)}`}
                     </Typography>
                 )}
-                {/* The voices, each one selectable on its own — which is how a part is taken
-                    apart. Combine only ever folds parts together, so without this the melody of a
-                    two-staff score could never be separated from the accompaniment under it. */}
+                {/* The voices, each selectable on its own, which is how a part is taken apart. */}
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
                     {part.voices.length === 0 && (
                         <Typography variant="caption" sx={{ color: 'text.secondary' }}>

@@ -19,8 +19,7 @@ const idsOf = (mei: string, selector: string) => {
   )
 }
 
-// Real music, converted from MusicXML and so carrying the @dur.ppq that says what
-// the score writes. See test/fixtures/README.md.
+// Real music converted from MusicXML, carrying @dur.ppq
 describe('a score that says what it writes', () => {
   const chopin = 'fixtures/chopin-op38-mm18-22.mei'
   const chopinTies = 'fixtures/chopin-op38-mm40-46.mei'
@@ -58,8 +57,7 @@ describe('a score that says what it writes', () => {
     expect(tiedGraces.length).toBe(6)
 
     for (const id of tiedGraces) {
-      // The tie is held either way; what the notated reading adds is the beat the
-      // grace is written on, rather than the place verovio leans it in front of
+      // The notated reading adds the beat the grace is written on
       expect(asPlayed.get(id)!.duration).toBeGreaterThan(1)
       expect(asPlayed.get(id)!.onset % 1).toBeGreaterThan(0)
 
@@ -98,15 +96,7 @@ describe('a score that says what it writes', () => {
     }
   })
 
-  /**
-   * The one thing above that is not a fact about music: a rest before a note has to be counted
-   * before it. A `querySelectorAll("note, chord, rest, space, …")` walk cannot do it, a browser
-   * answering in tree order and jsdom grouped by selector, so a layer written
-   * `<space/><note/><note/><note/>` comes back note, note, note, space and the notes land half a
-   * beat early. It moves eight notes of this fixture and nothing else notices.
-   *
-   * Checked at the note rather than on the walk, because it is the onsets that have to be right.
-   */
+  /** A `querySelectorAll` walk gets this wrong under jsdom, which groups by selector. */
   it('counts a rest that stands before a note before it', () => {
     const doc = new DOMParser().parseFromString(load(chopin), 'application/xml')
 
@@ -118,8 +108,7 @@ describe('a score that says what it writes', () => {
     })
     expect(leading.length).toBeGreaterThan(0)
 
-    // ppq is 16 here, and each such layer opens its measure — so the note stands the rest's own
-    // length into the bar rather than on its first beat.
+    // ppq 16; each layer opens its measure, so the note stands a rest's length into the bar
     for (const { rest, id } of leading) {
       const onset = written.get(id)!.onset
       expect(onset % 3).toBeCloseTo(rest / 16, 6)
@@ -140,8 +129,7 @@ describe('a score that does not say what it writes', () => {
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
 
-    // Only the arpeggio can be put right from the markup; everything else keeps
-    // the onset verovio would play it at
+    // Only the arpeggio can be put right from the markup; the rest keep verovio's onset
     for (const id of ['trilled', 'morded', 'turned', 'tremmed', 'plain', 'slow1', 'slow4']) {
       expect(written.get(id)).toEqual(played.get(id))
     }

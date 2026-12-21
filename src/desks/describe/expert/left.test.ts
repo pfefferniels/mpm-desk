@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { idsOf, leftIn, measures } from './left';
 
-/**
- * The four measures of what a rendering leaves, over notes whose distances are easy to sum: that
- * the pulse is of the chords and the spread of the notes within them, and which notes a remark is
- * measured by.
- */
+// The four measures, over notes whose distances are easy to sum.
 
 const note = (id: string, date: number, late: number, loud = 0, longMs = 0) => ({
     id,

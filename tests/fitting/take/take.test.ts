@@ -42,7 +42,7 @@ const loadEngine = async (): Promise<VtlEngine> => {
     return new VtlEngine(module, loadSpeaker());
 };
 
-/** The published recording, with the reconstruction's corrections of it or with the choice alone. */
+/** The published recording, with the reconstruction's corrections or with the choice alone. */
 let published: Published;
 let corrected: Roll;
 let recorded: Roll;
@@ -153,7 +153,7 @@ function twoPhrases(): { tracks: Tracks; voiced: Uint8Array } {
         if (!first && !second) continue;
         voiced[i] = 1;
         tracks.f0[i] = t < 1.8 ? 110 : first ? 147 : 131;
-        // the first phrase swells to its middle (1.75 s) by 12 dB and comes back; the second falls by 9
+        // the first phrase swells to its middle (1.75 s) by 12 dB and back; the second falls by 9
         const db = first ? -12 + 12 * Math.sin((Math.PI * (t - 0.5)) / 2.5) : -9 * ((t - 3.5) / 2);
         tracks.pressure[i] = 7000 * 10 ** (db / 20);
     }
@@ -210,8 +210,7 @@ describe('roll', () => {
 
     it("has the reconstruction's velocity corrections applied, as the chain applies them", () => {
         const at = (r: Roll, date: number): number => r.chords.find((c) => c.date === date)?.velocity ?? NaN;
-        // the published MPM's dynamics begin at these values (mpm/performance.mpm); the
-        // velocities are not mapped, so where nothing corrects a chord it is as recorded
+        // The published MPM's dynamics begin at these values; uncorrected chords are as recorded
         expect(at(recorded, 0)).toBe(41);
         expect(at(corrected, 0)).toBe(41);
         expect(at(corrected, 2520)).toBe(36);
@@ -372,7 +371,7 @@ describe('read', () => {
     });
 
     it('gives a boundary a dynamics value where the voice is silent', () => {
-        // nothing but a boundary at a silent beat: the voice breathes through the first bar's third beat
+        // only a boundary at a silent beat: the voice breathes through the first bar's third beat
         const silent = movementsOf(emptyTracks(take.n), new Uint8Array(take.n));
         const marked: Movements = {
             ...silent,
@@ -387,7 +386,7 @@ describe('read', () => {
         const guides = reading.calls
             .filter((c) => c.name === 'InsertDynamics')
             .flatMap((c) => [...(c.options['guides'] as Map<number, number>)]);
-        // the first bar's third beat has no note (2160), and the voice is at its fullest about there
+        // the first bar's third beat has no note (2160); the voice is at its fullest about there
         const at = guides.find(([date]) => date === 2160);
         expect(at, 'a value at the silent beat').toBeDefined();
         const before = corrected.chords.findLast((c) => c.date < 2160);
@@ -493,7 +492,7 @@ describe('rubato and accents', () => {
         expect(reading.accents).toHaveLength(1);
         const [accents] = reading.accents;
         expect(accents.scale).toBeCloseTo(8, 2);
-        // the first chord lies on the curve, which begins there; the others under it and on it in turn
+        // the first chord lies on the curve, which begins there; the others under it and on it
         expect(accents.values.slice(0, 4).map((v) => Math.round(v.value))).toEqual([0, -1, 0, -1]);
     });
 

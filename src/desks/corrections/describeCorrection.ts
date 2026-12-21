@@ -6,22 +6,16 @@ import type { Plot } from '../PlotSwitch';
 import { selectorWords } from '../selection';
 
 /**
- * One correction the document holds, in words: what the corrections desk lists.
- *
- * Read off the call alone. The list says what was asked, the plot what came of it — the ringed
- * events once the call is selected — and the two are allowed to differ, as a selector naming notes
- * a choice has since set aside reaches nothing.
+ * One correction the document holds, in words, read off the call alone (what was asked, which
+ * may reach less than it names).
  */
 export interface Correction {
     call: Call;
     /** Which plot it is drawn on, and so in which list it stands. */
     plot: Plot;
-    /** What it does to what: `+5 velocity on 3 notes`, `Expand velocity 35 → 20, 54 → 46 on every note`. */
+    /** What it does to what: `+5 velocity on 3 notes`, `Expand velocity 35 → 20 on every note`. */
     said: string;
-    /**
-     * The same, where the plot already says which property: `+5`, `−30 ms`, `35 → 20, 54 → 46`.
-     * What the velocity plot writes on a correction's mark.
-     */
+    /** The same, where the plot already says which property: `+5`, `−30 ms`, `35 → 20, 54 → 46`. */
     amount: string;
     /** What it reaches: `3 notes`, `ticks 1440–2880`, `every note`, `pedal soft-0`. */
     about: string;
@@ -30,10 +24,7 @@ export interface Correction {
      * call seen from a part, `Part 2` for a part's call seen from the whole piece.
      */
     scope?: string;
-    /**
-     * How the desk edits it: the points of an expansion or the amount of a shift, typed in.
-     * Absent for a pedal's line, which is redrawn on the roll rather than typed.
-     */
+    /** How the desk edits it, by typing points or an amount; absent for a pedal's line. */
     edit?: 'points' | 'change';
 }
 
@@ -110,10 +101,8 @@ const describeCorrection = (call: Call, part: Scope): Correction | undefined => 
 };
 
 /**
- * The corrections that reach what the desk shows on `part`, in the order the chain runs them:
- * the pedal lines, then the expansions, then the shifts — each kind as the file has it.
- *
- * A press belongs to no part, so a correction of one reaches every scope.
+ * The corrections that reach what the desk shows on `part`: the pedal lines, then the
+ * expansions, then the shifts, each kind in the file's order. A press reaches every scope.
  */
 export const correctionsOf = (calls: readonly Call[], part: Scope): Correction[] => {
     const scopeOf = (call: Call) => (call.options.scope as Scope | undefined) ?? 'global';

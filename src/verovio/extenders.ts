@@ -35,12 +35,8 @@ export function clearExtenders(root: Element): void {
 }
 
 /**
- * Draw how long each note was held: a line from its notehead to the point where
- * the recording released it.
- *
- * The line is added inside the note it belongs to, which puts it in the same
- * coordinate system as the notehead and, since velocity is rendered as the
- * opacity of that group, gives it the same ink density as the note itself.
+ * Draws how long each note was held: a line from its notehead to where the recording released
+ * it, cut off at the end of its system. Replaces any lines drawn before.
  */
 export function drawExtenders(root: Element, options?: Partial<ScoreOptions>): void {
     clearExtenders(root);
@@ -68,12 +64,13 @@ export function drawExtenders(root: Element, options?: Partial<ScoreOptions>): v
         const end = Math.min(released, edges.get(system!) ?? Infinity);
         if (end <= x + head) continue;
 
-        // The tick closes the line where the note was let go. A line that ran into
-        // the end of its system does not get one - nothing was released there
+        // No closing tick where the line runs into the system's end: nothing was released there.
         const tick = space * RELEASE_TICK;
         const stroke = `M${x + head} ${y} H${end}`;
         const close = end < released ? "" : ` M${end} ${y - tick} V${y + tick}`;
 
+        // [knowledge] Append the line inside its note: it shares the notehead's coordinates and
+        // the opacity that renders velocity.
         const line = note.ownerDocument.createElementNS(SVG_NS, "path");
         line.setAttribute("class", EXTENDER_CLASS);
         line.setAttribute("d", stroke + close);

@@ -1,21 +1,7 @@
 import type { AlignedNote, AlignedPedal } from '../fitting/alignment';
 
-/**
- * When the recording sounded a note, in **seconds** — the unit every desk draws in.
- *
- * MSM states a performance in milliseconds, so the alignment holds them: `milliseconds.date` and
- * `milliseconds.date.end` are **milliseconds**, and the second is an absolute **end** rather than
- * a length. Desks read in seconds, which is what their axes are labelled in and what
- * `tickToSeconds`, `asBPM` and every drawn tempo speak.
- *
- * Both mistakes that gap invites are silent, every value involved being a finite number. Take
- * milliseconds for seconds and the x-axis is a thousand times too wide and the tempo a thousand
- * times too low; take the absolute end for a duration and a note near the close of the piece
- * reads as lasting three minutes.
- *
- * So the conversion lives here, once and named, rather than as `/ 1000` at forty call sites. The
- * rule for a desk: never touch `milliseconds.*` directly.
- */
+// [knowledge] Desks read and write recorded timing only through these: `milliseconds.*` are
+// milliseconds, and `milliseconds.date.end` is an absolute release, not a length.
 
 /** Seconds from the start of the recording to this note's onset. */
 export const onsetSeconds = (note: Pick<AlignedNote, 'milliseconds.date'>): number =>
@@ -25,13 +11,7 @@ export const onsetSeconds = (note: Pick<AlignedNote, 'milliseconds.date'>): numb
 export const releaseSeconds = (note: Pick<AlignedNote, 'milliseconds.date.end'>): number =>
     note['milliseconds.date.end'] / 1000;
 
-/**
- * How long the note sounded, in seconds.
- *
- * The subtraction is the whole point: `milliseconds.date.end` is an absolute release, not a
- * length. Reading one as the other is the mistake this exists to make impossible to write by
- * accident.
- */
+/** How long the note sounded, in seconds. */
 export const soundedSeconds = (
     note: Pick<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>,
 ): number => (note['milliseconds.date.end'] - note['milliseconds.date']) / 1000;
@@ -45,31 +25,11 @@ export const pedalHeldSeconds = (
     pedal: Pick<AlignedPedal, 'milliseconds.date' | 'milliseconds.date.end'>,
 ): number => (pedal['milliseconds.date.end'] - pedal['milliseconds.date']) / 1000;
 
-/**
- * Whether the recording sounded this note at all.
- *
- * A score note the roll never played carries no onset, left non-finite. The test is for
- * finiteness rather than falsiness: a `0` onset is a note sounding at the very start of the
- * piece, which is a different thing from a note that never sounded.
- */
+/** Whether the recording sounded this note at all; an onset of `0` is the very start. */
 export const wasSounded = (note: Pick<AlignedNote, 'milliseconds.date'>): boolean =>
     Number.isFinite(note['milliseconds.date']);
 
-/**
- * The inverse: state when a note sounds, from seconds.
- *
- * There is exactly one legitimate reason for a desk to *write* physical timing — a preview note,
- * synthesized at a computed offset rather than read from the recording, on its way to `asMIDI`.
- * `TemporalSpreadInstruction` builds one to audition an arpeggio before it is committed.
- *
- * It exists for the same reason the readers above do, in the direction that is easier to get
- * wrong: the fields are milliseconds and take an absolute END, while everything a desk computes
- * is seconds and a length. Written by hand that is two conversions and one subtraction to
- * remember at a call site that only appears once, which is precisely where it will be missed.
- *
- * @param onset seconds from the start of the recording
- * @param sounded how long the note is to sound, in seconds
- */
+/** The recorded-timing fields of a note sounding from `onset` for `sounded` seconds. */
 export const soundingAt = (
     onset: number,
     sounded: number,

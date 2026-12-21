@@ -1,17 +1,3 @@
-/**
- * Saving, checked — because a save is the only step in the editor with no second chance.
- *
- * Everything else a desk does can be undone or refitted; the archive is what is left when the tab
- * is closed, and it is written by folding three separate things together. So what is checked here
- * is that nothing goes missing on the way out: which reading each note was taken from lands on the
- * note, what the run made each call answerable for lands on the call, and the four files
- * welte225.org publishes are all in the bag with their contents intact — including the option envelopes, which
- * turn into `{}` the moment a round trip skips {@link serializeWorkFile}.
- *
- * A couple of tests below pin behaviour that is arguably wrong rather than behaviour that is
- * wanted; each one says so where it stands. They are here so that a fix shows up as a failure
- * instead of as nothing at all.
- */
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { buildWorkArchive, injectChoices, provenanceOf, type WorkArchiveInput } from './exportWork';
@@ -20,13 +6,7 @@ import { Alignment, type AlignedNote } from '../fitting/alignment';
 import { createMpm, exportMPM } from '../fitting/instructions/index';
 import type { CallOutcome } from '../fitting/fit';
 
-/**
- * Three notes, and one `<when>` per note under a single take.
- *
- * Hand-written rather than taken from `latest/transcription.mei`, which is the real thing at
- * 472 KB: what these tests are about is which `@corresp` reaches which `<note>`, and three notes
- * show that as well as 463 do while still fitting on the screen.
- */
+/** Three notes, and one `<when>` per note under a single take. */
 const mei = (): string => `<?xml version="1.0" encoding="UTF-8"?>
 <mei xmlns="http://www.music-encoding.org/ns/mei">
    <music>
@@ -84,9 +64,7 @@ describe('injectChoices', () => {
             { scope: 'global', from: 0, to: 1440, prefer: 'take-a' },
         ]);
 
-        // `to` is exclusive here — n3 sits exactly on it and is left alone. Worth pinning: the
-        // `MakeChoice` transformer this mirrors compares `<=`, so the two disagree about the note
-        // on the boundary.
+        // `to` is exclusive, unlike `MakeChoice`'s `<=`: n3 on the boundary is left alone.
         expect(correspondences(folded)).toEqual({
             n1: 'symbol_a1',
             n2: 'symbol_a2',
@@ -154,16 +132,13 @@ describe('injectChoices', () => {
         const folded = injectChoices(twoTakes, alignment(), [{ prefer: 'take-a' }], true);
 
         expect(folded).not.toContain('<recording');
-        // The answers survive their source being removed — which is the point of folding them in.
         expect(correspondences(folded).n1).toBe('symbol_a1');
     });
 
     // Behaviour recorded rather than wanted.
 
     it('skips a split velocity/timing choice entirely', () => {
-        // The two source ids are joined with a space and looked up as one — `"take-a take-b"`
-        // names no `<recording>`, so every such choice falls out of the loop. The shipped
-        // reconstruction only ever writes `prefer`, so nothing depends on this today.
+        // The two ids are looked up joined, as one `@source`, which no `<recording>` has.
         const twoTakes = mei().replace(
             '</performance>',
             '   <recording source="take-b"/>\n      </performance>',
@@ -183,10 +158,7 @@ describe('injectChoices', () => {
     });
 
     it('takes the `<when>` from the first take in the document, whichever one was preferred', () => {
-        // The `<recording>` the choice names is looked up only to decide whether to go on; the
-        // `<when>` is then searched for across the whole document, so the earliest take wins. Both
-        // takes in the shipped MEI carry a `<when>` for all 463 notes, and the one choice in the
-        // shipped chain happens to prefer the first — so this is latent, not active.
+        // The `<when>` is searched across the whole document, so the earliest take wins.
         const twoTakes = mei().replace(
             '</performance>',
             `   <recording source="take-b">
@@ -281,9 +253,7 @@ describe('provenanceOf', () => {
     // Behaviour recorded rather than wanted.
 
     it('keeps what the file recorded where this run reports nothing', () => {
-        // The two fields are spread conditionally, so a call the chain could not run keeps the
-        // answer a previous save wrote. Better than emptying it silently, and worth knowing about:
-        // stale elements are indistinguishable from current ones in the file.
+        // Stale elements are then indistinguishable from current ones in the file.
         const [folded] = provenanceOf(
             [call('a', { elements: ['tempo_stale'], range: { from: 99, to: 100 } })],
             [outcome('a')],
@@ -313,12 +283,7 @@ describe('buildWorkArchive', () => {
         ...overrides,
     });
 
-    /**
-     * The archive, opened again — the only honest way to check what was written.
-     *
-     * The blob goes into `loadAsync` whole rather than through `blob.arrayBuffer()`: jsdom's
-     * `Blob` has no such method, so JSZip's own `FileReader` path is what reads it here.
-     */
+    /** The archive, opened again; jsdom's `Blob` has no `arrayBuffer`, so JSZip reads it whole. */
     const readBack = (blob: Blob): Promise<JSZip> => JSZip.loadAsync(blob);
 
     const entry = async (zip: JSZip, name: string): Promise<string> => {
@@ -339,8 +304,6 @@ describe('buildWorkArchive', () => {
     });
 
     it('carries the performances the score was aligned against, under their own names', async () => {
-        // Not needed to *read* the alignment — that is in the MEI — but needed to make it again,
-        // and to hear the playing rather than a rendering of what was made of it.
         const bytes = new Uint8Array([0x4d, 0x54, 0x68, 0x64]);
         const zip = await readBack(
             await buildWorkArchive(input({ recordings: [{ name: 'take-1.mid', bytes }] })),
@@ -348,7 +311,6 @@ describe('buildWorkArchive', () => {
 
         expect(Object.keys(zip.files)).toContain('recordings/take-1.mid');
         expect(await zip.file('recordings/take-1.mid')!.async('uint8array')).toEqual(bytes);
-        // The name is the link: it is what an `AlignSource` call records in `midi`
         expect(zip.folder('recordings')).not.toBeNull();
     });
 
@@ -372,8 +334,7 @@ describe('buildWorkArchive', () => {
     });
 
     it('writes the recording as the as-played-by format has it', async () => {
-        // As a review leaves it: a written note nothing was played for, a played note the score
-        // has no note for, and a mark on a record the transcriber pointed somewhere
+        // As a review leaves it: a deletion, an insertion, and a transcribed mark
         const working = mei()
             .replace(
                 '<when absolute="500ms" corresp="symbol_a2" data="#n2"/>',
@@ -392,7 +353,7 @@ describe('buildWorkArchive', () => {
             'application/xml',
         );
 
-        // A record is a note that sounded. That n3 was not played is said by nothing pointing at it
+        // n3, unplayed, is left with nothing pointing at it
         expect(
             [...saved.querySelectorAll('recording > when')].map(
                 (when) => `${when.getAttribute('type')} ${when.getAttribute('data')}`,
@@ -431,9 +392,7 @@ describe('buildWorkArchive', () => {
     });
 
     it('carries the `Map` and `Set` options through the round trip', async () => {
-        // The envelope handling is the reason `serializeWorkFile` exists. Written with plain
-        // `JSON.stringify`, both of these arrive back as `{}` — and `{}` has no `.get`, so the
-        // failure surfaces the next time a guide is read, somewhere else entirely.
+        // Plain `JSON.stringify` would turn both into `{}`.
         const zip = await readBack(
             await buildWorkArchive(
                 input({

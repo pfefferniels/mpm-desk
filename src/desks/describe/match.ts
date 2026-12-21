@@ -1,12 +1,4 @@
-/**
- * How well the MPM matches the playing, as one figure and the four it is made of.
- *
- * A note is what the MPM so far renders, its shadow the same note as it was played. Each of the
- * four is the distance between the two in one respect, as a root mean square over the notes. They
- * fall as more is described; at nought the MPM plays what the pianist played. The match is the
- * share of what there was to explain with nothing described that is now explained, each of the
- * four counting a quarter.
- */
+/** How well the MPM matches the playing: four distances between rendered and played notes. */
 
 /** What is left between the rendering and the playing, over some notes. */
 export interface Left {
@@ -46,11 +38,8 @@ const clamp = (value: number, lo: number, hi: number) => Math.min(Math.max(value
 export const shareLeft = (key: Meter, now: Left, was: Left): number => clamp(now[key] / Math.max(was[key], 1e-9), 0, 1);
 
 /**
- * The match: the share of what there was to explain that is explained, from 0 to 1. Null where
- * one of the four cannot be measured, as with no notes at all.
- *
- * @param now what is left as the document stands
- * @param was what there was with nothing described
+ * The match: the share of what there was to explain (`was`) that is explained `now`, from 0 to 1,
+ * each of the four counting a quarter; null where one cannot be measured, as with no notes.
  */
 export const matchOf = (now: Left, was: Left): number | null => {
     if (!METERS.every(({ key }) => Number.isFinite(now[key]) && Number.isFinite(was[key]))) return null;

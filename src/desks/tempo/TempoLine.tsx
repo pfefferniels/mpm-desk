@@ -5,29 +5,21 @@ import type { TempoWithEndDate } from "../../fitting/transformers/tempo/tempoCal
 /**
  * A `@bpm` as the hover label states it.
  *
- * `@bpm` and `@transition.to` are `number | string` — MPM lets either be a style-relative name
- * such as "Allegro", which is why espressivo types them that way. The desk only ever writes
- * numbers, so a name reaches this label only from a document somebody else wrote; it is shown
- * verbatim rather than coerced into `NaN`.
+ * A style-relative name such as "Allegro" is shown verbatim.
  */
 const bpmLabel = (bpm: number | string | undefined): string | undefined =>
     typeof bpm === 'number' ? bpm.toFixed(2) : bpm
 
 /**
- * How wide a written curve is to the pointer: six pixels either side of a line drawn two wide.
- *
- * The line alone was the target for hovering a curve and for clicking it to select its call, and
- * two pixels is a target that takes aiming for. Not wider: a curve runs along the tops of the boxes
- * under it, and every pixel of band is a pixel of box that no longer answers a click.
+ * How wide a written curve is to the pointer: six pixels either side of the drawn line.
+ * Wider would take clicks from the boxes under the curve.
  */
 const HIT_WIDTH = 12
 
 /**
- * The flash a curve gives when its call is selected, as one rule for every curve.
+ * The keyframes of the flash a curve gives when its call is selected.
  *
- * Keyframes are global to the document whatever element states them, so each curve rendering its
- * own `<style>` wrote the same rule once per curve, sixty times over on the reconstruction. The
- * skyline renders this once, beside the curves.
+ * Render once per skyline: keyframes are global to the document.
  */
 export const TempoLineKeyframes = () => (
     <style>{`
@@ -53,10 +45,7 @@ export const TempoLine = ({ tempo, startTime, stretchX, stretchY, active, onClic
     const [hovered, setHovered] = useState(false)
     const [flashKey, setFlashKey] = useState(0)
 
-    // The flash is a remount: a new `key` on the rect restarts the CSS animation, and only the
-    // edge into active is worth restarting it for. Compared during render rather than from an
-    // effect, which would cost a second render pass per activation for a comparison that never
-    // needed the DOM.
+    // The flash restarts by remounting the rect under a new `key`, on the edge into active only.
     const [wasActive, setWasActive] = useState(false)
     if (wasActive !== !!active) {
         setWasActive(!!active)
@@ -121,10 +110,9 @@ export const TempoLine = ({ tempo, startTime, stretchX, stretchY, active, onClic
                 strokeOpacity={hovered ? 1 : 0.7}
             />
 
-            {/* What the pointer meets: the same line, wide and unpainted. `transparent` rather than
-                `none`, because an unpainted stroke takes no pointer events, and no
-                `pointerEvents` of its own, because the skyline turns the curves' off under Draw by
-                setting it on their group, and a child that stated one would not inherit that. */}
+            {/* The pointer's target: the same line, wide and `transparent` (an unpainted stroke
+                takes no pointer events), with no `pointerEvents` of its own so that it inherits
+                the skyline's `none` under Draw. */}
             <polyline
                 className="tempoLineHit"
                 points={points}

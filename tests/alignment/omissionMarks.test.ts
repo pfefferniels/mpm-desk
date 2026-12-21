@@ -120,8 +120,7 @@ describe('marking a passage the recording passes over', () => {
     expect(marks()[0].querySelector('text')).toBeNull()
   })
 
-  // The stem of a chord belongs to the chord, so taking the notes out on their
-  // own leaves a stem standing over nothing
+  // A chord's stem would otherwise stand over nothing
   it('takes what the notes held up out with them', () => {
     const notes = crowded()
     const chord = root.querySelector(`[data-id="${notes[0].id}"]`)?.closest('.chord')
@@ -158,8 +157,7 @@ describe('marking a passage the recording passes over', () => {
     const staves = [...new Set(drawn.map((note) => note.staff))]
     expect(staves.length).toBeGreaterThan(1)
 
-    // The first note of each of two staves: they sound together, so nothing
-    // stands between them and the group is crowded either way
+    // The first notes of two staves sound together, so the group is crowded either way
     const notes = staves.slice(0, 2).map((staff) => drawn.find((note) => note.staff === staff)!)
     drawOmissionMarks(root, [group(notes.map((note) => note.id))])
 

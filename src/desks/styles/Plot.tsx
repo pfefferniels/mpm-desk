@@ -11,10 +11,7 @@ interface PlotProps {
     height: number
     /** How big to draw one point, in px. A plot with nothing to say by size leaves this out. */
     radiusOf?: (point: IPoint) => number
-    /**
-     * A colour to ring one point in, where it is of a kind worth telling apart. The fill is the
-     * cluster's and stays so; a point this answers nothing for keeps the thin black outline.
-     */
+    /** A colour to ring one point in; the fill stays the cluster's. */
     ringOf?: (point: IPoint) => string | undefined
 }
 
@@ -80,15 +77,11 @@ const ticksOver = ({ min, max }: Axis): { value: number, label: string }[] => {
 }
 
 /**
- * A scatter plot of clustered points, in the units the caller measured them in.
- *
- * The two scales map the given range onto the drawing area, so a caller states what it wants
- * shown and nothing about pixels per unit. Both ends of a range carry: the ornamentation plot
- * measures milliseconds of roll, and most of its frame starts are negative.
+ * A scatter plot of clustered points, in the units the caller measured them in. Both ends of
+ * each range map onto the drawing area.
  */
 export const Plot = ({ points, x, y, width, height, radiusOf, ringOf }: PlotProps) => {
-    // Stripped, because `useId` answers in guillemets and the marker and clip are reached by
-    // fragment reference. What is left still differs between two plots on one page.
+    // Stripped: `useId` answers in guillemets, and the marker and clip are reached by fragment.
     const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
     const screenX = (value: number) => ((value - x.min) / (x.max - x.min)) * width
     const screenY = (value: number) => ((y.max - value) / (y.max - y.min)) * height
@@ -129,8 +122,7 @@ export const Plot = ({ points, x, y, width, height, radiusOf, ringOf }: PlotProp
 
             <g clipPath={`url(#${id}-area)`}>
                 {points.map((point, i) => {
-                    // An articulation the fit could not place carries no coordinates at all, and
-                    // keeps its slot in the list so that the labels stay aligned with it.
+                    // An unplaced point has no coordinates but keeps its slot.
                     const [atX, atY] = point.value
                     if (atX === undefined || atY === undefined) return null
                     const ring = ringOf?.(point)

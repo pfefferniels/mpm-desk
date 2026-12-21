@@ -16,8 +16,7 @@ import * as transformers from '../../src/fitting/transformers/index';
 import { buildChain } from '../../src/fitting/chain';
 import { parseWorkFile, serializeWorkFile } from '../../src/model/Work';
 
-// Importing Order also registers every built-in transformer, which is what the first describe
-// below reads.
+// [knowledge] This import registers every built-in transformer, which the first describe reads.
 import { validate } from '../../src/fitting/transformers/Order';
 
 describe('TransformerRegistry', () => {
@@ -32,26 +31,7 @@ describe('TransformerRegistry', () => {
       expect(isRegistered('InsertMetadata')).toBe(true);
     });
 
-    /**
-     * The registered set, pinned exactly.
-     *
-     * Exactly, not a floor: a floor would not notice one going by accident. Changing the list
-     * is a decision somebody has to come here and make.
-     *
-     * Three of espressivo's twenty are not part of this application: `InsertAsynchrony` and
-     * `CompressOrnamentation` are named nowhere in it, and `ApproximateLogarithmicTempo` is
-     * superseded by a tempo somebody draws. Three more are kept although the reconstruction
-     * calls none of them: `CombineAdjacentRubatos`, `StylizeArticulation` and
-     * `MakeDefaultArticulation` each have a control in a desk, so retiring one means deleting
-     * that control. See `Order.ts`.
-     *
-     * `Describe` is this repo's own too: a remark in words and the calls it became, which writes
-     * nothing. So is `Take`, a voice hummed along with the recording and the calls it was read as.
-     *
-     * `RoundNumbers` is this repo's own and last: it restates what everything before it wrote.
-     * Grace notes, which the MSM leaves out and MPM v3 can play, have no transformer of their
-     * own: `InsertTemporalSpread` fits their lead beside the roll of a chord.
-     */
+    /** The registered set, pinned exactly: changing it is a deliberate decision. */
     test('the reduction order is exactly the fitters this build has', () => {
       expect(getTransformerOrder()).toEqual([
         'ProcessVoices',
@@ -79,12 +59,7 @@ describe('TransformerRegistry', () => {
       ]);
     });
 
-    /**
-     * The ordering facts the chain is actually built on, read off that list.
-     *
-     * Written as relations rather than indices so they survive a fitter being inserted between
-     * them, which the exact list above deliberately does not.
-     */
+    /** The ordering facts the chain is built on, as relations that survive an inserted fitter. */
     test('the order puts each fitter after what it reads', () => {
       const order = getTransformerOrder();
       // `MakeChoice` edits the observations, so it has to precede everything that reads them.
@@ -95,12 +70,10 @@ describe('TransformerRegistry', () => {
       );
       // A roll and a grace figure's lead are measured on onsets in the recording's own domain.
       expect(order.indexOf('InsertTemporalSpread')).toBeLessThan(order.indexOf('InsertTempo'));
-      // A rubato warps the grid an ornament's notes are written on, so it has to be in the
-      // document before a frame is converted into ticks on that grid.
+      // A rubato warps the grid an ornament's notes are written on
       for (const name of ['InsertRubato', 'CombineAdjacentRubatos'])
         expect(order.indexOf(name)).toBeLessThan(order.indexOf('TranslatePhysicalTimeToTicks'));
-      // The frames are clustered in ticks, and an ornament has to have its definition before the
-      // dynamics are fitted to what its ramp leaves unexplained.
+      // Frames are clustered in ticks; an ornament is defined before dynamics fit its residual
       expect(order.indexOf('TranslatePhysicalTimeToTicks')).toBeLessThan(
         order.indexOf('StylizeOrnamentation'),
       );
@@ -110,21 +83,9 @@ describe('TransformerRegistry', () => {
         expect(order.indexOf('TranslatePhysicalTimeToTicks')).toBeLessThan(order.indexOf(name));
     });
 
-    /**
-     * Every transformer the module exports is registered — the generalized form of issue #31.
-     *
-     * That issue was two exported transformers nobody had registered: `createTransformer`
-     * answered null for them, so a saved work file naming one lost it on import, and
-     * `compareTransformers` ranked the name last, which is where an unknown one goes. Both are
-     * gone now, so naming them here would test nothing. Reading the barrel instead catches the
-     * next one — including the mirror-image mistake this move could have made, a transformer
-     * dropped from `Order.ts` but left exported.
-     */
     test('every transformer the module exports is registered', () => {
-      // `Object.values<unknown>` rather than plain `Object.values`: the barrel exports helper
-      // functions beside the transformer classes, so the inferred element type is a union of all
-      // of them, and a predicate narrowing to a constructor is not assignable to that. Widening
-      // to `unknown` first is what lets the predicate do its job without an assertion.
+      // Widened to `unknown`: the barrel also exports helpers, whose union a constructor
+      // predicate cannot narrow without an assertion.
       const exported = Object.values<unknown>(transformers).filter(
         (value): value is new () => Transformer =>
           typeof value === 'function' && value.prototype instanceof AbstractTransformer,
@@ -152,9 +113,7 @@ describe('TransformerRegistry', () => {
 
   describe('roundtrip through the work file', () => {
     test('a call survives being written down and read back', () => {
-      // A work file records a call as its id, its name and its options, and `buildChain`
-      // rebuilds it through the registry — so the roundtrip holds exactly as long as the name
-      // is registered under the spelling the file uses.
+      // `buildChain` rebuilds a call from its name, so the roundtrip needs it registered
       const transformer = createTransformer('InsertRubato')!;
       transformer.options = { scope: 'global', date: 0, length: 720 };
 
@@ -163,20 +122,16 @@ describe('TransformerRegistry', () => {
         mei: 'test.mei',
         mpm: 'test.mpm',
         provenance: [
-          // Spread rather than passed through: a `Call`'s options are `Record<string, unknown>`
-          // — what a work file can hold — and a transformer's own `TransformationOptions` has no
-          // index signature, so it takes a fresh object literal to cross that boundary.
+          // Spread: `TransformationOptions` has no index signature, so only a fresh object
+          // literal is assignable to a call's `Record<string, unknown>`.
           { id: transformer.id, name: transformer.name, options: { ...transformer.options } },
         ],
       });
       const { transformers: chain, unknown } = buildChain(parseWorkFile(json).provenance);
 
       expect(unknown).toEqual([]);
-      // `buildChain` always adds three calls of its own — an `InsertMetadata`, because an MPM
-      // needs a `<metadata>` whether or not the chain says so; a `TranslatePhysicalTimeToTicks`,
-      // because nothing downstream of the hinge may depend on somebody having asked for it; and
-      // a `RoundNumbers`, because how precisely the document states a number is not a per-fit
-      // decision. They sort around what is left rather than staying where they were put.
+      // `buildChain` always adds `InsertMetadata`, `TranslatePhysicalTimeToTicks` and
+      // `RoundNumbers`, sorted among the rest.
       expect(chain.map((t) => t.name)).toEqual([
         'InsertRubato',
         'TranslatePhysicalTimeToTicks',
@@ -337,8 +292,7 @@ describe('TransformerRegistry', () => {
     });
   });
 
-  // `validate` is the registry read from the other end: what a chain has to look like for the
-  // pipeline to be able to order, save and run it. Isolated for the same reason as above.
+  // What a chain has to look like for the pipeline to order, save and run it.
   describe('validate (isolated)', () => {
     class Alpha extends AbstractTransformer<TransformationOptions> {
       name = 'Alpha';
@@ -385,8 +339,7 @@ describe('TransformerRegistry', () => {
         }
       }
 
-      // Unregistered, so `buildChain` reports it as `unknown` and drops it from the chain,
-      // which would then run without it. That silence is what `validate` breaks.
+      // `buildChain` would drop an unregistered call silently
       const messages = validate([new Alpha(), new Stranger()]);
       expect(messages).toHaveLength(1);
       expect(only(messages, 'message').index).toBe(1);
