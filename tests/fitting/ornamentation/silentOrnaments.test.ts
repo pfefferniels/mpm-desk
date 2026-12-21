@@ -1,18 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
-  type Fields,
   Mpm,
   NoteOffShift,
   type OrnamentFit,
   type Scope,
   createMpm,
-  fillInAt,
-  setOrnamentFit,
   silentOrnaments,
 } from '../../../src/fitting/instructions/index';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/index';
+import { inCommonTime } from '../../support/alignment';
+import { insertOrnament } from '../../support/mpm';
 
 /** `silentOrnaments` names ornaments whose `@name.ref` reaches no `<ornamentDef>`. */
 
@@ -23,21 +21,9 @@ const stylize = (mpm: Mpm) =>
       gradientTolerance: 0.1,
       intensityTolerance: 0.3,
     },
-    new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
+    inCommonTime(),
     mpm,
   );
-
-/** An `<ornament>` with what the fitters measured for it, in a provisional def no style reaches. */
-const insertOrnament = (
-  mpm: Mpm,
-  scope: Scope,
-  options: Fields<'ornament'>,
-  fit: OrnamentFit,
-) => {
-  const ornament = fillInAt(mpm, 'ornament', scope, options);
-  setOrnamentFit(mpm, ornament, fit);
-  return ornament;
-};
 
 const roll = {
   frameStart: -360,

@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { Alignment } from '../../../src/fitting/alignment';
 import {
   ProcessVoices,
   type ProcessVoicesOptions,
@@ -7,28 +7,10 @@ import {
 import { runCall } from '../../../src/fitting/transformers/Transformer';
 import { call } from '../../../src/fitting/calls';
 import { createMpm, getInstructions, performanceOf } from '../../../src/fitting/instructions/index';
+import { alignedNote, scoreNote } from '../../support/alignment';
 
-const note = (
-  id: string,
-  staff: string,
-  layer: string,
-  date: number,
-  part = Number(staff),
-): AlignedNote => ({
-  'xml:id': id,
-  part,
-  staff,
-  layer,
-  date,
-  duration: 720,
-  pitchname: 'c',
-  accidentals: 0,
-  octave: 4,
-  'midi.pitch': 60,
-  velocity: 64,
-  'milliseconds.date': date,
-  'milliseconds.date.end': date + 500,
-});
+const note = (id: string, staff: string, layer: string, date: number, part = Number(staff)) =>
+  alignedNote(id, { part, staff, layer, date, 'milliseconds.date': date, 'milliseconds.date.end': date + 500 });
 
 /** Two staves of two voices each, one note per voice per beat. */
 const score = () =>
@@ -73,18 +55,7 @@ describe('ProcessVoices', () => {
   test('lays a tied principal out with its voice', () => {
     const msm = score();
     msm.tiedPrincipals = [
-      {
-        'xml:id': 'p',
-        part: 1,
-        staff: '1',
-        layer: '2',
-        date: 720,
-        duration: 2160,
-        pitchname: 'f',
-        accidentals: 0,
-        octave: 3,
-        'midi.pitch': 53,
-      },
+      scoreNote('p', { layer: '2', date: 720, duration: 2160, pitchname: 'f', octave: 3, 'midi.pitch': 53 }),
     ];
     ProcessVoices.run({
       parts: [

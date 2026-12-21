@@ -1,13 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
 import { asMSM } from '../../../src/fitting/asMSM';
 import { voiceKey, voiceLabel, voicesOf } from '../../../src/fitting/voices';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { alignedNote } from '../../support/alignment';
 
 /** The voice reading, against the published transcription rather than a fixture. */
-const mei = readFileSync(publishedPath('mei'), 'utf-8');
+const mei = readPublished('mei');
 
 describe('reading the voices off the MEI', () => {
   const msm = convertMeiToMsm(mei)[0]!.msm;
@@ -86,21 +86,14 @@ describe('voiceLabel', () => {
 });
 
 describe('voicesOf ordering', () => {
-  const note = (staff: string, layer: string, part = Number(staff) || 1): AlignedNote => ({
-    'xml:id': `${staff}-${layer}-${String(part)}`,
-    part,
-    staff,
-    layer,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 64,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 500,
-  });
+  const note = (staff: string, layer: string, part = Number(staff) || 1): AlignedNote =>
+    alignedNote(`${staff}-${layer}-${String(part)}`, {
+      part,
+      staff,
+      layer,
+      'milliseconds.date': 0,
+      'milliseconds.date.end': 500,
+    });
 
   test('orders by staff then layer, numerically', () => {
     // Lexically "10" sorts before "9", which would put the tenth voice second

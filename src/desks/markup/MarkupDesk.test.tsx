@@ -5,17 +5,10 @@
  */
 import { describe, expect, it, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { fireEvent, within } from '@testing-library/react';
 import type { Alignment } from '../../fitting/alignment';
-import type { Residual } from '../../fitting/residual';
 import { oneCallPerInstruction } from '../../test/oneCallPerInstruction';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
-import { initialHistory } from '../../model/workReducer';
-import { EditingContext } from '../../hooks/Editing';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
+import { renderDesk } from '../../test/desk';
 import { parseMPM } from '../../fitting/instructions/index';
 import { MarkupDesk } from './MarkupDesk';
 
@@ -28,75 +21,28 @@ const { calls, outcomes } = oneCallPerInstruction(mpm);
 const writer = calls.find((call) => (call.elements ?? []).length > 0)!;
 const written = writer.elements![0];
 
-/** The alignment, stated as the two things this desk asks of it. */
+/** The alignment, stated as the things this desk and the harness ask of it. */
 const alignment = {
+    allNotes: [],
     serialize: () => scoreMsm,
     serializeScore: () => scoreMsm,
 } as unknown as Alignment;
 
-interface HarnessProps {
-    children: ReactNode;
-    initial?: readonly string[];
-    focusCall: (id: string) => void;
-}
-
-/** Holds the editor's selection, and stands in for the app's `focusCall`. */
-const Harness = ({ children, initial = [], focusCall }: HarnessProps) => {
-    const [active, setActive] = useState(() => new Set(initial));
-    return (
-        <CallSelectionProvider
-            calls={calls}
-            outcomes={outcomes}
-            activeCallIds={active}
-            setActiveCallIds={(next) => {
-                setActive((prev) => (typeof next === 'function' ? next(prev) : next));
-            }}
-            onRemoveCalls={() => {}}
-            focusCall={focusCall}
-        >
-            {children}
-        </CallSelectionProvider>
-    );
-};
-
-const mount = (initial?: readonly string[], { editable = true }: { editable?: boolean } = {}) => {
-    const focusCall = vi.fn();
-    // The app bar's second row, a sibling of the desk; without it the desk renders no toolbar.
-    const toolbar = document.createElement('div');
-    document.body.appendChild(toolbar);
-
-    const view = render(
-        <EditingContext value={editable}>
-            <Harness focusCall={focusCall} {...(initial !== undefined && { initial })}>
-                <WorkDocumentProvider
-                    history={initialHistory({
-                        name: 'Träumerei',
-                        mei: '',
-                        mpm: '',
-                        provenance: [...calls],
-                    })}
-                    dispatch={() => {}}
-                >
-                    <DeskToolbarProvider target={toolbar}>
-                        <MarkupDesk
-                            msm={alignment}
-                            mpm={mpm}
-                            residual={{} as Residual}
-                            secondary={{}}
-                            setSecondary={() => {}}
-                            performanceXml={performanceMpm}
-                        />
-                    </DeskToolbarProvider>
-                </WorkDocumentProvider>
-            </Harness>
-        </EditingContext>,
-    );
-
+/** The desk under the editor's selection, `active` selected to begin with. */
+const mount = (active: readonly string[] = []) => {
+    const desk = renderDesk(MarkupDesk, {
+        msm: alignment,
+        mpm,
+        performanceXml: performanceMpm,
+        calls,
+        outcomes,
+        active,
+        live: true,
+    });
     return {
-        ...view,
-        focusCall,
-        bar: within(toolbar),
-        rows: () => [...view.container.querySelectorAll('[data-line]')],
+        ...desk,
+        bar: within(desk.bar),
+        rows: () => [...desk.container.querySelectorAll('[data-line]')],
     };
 };
 

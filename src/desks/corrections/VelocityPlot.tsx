@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { usePiano } from '../../performance/piano';
 import type { Alignment, AlignedNote } from '../../fitting/alignment';
 import type { Scope } from '../DeskProps';
-import { useNotes } from '../../hooks/NotesProvider';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
-import { useScrollRegistration } from '../../hooks/useScrollRegistration';
-import { asMIDI } from '../../utils/utils';
 import { svgPoint } from '../../utils/svgPoint';
 import { DynamicsCircle } from '../dynamics/DynamicsCircle';
-import { VerticalScale } from '../dynamics/VerticalScale';
 import { MarkedRegion } from '../dynamics/MarkedRegion';
 import { extractDynamicsSegments } from '../dynamics/segments';
 import { COMMITTED_GHOST, DeltaGhost, PENDING_GHOST } from './DeltaGhost';
@@ -18,6 +13,8 @@ import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { velocityAxis } from '../velocityAxis';
 import { CorrectionLane, type CorrectionLaneProps } from './CorrectionLane';
+import { useNotatedAudition } from '../kit/audition';
+import { CHART_HEIGHT, CHART_MARGIN, VelocityChart } from '../kit/VelocityChart';
 
 interface VelocityPlotProps {
     msm: Alignment;
@@ -42,12 +39,6 @@ interface VelocityPlotProps {
     lane?: CorrectionLaneProps;
 }
 
-const MARGIN = 20;
-const CHART_HEIGHT = 300 + MARGIN;
-/** Wide enough for the tick, its gap and a three-digit velocity at font size 8. */
-const SCALE_WIDTH = 34;
-/** How far the scale's viewBox reaches past the axis line, so its stroke is not clipped. */
-const AXIS_BLEED = 1;
 /** How long the pointer rests on a dot of several notes before it opens into them, in ms. */
 const OPEN_AFTER = 200;
 
@@ -80,15 +71,13 @@ export const VelocityPlot = ({
     const stretchX = useSymbolicZoom();
     const svgRef = useRef<SVGSVGElement>(null);
     const [dragStartY, setDragStartY] = useState<number>();
-    const [datePlayed, setDatePlayed] = useState<number>();
     // The dot the pointer has opened, by `date:velocity`, and the wait before it does.
     const [opened, setOpened] = useState<string>();
     const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(dwell.current), []);
 
-    const { play, stop } = usePiano();
-    const { slice } = useNotes();
-    const scrollContainerRef = useScrollRegistration('corrections-desk', 'symbolic');
+    // The recording as corrected, which is what the dots show, and not as the chain left it.
+    const { played, play } = useNotatedAudition(msm, part);
 
     const segments = useMemo(() => extractDynamicsSegments(msm, part), [msm, part]);
 
@@ -129,26 +118,6 @@ export const VelocityPlot = ({
             if (evidence.has(note['xml:id'])) dots.add(`${String(note.date)}:${String(note.velocity)}`);
         return dots;
     }, [msm, part, evidence]);
-
-    /** Plays the notes from `from` to `to`, or only those of them among `only`. */
-    const handlePlay = (from: number, to?: number, only?: readonly string[]) => {
-        let notes = slice(from, to).map((n) => {
-            // Off the score grid: without the milliseconds, `asMIDI` falls back to the date.
-            const partial: Partial<AlignedNote> = { ...n };
-            delete partial['milliseconds.date'];
-            delete partial['milliseconds.date.end'];
-            return partial as Omit<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>;
-        });
-
-        if (typeof part === 'number') notes = notes.filter((n) => n.part - 1 === part);
-        if (only) notes = notes.filter((n) => only.includes(n['xml:id']));
-        const midi = asMIDI(notes);
-        if (!midi) return;
-        stop();
-        play(midi, (e) => {
-            if (e.type === 'meta' && e.subtype === 'text') setDatePlayed(+e.text);
-        });
-    };
 
     const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
         if (dragStartY === undefined) return;
@@ -223,10 +192,10 @@ export const VelocityPlot = ({
                         };
                     })}
                     right={msm.end * stretchX}
-                    playing={datePlayed === segment.date.start}
+                    playing={played === segment.date.start}
                     onPress={editable ? (pressed, e) => startDrag(pressed, segment.date.start, e) : undefined}
-                    onAudition={(heard) => handlePlay(segment.date.start, segment.date.start + 1, heard)}
-                    onListen={() => handlePlay(segment.date.start)}
+                    onAudition={(heard) => play(segment.date.start, segment.date.start + 1, heard)}
+                    onListen={() => play(segment.date.start)}
                     onLeave={() => {
                         if (dragStartY === undefined) setOpened(undefined);
                     }}
@@ -290,10 +259,10 @@ export const VelocityPlot = ({
                     ...segment,
                     active: ids.some((id) => selected.has(id)),
                 }}
-                datePlayed={datePlayed}
+                datePlayed={played}
                 stretchX={stretchX}
                 screenY={screenY}
-                handlePlay={handlePlay}
+                handlePlay={play}
                 cursor={editable ? 'ns-resize' : undefined}
                 onDragStart={editable ? (_, e) => startDrag(ids, segment.date.start, e) : undefined}
                 yOffset={displaced ? -preview * axis.perStep : 0}
@@ -320,47 +289,32 @@ export const VelocityPlot = ({
     }
 
     return (
-        // The scale in a column of its own beside the scroller, so a dot scrolls past the axis.
-        <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-            <svg
-                style={{ flex: '0 0 auto' }}
-                width={SCALE_WIDTH}
-                height={CHART_HEIGHT}
-                viewBox={`${String(-SCALE_WIDTH + AXIS_BLEED)} 0 ${String(SCALE_WIDTH)} ${String(CHART_HEIGHT)}`}
-            >
-                <VerticalScale axis={axis} />
-            </svg>
-
-            <div
-                ref={scrollContainerRef}
-                style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden' }}
-            >
-                <svg
-                    ref={svgRef}
-                    // A block, so the lane under it starts where the chart ends.
-                    style={{ display: 'block' }}
-                    width={msm.end * stretchX + MARGIN}
-                    height={CHART_HEIGHT}
-                    viewBox={[-MARGIN, 0, msm.end * stretchX + MARGIN, CHART_HEIGHT].join(' ')}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={endDrag}
-                    onMouseLeave={endDrag}
-                >
-                    {marks}
-                    {circles}
-                    {exploded}
-                    <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
-                </svg>
-                {lane && (
+        <VelocityChart
+            axis={axis}
+            width={msm.end * stretchX}
+            scrollId="corrections-desk"
+            svgRef={svgRef}
+            // A block, so the lane under it starts where the chart ends.
+            style={{ display: 'block' }}
+            onMouseMove={handleMouseMove}
+            onMouseUp={endDrag}
+            onMouseLeave={endDrag}
+            below={
+                lane && (
                     <CorrectionLane
                         {...lane}
                         msm={msm}
-                        origin={MARGIN}
-                        width={msm.end * stretchX + MARGIN}
+                        origin={CHART_MARGIN}
+                        width={msm.end * stretchX + CHART_MARGIN}
                         chartHeight={CHART_HEIGHT}
                     />
-                )}
-            </div>
-        </div>
+                )
+            }
+        >
+            {marks}
+            {circles}
+            {exploded}
+            <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
+        </VelocityChart>
     );
 };

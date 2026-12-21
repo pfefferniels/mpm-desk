@@ -10,7 +10,8 @@ import {
     type DescriptionRun,
 } from '../../../src/fitting/description/index';
 import type { Call } from '../../../src/model/Work';
-import { bar, BAR, left, loadPublished, remark, step, type Published } from './published';
+import { bar, BAR, left, remark, step } from './published';
+import { loadPublished, type Published } from '../../support/published';
 
 let published: Published;
 let choice: Call[];

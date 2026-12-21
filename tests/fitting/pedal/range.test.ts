@@ -4,26 +4,16 @@ import type { AlignedPedal } from '../../../src/fitting/alignment';
 import { InsertPedal } from '../../../src/fitting/transformers/pedal/InsertPedal';
 import { InsertTempo, TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/index';
 import { deriveResidual } from '../../../src/fitting/residual';
-import { buildScore, QUARTER } from '../roundtrip/score';
+import { pedalledScore, QUARTER } from '../roundtrip/score';
+import { alignedPedal } from '../../support/alignment';
 
-const press = (id: string, from: number, to: number): AlignedPedal => ({
-    'xml:id': id,
-    type: 'sustain',
-    'milliseconds.date': from,
-    'milliseconds.date.end': to,
-});
+const press = (id: string, from: number, to: number): AlignedPedal =>
+    alignedPedal(id, { 'milliseconds.date': from, 'milliseconds.date.end': to });
 
 describe('where a pedal call is placed', () => {
     // Half a second to the quarter at 120 bpm, so a press of one second spans two quarters.
     const placedScore = () => {
-        const score = buildScore({ beats: 8 });
-        for (const n of score.allNotes) {
-            const onset = (n.date / QUARTER) * 500;
-            n['milliseconds.date'] = onset;
-            n['milliseconds.date.end'] = onset + 500;
-            n.velocity = 64;
-        }
-        score.pedals = [press('ped0', 0, 1000), press('ped1', 1500, 2500)];
+        const score = pedalledScore([press('ped0', 0, 1000), press('ped1', 1500, 2500)]);
         const mpm = createMpm();
         InsertTempo.run({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }, score, mpm);
         TranslatePhysicalTimeToTicks.run({}, score, mpm);

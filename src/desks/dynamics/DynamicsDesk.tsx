@@ -1,18 +1,12 @@
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import { useScrollRegistration } from "../../hooks/useScrollRegistration";
-import { usePiano } from "../../performance/piano";
-import { useNotes } from "../../hooks/NotesProvider";
-import { asMIDI } from "../../utils/utils";
 import { DeskProps } from "../DeskProps";
 import type { DynamicsWithEndDate } from "../../fitting/transformers/dynamics/InsertDynamics";
 import { call } from "../../fitting/calls";
-import { AlignedNote } from "../../fitting/alignment";
 import { performedInstructions } from "../../fitting/instructions/index";
-import { Box, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Box } from "@mui/material";
 import { CurveSegment } from "./CurveSegment";
 import { DynamicsCircle } from "./DynamicsCircle";
-import { VerticalScale } from "./VerticalScale";
 import { evidenceDates, extractDynamicsSegments } from "./segments";
 import { useSymbolicZoom } from "../../hooks/ZoomProvider";
 import { useCallSelection } from "../../hooks/CallSelection";
@@ -28,6 +22,9 @@ import { svgPoint, svgUnitsPerPixel } from "../../utils/svgPoint";
 import { velocityAxis } from "../velocityAxis";
 import { clamp } from "../../fitting/utils";
 import { anchorsOf, nearestAnchor, type DynamicsAnchor } from "./anchors";
+import { useNotatedAudition } from "../kit/audition";
+import { ToolChoice } from "../kit/ToolChoice";
+import { CHART_HEIGHT, VelocityChart } from "../kit/VelocityChart";
 import {
     DEFAULT_GUIDE_GRID,
     GUIDE_GRIDS,
@@ -38,13 +35,18 @@ import {
     type GuideGrid,
 } from "./guideGrid";
 
-export type { DynamicsSegment } from "./segments";
-
 /** How far from an anchor, in screen pixels, a press still catches it. */
 const SNAP_REACH = 20;
 
 /** Below this, in screen pixels, the grid reads as a grey wash; snapping goes on regardless. */
 const MIN_GRID_SPACING = 4;
+
+type Mode = 'insert' | 'guide'
+
+const MODES = [
+    { value: 'insert', label: 'Insert' },
+    { value: 'guide', label: 'Guide' },
+] as const satisfies readonly { value: Mode, label: string }[]
 
 /**
  * Where dynamics curves are drawn over what the recording played.
@@ -57,9 +59,8 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
-    const [datePlayed, setDatePlayed] = useState<number>()
     const [currentGuideDate, setCurrentGuideDate] = useState<number>()
-    const [mode, setMode] = useState<'insert' | 'guide'>('insert')
+    const [mode, setMode] = useState<Mode>('insert')
     const [grid, setGrid] = useState<GuideGrid>(DEFAULT_GUIDE_GRID)
 
     const [guides, setGuides] = useState<Map<number, number>>(new Map())
@@ -68,11 +69,8 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
     const [dragMouse, setDragMouse] = useState<{ x: number, y: number }>()
     const [pendingInsert, setPendingInsert] = useState<{ from: number, to: number }>()
 
-    const { play, stop } = usePiano()
-    const { slice } = useNotes()
+    const { played, play } = useNotatedAudition(msm, part)
     const stretchX = useSymbolicZoom()
-
-    const scrollContainerRef = useScrollRegistration('dynamics-desk', 'symbolic');
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -128,13 +126,6 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
         setLastFit({ mpm, part })
     }
 
-    const margin = 20
-    const chartHeight = 300 + margin
-    // Wide enough for the tick, its gap and a three-digit velocity at font size 8.
-    const scaleWidth = 34
-    // The axis line, 1.5 wide on x = 0, must not be clipped by the gutter's viewBox.
-    const axisBleed = 1
-
     /** Which velocities were corrected, by hand or by an expansion, and by how much. */
     const modifyDeltas = useCorrectionDeltas(msm, part, 'velocity')
 
@@ -149,7 +140,7 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
         }),
         ...guides.values(),
         ...instructions.flatMap(i => [+i.volume, +(i.transitionTo ?? i.volume)]),
-    ], chartHeight), [segments, modifyDeltas, guides, instructions, chartHeight])
+    ], CHART_HEIGHT), [segments, modifyDeltas, guides, instructions])
 
     const screenY = axis.y
 
@@ -168,12 +159,12 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
                         x1={date * stretchX}
                         x2={date * stretchX}
                         y1={0}
-                        y2={chartHeight}
+                        y2={CHART_HEIGHT}
                     />
                 ))}
             </g>
         )
-    }, [grid, stretchX, msm.end, chartHeight])
+    }, [grid, stretchX, msm.end])
 
     /** The anchor a press at `svgX` catches, in the SVG's own units. */
     const anchorNear = (svg: SVGSVGElement, svgX: number) =>
@@ -196,28 +187,6 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
         setCurrentGuideDate(undefined)
     }, { enabled: dragFrom !== undefined || currentGuideDate !== undefined })
     useHotkeys('g', () => setMode(mode === 'insert' ? 'guide' : 'insert'), { enabled: editable }, [mode])
-
-    const handlePlay = (from: number, to?: number) => {
-        let notes =
-            slice(from, to).map(n => {
-                // Without its `milliseconds.*`, `asMIDI` plays a note at its score date.
-                const partial: Partial<AlignedNote> = { ...n }
-                delete partial['milliseconds.date']
-                delete partial['milliseconds.date.end']
-                return partial as Omit<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>
-            })
-
-        if (typeof part === 'number') notes = notes.filter(n => n.part - 1 === part)
-        const midi = asMIDI(notes)
-        if (midi) {
-            stop()
-            play(midi, (e) => {
-                if (e.type === 'meta' && e.subtype === 'text') {
-                    setDatePlayed(+e.text)
-                }
-            })
-        }
-    }
 
     const circles: JSX.Element[] = []
 
@@ -272,10 +241,10 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
             <DynamicsCircle
                 key={`velocity_segment_${segment.date.start}_${i}`}
                 segment={segment}
-                datePlayed={datePlayed}
+                datePlayed={played}
                 stretchX={stretchX}
                 screenY={screenY}
-                handlePlay={handlePlay}
+                handlePlay={play}
                 handleClick={(e) => {
                     if (!pencilling) return
                     e.stopPropagation()
@@ -310,41 +279,16 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
             <Box sx={{ m: 1 }}>{part !== 'global' && `Part ${part + 1}`}</Box>
             {editable && <DeskToolbar>
                 <ToolGroup label='Mode'>
-                    <ToggleButtonGroup
-                        value={mode}
-                        exclusive
-                        // The group answers a click on the pressed button with `null`; ignoring it
-                        // keeps the mode, as a two-way switch should.
-                        onChange={(_, newMode) => {
-                            if (newMode !== null) {
-                                setMode(newMode)
-                            }
-                        }}
-                        size='small'
-                    >
-                        <ToggleButton value='insert'>Insert</ToggleButton>
-                        <ToggleButton value='guide'>Guide</ToggleButton>
-                    </ToggleButtonGroup>
+                    <ToolChoice value={mode} choices={MODES} onChange={setMode} />
                 </ToolGroup>
 
                 <ToolGroup label='Grid'>
-                    <ToggleButtonGroup
+                    <ToolChoice
                         value={grid}
-                        exclusive
+                        choices={GUIDE_GRIDS.map(value => ({ value, label: gridLabel(value) }))}
                         disabled={mode !== 'guide'}
-                        onChange={(_, newGrid: GuideGrid | null) => {
-                            if (newGrid !== null) {
-                                setGrid(newGrid)
-                            }
-                        }}
-                        size='small'
-                    >
-                        {GUIDE_GRIDS.map(candidate => (
-                            <ToggleButton key={candidate} value={candidate}>
-                                {gridLabel(candidate)}
-                            </ToggleButton>
-                        ))}
-                    </ToggleButtonGroup>
+                        onChange={setGrid}
+                    />
                 </ToolGroup>
 
                 <ToolGroup>
@@ -363,137 +307,111 @@ export const DynamicsDesk = ({ part, msm, mpm, addCall }: DeskProps) => {
                 </ToolGroup>
             </DeskToolbar>}
 
-            {/* The scale has a column of its own beside the scroller. Both are `chartHeight` tall
-                with viewBoxes of the same extent, so a tick meets the velocity it names. */}
-            <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-                <svg
-                    style={{ flex: '0 0 auto' }}
-                    width={scaleWidth}
-                    height={chartHeight}
-                    viewBox={`${-scaleWidth + axisBleed} 0 ${scaleWidth} ${chartHeight}`}
-                >
-                    <VerticalScale axis={axis} />
-                </svg>
+            <VelocityChart
+                axis={axis}
+                width={msm.end * stretchX}
+                scrollId='dynamics-desk'
+                onMouseDown={inserting ? (e) => {
+                    const svg = e.currentTarget
+                    const pt = svgPoint(svg, e.clientX, e.clientY)
+                    if (!pt) return
+                    setDragFrom(anchorNear(svg, pt.x))
+                } : undefined}
+                onMouseMove={inserting ? (e) => {
+                    if (!dragFrom) return
+                    const svg = e.currentTarget
+                    const pt = svgPoint(svg, e.clientX, e.clientY)
+                    if (!pt) return
+                    setDragMouse(pt)
+                    const to = anchorNear(svg, pt.x)
+                    setDragTo(to && to.date > dragFrom.date ? to : undefined)
+                } : undefined}
+                onMouseUp={inserting ? () => {
+                    if (dragFrom && dragTo) {
+                        setPendingInsert({ from: dragFrom.date, to: dragTo.date })
+                        addCall(call('InsertDynamics', {
+                            from: dragFrom.date,
+                            to: dragTo.date,
+                            guides,
+                            scope: part
+                        }))
+                    }
+                    cancelDrag()
+                } : undefined}
+                onMouseLeave={inserting ? () => cancelDrag() : undefined}
+                onClick={pencilling ? (e) => {
+                    const pt = svgPoint(e.currentTarget, e.clientX, e.clientY)
+                    if (!pt) return
+                    const guide = snapGuide(
+                        { date: pt.x / stretchX, velocity: axis.velocityAt(pt.y) },
+                        grid,
+                        msm.end
+                    )
+                    if (guide) pencilIn(guide)
+                } : undefined}
+            >
+                {pencilling && gridLines}
+                {/* Curves cover most of the surface, so they take no pointer while a
+                    guide is pencilled in. */}
+                <g pointerEvents={pencilling ? 'none' : undefined}>
+                    {curves}
+                </g>
+                {circles}
 
-                <div
-                    ref={scrollContainerRef}
-                    style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden' }}
-                >
-                    <svg
-                        width={msm.end * stretchX + margin}
-                        height={chartHeight}
-                        viewBox={
-                            [
-                                -margin,
-                                0,
-                                msm.end * stretchX + margin,
-                                chartHeight
-                            ].join(' ')
-                        }
-                        onMouseDown={inserting ? (e) => {
-                            const svg = e.currentTarget
-                            const pt = svgPoint(svg, e.clientX, e.clientY)
-                            if (!pt) return
-                            setDragFrom(anchorNear(svg, pt.x))
-                        } : undefined}
-                        onMouseMove={inserting ? (e) => {
-                            if (!dragFrom) return
-                            const svg = e.currentTarget
-                            const pt = svgPoint(svg, e.clientX, e.clientY)
-                            if (!pt) return
-                            setDragMouse(pt)
-                            const to = anchorNear(svg, pt.x)
-                            setDragTo(to && to.date > dragFrom.date ? to : undefined)
-                        } : undefined}
-                        onMouseUp={inserting ? () => {
-                            if (dragFrom && dragTo) {
-                                setPendingInsert({ from: dragFrom.date, to: dragTo.date })
-                                addCall(call('InsertDynamics', {
-                                    from: dragFrom.date,
-                                    to: dragTo.date,
-                                    guides,
-                                    scope: part
-                                }))
-                            }
-                            cancelDrag()
-                        } : undefined}
-                        onMouseLeave={inserting ? () => cancelDrag() : undefined}
-                        onClick={pencilling ? (e) => {
-                            const pt = svgPoint(e.currentTarget, e.clientX, e.clientY)
-                            if (!pt) return
-                            const guide = snapGuide(
-                                { date: pt.x / stretchX, velocity: axis.velocityAt(pt.y) },
-                                grid,
-                                msm.end
-                            )
-                            if (guide) pencilIn(guide)
-                        } : undefined}
-                    >
-                        {pencilling && gridLines}
-                        {/* Curves cover most of the surface, so they take no pointer while a
-                            guide is pencilled in. */}
-                        <g pointerEvents={pencilling ? 'none' : undefined}>
-                            {curves}
-                        </g>
-                        {circles}
+                {/* Drag preview line, between the two anchors the fit will run between */}
+                {dragFrom && dragMouse && (
+                    <line
+                        x1={dragFrom.date * stretchX}
+                        y1={screenY(dragFrom.velocity)}
+                        x2={dragTo ? dragTo.date * stretchX : dragMouse.x}
+                        y2={dragTo ? screenY(dragTo.velocity) : dragMouse.y}
+                        stroke="gold"
+                        strokeWidth={2}
+                        strokeDasharray="6 4"
+                        pointerEvents="none"
+                    />
+                )}
 
-                        {/* Drag preview line, between the two anchors the fit will run between */}
-                        {dragFrom && dragMouse && (
-                            <line
-                                x1={dragFrom.date * stretchX}
-                                y1={screenY(dragFrom.velocity)}
-                                x2={dragTo ? dragTo.date * stretchX : dragMouse.x}
-                                y2={dragTo ? screenY(dragTo.velocity) : dragMouse.y}
-                                stroke="gold"
-                                strokeWidth={2}
-                                strokeDasharray="6 4"
-                                pointerEvents="none"
-                            />
-                        )}
+                {dragFrom && (
+                    <circle
+                        cx={dragFrom.date * stretchX} cy={screenY(dragFrom.velocity)} r={4}
+                        fill="gold" stroke="gold" strokeWidth={1}
+                        pointerEvents="none"
+                    />
+                )}
+                {dragTo && (
+                    <circle
+                        cx={dragTo.date * stretchX} cy={screenY(dragTo.velocity)} r={4}
+                        fill="gold" stroke="gold" strokeWidth={1}
+                        pointerEvents="none"
+                    />
+                )}
 
-                        {dragFrom && (
-                            <circle
-                                cx={dragFrom.date * stretchX} cy={screenY(dragFrom.velocity)} r={4}
-                                fill="gold" stroke="gold" strokeWidth={1}
-                                pointerEvents="none"
-                            />
-                        )}
-                        {dragTo && (
-                            <circle
-                                cx={dragTo.date * stretchX} cy={screenY(dragTo.velocity)} r={4}
-                                fill="gold" stroke="gold" strokeWidth={1}
-                                pointerEvents="none"
-                            />
-                        )}
-
-                        {/* Optimistic preview while transformer processes */}
-                        {pendingInsert && (() => {
-                            const pts = anchors
-                                .filter(a => a.date >= pendingInsert.from && a.date <= pendingInsert.to)
-                            if (pts.length === 0) return null
-                            const baselineY = screenY(axis.min)
-                            let path = `M ${pts[0].date * stretchX} ${baselineY} `
-                            for (const p of pts) {
-                                path += `L ${p.date * stretchX} ${screenY(p.velocity)} `
-                            }
-                            path += `L ${pts[pts.length - 1].date * stretchX} ${baselineY} Z`
-                            return (
-                                <path
-                                    d={path}
-                                    fill="gray"
-                                    fillOpacity={0.2}
-                                    stroke="gray"
-                                    strokeWidth={1}
-                                    pointerEvents="none"
-                                >
-                                    <animate attributeName="fill-opacity" values="0.2;0.08;0.2" dur="1s" repeatCount="indefinite" />
-                                </path>
-                            )
-                        })()}
-                    </svg>
-                </div>
-            </div>
-
+                {/* Optimistic preview while transformer processes */}
+                {pendingInsert && (() => {
+                    const pts = anchors
+                        .filter(a => a.date >= pendingInsert.from && a.date <= pendingInsert.to)
+                    if (pts.length === 0) return null
+                    const baselineY = screenY(axis.min)
+                    let path = `M ${pts[0].date * stretchX} ${baselineY} `
+                    for (const p of pts) {
+                        path += `L ${p.date * stretchX} ${screenY(p.velocity)} `
+                    }
+                    path += `L ${pts[pts.length - 1].date * stretchX} ${baselineY} Z`
+                    return (
+                        <path
+                            d={path}
+                            fill="gray"
+                            fillOpacity={0.2}
+                            stroke="gray"
+                            strokeWidth={1}
+                            pointerEvents="none"
+                        >
+                            <animate attributeName="fill-opacity" values="0.2;0.08;0.2" dur="1s" repeatCount="indefinite" />
+                        </path>
+                    )
+                })()}
+            </VelocityChart>
         </div>
     )
 }

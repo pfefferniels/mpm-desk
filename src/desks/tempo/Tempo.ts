@@ -42,8 +42,6 @@ export const extractOnsets = (msm: Alignment, part: Scope): Onset[] => {
 }
 
 export const extractTempoSegments = (msm: Alignment, part: Scope) => {
-    msm.shiftToFirstOnset()
-
     const segments: TempoSegment[] = []
     const chords = msm.in(part).chords()
 

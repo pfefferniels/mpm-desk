@@ -2,23 +2,20 @@
  * The fitted steps: what one writes, what it makes, and what it is answerable for.
  */
 import { describe, expect, it } from 'vitest';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { Alignment } from '../../../src/fitting/alignment';
 import { fitTempo } from '../../../src/fitting/description/steps';
 import { changedIds, createMpm, exportMPM } from '../../../src/fitting/instructions/index';
 import { InsertTempo } from '../../../src/fitting/transformers/index';
+import { alignedNote } from '../../support/alignment';
 
 /** A quarter every second. */
-const note = (id: string, date: number): AlignedNote =>
-    ({
-        'xml:id': id,
-        part: 1,
+const note = (id: string, date: number) =>
+    alignedNote(id, {
         date,
-        duration: 720,
-        'midi.pitch': 60,
         'milliseconds.date': (date / 720) * 1000,
         'milliseconds.date.end': (date / 720) * 1000 + 500,
         velocity: 40,
-    }) as AlignedNote;
+    });
 
 describe('fitTempo', () => {
     /**

@@ -10,8 +10,9 @@ import {
   parseMPM,
   updateInstruction,
 } from '../../../src/fitting/instructions/index';
-import { Alignment } from '../../../src/fitting/alignment';
+import type { Alignment } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
+import { inCommonTime } from '../../support/alignment';
 import { runCall, transformer } from '../../../src/fitting/transformers/Transformer';
 
 /** mpmify never authors a non-finite attribute, but still reads one so old files open. */
@@ -28,12 +29,7 @@ const WritesTempo = transformer({
 });
 
 const run = (options: WritesTempoOptions, mpm: Mpm) =>
-  runCall(
-    WritesTempo,
-    { options },
-    new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
-    mpm,
-  );
+  runCall(WritesTempo, { options }, inCommonTime(), mpm);
 
 /** A document an earlier version wrote, with `attributes` on its one `<tempo>`. */
 const read = (attributes: string) =>

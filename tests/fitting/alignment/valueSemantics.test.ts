@@ -1,35 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
 /** An `Alignment` handed to two callers behaves as two scores. */
 
 const note = (id: string, date: number, velocity = 100, part = 1): AlignedNote => {
   // A second to the quarter, so the recording reads as a steady 60bpm.
   const onset = (date / 720) * 1000;
-  return {
-    'xml:id': id,
-    part,
-    staff: String(part),
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': onset,
-    'milliseconds.date.end': onset + 1000,
-    'midi.pitch': 60,
-    velocity,
-  };
+  return alignedNote(id, { part, date, 'milliseconds.date': onset, 'milliseconds.date.end': onset + 1000, velocity });
 };
 
-const pedal = (id: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-});
+const pedal = (id: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000 });
 
 describe('an Alignment copy is independent of its original', () => {
   test('clone shares neither the notes array nor the note objects', () => {

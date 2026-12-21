@@ -1,34 +1,7 @@
-/**
- * The published transcription as the Desk opens it: the alignment with its readings still side by
- * side, and the calls of the published reconstruction, the choice of take among them.
- */
-import { readFileSync } from 'node:fs';
-import { convertMeiToMsm } from 'espressivo';
-import { asMSM } from '../../../src/fitting/asMSM';
-import type { Alignment } from '../../../src/fitting/alignment';
+/** What the description tests say of the published transcription: its bars, remarks and steps. */
 import type { DescribeOptions } from '../../../src/fitting/transformers/index';
 import type { DescriptionRun } from '../../../src/fitting/description/index';
-import { parseWorkFile, type Call, type WorkFile } from '../../../src/model/Work';
-import { publishedPath } from '../../../src/test/published';
-
-export interface Published {
-    alignment: Alignment;
-    work: WorkFile;
-    /** The calls a document holds before anything is said of it: the take that is read. */
-    choice: Call[];
-}
-
-export const loadPublished = (): Published => {
-    const mei = readFileSync(publishedPath('mei'), 'utf-8');
-    const work = parseWorkFile(readFileSync(publishedPath('work'), 'utf-8'));
-    const movement = convertMeiToMsm(mei)[0];
-    if (!movement) throw new Error('the transcription holds no movement');
-    return {
-        alignment: asMSM(mei, movement.msm, movement.graces),
-        work,
-        choice: work.provenance.filter((call) => call.name === 'MakeChoice'),
-    };
-};
+import type { Call } from '../../../src/model/Work';
 
 export const BAR = 2880;
 /** The tick bar `n` begins on; the piece opens with an upbeat of a quarter. */

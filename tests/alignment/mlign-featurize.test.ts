@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { N_CONT, featurizeWindow, tablesToRow } from '../../src/alignment/mlign/featurize'
 import type { MlignRow, PerfNote, PerfRow, ScoreNote, ScoreRow, Window } from '../../src/alignment/mlign/types'
+import { findFixture, readF32, readManifest } from '../support/golden'
 
 /** Golden-fixture parity for the featurize port: integer tensors exact, `cont` within 1e-6. */
-
-const LOCAL_GOLDEN = join(__dirname, 'golden')
-/** The MLign tree's `test/golden`, for the 25 MB berceuse fixtures; unset, those cases skip. */
-const MLIGN_GOLDEN = process.env.MLIGN_GOLDEN
 
 interface Manifest {
   meta: { n: number; m: number }
@@ -25,24 +21,6 @@ interface Manifest {
     position: number[]
     cont: string
   }[]
-}
-
-function readF32(path: string): Float32Array {
-  const b = readFileSync(path)
-  return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4)
-}
-
-/** The fixture directory for a slug, or null if it was never generated here. */
-function findFixture(slug: string): string | null {
-  for (const root of [LOCAL_GOLDEN, MLIGN_GOLDEN].filter((root) => root !== undefined)) {
-    const dir = join(root, slug)
-    if (existsSync(join(dir, 'manifest.json'))) return dir
-  }
-  return null
-}
-
-function loadManifest(dir: string): Manifest {
-  return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8'))
 }
 
 /** Largest absolute gap, plus where it was, so a failure names one token. */
@@ -82,7 +60,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
   const runIf = dir ? it : it.skip
 
   runIf('rebuilds the row from the note tables', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const row = tablesToRow(manifest.score, manifest.perf)
 
     expect(row.score).toEqual(manifest.row.score)
@@ -90,7 +68,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
   })
 
   runIf('reproduces every window\'s tensors', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const row: MlignRow = manifest.row
 
     let worstCont = 0

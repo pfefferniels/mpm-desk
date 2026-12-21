@@ -3,7 +3,6 @@
  *
  * The narrowing trusts the name: the options are typed, not validated.
  */
-import { v4 } from 'uuid';
 import type { Call } from '../model/Work';
 import type { RegisteredTransformer } from './transformers/Order';
 
@@ -20,7 +19,7 @@ export type CallOf<N extends TransformerName> = Call & { name: N; options: Optio
 
 /** A new call of `name`, under a fresh id. */
 export const call = <N extends TransformerName>(name: N, options: OptionsOf<N>): CallOf<N> => ({
-    id: v4(),
+    id: crypto.randomUUID(),
     name,
     // A work file holds options as a record; an options interface has no index signature.
     options: options as OptionsOf<N> & Call['options'],

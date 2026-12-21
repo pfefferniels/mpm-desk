@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
 import { Alignment } from '../../../src/fitting/alignment';
 import { exportMPM, getInstructions, parseMPM } from '../../../src/fitting/instructions/index';
 import { RoundNumbers } from '../../../src/fitting/transformers/rounding/RoundNumbers';
@@ -67,7 +67,7 @@ describe('RoundNumbers', () => {
   });
 
   test('rounds every number the chain writes today', () => {
-    const shipped = readFileSync(publishedPath('performance'), 'utf-8');
+    const shipped = readPublished('performance');
     expect(overPrecise(rounded(shipped))).toEqual([]);
   });
 

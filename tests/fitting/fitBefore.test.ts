@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment } from '../../src/fitting/alignment';
 import { runFit } from '../../src/fitting/fit';
 import {
   getInstructions,
@@ -8,29 +7,9 @@ import {
 } from '../../src/fitting/instructions/index';
 import type { WorkFile } from '../../src/model/Work';
 import { only } from '../support/at';
+import { rolledChord } from '../support/alignment';
 
 /** What `runFit` keeps of a run for the two style desks: the document as a call found it. */
-
-/** Two notes of one chord, struck a second apart: a rolled chord, seen from the recording. */
-const rolledChord = () =>
-  new Alignment(
-    [60, 67].map((pitch, i) => ({
-      'xml:id': `n_${pitch}`,
-      date: 0,
-      part: 1,
-      staff: '1',
-      layer: '1',
-      pitchname: 'g',
-      octave: 4,
-      duration: 720,
-      accidentals: 0,
-      'midi.pitch': pitch,
-      'milliseconds.date': 500 + i * 1000,
-      'milliseconds.date.end': 1500 + i * 1000,
-      velocity: 50,
-    })),
-    [{ date: 0, numerator: 1, denominator: 4 }],
-  );
 
 /** The ramp and the spread fitted, then stylized: the reconstruction's arpeggiation in small. */
 const work: WorkFile = {

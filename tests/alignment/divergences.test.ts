@@ -10,25 +10,7 @@ import { isOmittedPassage } from '../../src/alignment/readings'
 import type { OrnamentSign } from '../../src/mei/ornamentSigns'
 import type { NoteSpan } from '../../src/performance/midiSpans'
 import type { ScoreNote } from '../../src/score/scoreNotes'
-
-const scoreNote = (note: string, onset: number, pitch: number): ScoreNote => ({
-  note,
-  onset,
-  duration: 1,
-  pitch,
-})
-
-const span = (id: string, onsetMs: number, pitch: number): NoteSpan => ({
-  type: 'note',
-  id,
-  onset: onsetMs,
-  offset: onsetMs + 100,
-  onsetMs,
-  offsetMs: onsetMs + 100,
-  pitch,
-  velocity: 64,
-  channel: 0,
-})
+import { playedNote as span, writtenNote as scoreNote } from '../support/spans'
 
 const trill: OrnamentSign = { name: 'trill', id: 'tr1', form: null }
 

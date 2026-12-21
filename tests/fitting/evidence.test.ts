@@ -8,34 +8,16 @@ import { InsertTemporalSpread } from '../../src/fitting/transformers/ornamentati
 import { InsertPedal } from '../../src/fitting/transformers/pedal/InsertPedal';
 import { Modify } from '../../src/fitting/transformers/modification/Modify';
 import { MergeMetricalAccentuations } from '../../src/fitting/transformers/accentuation/MergeMetricalAccentuations';
-import type { AlignedGrace } from '../../src/fitting/alignment';
 import { evidenceOf } from '../../src/fitting/transformers/Transformer';
+import { alignedGrace, alignedNote, alignedPedal } from '../support/alignment';
 
 /** `Transformer.evidence`: by default a call's scope over its range, both ends included. */
 
-const note = (id: string, date: number, part = 1, over: Partial<AlignedNote> = {}): AlignedNote => ({
-    'xml:id': id,
-    part,
-    staff: String(part),
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-    ...over,
-});
+const note = (id: string, date: number, part = 1, over: Partial<AlignedNote> = {}): AlignedNote =>
+    alignedNote(id, { part, date, 'milliseconds.date': date, 'milliseconds.date.end': date + 500, ...over });
 
-const pedal = (id: string): AlignedPedal => ({
-    'xml:id': id,
-    type: 'sustain',
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 1000,
-});
+const pedal = (id: string): AlignedPedal =>
+    alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000 });
 
 /** A quarter at every 720 ticks over two bars of 4/4, in part 1, and one note in part 2. */
 const score = () => {
@@ -113,21 +95,16 @@ describe('what a call was fitted to', () => {
     });
 
     test('grace notes: the recorded grace notes of the group, and the principal they lead into', () => {
-        const grace = (id: string, group: string, principal: string, part = 1): AlignedGrace => ({
-            'xml:id': id,
-            group,
-            principal,
-            tied: false,
-            part,
-            date: 1440,
-            slot: 0,
-            'midi.pitch': 62,
-            pitchname: 'd',
-            accidentals: 0,
-            velocity: 50,
-            'milliseconds.date': 1300,
-            'milliseconds.date.end': 1400,
-        });
+        const grace = (id: string, group: string, principal: string, part = 1) =>
+            alignedGrace(id, {
+                group,
+                principal,
+                part,
+                date: 1440,
+                velocity: 50,
+                'milliseconds.date': 1300,
+                'milliseconds.date.end': 1400,
+            });
         const msm = score();
         msm.graces = [grace('g1', 'grp1', 'n1440'), grace('g2', 'grp2', 'n2160'), grace('g3', 'grp3', 'bass0', 2)];
 

@@ -11,7 +11,8 @@ import {
 } from '../../../src/fitting/description/index';
 import type { Call } from '../../../src/model/Work';
 import { EMPTY_WORK, workReducer } from '../../../src/model/workReducer';
-import { bar, left, loadPublished, remark, step, type Published } from './published';
+import { bar, left, remark, step } from './published';
+import { loadPublished, type Published } from '../../support/published';
 
 /** Bars 16 and 17: five tempos, four dynamics spans, six rolls and four presses made by hand. */
 const [FROM, TO] = [bar(16), bar(18)];

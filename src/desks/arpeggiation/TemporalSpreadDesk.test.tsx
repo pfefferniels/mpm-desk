@@ -1,13 +1,7 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { Alignment, type AlignedGrace, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { Alignment, type AlignedGrace } from '../../fitting/alignment';
 import type { Call } from '../../model/Work';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
 import {
     createMpm,
     ensureDefaultStyle,
@@ -17,8 +11,8 @@ import {
     NoteOffShift,
     type Scope,
 } from '../../fitting/instructions/index';
+import { alignedNote, renderDesk, residualOnScore, type DeskOptions } from '../../test/desk';
 import { GRACE_COLOUR } from './graceFigures';
-import type { Residual } from '../../fitting/residual';
 import { TemporalSpreadDesk } from './TemporalSpreadDesk';
 
 /**
@@ -37,27 +31,9 @@ vi.mock('tone', () => ({
     now: () => 0,
 }));
 
-const note = (
-    id: string,
-    date: number,
-    milliseconds: number,
-    pitch: number,
-    part = 1,
-): AlignedNote => ({
-    'xml:id': id,
-    part,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': milliseconds,
-    'milliseconds.date.end': milliseconds + 500,
-    'midi.pitch': pitch,
-    velocity: 64,
-});
+/** A note struck `ms` into the recording, sounding `pitch`. */
+const note = (id: string, date: number, ms: number, pitch: number, part = 1) =>
+    alignedNote(id, date, { 'milliseconds.date': ms, 'midi.pitch': pitch, part });
 
 /** Rolled chords over two parts; the chord at tick 0 spans both. */
 const alignment = () =>
@@ -105,88 +81,16 @@ const withGraces = () => {
     return msm;
 };
 
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: 0,
-        renderedVelocity: note.velocity,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-interface MountOptions {
-    /** False to mount the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
-    /** The document the chain has written so far; an empty one by default. */
-    mpm?: Mpm;
-    /** The score and its recording; `alignment()` by default. */
-    msm?: Alignment;
-    /** The calls of the chain; none by default. */
-    calls?: Call[];
-}
-
-const mount = (
-    part: Scope = 'global',
-    { editable = true, selected, mpm = createMpm(), msm = alignment(), calls = [] }: MountOptions = {},
-) => {
-    const setActiveCallIds = vi.fn();
-    const onRemoveCalls = vi.fn();
-    const addCall = vi.fn<(call: Call) => void>();
-
-    // The app bar's second row; without it the desk renders no toolbar.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    const { unmount } = render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    stretchX: 20,
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <ScrollSyncProvider
-                    symbolicZoom={0.1}
-                    physicalZoom={20}
-                    tickToSeconds={(tick) => tick / 720}
-                    secondsToTick={(seconds) => seconds * 720}
-                >
-                    <CallSelectionProvider
-                        calls={calls}
-                        outcomes={selected?.outcomes ?? []}
-                        activeCallIds={new Set(selected?.ids ?? [])}
-                        setActiveCallIds={setActiveCallIds}
-                        onRemoveCalls={onRemoveCalls}
-                        focusCall={vi.fn()}
-                    >
-                        <DeskToolbarProvider target={bar}>
-                            <TemporalSpreadDesk
-                                part={part}
-                                msm={msm}
-                                mpm={mpm}
-                                residual={residual()}
-                                performanceXml=''
-                                secondary={{}}
-                                setSecondary={vi.fn()}
-                                addCall={addCall}
-                            />
-                        </DeskToolbarProvider>
-                    </CallSelectionProvider>
-                </ScrollSyncProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
+/** Over `alignment()` unless given, recorded exactly on the score grid. */
+const mount = (part: Scope = 'global', options: DeskOptions = {}) => {
+    const desk = renderDesk(TemporalSpreadDesk, {
+        msm: alignment(),
+        residual: residualOnScore(),
+        part,
+        ...options,
+    });
     return {
-        addCall,
-        setActiveCallIds,
-        onRemoveCalls,
+        ...desk,
         /** One group per chord plotted. */
         chords: () => document.querySelectorAll('g.chord'),
         /** One line per note of them, plus the placement line every chord carries. */
@@ -195,10 +99,6 @@ const mount = (
         written: () => document.querySelectorAll('g.temporalSpreadInstruction'),
         /** One group per grace figure plotted. */
         figures: () => document.querySelectorAll<SVGGElement>('g.graceFigure'),
-        dispose: () => {
-            unmount();
-            bar.remove();
-        },
     };
 };
 
@@ -231,7 +131,7 @@ describe('what the desk plots', () => {
             const desk = mount(part);
             const chords = desk.chords().length;
             const counts = { chords, notes: desk.lines().length - chords };
-            desk.dispose();
+            desk.unmount();
             return counts;
         };
 
@@ -295,22 +195,18 @@ describe('the spreads it draws as written', () => {
         expect(desk.written()).toHaveLength(2);
         expect(fillOf(document.querySelector('[data-ornament="ornament_720"]'))).toBe('gray');
         expect(fillOf(document.querySelector('[data-ornament="grace_gg"]'))).toBe(GRACE_COLOUR);
-        desk.dispose();
     });
 
     // The default that wrote it, not the style pass that defined it afterwards.
     it('selects the call that wrote a figure from a click on the figure itself', () => {
-        const { figures, setActiveCallIds, dispose } = mount('global', {
+        const { figures, setActiveCallIds } = mount('global', {
             mpm: stylized(),
             msm: withGraces(),
             editable: false,
-            selected: {
-                ids: [],
-                outcomes: [
-                    { id: 'all figures', elements: ['grace_gg'], range: null, evidence: [] },
-                    { id: 'style', elements: ['ornament_720', 'grace_gg'], range: null, evidence: [] },
-                ],
-            },
+            outcomes: [
+                { id: 'all figures', elements: ['grace_gg'], range: null, evidence: [] },
+                { id: 'style', elements: ['ornament_720', 'grace_gg'], range: null, evidence: [] },
+            ],
         });
 
         // `hh` is written by nothing, and a click on it does nothing here.
@@ -323,7 +219,6 @@ describe('the spreads it draws as written', () => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
         });
         expect(setActiveCallIds).toHaveBeenCalledWith(new Set(['all figures']));
-        dispose();
     });
 
     // Taken for a roll, the chord would read as written and lose its placement line.
@@ -332,7 +227,7 @@ describe('the spreads it draws as written', () => {
         framed(mpm, 'figure', -300, 300);
         ensureDefaultStyle(mpm, 'ornament', 'global');
         figure(mpm);
-        const desk = mount('global', { mpm, msm: withGraces() });
+        mount('global', { mpm, msm: withGraces() });
 
         act(() => {
             fireEvent.click(document.querySelector('g.chord[data-date="720"] rect') as Element);
@@ -340,7 +235,6 @@ describe('the spreads it draws as written', () => {
         // Between `c` at 1000 ms and `d` at 1120, where the default placement estimates the beat.
         const placed = document.querySelector('g.chord[data-date="720"] line[stroke="red"]');
         expect(Number(placed?.getAttribute('x1'))).toBeCloseTo(21.2, 6);
-        desk.dispose();
     });
 });
 
@@ -349,7 +243,7 @@ describe('the grace figures it plots', () => {
         const inScope = (part: Scope) => {
             const desk = mount(part, { msm: withGraces() });
             const groups = [...desk.figures()].map((figure) => figure.dataset.group);
-            desk.dispose();
+            desk.unmount();
             return groups;
         };
 
@@ -363,11 +257,10 @@ describe('the grace figures it plots', () => {
         expect(Number(frame?.getAttribute('x'))).toBeCloseTo(16.4, 6);
         expect(Number(frame?.getAttribute('width'))).toBeCloseTo(6, 6);
         expect(frame?.getAttribute('fill')).toBe(GRACE_COLOUR);
-        desk.dispose();
     });
 
     it('writes the selected figure as a spread over its group, with no dialog to pass', () => {
-        const { addCall, figures, dispose } = mount(1, { msm: withGraces() });
+        const { addCall, figures } = mount(1, { msm: withGraces() });
 
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
@@ -382,11 +275,10 @@ describe('the grace figures it plots', () => {
         const sent = addCall.mock.calls[0][0];
         expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, group: 'hh' });
-        dispose();
     });
 
     it('lets go of the figure when a chord is chosen', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces() });
+        const { figures } = mount('global', { msm: withGraces() });
 
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
@@ -399,22 +291,20 @@ describe('the grace figures it plots', () => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
         expect(screen.getByRole('dialog')).toBeInTheDocument();
-        dispose();
     });
 
     it('is only read in the viewer', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces(), editable: false });
+        const { figures } = mount('global', { msm: withGraces(), editable: false });
 
         expect(figures()).toHaveLength(2);
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
         });
         expect(figures()[0]?.dataset.selected).toBeUndefined();
-        dispose();
     });
 
     it('names its grace notes and how long it took, under the pointer', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces() });
+        const { figures } = mount('global', { msm: withGraces() });
 
         expect(figures()[0]?.querySelector('text')).toBeNull();
         act(() => {
@@ -422,36 +312,32 @@ describe('the grace figures it plots', () => {
         });
         // `g1` is a G4, 300 ms before the `d` it leads to.
         expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 over 300ms');
-        dispose();
     });
 
     // `InsertTemporalSpread` skips such a group, having no strike to measure to.
     it('draws a figure whose principal the recording does not strike, and offers nothing for it', () => {
         const msm = withGraces();
         msm.graces = [...msm.graces, grace('g3', 'lost', 'nobody', 2160, 2500)];
-        const { figures, dispose } = mount('global', { msm });
+        const { figures } = mount('global', { msm });
 
         const lost = [...figures()].find((figure) => figure.dataset.group === 'lost');
         expect(lost?.hasAttribute('data-unstruck')).toBe(true);
         expect(lost?.querySelector('rect')).toBeNull();
         expect(lost?.querySelector('line')?.getAttribute('stroke-dasharray')).toBeTruthy();
         expect(lost?.querySelector('title')?.textContent).toMatch(/principal not struck/);
-        dispose();
     });
 
     it('marks the figures the selected call was fitted to, and no others, in either mode', () => {
         for (const editable of [true, false]) {
-            const { figures, dispose } = mount('global', {
+            const { figures, unmount } = mount('global', {
                 msm: withGraces(),
                 editable,
-                selected: {
-                    ids: ['grace call'],
-                    outcomes: [{ id: 'grace call', elements: [], range: null, evidence: ['g2', 'f'] }],
-                },
+                active: ['grace call'],
+                outcomes: [{ id: 'grace call', elements: [], range: null, evidence: ['g2', 'f'] }],
             });
             const marked = [...figures()].filter((figure) => figure.hasAttribute('data-evidence'));
             expect(marked.map((figure) => figure.dataset.group)).toEqual(['hh']);
-            dispose();
+            unmount();
         }
     });
 });
@@ -464,7 +350,7 @@ describe('every grace figure at once', () => {
     });
 
     it('is written by a call that names them all, with no dialog to pass', () => {
-        const { addCall, dispose } = mount(1, { msm: withGraces() });
+        const { addCall } = mount(1, { msm: withGraces() });
 
         act(() => {
             screen.getByRole('button', { name: 'Insert All' }).click();
@@ -474,40 +360,36 @@ describe('every grace figure at once', () => {
         const sent = addCall.mock.calls[0][0];
         expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, graces: 'all' });
-        dispose();
     });
 
     // Scoped as the rolls' default is, and for its reason: one such call per scope.
     it('is offered once per scope, and taken back by Remove All', () => {
-        const { onRemoveCalls, dispose } = mount(1, { msm: withGraces(), calls: [all()] });
+        const { onRemoveCalls, unmount } = mount(1, { msm: withGraces(), calls: [all()] });
 
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeDisabled();
         act(() => {
             screen.getByRole('button', { name: 'Remove All' }).click();
         });
         expect(onRemoveCalls).toHaveBeenCalledWith(['all figures']);
-        dispose();
+        unmount();
 
-        const other = mount(0, { msm: withGraces(), calls: [all()] });
+        mount(0, { msm: withGraces(), calls: [all()] });
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Remove All' })).toBeDisabled();
-        other.dispose();
     });
 
     // Neither names a date, and only one of the two is a default over the chords.
     it('is not taken for the default of the rolls', () => {
-        const { dispose } = mount(1, { msm: withGraces(), calls: [all()] });
+        mount(1, { msm: withGraces(), calls: [all()] });
 
         expect(screen.getByRole('button', { name: 'Insert Default' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Remove Default' })).toBeDisabled();
-        dispose();
     });
 
     it('is not offered where the scope has no figure to write', () => {
-        const { dispose } = mount('global');
+        mount('global');
 
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeDisabled();
-        dispose();
     });
 });
 
@@ -611,34 +493,29 @@ describe('in the viewer', () => {
 
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(desk.addCall).not.toHaveBeenCalled();
-        desk.dispose();
     });
 });
 
 describe('what a selected call was fitted to', () => {
     it('marks the chord the spread was fitted to, and no other', () => {
         const desk = mount('global', {
-            selected: {
-                ids: ['spread'],
-                outcomes: [
-                    {
-                        id: 'spread',
-                        elements: ['ornament_720'],
-                        range: { from: 720, to: null },
-                        evidence: ['c', 'd'],
-                    },
-                ],
-            },
+            active: ['spread'],
+            outcomes: [
+                {
+                    id: 'spread',
+                    elements: ['ornament_720'],
+                    range: { from: 720, to: null },
+                    evidence: ['c', 'd'],
+                },
+            ],
         });
 
         const marked = [...desk.chords()].filter((chord) => chord.hasAttribute('data-evidence'));
         expect(marked.map((chord) => chord.getAttribute('data-date'))).toEqual(['720']);
-        desk.dispose();
     });
 
     it('marks nothing while nothing is selected', () => {
-        const desk = mount();
+        mount();
         expect(document.querySelectorAll('[data-evidence]')).toHaveLength(0);
-        desk.dispose();
     });
 });

@@ -1,10 +1,6 @@
 /** For the tests: a request as the desk makes one, over the published transcription. */
-import {
-    bar,
-    loadPublished,
-    remark,
-    step,
-} from '../../../../tests/fitting/description/published';
+import { bar, remark, step } from '../../../../tests/fitting/description/published';
+import { loadPublished } from '../../../../tests/support/published';
 import {
     describe as runDescription,
     type DescriptionRun,

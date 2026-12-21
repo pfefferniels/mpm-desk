@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { Alignment } from '../../fitting/alignment';
+import { describe, expect, it } from 'vitest';
+import { screen } from '@testing-library/react';
 import { ArticulationStyles } from './ArticulationStyles';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
 import type { Call } from '../../model/Work';
+import { renderDesk, type DeskOptions } from '../../test/desk';
 import {
     createMpm,
     ensureDefaultStyle,
@@ -45,53 +42,10 @@ const articulate = (
 /** Both relative attributes and no absolute one: the only shape a shared def can cover. */
 const clusterable = { relativeDuration: 1.1, relativeVelocity: 0.9 };
 
-interface DeskOptions {
-    /** False for the viewer. */
-    editable?: boolean;
-    /** The chain, where the viewer looks for the `StylizeArticulation` that was made. */
-    calls?: Call[];
-    /** The document as that call found it. */
-    found?: Mpm | null;
-}
-
-const renderDesk = (
-    mpm: Mpm,
-    part: Scope = 'global',
-    { editable = true, calls = [], found }: DeskOptions = {},
-) => {
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-    const addCall = vi.fn<(call: Call) => void>();
-
-    const { container } = render(
-        <EditingContext value={editable}>
-            <CallSelectionProvider
-                calls={calls}
-                outcomes={[]}
-                activeCallIds={new Set()}
-                setActiveCallIds={vi.fn()}
-                onRemoveCalls={vi.fn()}
-                focusCall={vi.fn()}
-            >
-                <DeskToolbarProvider target={bar}>
-                    <ArticulationStyles
-                        part={part}
-                        msm={new Alignment([])}
-                        mpm={mpm}
-                        found={found}
-                        residual={null}
-                        performanceXml=''
-                        secondary={{}}
-                        setSecondary={vi.fn()}
-                        addCall={addCall}
-                    />
-                </DeskToolbarProvider>
-            </CallSelectionProvider>
-        </EditingContext>,
-    );
-
+const mount = (mpm: Mpm, part: Scope = 'global', options: DeskOptions = {}) => {
+    const { container, ...desk } = renderDesk(ArticulationStyles, { mpm, part, ...options });
     return {
-        addCall,
+        ...desk,
         plot: () => container.querySelector('svg'),
         points: () => [...container.querySelectorAll('circle')],
         emptyNote: () => container.querySelector('[data-empty]'),
@@ -101,7 +55,7 @@ const renderDesk = (
 
 describe('the plot', () => {
     it('says why it is empty where the scope holds no articulation', () => {
-        const { plot, emptyNote } = renderDesk(createMpm());
+        const { plot, emptyNote } = mount(createMpm());
 
         expect(emptyNote()).toBeInTheDocument();
         expect(plot()).toBeNull();
@@ -109,7 +63,7 @@ describe('the plot', () => {
 
     /** An absolute duration replaces the notated one, so it has no place on the plot (#41). */
     it('says why where every articulation in the scope has an absolute duration', () => {
-        const { plot, emptyNote } = renderDesk(
+        const { plot, emptyNote } = mount(
             articulate('global', { absoluteDuration: 400, ...clusterable }),
         );
 
@@ -119,7 +73,7 @@ describe('the plot', () => {
 
     /** Most of the reconstruction's articulations name a def stating a relative duration alone. */
     it('draws an articulation whose def states a relative duration alone, at a volume of 1', () => {
-        const { points } = renderDesk(articulate('global', { relativeDuration: 1.2 }));
+        const { points } = mount(articulate('global', { relativeDuration: 1.2 }));
 
         expect(points()).toHaveLength(1);
         // 0.5 to 1.5 over 400px, so a volume of 1 is halfway down. Grey: no shared def can
@@ -129,7 +83,7 @@ describe('the plot', () => {
     });
 
     it('draws one whose def states a volume alone, widening the axis rather than clipping it', () => {
-        const { points } = renderDesk(articulate('global', { relativeVelocity: 1.78 }));
+        const { points } = mount(articulate('global', { relativeVelocity: 1.78 }));
 
         expect(points()).toHaveLength(1);
         expect(Number(points()[0]?.getAttribute('cy'))).toBeGreaterThanOrEqual(0);
@@ -139,14 +93,14 @@ describe('the plot', () => {
         const mpm = articulate('global', clusterable);
         articulate('global', { absoluteDuration: 400 }, mpm, 'absolute');
 
-        const { points } = renderDesk(mpm);
+        const { points } = mount(mpm);
 
         expect(points()).toHaveLength(1);
         expect(screen.getByText(/Not drawn: 1 with an absolute duration/)).toBeInTheDocument();
     });
 
     it('draws once the scope holds something to cluster', () => {
-        const { plot, emptyNote } = renderDesk(articulate('global', clusterable));
+        const { plot, emptyNote } = mount(articulate('global', clusterable));
 
         expect(emptyNote()).toBeNull();
         expect(plot()).not.toBeNull();
@@ -154,7 +108,7 @@ describe('the plot', () => {
 
     /** The picker narrows the plot, so a part's articulations are no answer for `global`. */
     it('is empty in a scope whose articulations are elsewhere', () => {
-        const { emptyNote } = renderDesk(articulate(1, clusterable), 'global');
+        const { emptyNote } = mount(articulate(1, clusterable), 'global');
 
         expect(emptyNote()).toBeInTheDocument();
     });
@@ -162,19 +116,19 @@ describe('the plot', () => {
 
 describe('the button', () => {
     it('is dead while nothing in the document can be clustered', () => {
-        expect(renderDesk(createMpm()).button()).toBeDisabled();
+        expect(mount(createMpm()).button()).toBeDisabled();
     });
 
     /** `transform` restyles every scope, so a call made from an empty plot still has work. */
     it('stays live over an empty plot while another scope has candidates', () => {
-        const { button, emptyNote } = renderDesk(articulate(1, clusterable), 'global');
+        const { button, emptyNote } = mount(articulate(1, clusterable), 'global');
 
         expect(emptyNote()).toBeInTheDocument();
         expect(button()).toBeEnabled();
     });
 
     it('commits the tolerances the sliders carry', () => {
-        const { button, addCall } = renderDesk(articulate('global', clusterable));
+        const { button, addCall } = mount(articulate('global', clusterable));
 
         button().click();
 
@@ -201,7 +155,7 @@ describe('once stylized', () => {
      * the call found.
      */
     it('draws the articulations as the call found them', () => {
-        const { points } = renderDesk(createMpm(), 'global', {
+        const { points } = mount(createMpm(), 'global', {
             calls: [style],
             found: articulate('global', clusterable),
         });
@@ -210,7 +164,7 @@ describe('once stylized', () => {
     });
 
     it('holds the tolerances at the call, and offers Remove Style instead of a second call', () => {
-        const { button } = renderDesk(createMpm(), 'global', {
+        const { button } = mount(createMpm(), 'global', {
             calls: [style],
             found: articulate('global', clusterable),
         });
@@ -227,14 +181,14 @@ describe('once stylized', () => {
 
 describe('in the viewer', () => {
     it('sends nobody to fit anything where the scope holds no articulation', () => {
-        const { emptyNote } = renderDesk(createMpm(), 'global', { editable: false });
+        const { emptyNote } = mount(createMpm(), 'global', { editable: false });
 
         expect(emptyNote()).toHaveTextContent('No articulation in this scope');
         expect(emptyNote()).not.toHaveTextContent(/Fit/);
     });
 
     it('offers neither the button nor the tolerances, and says it stylized nothing', () => {
-        const { plot } = renderDesk(articulate('global', clusterable), 'global', { editable: false });
+        const { plot } = mount(articulate('global', clusterable), 'global', { editable: false });
 
         expect(screen.queryByRole('button', { name: 'Stylize Articulations' })).toBeNull();
         expect(screen.queryAllByRole('slider')).toHaveLength(0);
@@ -243,7 +197,7 @@ describe('in the viewer', () => {
     });
 
     it('clusters at the tolerances the chain stylized with', () => {
-        renderDesk(articulate('global', clusterable), 'global', {
+        mount(articulate('global', clusterable), 'global', {
             editable: false,
             calls: [
                 {

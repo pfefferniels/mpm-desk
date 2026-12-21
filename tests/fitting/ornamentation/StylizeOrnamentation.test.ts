@@ -1,17 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
-  type Fields,
   Mpm,
   NoteOffShift,
-  type OrnamentFit,
   createMpm,
   exportMPM,
-  fillInAt,
   getDefinitions,
   getInstructions,
-  setOrnamentFit,
 } from '../../../src/fitting/instructions/index';
 import {
   StylizeOrnamentation,
@@ -20,36 +15,19 @@ import {
 import { validate } from '../../../src/fitting/transformers/Order';
 import { call } from '../../../src/fitting/calls';
 import { only } from '../../support/at';
+import { inCommonTime } from '../../support/alignment';
+import { insertOrnament } from '../../support/mpm';
 
 /** `StylizeOrnamentation` moves an ornament's fitted fields into an `<ornamentDef>` it names. */
 
 const tolerances = { tickTolerance: 10, gradientTolerance: 0.1, intensityTolerance: 0.3 };
 
-const run = (mpm: Mpm) =>
-  StylizeOrnamentation.run(
-    tolerances,
-    new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]),
-    mpm,
-  );
+const run = (mpm: Mpm) => StylizeOrnamentation.run(tolerances, inCommonTime(), mpm);
 
 const defNames = (mpm: Mpm) =>
   getDefinitions(mpm, 'ornamentDef', 'global').map((def) => def.name);
 
 const ornaments = (mpm: Mpm) => getInstructions(mpm, 'ornament', 'global');
-
-/**
- * An `<ornament>` as the fitters leave it: the instruction through `fillInAt`, and the frame, ramp
- * and intensity in its provisional def.
- */
-const insertOrnament = (
-  mpm: Mpm,
-  options: Fields<'ornament'>,
-  fit: OrnamentFit,
-) => {
-  const ornament = fillInAt(mpm, 'ornament', 'global', options);
-  setOrnamentFit(mpm, ornament, fit);
-  return ornament;
-};
 
 /** The one `<temporalSpread>` the document is written with. */
 const writtenSpread = (mpm: Mpm) => {
@@ -63,6 +41,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     for (const date of [0, 1440]) {
       insertOrnament(
         mpm,
+        'global',
         { id: `orn_${date}`, date, nameRef: 'neutralArpeggio', scale: 25 },
         { transitionFrom: -1, transitionTo: 0 },
       );
@@ -89,6 +68,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     for (const date of [0, 1440]) {
       insertOrnament(
         mpm,
+        'global',
         { id: `roll_${date}`, date, nameRef: 'neutralArpeggio', scale: 25 },
         {
           frameStart: -360,
@@ -103,6 +83,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     }
     insertOrnament(
       mpm,
+      'global',
       { id: 'ramp_only', date: 2880, nameRef: 'neutralArpeggio', scale: 12 },
       { transitionFrom: 0, transitionTo: -1 },
     );
@@ -120,6 +101,7 @@ describe('an ornament and its definition do not come apart (#28)', () => {
     const mpm = createMpm();
     insertOrnament(
       mpm,
+      'global',
       { id: 'crescendo', date: 0, nameRef: 'neutralArpeggio', scale: 25 },
       {
         frameStart: -360,
@@ -148,6 +130,7 @@ describe('the definition it writes', () => {
     for (const date of [0, 1440]) {
       insertOrnament(
         mpm,
+        'global',
         { id: `roll_${date}`, date, nameRef: 'neutralArpeggio', scale: 25 },
         { frameStart: -40, frameLength: 120, frameDomain: FrameDomain.Milliseconds },
       );
@@ -168,6 +151,7 @@ describe('the definition it writes', () => {
     const mpm = createMpm();
     insertOrnament(
       mpm,
+      'global',
       { id: 'roll', date: 0, nameRef: 'neutralArpeggio', scale: 25 },
       { frameStart: 7.34871719032526e-9, frameLength: 96, frameDomain: FrameDomain.Ticks },
     );
@@ -192,6 +176,7 @@ describe('the styles it previews', () => {
     for (const { date, frameDomain } of frames) {
       insertOrnament(
         mpm,
+        'global',
         { id: `roll_${date}`, date, nameRef: 'neutralArpeggio', scale: 25 },
         { frameStart: -40, frameLength: 120, frameDomain },
       );

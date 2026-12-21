@@ -1,21 +1,9 @@
-import type { Call } from '../../model/Work'
 import type { Instruction } from '../../fitting/instructions/index'
 import { clamp } from '../../fitting/utils'
 import { LANE_HEIGHT } from './layout'
 
 /** Where a press's curve is to pass, by score date: the guides an `InsertPedal` call states. */
 export type PedalGuides = ReadonlyMap<number, number>
-
-/** The press an `InsertPedal` call names, where it names one. */
-export const pressOfCall = (call: Call): string | undefined =>
-    call.name === 'InsertPedal' && typeof call.options.pedal === 'string' ? call.options.pedal : undefined
-
-/** The guides a call states; none for a call that states none, as a trace or a ramp does. */
-export const guidesOfCall = (call: Call): PedalGuides | undefined => {
-    if (call.name !== 'InsertPedal') return undefined
-    const { guides } = call.options
-    return guides instanceof Map ? (guides as PedalGuides) : undefined
-}
 
 /**
  * The guides that would draw a press's movements again: each movement's start and position.

@@ -1,18 +1,17 @@
 import { Slider, Stack, Typography } from "@mui/material"
-import { DeleteOutline } from "@mui/icons-material"
-import { useMemo, useState } from "react"
+import { useMemo } from "react"
 import { clustersOf, positionsOf } from "../../fitting/transformers/articulation/StylizeArticulation"
 import { getInstructions, scopesOf } from "../../fitting/instructions/index"
 import type { IPoint } from "../../fitting/dbscan"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
-import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { DeskProps } from "../DeskProps"
-import { useCallSelection } from "../../hooks/CallSelection"
 import { useEditable } from "../../hooks/Editing"
-import { call, isCallOf } from "../../fitting/calls"
+import { call } from "../../fitting/calls"
 import { Plot } from "./Plot"
 import type { Axis } from "./axis"
+import { useTolerances } from "./tolerances"
+import { StyleButtons, ToleranceNote } from "./StyleCall"
 
 /**
  * The points the clustering could place. `clustersOf` keeps a slot for every articulation, so
@@ -49,24 +48,8 @@ const spanning = (axis: Axis, values: readonly number[]): Axis => {
  */
 export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => {
     const editable = useEditable()
-    const { calls, removeCall } = useCallSelection()
-    const written = calls.find(isCallOf('StylizeArticulation'))
-
-    const [draftVolume, setVolumeTolerance] = useState(DEFAULT_TOLERANCES.volumeTolerance)
-    const [draftDuration, setRelativeDurationTolerance] = useState(DEFAULT_TOLERANCES.relativeDurationTolerance)
-    const shown = written
-        ? { ...DEFAULT_TOLERANCES, ...written.options }
-        : editable
-            ? { volumeTolerance: draftVolume, relativeDurationTolerance: draftDuration }
-            : DEFAULT_TOLERANCES
-    const { volumeTolerance, relativeDurationTolerance } = shown
-
-    const transformArticulations = () => {
-        addCall(call('StylizeArticulation', {
-            volumeTolerance,
-            relativeDurationTolerance
-        }))
-    }
+    const { held, tolerances, adjust } = useTolerances('StylizeArticulation', DEFAULT_TOLERANCES)
+    const { volumeTolerance, relativeDurationTolerance } = tolerances
 
     const plotted = found ?? mpm
     const articulations = useMemo(() => getInstructions(plotted, 'articulation', part), [plotted, part])
@@ -101,38 +84,14 @@ export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => 
         <div>
             {editable && <DeskToolbar>
                 <ToolGroup>
-                    <ToolbarButton
-                        primary
+                    <StyleButtons
                         label='Stylize Articulations'
-                        tooltip={written
-                            ? 'Already stylized'
-                            : canStylize
-                                ? ''
-                                : 'No articulations to stylize'}
-                        disabled={written !== undefined || !canStylize}
-                        onClick={transformArticulations}
-                    >
-                        Stylize Articulations
-                    </ToolbarButton>
-                    <ToolbarButton
-                        icon={<DeleteOutline />}
-                        label='Remove Style'
-                        tooltip={written ? '' : 'Not stylized'}
-                        disabled={!written}
-                        onClick={() => { if (written) removeCall(written.id) }}
-                    >
-                        Remove Style
-                    </ToolbarButton>
+                        held={held}
+                        unavailable={canStylize ? undefined : 'No articulations to stylize'}
+                        onInsert={() => addCall(call('StylizeArticulation', tolerances))}
+                    />
                 </ToolGroup>
             </DeskToolbar>}
-
-            {!editable && (
-                <Typography variant='body2' color='text.secondary' sx={{ width: 600, py: 1 }}>
-                    {written
-                        ? `Stylized: volume within ${volumeTolerance}, duration within ${relativeDurationTolerance}`
-                        : 'Not stylized: clustered at the default tolerances'}
-                </Typography>
-            )}
 
             {editable && <Stack direction='row' spacing={1}>
                 <Typography gutterBottom>
@@ -140,8 +99,8 @@ export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => 
                 </Typography>
                 <Slider
                     value={volumeTolerance}
-                    onChange={(_, newValue) => setVolumeTolerance(newValue as number)}
-                    disabled={written !== undefined}
+                    onChange={(_, newValue) => adjust('volumeTolerance', newValue as number)}
+                    disabled={held !== undefined}
                     step={0.01}
                     min={0}
                     max={1}
@@ -153,19 +112,19 @@ export const ArticulationStyles = ({ mpm, found, addCall, part }: DeskProps) => 
                 </Typography>
                 <Slider
                     value={relativeDurationTolerance}
-                    onChange={(_, newValue) => setRelativeDurationTolerance(newValue as number)}
-                    disabled={written !== undefined}
+                    onChange={(_, newValue) => adjust('relativeDurationTolerance', newValue as number)}
+                    disabled={held !== undefined}
                     step={0.01}
                     min={0}
                     max={1}
                     valueLabelDisplay="auto"
                 />
             </Stack>}
-            {editable && written && (
-                <Typography variant='body2' color='text.secondary' sx={{ width: 600 }}>
-                    Remove Style to change the tolerances.
-                </Typography>
-            )}
+            <ToleranceNote
+                held={held}
+                stated={`volume within ${volumeTolerance}, duration within ${relativeDurationTolerance}`}
+                sx={{ width: 600, py: 1 }}
+            />
 
             {drawn.length === 0
                 ? (

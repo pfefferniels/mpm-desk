@@ -16,20 +16,10 @@ import {
   rampVelocities,
 } from '../../../src/fitting/transformers/index';
 import { at, only } from '../../support/at';
+import { inWholes } from '../../support/alignment';
 
-/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
-const generateNote = (position: number, duration: number, pitch: number, part = 1) => ({
-  'xml:id': `n_${part}_${pitch}`,
-  date: position * 4 * 720,
-  part: part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: duration * 4 * 720,
-  accidentals: 0,
-  'midi.pitch': pitch,
-});
+const generateNote = (position: number, duration: number, pitch: number, part = 1) =>
+  inWholes(`n_${part}_${pitch}`, position, duration, { part, 'midi.pitch': pitch });
 
 /** A rolled chord whose second note is the louder one. */
 const msmFixture = () =>

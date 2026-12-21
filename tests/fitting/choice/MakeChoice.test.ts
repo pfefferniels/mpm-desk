@@ -1,37 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import { createMpm } from '../../../src/fitting/instructions/index';
-import { Alignment, type AlignedGrace, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
+import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { MakeChoice, type MakeChoiceOptions } from '../../../src/fitting/transformers/choice/MakeChoice';
 import { compareCalls } from '../../../src/fitting/transformers/index';
 import { call, type CallOf } from '../../../src/fitting/calls';
 import { only } from '../../support/at';
+import { alignedGrace, alignedNote, alignedPedal } from '../../support/alignment';
 
 /** `MakeChoice` collapses the several readings of a passage down to one. */
 
-const note = (id: string, source: string, velocity: number): AlignedNote => ({
-  'xml:id': id,
-  part: 1,
-  staff: '1',
-  layer: '1',
-  date: 0,
-  duration: 720,
-  pitchname: 'c',
-  accidentals: 0,
-  octave: 4,
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  'midi.pitch': 60,
-  velocity,
-  source,
-});
+const note = (id: string, source: string, velocity: number): AlignedNote =>
+  alignedNote(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, velocity, source });
 
-const pedal = (id: string, source: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  source,
-});
+const pedal = (id: string, source: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, source });
 
 type Choice = CallOf<'MakeChoice'>;
 
@@ -99,13 +81,8 @@ describe('a choice of the pedalling over a range', () => {
       at(`n${String(k)}`, 'take1', date, 1000 * k),
       at(`n${String(k)}`, 'take2', date, 1000 * k + 100),
     ]);
-  const press = (id: string, source: string, type: AlignedPedal['type'], from: number, to: number): AlignedPedal => ({
-    'xml:id': id,
-    type,
-    'milliseconds.date': from,
-    'milliseconds.date.end': to,
-    source,
-  });
+  const press = (id: string, source: string, type: AlignedPedal['type'], from: number, to: number): AlignedPedal =>
+    alignedPedal(id, { type, 'milliseconds.date': from, 'milliseconds.date.end': to, source });
   const ranged = (pedals?: AlignedPedal['type'][]): Choice =>
     call('MakeChoice', {
       scope: 'global',
@@ -263,13 +240,8 @@ describe('a choice of one aspect', () => {
   });
 
   describe('of the pedalling', () => {
-    const press = (id: string, source: string, from: number, to: number): AlignedPedal => ({
-      'xml:id': id,
-      type: 'soft',
-      'milliseconds.date': from,
-      'milliseconds.date.end': to,
-      source,
-    });
+    const press = (id: string, source: string, from: number, to: number): AlignedPedal =>
+      alignedPedal(id, { type: 'soft', 'milliseconds.date': from, 'milliseconds.date.end': to, source });
     const pedalled = (): Alignment => {
       const msm = new Alignment(notes());
       msm.pedals = [
@@ -319,22 +291,8 @@ describe('a choice of one aspect', () => {
   });
 
   test('of the velocity takes a grace note’s from the reading, as a score note’s', () => {
-    const grace = (source: string, velocity: number): AlignedGrace => ({
-      'xml:id': 'g',
-      group: 'grp',
-      principal: 'n1',
-      tied: false,
-      part: 1,
-      date: 720,
-      slot: 0,
-      'midi.pitch': 62,
-      pitchname: 'd',
-      accidentals: 0,
-      'milliseconds.date': 900,
-      'milliseconds.date.end': 950,
-      velocity,
-      source,
-    });
+    const grace = (source: string, velocity: number) =>
+      alignedGrace('g', { group: 'grp', principal: 'n1', velocity, source });
     const msm = new Alignment(notes());
     msm.graces = [grace('take1', 30), grace('take2', 70)];
     run(msm, choice('take1', 'timing'), choice('take2', 'velocity'));

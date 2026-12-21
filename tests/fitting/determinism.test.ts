@@ -1,11 +1,11 @@
 import { describe, test, expect } from 'vitest';
-import { Alignment } from '../../src/fitting/alignment';
 import { createMpm, exportMPM, getInstructions } from '../../src/fitting/instructions/index';
 import { runCall } from '../../src/fitting/transformers/Transformer';
 import { transformerOf } from '../../src/fitting/transformers/Order';
 import { call } from '../../src/fitting/calls';
 import type { Call } from '../../src/model/Work';
 import { at } from '../support/at';
+import { G4, alignedNote, inCommonTime } from '../support/alignment';
 
 /** The same chain over the same alignment folds to the same document. */
 // [knowledge] `Approximation.ts` is the only module drawing a random number: keep it seeded.
@@ -18,24 +18,17 @@ const buildMsm = () => {
     const x = i / 16;
     // accelerando: beats get closer together
     const onset = 750 * i - 180 * x * i;
-    return {
-      'xml:id': `n_1_${i}`,
+    return alignedNote(`n_1_${i}`, {
+      ...G4,
       date: i * BEAT,
-      part: 1,
-      staff: '1',
-      layer: '1',
-      pitchname: 'g' as const,
-      octave: 4,
       duration: BEAT,
-      accidentals: 0,
-      'midi.pitch': 67,
       'milliseconds.date': onset,
       'milliseconds.date.end': onset + 500,
       // a swell, so the dynamics fit is neither flat nor a straight line
       velocity: Math.round(50 + 45 * Math.sin(Math.PI * x)),
-    };
+    });
   });
-  return new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+  return inCommonTime(notes);
 };
 
 /** The fitter over one span; `generateId` names minted ids by date, so folds compare exactly. */

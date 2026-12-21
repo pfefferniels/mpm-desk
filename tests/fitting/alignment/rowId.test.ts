@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
 import {
@@ -8,33 +7,16 @@ import {
   type AlignedPedal,
 } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
 /** What tells one row of the alignment from another, and how many notes still have several. */
 
 const note = (id: string, source?: string): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 100,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 1000,
-    source,
-  }) as AlignedNote;
+  alignedNote(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, velocity: 100, source });
 
-const pedal = (id: string, source?: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  source,
-});
+const pedal = (id: string, source?: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, source });
 
 describe('the identity of an aligned row', () => {
   test('two takes of one note are two rows', () => {
@@ -87,7 +69,7 @@ describe('how many notes are still on more than one reading', () => {
 
 /** The same question against the shipped transcription, which does duplicate rows. */
 describe('the rows of the shipped transcription, before a base text is chosen', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
+  const mei = readPublished('mei');
   const takes = asMSM(mei, convertMeiToMsm(mei)[0]!.msm);
 
   const distinct = (values: string[]) => new Set(values).size;

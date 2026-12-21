@@ -145,24 +145,29 @@ export const ChoiceDesk = ({ msm, chosen, addCall }: DeskProps) => {
 
     const lanes = (['sustain', 'soft'] as const).filter(type => readings.pedals.some(pedal => pedal.type === type))
 
-    const choose = ({ prefer, aspect, pedals }: Chosen) => {
-        const named = pedals.length < lanes.length ? { pedals } : {}
-        let where: Partial<MakeChoiceOptions> = {}
+    /** The options of a choice of `chosen` over the scope, or the whole piece. */
+    const optionsOf = ({ prefer, aspect, pedals }: Chosen): MakeChoiceOptions => {
+        const preference = { prefer, aspect }
         if (aspect === 'pedalling') {
+            const named = pedals.length < lanes.length ? { pedals } : {}
             // A press has no score date, so the pedalling is chosen over the notes' stretch.
             const stretch = !scope
                 ? undefined
                 : 'noteIDs' in scope
                   ? stretchOf(datesOf(scope.noteIDs))
                   : { from: scope.from, to: scope.to }
-            where = stretch ? { scope: 'global', ...stretch, ...named } : named
+            return stretch
+                ? { scope: 'global', ...stretch, ...named, ...preference }
+                : { ...named, ...preference }
         }
-        else if (scope) {
-            where = 'noteIDs' in scope
-                ? { scope: 'global', noteIDs: scope.noteIDs }
-                : { scope: 'global', from: scope.from, to: scope.to }
-        }
-        addCall(call('MakeChoice', { ...where, prefer, aspect } as MakeChoiceOptions))
+        if (!scope) return preference
+        return 'noteIDs' in scope
+            ? { scope: 'global', noteIDs: scope.noteIDs, ...preference }
+            : { scope: 'global', from: scope.from, to: scope.to, ...preference }
+    }
+
+    const choose = (chosen: Chosen) => {
+        addCall(call('MakeChoice', optionsOf(chosen)))
         setChoosing(false)
         setScope(undefined)
     }

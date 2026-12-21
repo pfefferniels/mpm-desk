@@ -10,12 +10,13 @@ import type { TempoWithEndDate } from "../../fitting/transformers/tempo/tempoCal
 import type { Alignment } from "../../fitting/alignment"
 import { onsetSeconds } from "../noteTiming"
 import { svgPoint } from "../../utils/svgPoint"
-import type { MidiFile } from "midifile-ts"
 import type { Scope } from "../DeskProps"
 import { useEditable } from "../../hooks/Editing"
 import { useFollowBack } from "../../hooks/FollowBack"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { useCallMenu } from "../../components/CallMenu"
+import { useNotes } from "../../hooks/NotesProvider"
+import { useAudition, type Playable } from "../kit/audition"
 
 export type SkylineMode = 'split' | 'draw' | undefined
 
@@ -42,15 +43,11 @@ interface SkylineProps {
   onSplit: (first: TempoSegment, second: TempoSegment, onset: number) => void
   onToggleSplitMode: () => void
 
-  onPlaySegment?: (from: number, to: number) => void
-  onStopSegment?: () => void
-
   activeElements?: string[]
   onActivateElement?: (elementId: string) => void
 
-  onPlayTempo?: (midi: MidiFile | undefined) => void
-  onStopTempo?: () => void
-  committedTempoMidis: (MidiFile | undefined)[]
+  /** What each of `committedTempos` sounds on hover. */
+  tempoPassages: readonly Playable[][]
 
   /**
    * The dates of the chords the selected calls were fitted to. Their onsets are marked, and so
@@ -68,7 +65,9 @@ const noEvidence: ReadonlySet<number> = new Set()
  * When not editable, gestures that change the boxes are withheld, and a click on a box follows
  * it back to Base Text.
  */
-export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLine, tickToSeconds, stretchX, stretchY, mode, onSplit, onToggleSplitMode, onPlaySegment, onStopSegment, activeElements, onActivateElement, committedTempos, silentOnsets, msm, onPlayTempo, onStopTempo, committedTempoMidis, evidenceDates = noEvidence }: SkylineProps) {
+export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLine, tickToSeconds, stretchX, stretchY, mode, onSplit, onToggleSplitMode, activeElements, onActivateElement, committedTempos, silentOnsets, msm, tempoPassages, evidenceDates = noEvidence }: SkylineProps) {
+  const { hear, stop } = useAudition()
+  const { slice } = useNotes()
   const editable = useEditable()
   const { forElement } = useCallMenu()
   const { follow } = useFollowBack()
@@ -265,8 +264,8 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
               tickToSeconds={tickToSeconds}
               stretchX={stretchX || 0}
               stretchY={stretchY || 0}
-              onPlay={onPlaySegment}
-              onStop={onStopSegment}
+              onPlay={(from, to) => hear(slice(from, to))}
+              onStop={stop}
               evidence={!tempo.derived && evidenceDates.has(tempo.date.start) && evidenceDates.has(tempo.date.end)}
               onSelect={() => {
                 if (!editable || isDrawMode || tempo.derived) return
@@ -328,8 +327,8 @@ export function Skyline({ part, tempos, setTempos, onsets, drawnLines, onDrawLin
                 stretchY={stretchY}
                 active={id !== undefined && activeElements?.includes(id)}
                 onClick={onActivateElement && id !== undefined ? () => onActivateElement(id) : undefined}
-                onMouseEnter={onPlayTempo ? () => onPlayTempo(committedTempoMidis[i]) : undefined}
-                onMouseLeave={onStopTempo}
+                onMouseEnter={() => hear(tempoPassages[i] ?? [])}
+                onMouseLeave={stop}
               />
             </g>
           )

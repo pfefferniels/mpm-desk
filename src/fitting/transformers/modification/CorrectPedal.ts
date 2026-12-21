@@ -1,4 +1,3 @@
-import { v4 } from 'uuid';
 import { Alignment, redrawPress, type AlignedPedal } from '../../alignment';
 import { isPressTravel, returnToRest, type Travel } from '../../../performance/pedalTravel';
 import { idsOf, transformer } from '../Transformer';
@@ -33,7 +32,7 @@ export interface AddedPress extends AboutPress {
 export type CorrectPedalOptions = RedrawnPress | RemovedPress | AddedPress;
 
 /** An id for a press the roll lacks, of a shape `asMSM` never mints. */
-export const newPressId = (): string => `pedal-${v4()}`;
+export const newPressId = (): string => `pedal-${crypto.randomUUID()}`;
 
 const isRemoval = (options: CorrectPedalOptions): options is RemovedPress => 'remove' in options;
 const isAddition = (options: CorrectPedalOptions): options is AddedPress => 'onsetMs' in options;

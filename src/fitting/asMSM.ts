@@ -1,7 +1,6 @@
 import { Alignment, AlignedGrace, AlignedNote, AlignedPedal, ScoreNote } from "./alignment"
 import { parseTravel } from "../performance/pedalTravel"
 import { readTimeSignatures } from "../utils/score"
-import { v4 } from "uuid";
 import type { GraceGroup } from "espressivo";
 import { symbolOf } from "../mei/symbols";
 
@@ -115,7 +114,7 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
             // A note the MEI does not place falls back to its part, so `staff` agrees with `part`.
             staff: voice?.staff || String(part),
             layer: voice?.layer ?? '',
-            'xml:id': note.getAttribute('xml:id') || v4(),
+            'xml:id': note.getAttribute('xml:id') || crypto.randomUUID(),
             'date': Number(note.getAttribute('date')),
             'duration': Number(note.getAttribute('duration')),
             'pitchname': note.getAttribute('pitchname') || '',

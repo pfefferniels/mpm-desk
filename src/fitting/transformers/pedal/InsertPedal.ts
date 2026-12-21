@@ -42,7 +42,8 @@ export interface GuidedPedalOptions {
 export type InsertPedalOptions = FitPedalOptions | PedalRampOptions | GuidedPedalOptions;
 
 const isRamp = (options: InsertPedalOptions): options is PedalRampOptions => 'direction' in options;
-const isGuided = (options: InsertPedalOptions): options is GuidedPedalOptions => 'guides' in options;
+/** Whether a call's options state the guides its curve passes through. */
+export const isGuided = (options: InsertPedalOptions): options is GuidedPedalOptions => 'guides' in options;
 
 /** A press the residual could place on the score grid, line and all. */
 interface PlacedPress {

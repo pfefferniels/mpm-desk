@@ -1,9 +1,8 @@
 import { useState, type MouseEvent } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
-import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Check, Clear } from "@mui/icons-material"
 import type { Normalized } from "espressivo"
-import type { InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
+import { isGuided, type InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
 import { call } from "../../fitting/calls"
 import { guidedMovements } from "../../fitting/transformers/pedal/approximateMovement"
 import { rowId, type AlignedPedal } from "../../fitting/alignment"
@@ -15,8 +14,6 @@ import { useCallSelection } from "../../hooks/CallSelection"
 import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { PressBox } from "./PressBox"
-import { usePiano } from "../../performance/piano"
-import { asMIDI } from "../../utils/utils"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { filterMap } from "espressivo"
 import { PedalGutter, TickScale } from "./PedalAxes"
@@ -25,17 +22,20 @@ import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { svgPoint } from "../../utils/svgPoint"
-import {
-    guideAt,
-    guidesOfCall,
-    guidesOfMovements,
-    pressOfCall,
-    withGuideMoved,
-    type PedalGuides,
-} from "./guides"
+import { guideAt, guidesOfMovements, withGuideMoved, type PedalGuides } from "./guides"
+import { useAudition } from "../kit/audition"
+import { callsOf } from "../kit/calls"
+import { ToolChoice } from "../kit/ToolChoice"
 
 /** The guides' colour, as the dynamics desk draws its own. */
 const GUIDE = 'darkred'
+
+type Mode = 'trace' | 'guide'
+
+const MODES = [
+    { value: 'trace', label: 'Trace' },
+    { value: 'guide', label: 'Guide' },
+] as const satisfies readonly { value: Mode, label: string }[]
 
 /** A press being guided, and the guides drawn for it so far. */
 interface Draft {
@@ -54,16 +54,16 @@ interface Draft {
  * A press has one call: writing it again replaces the one it had.
  */
 export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
-    const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls, removeCall } = useCallSelection();
+    const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
 
     const stretchX = useSymbolicZoom()
-    const { play, stop } = usePiano()
+    const { hear } = useAudition()
 
     const scrollContainerRef = useScrollRegistration('pedal-desk', 'symbolic')
 
-    const [mode, setMode] = useState<'trace' | 'guide'>('trace')
+    const [mode, setMode] = useState<Mode>('trace')
     const [draft, setDraft] = useState<Draft>()
     /** The date of the guide being dragged. */
     const [dragging, setDragging] = useState<number>()
@@ -98,27 +98,29 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
     )
     const width = msm.end * stretchX
 
+    const pedalCalls = callsOf(calls, 'InsertPedal')
+    /** The calls that state guides, with their presses. */
+    const guided = pedalCalls.flatMap(({ id, options }) =>
+        isGuided(options) ? [{ call: id, pedal: options.pedal, guides: options.guides }] : [])
+
     const typeOf = new Map(msm.pedals.map(pedal => [pedal['xml:id'], pedal.type]))
     // Every call's guides, on its press's lane; the press being guided shows its draft.
-    const stated = calls.flatMap(call => {
-        const pedal = pressOfCall(call)
-        const guides = guidesOfCall(call)
-        const type = pedal === undefined ? undefined : typeOf.get(pedal)
-        if (!guides || type === undefined || pedal === draft?.pedal['xml:id']) return []
-        return [{ call: call.id, type, guides }]
+    const stated = guided.flatMap(({ call, pedal, guides }) => {
+        const type = typeOf.get(pedal)
+        return type === undefined || pedal === draft?.pedal['xml:id'] ? [] : [{ call, type, guides }]
     })
 
-    /** Writes a press's call, in place of the one it had. */
-    const write = (options: InsertPedalOptions & { pedal: string }) => {
-        for (const had of calls) if (pressOfCall(had) === options.pedal) removeCall(had.id)
-        addCall(call('InsertPedal', options))
-    }
+    /** Writes a press's call, in place of the ones it had. */
+    const write = (options: InsertPedalOptions & { pedal: string }) =>
+        addCall(
+            call('InsertPedal', options),
+            pedalCalls.filter(had => had.options.pedal === options.pedal).map(had => had.id),
+        )
 
     /** Guides a press, from the guides it has or the movements it was given. */
     const guide = (pedal: AlignedPedal) => {
         const id = pedal['xml:id']
-        const call = calls.find(candidate => pressOfCall(candidate) === id && guidesOfCall(candidate))
-        const guides = (call && guidesOfCall(call))
+        const guides = guided.find(had => had.pedal === id)?.guides
             ?? guidesOfMovements(allMovements.filter(movement => movement.id?.startsWith(`${id}_`)))
         setDraft({ pedal, guides: new Map(guides) })
     }
@@ -143,21 +145,14 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
         <div>
             {editable && <DeskToolbar>
                 <ToolGroup label='Mode'>
-                    <ToggleButtonGroup
+                    <ToolChoice
                         value={mode}
-                        exclusive
-                        // An exclusive group answers a click on the pressed button with `null`;
-                        // this desk has no "no mode", so that click leaves the mode where it was.
-                        onChange={(_, next: 'trace' | 'guide' | null) => {
-                            if (next === null) return
+                        choices={MODES}
+                        onChange={next => {
                             setMode(next)
                             setDraft(undefined)
                         }}
-                        size='small'
-                    >
-                        <ToggleButton value='trace'>Trace</ToggleButton>
-                        <ToggleButton value='guide'>Guide</ToggleButton>
-                    </ToggleButtonGroup>
+                    />
                 </ToolGroup>
 
                 <ToolGroup>
@@ -224,13 +219,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                                         stroke='black'
                                         strokeOpacity={0.2}
                                         strokeWidth={3}
-                                        onMouseOver={() => {
-                                            const midi = asMIDI(chord)
-                                            if (!midi) return
-
-                                            stop()
-                                            play(midi)
-                                        }}
+                                        onMouseOver={() => hear(chord)}
                                     />
                                 </g>
                             )

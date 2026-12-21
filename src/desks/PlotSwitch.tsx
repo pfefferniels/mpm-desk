@@ -1,5 +1,5 @@
-import { ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { ToolGroup } from '../components/toolbar/ToolGroup';
+import { ToolChoice } from './kit/ToolChoice';
 
 /**
  * Which of a recording's two plots is in front: the velocity plot, notes at their score dates,
@@ -7,19 +7,14 @@ import { ToolGroup } from '../components/toolbar/ToolGroup';
  */
 export type Plot = 'velocity' | 'timing';
 
+const PLOTS = [
+    { value: 'velocity', label: 'Velocity' },
+    { value: 'timing', label: 'Timing' },
+] as const satisfies readonly { value: Plot; label: string }[];
+
 /** The switch between the two plots; `onChange` only ever hears of the other plot. */
 export const PlotSwitch = ({ plot, onChange }: { plot: Plot; onChange: (next: Plot) => void }) => (
     <ToolGroup label="Plot">
-        <ToggleButtonGroup
-            value={plot}
-            exclusive
-            onChange={(_, next: Plot | null) => {
-                if (next !== null && next !== plot) onChange(next);
-            }}
-            size="small"
-        >
-            <ToggleButton value="velocity">Velocity</ToggleButton>
-            <ToggleButton value="timing">Timing</ToggleButton>
-        </ToggleButtonGroup>
+        <ToolChoice value={plot} choices={PLOTS} onChange={onChange} />
     </ToolGroup>
 );

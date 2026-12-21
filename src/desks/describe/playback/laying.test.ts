@@ -6,7 +6,8 @@ import {
     type DescriptionRun,
 } from '../../../fitting/description/index';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
-import { bar, loadPublished, remark, step } from '../../../../tests/fitting/description/published';
+import { bar, remark, step } from '../../../../tests/fitting/description/published';
+import { loadPublished } from '../../../../tests/support/published';
 import { aRun, performed, places } from './fixture';
 import { lay, renderingOf, type Rendering } from './laying';
 import { wroteOf } from './passage';

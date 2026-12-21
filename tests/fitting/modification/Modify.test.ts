@@ -1,38 +1,11 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createMpm, type Mpm } from '../../../src/fitting/instructions/index';
-import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
+import { Alignment } from '../../../src/fitting/alignment';
 import { Modify, type ModifyOptions } from '../../../src/fitting/transformers/modification/Modify';
 import { only } from '../../support/at';
+import { alignedNote as note, alignedPedal as pedal } from '../../support/alignment';
 
 /** `Modify` corrects the recording: what the roll scan read, not what the performance did. */
-
-const note = (
-    id: string,
-    over: Partial<AlignedNote> = {},
-): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 2000,
-    'midi.pitch': 60,
-    velocity: 64,
-    ...over,
-});
-
-const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
-    'xml:id': id,
-    type: 'sustain',
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 3000,
-    ...over,
-});
 
 const run = (options: ModifyOptions, msm: Alignment, mpm: Mpm = createMpm()): void => {
     Modify.run(options, msm, mpm);

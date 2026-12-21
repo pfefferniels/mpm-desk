@@ -7,7 +7,7 @@ import {
     useState,
     type CSSProperties,
 } from 'react';
-import { Box, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box } from '@mui/material';
 import { Download } from '@mui/icons-material';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { APP_BAR_HEIGHT } from '../../components/toolbar/EditorAppBar';
@@ -22,9 +22,15 @@ import { documentSlug, downloadAsFile } from '../../utils/utils';
 import { indexMarkup } from './markupIndex';
 import { SilentOrnaments } from '../SilentOrnaments';
 import type { ViewProps } from '../DeskProps';
+import { ToolChoice } from '../kit/ToolChoice';
 
 /** Which of the two documents is on screen. */
 type Pane = 'MPM' | 'MSM';
+
+const PANES = [
+    { value: 'MPM', label: 'MPM' },
+    { value: 'MSM', label: 'MSM' },
+] as const satisfies readonly { value: Pane; label: string }[];
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
@@ -196,20 +202,7 @@ export const MarkupDesk = ({ msm, mpm, performanceXml }: ViewProps) => {
         <div>
             <DeskToolbar>
                 <ToolGroup label='View'>
-                    <ToggleButtonGroup
-                        value={pane}
-                        exclusive
-                        // The pressed button answers a click with `null`, typed `any`; that click
-                        // keeps the pane.
-                        onChange={(_, next: Pane | null) => {
-                            if (next === null || next === pane) return;
-                            setPane(next);
-                        }}
-                        size='small'
-                    >
-                        <ToggleButton value='MPM'>MPM</ToggleButton>
-                        <ToggleButton value='MSM'>MSM</ToggleButton>
-                    </ToggleButtonGroup>
+                    <ToolChoice value={pane} choices={PANES} onChange={setPane} />
                     <ToolCheckbox
                         checked={wrap}
                         onChange={setWrap}

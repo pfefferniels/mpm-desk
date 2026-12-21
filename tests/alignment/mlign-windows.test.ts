@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'fs'
-import { join } from 'path'
 import { baselinePairs, coarseWindows, planWindows } from '../../src/alignment/mlign/windows'
 import type { WindowOptions } from '../../src/alignment/mlign/windows'
 import {
@@ -15,12 +13,9 @@ import {
   WIN_STRIDE,
 } from '../../src/alignment/mlign/types'
 import type { MlignRow, PerfRow, ScoreRow } from '../../src/alignment/mlign/types'
+import { findFixture, readManifest } from '../support/golden'
 
 /** Golden-fixture parity for the windowing port: window tuples and baseline pairs, exactly. */
-
-const LOCAL_GOLDEN = join(__dirname, 'golden')
-/** See `mlign-featurize.test.ts`: unset, the fixtures it names skip. */
-const MLIGN_GOLDEN = process.env.MLIGN_GOLDEN
 
 interface Manifest {
   meta: {
@@ -53,18 +48,6 @@ function optionsFrom(manifest: Manifest): WindowOptions {
   return { winScore: c.WIN_SCORE, maxSingleTokens: c.MAX_SINGLE_TOKENS, marginSec: c.MARGIN_SEC }
 }
 
-function findFixture(slug: string): string | null {
-  for (const root of [LOCAL_GOLDEN, MLIGN_GOLDEN].filter((root) => root !== undefined)) {
-    const dir = join(root, slug)
-    if (existsSync(join(dir, 'manifest.json'))) return dir
-  }
-  return null
-}
-
-function loadManifest(dir: string): Manifest {
-  return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8'))
-}
-
 /** The two tables in the units the baseline works in: quarters and seconds. */
 function columns(row: MlignRow) {
   return {
@@ -91,7 +74,7 @@ describe.each(SLUGS)('windowing against %s', (slug) => {
   const runIf = dir ? it : it.skip
 
   runIf('plans exactly the windows the Python planned', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const options = optionsFrom(manifest)
     const got = planWindows(manifest.row, options)
 
@@ -103,7 +86,7 @@ describe.each(SLUGS)('windowing against %s', (slug) => {
 
   runIf('reads its window size from the fixture, not from the defaults', () => {
     // A hardcoded 384 would turn win128's five windows into one
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const overrides = manifest.meta.overrides ?? {}
     const c = manifest.meta.constants
 
@@ -118,7 +101,7 @@ describe.each(SLUGS)('windowing against %s', (slug) => {
   })
 
   runIf('reproduces the baseline anchor pairs', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     if (!manifest.baseline_pairs) {
       // Only windowed fixtures record them: a piece that fits never reaches align_baseline
       expect(manifest.meta.windowed).toBe(false)

@@ -1,12 +1,7 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { PerformancesProvider } from '../../hooks/Performances';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
+import { beforeAll, describe, expect, it, type Mock } from 'vitest';
 import { writtenIdOf } from '../../alignment/transcription';
-import { initialHistory } from '../../model/workReducer';
+import type { WorkHistoryAction } from '../../model/workReducer';
+import { click, mountOnce, settle } from '../../test/desk';
 import { aligned, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
@@ -16,45 +11,13 @@ const late = span('x1', 2800, 77);
 const mei = aligned(scoreMei(), { extra: [late], unplayed: ['n6'] });
 
 let desk: HTMLElement;
-const dispatch = vi.fn();
-
-const settle = async (until: () => boolean) => {
-    for (let attempt = 0; attempt < 400 && !until(); attempt++) {
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 25));
-        });
-    }
-};
-
-const click = async (element: Element | null | undefined) => {
-    expect(element).toBeTruthy();
-    await act(async () => {
-        element!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-};
+let dispatch: Mock<(action: WorkHistoryAction) => void>;
 
 const TOOL = 'button[aria-label="Match a written note"]';
 const bar = () => document.querySelector('.MuiPopover-paper .alignment-bar');
 
 beforeAll(async () => {
-    desk = document.createElement('div');
-    const toolbar = document.createElement('div');
-    document.body.append(desk, toolbar);
-
-    await act(async () => {
-        createRoot(desk).render(
-            <WorkDocumentProvider history={initialHistory()} dispatch={dispatch}>
-                <ScoreDocumentProvider mei={mei} setMei={vi.fn()} recording="" pristine={null}>
-                    <PerformancesProvider value={{ performances: [], openPerformance: vi.fn() }}>
-                        <DeskToolbarProvider target={toolbar}>
-                            <AlignmentDesk />
-                        </DeskToolbarProvider>
-                    </PerformancesProvider>
-                </ScoreDocumentProvider>
-            </WorkDocumentProvider>,
-        );
-    });
-
+    ({ desk, dispatch } = await mountOnce(AlignmentDesk, mei));
     await settle(() => desk.querySelector('.alignment-added') !== null);
     await click(desk.querySelector('.alignment-added'));
     await settle(() => bar()?.querySelector('svg') !== null);

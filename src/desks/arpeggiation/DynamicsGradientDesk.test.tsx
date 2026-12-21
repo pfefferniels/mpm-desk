@@ -1,23 +1,16 @@
 import { readFileSync } from 'node:fs';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render } from '@testing-library/react';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { fireEvent } from '@testing-library/react';
 import { convertMeiToMsm } from 'espressivo';
 import { Alignment } from '../../fitting/alignment';
 import { asMSM } from '../../fitting/asMSM';
 import { rampVelocities } from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
 import { isCallOf, type OptionsOf } from '../../fitting/calls';
-import type { Call } from '../../model/Work';
 import { wasSounded } from '../noteTiming';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
 import { createMpm } from '../../fitting/instructions/index';
 import type { Scope } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
+import { renderDesk, type DeskOptions } from '../../test/desk';
 import { publishedPath } from '../../test/published';
 import { DynamicsGradientDesk } from './DynamicsGradientDesk';
 
@@ -34,80 +27,31 @@ beforeAll(() => {
     );
 });
 
-interface RenderOptions {
-    /** False to render the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
-    /** The score the desk plots, the shipped transcription on one reading unless given. */
-    score?: Alignment;
-}
-
-const renderDesk = (part: Scope, { editable = true, selected, score = msm }: RenderOptions = {}) => {
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
+/** The desk over `msm`, the shipped transcription on one reading unless given. */
+const mount = (part: Scope, { msm: score = msm, ...options }: DeskOptions = {}) => {
     const mpm = createMpm();
-    const addCall = vi.fn<(call: Call) => void>();
-    const { unmount } = render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{ stretchX:20, setStretchX: vi.fn() }}
-            >
-                <NotesProvider notes={score.allNotes}>
-                    <ScrollSyncProvider
-                        symbolicZoom={0.1}
-                        physicalZoom={20}
-                        tickToSeconds={(tick) => tick / 1440}
-                        secondsToTick={(seconds) => seconds * 1440}
-                    >
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={selected?.outcomes ?? []}
-                            activeCallIds={new Set(selected?.ids ?? [])}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <DynamicsGradientDesk
-                                    part={part}
-                                    msm={score}
-                                    mpm={mpm}
-                                    residual={deriveResidual(score, mpm)}
-                                    performanceXml=""
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addCall={addCall}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
+    const desk = renderDesk(DynamicsGradientDesk, {
+        msm: score,
+        mpm,
+        residual: deriveResidual(score, mpm),
+        part,
+        ...options,
+    });
     return {
+        ...desk,
         /** One group per chord whose ramp is still to be drawn: all of them, with an empty MPM. */
         chords: () => document.querySelectorAll('svg g[data-date]'),
         /** The hull, one quadrilateral joining each chord to the next. */
         hull: () => document.querySelectorAll('svg polygon'),
-        /** The calls the plot's handles wrote. */
-        addCall,
-        dispose: () => {
-            unmount();
-            bar.remove();
-        },
     };
 };
 
 describe('what the dynamics gradient desk plots', () => {
     it('draws the chords of the scope on the picker, and no others', () => {
         const inScope = (part: Scope) => {
-            const desk = renderDesk(part);
+            const desk = mount(part);
             const counts = { chords: desk.chords().length, hull: desk.hull().length };
-            desk.dispose();
+            desk.unmount();
             return counts;
         };
 
@@ -130,7 +74,7 @@ describe('what the dynamics gradient desk plots', () => {
             msm.allNotes.map((note) => (note === softened ? { ...note, velocity: 8 } : note)),
             msm.timeSignatures,
         );
-        const desk = renderDesk('global', { score });
+        mount('global', { msm: score });
 
         // The scale's column is laid over the scroller the plot is in, just before it.
         const plot = document.querySelector('svg polygon')!.closest('svg')!;
@@ -153,7 +97,6 @@ describe('what the dynamics gradient desk plots', () => {
 
         const labels = [...scale.querySelectorAll('text')].map((label) => Number(label.textContent));
         expect(Math.min(...labels)).toBeLessThanOrEqual(8);
-        desk.dispose();
     });
 });
 
@@ -187,7 +130,7 @@ describe('what a click on a chord commits', () => {
         fireEvent.click(group.querySelector(handle)!, { clientY });
     };
 
-    const committed = (desk: ReturnType<typeof renderDesk>, date: number) => {
+    const committed = (desk: ReturnType<typeof mount>, date: number) => {
         expect(desk.addCall).toHaveBeenCalledTimes(1);
         const [sent] = desk.addCall.mock.calls[0]!;
         if (!isCallOf('InsertDynamicsGradient')(sent)) throw new Error('the click wrote no gradient');
@@ -208,39 +151,36 @@ describe('what a click on a chord commits', () => {
         ['a chord rolled loud to soft has it at the start, and is not mirrored', false, { from: 0, to: 1 }],
     ])('%s', (_, upwards, expected) => {
         const { date, first, last } = chordRunning(upwards);
-        const desk = renderDesk('global');
+        const desk = mount('global');
         click(date, 'line', 0);
 
         const gradient = committed(desk, date);
         expect(gradient).toEqual(expected);
         expect(standardOf(gradient, first, last)).toBeCloseTo(Math.max(first, last));
-        desk.dispose();
     });
 
     it('the circle commits the same choice as the line', () => {
         const { date } = chordRunning(true);
-        const desk = renderDesk('global');
+        const desk = mount('global');
         click(date, 'circle', 0);
 
         expect(committed(desk, date)).toEqual({ from: -1, to: 0 });
-        desk.dispose();
     });
 
     it('the standard follows the pointer down the band', () => {
         const { date, first, last } = chordRunning(true);
-        const desk = renderDesk('global');
+        const desk = mount('global');
         click(date, 'line', 0.5);
 
         const gradient = committed(desk, date);
         expect(gradient).toEqual({ from: -0.5, to: 0.5 });
         expect(standardOf(gradient, first, last)).toBeCloseTo((first + last) / 2);
-        desk.dispose();
     });
 });
 
 describe('in the viewer', () => {
     it('has no bar, and a chord offers no handle to commit a ramp with', () => {
-        const desk = renderDesk('global', { editable: false });
+        const desk = mount('global', { editable: false });
 
         expect(document.querySelector('button')).toBeNull();
 
@@ -252,30 +192,26 @@ describe('in the viewer', () => {
 
         fireEvent.click(group.querySelector('line')!, { clientY: 50 });
         expect(desk.addCall).not.toHaveBeenCalled();
-        desk.dispose();
     });
 });
 
 describe('what a selected call was fitted to', () => {
     it('marks the notes of the chord the ramp was fitted to, and no other chord', () => {
         const [date, notes] = [...msm.in('global').chords()].find(([, chord]) => chord.length > 2)!;
-        const desk = renderDesk('global', {
-            selected: {
-                ids: ['gradient'],
-                outcomes: [
-                    {
-                        id: 'gradient',
-                        elements: [`ornament_${String(date)}`],
-                        range: { from: date, to: null },
-                        evidence: notes.map((note) => note['xml:id']),
-                    },
-                ],
-            },
+        mount('global', {
+            active: ['gradient'],
+            outcomes: [
+                {
+                    id: 'gradient',
+                    elements: [`ornament_${String(date)}`],
+                    range: { from: date, to: null },
+                    evidence: notes.map((note) => note['xml:id']),
+                },
+            ],
         });
 
         const marked = [...document.querySelectorAll('[data-evidence]')];
         expect(marked.map((group) => group.getAttribute('data-evidence'))).toEqual([String(date)]);
         expect(marked[0]!.querySelectorAll('circle')).toHaveLength(notes.length);
-        desk.dispose();
     });
 });

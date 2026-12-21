@@ -56,6 +56,9 @@ export interface DeskProps extends ViewProps {
     /** The part the picker names, which the desk's calls apply to. */
     part: Scope;
 
-    /** Adds `call` to the document; the editor selects it. */
-    addCall: (call: Call) => void;
+    /**
+     * Adds `call` to the document, in place of the calls `replacing` names, as one edit; the
+     * editor selects it.
+     */
+    addCall: (call: Call, replacing?: readonly string[]) => void;
 }

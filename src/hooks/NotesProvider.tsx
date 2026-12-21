@@ -1,5 +1,6 @@
 import type { AlignedNote } from '../fitting/alignment';
 import React, { createContext, useContext, ReactNode, useMemo, useCallback } from 'react';
+import { lowerBoundBy } from 'espressivo';
 
 interface NotesContextValue {
     notes: AlignedNote[];
@@ -13,17 +14,6 @@ interface NotesProviderProps {
     children: ReactNode;
 }
 
-/** The first index whose note's date is at least `target`; O(log n). */
-function lowerBound(sortedNotes: AlignedNote[], target: number): number {
-    let lo = 0, hi = sortedNotes.length;
-    while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (sortedNotes[mid].date < target) lo = mid + 1;
-        else hi = mid;
-    }
-    return lo;
-}
-
 export const NotesProvider: React.FC<NotesProviderProps> = ({ notes, children }) => {
     const sortedNotes = useMemo(() => {
         return notes.slice().sort((a, b) => a.date - b.date);
@@ -32,10 +22,9 @@ export const NotesProvider: React.FC<NotesProviderProps> = ({ notes, children })
     const slice = useCallback((start: number, end?: number) => {
         if (end && start > end) return [];
 
-        const firstIndex = lowerBound(sortedNotes, start);
-        const lastIndex = end !== undefined
-            ? lowerBound(sortedNotes, end)
-            : sortedNotes.length;
+        const dateOf = (note: AlignedNote) => note.date;
+        const firstIndex = lowerBoundBy(sortedNotes, dateOf, start);
+        const lastIndex = end !== undefined ? lowerBoundBy(sortedNotes, dateOf, end) : sortedNotes.length;
 
         return sortedNotes.slice(firstIndex, lastIndex);
     }, [sortedNotes]);

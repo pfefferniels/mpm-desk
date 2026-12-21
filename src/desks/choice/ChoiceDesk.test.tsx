@@ -1,41 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { TransportProvider } from '../../hooks/Transport';
-import { TestTransport } from '../../test/transport';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import type { CallOutcome } from '../../fitting/fit';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { createMpm } from '../../fitting/instructions/index';
 import { MakeChoice, type MakeChoiceOptions } from '../../fitting/transformers/choice/MakeChoice';
 import type { Call } from '../../model/Work';
+import { alignedNote, renderDesk, type DeskOptions } from '../../test/desk';
 import { ChoiceDesk } from './ChoiceDesk';
-import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
 import { AGREED, AGREED_EDGE, struck } from './plot';
 
 /** The fills of a note's bars on the timing roll: one per reading, or one for all of them. */
 const fills = (container: HTMLElement, id: string) =>
     [...container.querySelectorAll(`svg[data-plot="roll"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
-
-const note = (id: string, date: number, source: string, velocity: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity,
-    source,
-});
 
 const onsets = [
     ['a', 0],
@@ -50,15 +25,11 @@ const VELOCITIES: Record<string, number> = { rec1: 64, rec2: 80, rec3: 72 };
 /** Four notes, each read by every reading (by default two). */
 const alignment = (readings: readonly string[]) =>
     new Alignment(
-        onsets.flatMap(([id, date]) => readings.map((source) => note(id, date, source, VELOCITIES[source] ?? 64))),
+        onsets.flatMap(([id, date]) => readings.map((source) => alignedNote(id, date, { source, velocity: VELOCITIES[source] ?? 64 }))),
     );
 
 /** How to mount the desk; `msm` is the alignment with the choices run as the chain runs them. */
-interface MountOptions {
-    /** False to mount the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
+interface MountOptions extends DeskOptions {
     /** The `MakeChoice` calls of the chain, in order; the first is `choice`, the next `choice2`. */
     choices?: MakeChoiceOptions[];
     /** Take the leader before the first note off the fitted recording, as `InsertTempo` does. */
@@ -67,8 +38,6 @@ interface MountOptions {
     leader?: number;
     /** The symbol of the roll each reading performs, by `note/reading`. */
     symbols?: Record<string, string>;
-    /** Notes the reader followed here from another desk. */
-    followed?: Followed;
     /** The presses each reading recorded. */
     pedals?: AlignedPedal[];
     /** Rows struck later or held longer than the rest, in milliseconds, by `note/reading`. */
@@ -81,7 +50,7 @@ interface MountOptions {
     readings?: readonly string[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, velocities = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
+const mount = ({ choices = [], shift = false, leader = 0, symbols = {}, pedals = [], moved = {}, velocities = {}, pitches = {}, readings = ['rec1', 'rec2'], ...given }: MountOptions = {}) => {
     const pristine = alignment(readings);
     pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
@@ -111,51 +80,16 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     for (const options of choices) MakeChoice.run(options, msm, createMpm());
     if (shift) msm.shiftToFirstOnset();
 
-    const addCall = vi.fn<(call: Call) => void>();
-    const setActiveCallIds = vi.fn();
-    const onRemoveCalls = vi.fn();
-
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-    const transport = document.createElement('div');
-    document.body.appendChild(transport);
-
-    const { container } = render(
-        <EditingContext value={editable}>
-          <FollowBackProvider followed={followed ?? null}>
-            <ScoreDocumentProvider mei={undefined} setMei={vi.fn()} recording="" pristine={pristine}>
-                <ScrollSyncProvider symbolicZoom={20} physicalZoom={20}>
-                    <CallSelectionProvider
-                        calls={calls}
-                        outcomes={selected?.outcomes ?? []}
-                        activeCallIds={new Set(selected?.ids ?? [])}
-                        setActiveCallIds={setActiveCallIds}
-                        onRemoveCalls={onRemoveCalls}
-                        focusCall={vi.fn()}
-                    >
-                        <TransportProvider>
-                        <TestTransport target={transport} deskName="base text" />
-                        <DeskToolbarProvider target={bar}>
-                            <ChoiceDesk
-                                part="global"
-                                msm={msm}
-                                // With no correction in the chain, the recording the choices made.
-                                chosen={msm}
-                                mpm={createMpm()}
-                                residual={null}
-                                performanceXml=""
-                                secondary={{}}
-                                setSecondary={vi.fn()}
-                                addCall={addCall}
-                            />
-                        </DeskToolbarProvider>
-                        </TransportProvider>
-                    </CallSelectionProvider>
-                </ScrollSyncProvider>
-            </ScoreDocumentProvider>
-          </FollowBackProvider>
-        </EditingContext>,
-    );
+    const desk = renderDesk(ChoiceDesk, {
+        msm,
+        // With no correction in the chain, the recording the choices made.
+        chosen: msm,
+        calls,
+        pristine,
+        transport: 'base text',
+        ...given,
+    });
+    const { container, bar, addCall } = desk;
 
     /** Clicks the first bar carrying the note's id. */
     const click = (id: string, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) => {
@@ -238,17 +172,12 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 
     return {
-        container,
-        bar,
-        transport,
+        ...desk,
         click,
         press,
         scope,
         scoped,
         makeChoice,
-        addCall,
-        setActiveCallIds,
-        onRemoveCalls,
         marked,
         bars,
         taken,
@@ -428,10 +357,8 @@ describe('in the viewer', () => {
 describe('what a selected choice was made for', () => {
     it('marks the notes the choice names, and no others', () => {
         const { marked } = mount({
-            selected: {
-                ids: ['choice'],
-                outcomes: [{ id: 'choice', elements: [], range: { from: 720, to: 1440 }, evidence: ['b', 'c'] }],
-            },
+            active: ['choice'],
+            outcomes: [{ id: 'choice', elements: [], range: { from: 720, to: 1440 }, evidence: ['b', 'c'] }],
         });
 
         expect(marked()).toEqual(['b', 'c']);
@@ -526,7 +453,7 @@ describe('every reading, and what the chain took of each', () => {
         const selected = mount({
             editable: false,
             choices: [{ prefer: 'rec1' }],
-            selected: { ids: ['choice'], outcomes: [] },
+            active: ['choice'],
         });
         expect(selected.choiceMark('choice', 'rec1')).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(selected.choiceMark('choice', 'rec1'));
@@ -536,7 +463,7 @@ describe('every reading, and what the chain took of each', () => {
     it('adds a choice to the selection on a ⌘-click, and takes a selected one back from its mark', () => {
         const { choiceMark, setActiveCallIds, onRemoveCalls, container } = mount({
             choices: [{ prefer: 'rec1' }, { scope: 'global', noteIDs: ['a'], prefer: 'rec2' }],
-            selected: { ids: ['choice'], outcomes: [] },
+            active: ['choice'],
         });
 
         fireEvent.click(choiceMark('choice2', 'rec2'), { metaKey: true });

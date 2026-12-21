@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { scoreNote } from '../../support/alignment';
 import { bars } from '../../../src/fitting/timeSignature';
 import {
   createMpm,
@@ -15,17 +15,7 @@ import {
 
 /** The whole `<timeSignatureMap>` an alignment knows, not only its first entry. */
 
-const note = (id: string, date: number): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-  }) as AlignedNote;
+const note = (id: string, date: number) => scoreNote(id, { date }) as AlignedNote;
 
 /** The anacrusis of the shipped transcription: one quarter of upbeat, then common time. */
 const ANACRUSIS = [
@@ -45,7 +35,7 @@ describe('reading the map off the score', () => {
   let alignment: Alignment;
 
   beforeAll(() => {
-    const mei = readFileSync(publishedPath('mei'), 'utf-8');
+    const mei = readPublished('mei');
     alignment = asMSM(mei, convertMeiToMsm(mei)[0]!.msm);
   });
 

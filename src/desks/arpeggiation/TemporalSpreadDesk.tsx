@@ -16,16 +16,18 @@ import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
 import { ToolField } from "../../components/toolbar/ToolField";
 import { usePhysicalZoom } from "../../hooks/ZoomProvider";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
-import { Add, DeleteOutline } from "@mui/icons-material";
+import { Add } from "@mui/icons-material";
 import { TempoVariance } from "./TempoVariance";
 import { TemporalSpreadInstruction } from "./TemporalSpreadInstruction";
 import { useTimeMapping } from "../../hooks/useTimeMapping";
 import { useCallSelection } from "../../hooks/CallSelection";
 import { useCallMenu } from "../../components/CallMenu";
-import { call, isCallOf } from "../../fitting/calls";
+import { call } from "../../fitting/calls";
 import { useNumberField } from "../../hooks/useNumberField";
 import { SilentOrnaments } from "../SilentOrnaments";
 import { useEditable } from "../../hooks/Editing";
+import { useOwnCall } from "../kit/calls";
+import { SingleCall } from "../kit/SingleCall";
 
 /**
  * How each chord was rolled and each grace figure played, in the recording's own milliseconds,
@@ -68,18 +70,17 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
 
     const stretchX = usePhysicalZoom()
     const { tickToSeconds } = useTimeMapping(msm)
-    const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { activeElements, activeEvidence, setActiveElement } = useCallSelection()
     const { forElement } = useCallMenu()
 
     // [knowledge] Look up by scope: `InsertTemporalSpread` writes one default per part. A spread
     // over grace figures names no date either, and is no default of the rolls.
-    const spreadCalls = calls.filter(isCallOf('InsertTemporalSpread'))
-    const defaultCall = spreadCalls
-        .find(t => t.options.scope === part && !spreadsGraces(t.options) && !('date' in t.options))
+    const defaultCall = useOwnCall('InsertTemporalSpread', options =>
+        options.scope === part && !spreadsGraces(options) && !('date' in options))
 
     // The call that writes every grace figure of the scope at once, which names no group.
-    const defaultFiguresCall = spreadCalls
-        .find(t => t.options.scope === part && 'graces' in t.options)
+    const defaultFiguresCall = useOwnCall('InsertTemporalSpread', options =>
+        options.scope === part && 'graces' in options)
 
     const averageBPM = useMemo(() => {
         const notes = msm.allNotes
@@ -216,44 +217,23 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
                             </ToolbarButton>
                         </ToolGroup>
                         <ToolGroup label='Default'>
-                            <ToolbarButton
+                            <SingleCall
+                                held={defaultCall}
+                                insert={{ label: 'Insert Default', held: 'Already inserted' }}
+                                remove={{ label: 'Remove Default', absent: 'No default here' }}
+                                onInsert={() => setInsert('default')}
                                 icon={<Add />}
-                                label='Insert Default'
-                                tooltip={defaultCall ? 'Already inserted' : ''}
-                                disabled={defaultCall !== undefined}
-                                onClick={() => setInsert('default')}
-                            >
-                                Insert Default
-                            </ToolbarButton>
-                            <ToolbarButton
-                                icon={<DeleteOutline />}
-                                label='Remove Default'
-                                tooltip={defaultCall ? '' : 'No default here'}
-                                disabled={!defaultCall}
-                                onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
-                            >
-                                Remove Default
-                            </ToolbarButton>
+                            />
                         </ToolGroup>
                         <ToolGroup label='Grace Notes'>
-                            <ToolbarButton
+                            <SingleCall
+                                held={defaultFiguresCall}
+                                insert={{ label: 'Insert All', held: 'Already inserted' }}
+                                remove={{ label: 'Remove All', absent: 'Not inserted' }}
+                                onInsert={() => addCall(call('InsertTemporalSpread', { scope: part, graces: 'all' }))}
+                                unavailable={hasFigures ? undefined : 'No grace figures here'}
                                 icon={<Add />}
-                                label='Insert All'
-                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
-                                disabled={defaultFiguresCall !== undefined || !hasFigures}
-                                onClick={() => addCall(call('InsertTemporalSpread', { scope: part, graces: 'all' }))}
-                            >
-                                Insert All
-                            </ToolbarButton>
-                            <ToolbarButton
-                                icon={<DeleteOutline />}
-                                label='Remove All'
-                                tooltip={defaultFiguresCall ? '' : 'Not inserted'}
-                                disabled={!defaultFiguresCall}
-                                onClick={() => { if (defaultFiguresCall) removeCall(defaultFiguresCall.id) }}
-                            >
-                                Remove All
-                            </ToolbarButton>
+                            />
                         </ToolGroup>
                     </>
                 )}

@@ -1,36 +1,15 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment } from '../../src/fitting/alignment';
 import { runFit } from '../../src/fitting/fit';
 import type { WorkFile } from '../../src/model/Work';
+import { rolledChord } from '../support/alignment';
 
 /**
  * What `runFit` keeps of the recording for the corrections desk: the recording as the corrections
  * left it, before the fitters that read it write back into it.
  */
 
-/** Two notes of one chord, struck a second apart and at different velocities. */
-const rolledChord = () =>
-  new Alignment(
-    [
-      { pitch: 60, velocity: 40 },
-      { pitch: 67, velocity: 60 },
-    ].map(({ pitch, velocity }, i) => ({
-      'xml:id': `n_${pitch}`,
-      date: 0,
-      part: 1,
-      staff: '1',
-      layer: '1',
-      pitchname: 'g',
-      octave: 4,
-      duration: 720,
-      accidentals: 0,
-      'midi.pitch': pitch,
-      'milliseconds.date': 500 + i * 1000,
-      'milliseconds.date.end': 1500 + i * 1000,
-      velocity,
-    })),
-    [{ date: 0, numerator: 1, denominator: 4 }],
-  );
+/** The rolled chord, its two notes at different velocities. */
+const VELOCITIES = [40, 60] as const;
 
 /** A correction by hand, then the ramp and the spread that read the chord after it. */
 const work: WorkFile = {
@@ -71,7 +50,7 @@ const byId = (notes: readonly { 'xml:id': string }[]) => new Map(notes.map((note
 
 describe('the recording as the corrections left it', () => {
   test('keeps the velocities of a chord apart, with the correction made', () => {
-    const { ground, corrected } = runFit(work, rolledChord());
+    const { ground, corrected } = runFit(work, rolledChord(VELOCITIES));
 
     const before = byId(corrected.notes);
     expect(before.get('n_60')).toMatchObject({ velocity: 44 });
@@ -83,14 +62,14 @@ describe('the recording as the corrections left it', () => {
   });
 
   test('keeps the onsets of a rolled chord apart', () => {
-    const { corrected } = runFit(work, rolledChord());
+    const { corrected } = runFit(work, rolledChord(VELOCITIES));
 
     const onsets = corrected.notes.map((note) => note['milliseconds.date']).sort((a, b) => a - b);
     expect(onsets[1] - onsets[0]).toBe(1000);
   });
 
   test('is a copy, which the chain does not go on writing into', () => {
-    const { ground, corrected } = runFit(work, rolledChord());
+    const { ground, corrected } = runFit(work, rolledChord(VELOCITIES));
 
     for (const note of corrected.notes) expect(ground.notes).not.toContain(note);
   });
@@ -98,7 +77,7 @@ describe('the recording as the corrections left it', () => {
 
 describe('the recording as the choice left it', () => {
   test('is the roll as read, before the correction made to it', () => {
-    const { chosen, corrected } = runFit(work, rolledChord());
+    const { chosen, corrected } = runFit(work, rolledChord(VELOCITIES));
 
     expect(byId(chosen.notes).get('n_60')).toMatchObject({ velocity: 40 });
     expect(byId(corrected.notes).get('n_60')).toMatchObject({ velocity: 44 });
@@ -113,7 +92,7 @@ describe('the recording as the choice left it', () => {
         { id: 'tempo', name: 'InsertTempo', options: { scope: 'global', from: 0, to: 720, bpm: 60, beatLength: 0.25 } },
       ],
     };
-    const { chosen, corrected } = runFit(tempo, rolledChord());
+    const { chosen, corrected } = runFit(tempo, rolledChord(VELOCITIES));
 
     const onsets = (notes: typeof chosen.notes) => notes.map((note) => note['milliseconds.date']).sort((a, b) => a - b);
     expect(onsets(chosen.notes)).toEqual([0, 1000]);
@@ -124,7 +103,7 @@ describe('the recording as the choice left it', () => {
 
 describe('the zero the chain moves the recording to', () => {
   test('is recorded, so a copy taken before can be moved by as much', () => {
-    const alignment = rolledChord();
+    const alignment = rolledChord(VELOCITIES);
     alignment.shiftToFirstOnset();
 
     expect(alignment.shifted).toBe(500);
@@ -132,7 +111,7 @@ describe('the zero the chain moves the recording to', () => {
   });
 
   test('adds up over several moves', () => {
-    const alignment = rolledChord();
+    const alignment = rolledChord(VELOCITIES);
     alignment.shiftBy(200);
     alignment.shiftToFirstOnset();
 

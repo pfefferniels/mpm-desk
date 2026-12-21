@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import type { MidiFile } from 'midifile-ts'
 import { applyAlignment } from '../../src/alignment/applyAlignment'
 import { divergencesOf, type Divergence } from '../../src/alignment/divergences'
@@ -12,12 +11,12 @@ import { strictRecordings } from '../../src/alignment/transcription/strictRecord
 import { buildMidiFile } from '../../src/performance/buildMidiFile'
 import { asSpans, type NoteSpan } from '../../src/performance/midiSpans'
 import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 import { canonical } from './transcription/fixture'
 
 /** Reopening the archive yields the same divergences from the MEI alone: no model, no MIDI. */
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 let scoreNotes: ScoreNote[]
 let midi: MidiFile

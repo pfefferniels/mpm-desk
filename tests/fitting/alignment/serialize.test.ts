@@ -1,18 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { renderExpressiveMidi } from 'espressivo';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { G4, scoreNote } from '../../support/alignment';
 
-const note = (id: string, part: number, date: number): AlignedNote =>
-  ({
-    'xml:id': id,
-    part,
-    date,
-    duration: 720,
-    pitchname: 'g',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 67,
-  }) as AlignedNote;
+const note = (id: string, part: number, date: number) =>
+  scoreNote(id, { ...G4, part, date }) as AlignedNote;
 
 /** Each `<part>`'s `@number`, in document order. */
 const partNumbers = (xml: string) =>
@@ -78,7 +70,7 @@ describe('Alignment.serialize performance data', () => {
   // A principal a grace note is tied into has no row, but its figure is rendered in its place
   test('the score holds the tied principals, with nothing of the recording on them', () => {
     const msm = new Alignment([performed()]);
-    msm.tiedPrincipals = [{ ...note('n2', 2, 720), staff: '2', layer: '1' }];
+    msm.tiedPrincipals = [note('n2', 2, 720)];
 
     expect(noteIds(msm.serializeScore()!)).toEqual(['n1', 'n2']);
     expect(partNumbers(msm.serializeScore()!)).toEqual(['1', '2']);

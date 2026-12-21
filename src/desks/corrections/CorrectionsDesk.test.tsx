@@ -1,19 +1,15 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { useReducer, useState } from 'react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
 import type { Call } from '../../model/Work';
-import { EMPTY_WORK, initialHistory, workHistoryReducer } from '../../model/workReducer';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { TransportProvider } from '../../hooks/Transport';
-import { TestTransport } from '../../test/transport';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
+import {
+    alignedNote,
+    dotAt,
+    identityScreenMatrix,
+    renderDesk,
+    velocityScale,
+    type DeskOptions,
+} from '../../test/desk';
 import { createMpm } from '../../fitting/instructions/index';
 import { deriveResidual } from '../../fitting/residual';
 import { isExpansion } from '../../fitting/transformers/modification/Modify';
@@ -22,36 +18,8 @@ import type { Travel } from '../../performance/pedalTravel';
 import { CorrectionsDesk } from './CorrectionsDesk';
 import { defaultPress } from './lineDraft';
 
-// An identity screen matrix, which jsdom lacks: without one `svgPoint` is null and no drag moves.
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
-
-const note = (id: string, date: number, over: Partial<AlignedNote> = {}): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-    ...over,
-});
+// Without one `svgPoint` is null and no drag moves.
+beforeAll(identityScreenMatrix);
 
 /** A switch, as a roll read by midi2exp records one. */
 const pedal = (id: string): AlignedPedal => ({
@@ -78,18 +46,14 @@ const pressWithLine = (id: string): AlignedPedal => ({
     travel: line,
 });
 
-const alignment = (notes: readonly AlignedNote[] = [note('a', 0), note('b', 720, { velocity: 80 })]) => {
+const alignment = (notes: readonly AlignedNote[] = [alignedNote('a', 0), alignedNote('b', 720, { velocity: 80 })]) => {
     const msm = new Alignment(notes.map((n) => ({ ...n })));
     msm.pedals = [pedal('p1'), pressWithLine('p2')];
     return msm;
 };
 
 /** How to mount the desk; a sent call lands in the chain at once, and `msm` never changes. */
-interface MountOptions {
-    /** False to mount the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
+interface MountOptions extends DeskOptions {
     /** The recording, where the two notes of the default one will not do. */
     notes?: readonly AlignedNote[];
 }
@@ -97,104 +61,30 @@ interface MountOptions {
 /** Where the app bar's transport is, for the mount last made. */
 let transport: HTMLElement;
 
-const mount = (initialCalls: readonly Call[] = [], { editable = true, selected, notes }: MountOptions = {}) => {
+const mount = (calls: readonly Call[] = [], { notes, ...options }: MountOptions = {}) => {
     const msm = alignment(notes);
     const mpm = createMpm();
-    const addCall = vi.fn<(call: Call) => void>();
-
-    // The app bar's second row: under a null target a desk renders no toolbar.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-    transport = document.createElement('div');
-    document.body.appendChild(transport);
-
-    // What the document holds and what is selected, as the harness last rendered them.
-    const state: { calls: readonly Call[]; active: ReadonlySet<string> } = { calls: initialCalls, active: new Set() };
-
-    const Harness = () => {
-        // The editor's own reducer, so that a call removed or edited here is handled as in `App`.
-        const [history, dispatch] = useReducer(
-            workHistoryReducer,
-            initialHistory({ ...EMPTY_WORK, provenance: [...initialCalls] }),
-        );
-        const calls = history.present.provenance;
-        const [active, setActive] = useState<Set<string>>(() => new Set(selected?.ids ?? []));
-        state.calls = calls;
-        state.active = active;
-
-        return (
-            <EditingContext value={editable}>
-                <WorkDocumentProvider history={history} dispatch={dispatch}>
-                <NotesProvider notes={msm.allNotes}>
-                    <ScoreDocumentProvider mei={undefined} setMei={vi.fn()} recording="" pristine={alignment(notes)}>
-                        <ScrollSyncProvider
-                            symbolicZoom={20}
-                            physicalZoom={20}
-                            tickToSeconds={(tick) => tick / 720}
-                            secondsToTick={(seconds) => seconds * 720}
-                        >
-                            <CallSelectionProvider
-                                calls={calls}
-                                outcomes={selected?.outcomes ?? []}
-                                activeCallIds={active}
-                                setActiveCallIds={setActive}
-                                onRemoveCalls={(ids) => dispatch({ type: 'remove-calls', ids })}
-                                focusCall={vi.fn()}
-                            >
-                                <TransportProvider>
-                                <TestTransport target={transport} deskName="corrections" />
-                                <DeskToolbarProvider target={bar}>
-                                    <CorrectionsDesk
-                                        part="global"
-                                        msm={msm}
-                                        mpm={mpm}
-                                        residual={deriveResidual(msm, mpm)}
-                                        performanceXml=""
-                                        secondary={{}}
-                                        setSecondary={vi.fn()}
-                                        addCall={(call) => {
-                                            addCall(call);
-                                            dispatch({ type: 'add-call', call });
-                                        }}
-                                    />
-                                </DeskToolbarProvider>
-                                </TransportProvider>
-                            </CallSelectionProvider>
-                        </ScrollSyncProvider>
-                    </ScoreDocumentProvider>
-                </NotesProvider>
-                </WorkDocumentProvider>
-            </EditingContext>
-        );
-    };
-
-    render(<Harness />);
-
-    return { msm, addCall, state };
+    const desk = renderDesk(CorrectionsDesk, {
+        msm,
+        mpm,
+        residual: deriveResidual(msm, mpm),
+        pristine: alignment(notes),
+        calls,
+        live: true,
+        transport: 'corrections',
+        ...options,
+    });
+    transport = desk.transport;
+    return desk;
 };
 
 /** The hollow ghost rings on the plot, leaving out the transport's loading ring. */
 const plotGhosts = () =>
     [...document.querySelectorAll('circle[fill="none"]')].filter((circle) => !transport.contains(circle));
 
-/** The dot the velocity plot draws for a note, found by the date it is stamped with. */
-const dotAt = (date: number) => {
-    const dot = document.querySelector(`circle[data-date="${String(date)}"]`);
-    if (!dot) throw new Error(`no dot at date ${String(date)}`);
-    return dot;
-};
-
-/** The velocities the velocity plot's scale labels, and where it puts each one. */
-const ticks = () =>
-    new Map(
-        [...document.querySelectorAll('svg text')]
-            .filter((label) => /^\d+$/.test(label.textContent))
-            .map((label) => [Number(label.textContent), Number(label.getAttribute('y'))]),
-    );
-
 /** How far up the velocity plot `steps` velocity steps reach, read off its scale. */
 const stepsUp = (steps: number) => {
-    const at = ticks();
+    const at = velocityScale();
     return (steps * (at.get(60)! - at.get(70)!)) / 10;
 };
 
@@ -267,9 +157,9 @@ describe('the velocity plot', () => {
     it('draws a chord struck at two velocities as two dots, and a dot moves every note under it', () => {
         const { addCall } = mount([], {
             notes: [
-                note('a', 0, { velocity: 50 }),
-                note('b', 0, { velocity: 50, 'midi.pitch': 64 }),
-                note('c', 0, { velocity: 70, 'midi.pitch': 67 }),
+                alignedNote('a', 0, { velocity: 50 }),
+                alignedNote('b', 0, { velocity: 50, 'midi.pitch': 64 }),
+                alignedNote('c', 0, { velocity: 70, 'midi.pitch': 67 }),
             ],
         });
 
@@ -334,7 +224,7 @@ describe('the velocity plot', () => {
         }
 
         // The scale labels what is drawn.
-        const labelled = [...ticks().keys()];
+        const labelled = [...velocityScale().keys()];
         expect(Math.min(...labelled)).toBeLessThanOrEqual(8);
         expect(Math.max(...labelled)).toBeGreaterThanOrEqual(80);
     });
@@ -342,7 +232,7 @@ describe('the velocity plot', () => {
     it('stops a dragged dot at the end of the scale', () => {
         mount();
 
-        const top = Math.max(...ticks().keys());
+        const top = Math.max(...velocityScale().keys());
         drag(dotAt(0), { clientX: 0, clientY: 100 }, { clientX: 0, clientY: -10_000 });
 
         // The dot at 64 goes as far as the plot reaches, and no further out of sight.
@@ -363,9 +253,9 @@ describe('the timing roll', () => {
     it('stands each note on the row of its spelling, as tall as the rows allow, and a C under the name of its octave', () => {
         mount([], {
             notes: [
-                note('c', 0),
-                note('c-sharp', 720, { accidentals: 1, 'midi.pitch': 61 }),
-                note('e', 1440, { pitchname: 'e', 'midi.pitch': 64 }),
+                alignedNote('c', 0),
+                alignedNote('c-sharp', 720, { accidentals: 1, 'midi.pitch': 61 }),
+                alignedNote('e', 1440, { pitchname: 'e', 'midi.pitch': 64 }),
             ],
         });
         showRoll();
@@ -481,10 +371,10 @@ describe('the toolbar', () => {
 describe('a dot of several notes', () => {
     /** C, E and G struck together at 50, and a note of its own after them. */
     const chord = () => [
-        note('a', 0, { velocity: 50 }),
-        note('b', 0, { velocity: 50, pitchname: 'e', 'midi.pitch': 64 }),
-        note('c', 0, { velocity: 50, pitchname: 'g', 'midi.pitch': 67 }),
-        note('d', 720, { velocity: 70 }),
+        alignedNote('a', 0, { velocity: 50 }),
+        alignedNote('b', 0, { velocity: 50, pitchname: 'e', 'midi.pitch': 64 }),
+        alignedNote('c', 0, { velocity: 50, pitchname: 'g', 'midi.pitch': 67 }),
+        alignedNote('d', 720, { velocity: 70 }),
     ];
 
     beforeEach(() => {
@@ -963,10 +853,8 @@ describe('in the viewer', () => {
 
 describe('what a selected call corrected', () => {
     const selecting = (evidence: string[]): MountOptions => ({
-        selected: {
-            ids: ['correction'],
-            outcomes: [{ id: 'correction', elements: [], range: null, evidence }],
-        },
+        active: ['correction'],
+        outcomes: [{ id: 'correction', elements: [], range: null, evidence }],
     });
 
     it('rings the dots of the corrected notes on the velocity plot', () => {
@@ -1035,13 +923,10 @@ describe('the corrections already made', () => {
     };
     /** What the run reported each of them corrected, none of them selected yet. */
     const reported: MountOptions = {
-        selected: {
-            ids: [],
-            outcomes: [
-                { id: 'shift', elements: [], range: null, evidence: ['b'] },
-                { id: 'expansion', elements: [], range: null, evidence: ['a', 'b'] },
-            ],
-        },
+        outcomes: [
+            { id: 'shift', elements: [], range: null, evidence: ['b'] },
+            { id: 'expansion', elements: [], range: null, evidence: ['a', 'b'] },
+        ],
     };
 
     const list = () => element('[data-corrections]');
@@ -1131,17 +1016,17 @@ describe('the corrections already made', () => {
     });
 
     it('takes one back with ✕', () => {
-        const { state } = mount([shift, expansion], reported);
+        const { calls } = mount([shift, expansion], reported);
 
         clickIn(rowOf('shift'), /^-6 velocity/);
         clickIn(rowOf('shift'), /^Remove/);
 
-        expect(state.calls.map(({ id }) => id)).toEqual(['expansion']);
+        expect(calls().map(({ id }) => id)).toEqual(['expansion']);
         expect(document.querySelector('[data-corrections] [data-call="shift"]')).toBeNull();
     });
 
     it('changes the amount of a shift where it stands, under its id', () => {
-        const { state, addCall } = mount([shift, expansion], reported);
+        const { calls, addCall } = mount([shift, expansion], reported);
 
         clickIn(rowOf('shift'), /^-6 velocity/);
         clickIn(rowOf('shift'), /^Edit/);
@@ -1154,8 +1039,8 @@ describe('the corrections already made', () => {
             screen.getByRole('button', { name: 'Apply' }).click();
         });
 
-        expect(state.calls.map(({ id }) => id)).toEqual(['shift', 'expansion']);
-        expect(state.calls[0]?.options).toEqual({ ...shift.options, change: -4 });
+        expect(calls().map(({ id }) => id)).toEqual(['shift', 'expansion']);
+        expect(calls()[0]?.options).toEqual({ ...shift.options, change: -4 });
         expect(addCall).not.toHaveBeenCalled();
         expect(markOf('shift', '-4 velocity on 1 note')).toBeInTheDocument();
     });
@@ -1180,7 +1065,7 @@ describe('the corrections already made', () => {
     });
 
     it('retypes the points of an expansion where it stands', () => {
-        const { state } = mount([expansion, shift], reported);
+        const { calls } = mount([expansion, shift], reported);
 
         clickIn(rowOf('expansion'), /^Expand velocity/);
         clickIn(rowOf('expansion'), /^Edit/);
@@ -1195,8 +1080,8 @@ describe('the corrections already made', () => {
             screen.getByRole('button', { name: 'Apply' }).click();
         });
 
-        expect(state.calls.map(({ id }) => id)).toEqual(['expansion', 'shift']);
-        expect(state.calls[0]?.options['points']).toEqual([
+        expect(calls().map(({ id }) => id)).toEqual(['expansion', 'shift']);
+        expect(calls()[0]?.options['points']).toEqual([
             [35, 25],
             [54, 46],
         ]);

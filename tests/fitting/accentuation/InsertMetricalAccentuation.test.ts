@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import type { Alignment, AlignedNote } from '../../../src/fitting/alignment';
 import {
   Mpm,
   accentuationTuplesOf,
@@ -11,24 +11,18 @@ import {
 import { InsertMetricalAccentuation } from '../../../src/fitting/transformers/accentuation/index';
 import { PULSES_PER_QUARTER, PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
 import { at } from '../../support/at';
+import { alignedNote, inCommonTime } from '../../support/alignment';
 
 /** One flat dynamics volume: the residual the fitter reads is `velocity - VOLUME`. */
 const VOLUME = 64;
 
 const note = (index: number, velocity: number): AlignedNote =>
-  ({
-    'xml:id': `n_${index}`,
+  alignedNote(`n_${index}`, {
     date: index * PULSES_PER_QUARTER,
-    part: 1,
-    pitchname: 'c',
-    octave: 4,
-    accidentals: 0,
-    duration: PULSES_PER_QUARTER,
-    'midi.pitch': 60,
     'milliseconds.date': index * 500,
     'milliseconds.date.end': index * 500 + 500,
     velocity,
-  }) as AlignedNote;
+  });
 
 /**
  * The residual shape one bar carries, as a fraction of that bar's scale. The peak is off the
@@ -53,7 +47,7 @@ const fixture = (scales: number[], { closingDownbeat = true } = {}) => {
   }
   if (closingDownbeat) notes.push(note(scales.length * 4, VOLUME));
 
-  const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+  const msm = inCommonTime(notes);
 
   const mpm = createMpm();
   insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
@@ -125,18 +119,16 @@ describe('a cell that starts mid-cycle', () => {
   const RESIDUALS = [3, 9, 6, 3];
 
   const offsetFixture = () => {
-    const notes = RESIDUALS.map(
-      (residual, index) =>
-        ({
-          ...note(0, VOLUME + residual),
-          'xml:id': `o_${index}`,
-          date: (index + 1) * EIGHTH,
-          'milliseconds.date': (index + 1) * 250,
-          'milliseconds.date.end': (index + 1) * 250 + 250,
-        }) as AlignedNote,
+    const notes = RESIDUALS.map((residual, index) =>
+      alignedNote(`o_${index}`, {
+        date: (index + 1) * EIGHTH,
+        'milliseconds.date': (index + 1) * 250,
+        'milliseconds.date.end': (index + 1) * 250 + 250,
+        velocity: VOLUME + residual,
+      }),
     );
 
-    const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+    const msm = inCommonTime(notes);
     const mpm = createMpm();
     insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
     insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: VOLUME });
@@ -282,16 +274,16 @@ describe('a beat grid that is not a power of two', () => {
   const TRIPLET_SHAPE = [0.3, 1, 0.5, 0.9, 0.4, 0.6, 0.2];
 
   const tripletFixture = () => {
-    const notes = TRIPLET_SHAPE.map(
-      (shape, index) =>
-        ({
-          ...note(0, VOLUME + shape * 10),
-          'xml:id': `t_${index}`,
-          date: index * TRIPLET_TICKS,
-        }) as AlignedNote,
+    const notes = TRIPLET_SHAPE.map((shape, index) =>
+      alignedNote(`t_${index}`, {
+        date: index * TRIPLET_TICKS,
+        'milliseconds.date': 0,
+        'milliseconds.date.end': 500,
+        velocity: VOLUME + shape * 10,
+      }),
     );
 
-    const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+    const msm = inCommonTime(notes);
     const mpm = createMpm();
     insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 120, beatLength: 0.25 });
     insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: VOLUME });

@@ -1,10 +1,9 @@
-import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { computeMillisecondsAt } from "../../fitting/transformers/tempo/tempoCalculations"
 import type { TempoWithEndDate } from "../../fitting/transformers/tempo/tempoCalculations"
 import { InsertTempo } from "../../fitting/transformers/tempo/InsertTempo"
 import { call } from "../../fitting/calls"
 import { createMpm, getInstructions, insertInstruction, performedInstructions } from "../../fitting/instructions/index"
-import type { Mpm } from "../../fitting/instructions/index"
+import type { Instruction, Mpm } from "../../fitting/instructions/index"
 import { useCallback, useMemo, useState } from "react"
 import { Skyline } from "./Skyline"
 import type { SkylineMode } from "./Skyline"
@@ -27,13 +26,27 @@ import { useCallSelection } from "../../hooks/CallSelection"
 import { useEditable } from "../../hooks/Editing"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { useTimeMapping } from "../../hooks/useTimeMapping"
-import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
-import { asMIDI } from "../../utils/utils"
-import { MidiFile } from "midifile-ts"
+import { evidenceDates as evidenceDatesOf } from "../dynamics/segments"
+import type { Playable } from "../kit/audition"
+import { ToolChoice } from "../kit/ToolChoice"
 
 /** The empty drawn-line list, one instance so that its identity is stable across renders. */
 const noDrawnLines: DrawnLine[] = []
+
+const MODES = [
+    { value: 'draw', label: 'Draw' },
+    { value: 'split', label: 'Split' },
+] as const satisfies readonly { value: SkylineMode, label: string }[]
+
+/** Each tempo, sorted, until the next or the end of the piece; one that would end where it begins is dropped. */
+const inForce = (tempos: readonly Instruction<'tempo'>[], end: number): TempoWithEndDate[] => {
+    const sorted = [...tempos].sort((a, b) => a.date - b.date)
+    return sorted.flatMap((tempo, i) => {
+        const endDate = sorted[i + 1]?.date ?? end
+        return !endDate || endDate <= tempo.date ? [] : [{ ...tempo, endDate }]
+    })
+}
 
 /**
  * The tempo desk: the recording's inter-onset intervals as a skyline of boxes, with the
@@ -48,11 +61,7 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
 
     /** The dates of this part's chords with a note that a selected call was fitted to. */
     const evidenceDates = useMemo(
-        () => new Set(
-            msm.in(part).notes()
-                .filter(note => activeEvidence.has(note['xml:id']))
-                .map(note => note.date)
-        ),
+        () => evidenceDatesOf(msm.in(part).notes(), activeEvidence),
         [msm, part, activeEvidence]
     )
 
@@ -147,19 +156,10 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
         [inFlight, drawnLines]
     )
 
-    // A <tempo> is in force until the next one, and the last one until the piece ends.
-    const committedTempos = useMemo<TempoWithEndDate[]>(() => {
-        const tempos = performedInstructions(mpm, 'tempo', part)
-            .slice()
-            .sort((a, b) => a.date - b.date)
-        return tempos
-            .map((tempo, i) => {
-                const endDate = tempos[i + 1]?.date ?? msm.end
-                if (!endDate || endDate <= tempo.date) return null
-                return { ...tempo, endDate }
-            })
-            .filter((t): t is NonNullable<typeof t> => t !== null)
-    }, [mpm, msm, part])
+    const committedTempos = useMemo(
+        () => inForce(performedInstructions(mpm, 'tempo', part), msm.end),
+        [mpm, msm, part]
+    )
 
     const onsets = useMemo(() => {
         const base = extractOnsets(msm, part)
@@ -173,7 +173,6 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
     }, [msm, part, silentOnsets])
     const chartHeight = tickToSeconds ? -stretchY * shownCluster.highestBPM(tickToSeconds) : 0
 
-    const { play, stop } = usePiano()
     const { slice } = useNotes()
 
     // Local preview: run InsertTempo transformers for drawn lines to produce preview tempos
@@ -181,6 +180,8 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
         if (shownLines.length === 0) return []
 
         const scratchMPM = createMpm()
+        // `run` moves the recording's zero; the copy keeps that off the fit's own.
+        const scratchMSM = msm.deepClone()
 
         // Committed tempos first. One without an `@xml:id` gets a stand-in id, removed again
         // below, so the preview traces it to no call.
@@ -216,26 +217,19 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
                     transitionTo: line.to.bpm,
                     meanTempoAt: line.meanTempoAt
                 } : {})
-            }, msm, scratchMPM)
+            }, scratchMSM, scratchMPM)
         }
 
         const tempos = getInstructions(scratchMPM, 'tempo', part)
             .map(tempo => tempo.id !== undefined && standIns.has(tempo.id) ? { ...tempo, id: undefined } : tempo)
-            .sort((a, b) => a.date - b.date)
-
-        return tempos
-            .map((tempo, i) => {
-                const endDate = tempos[i + 1]?.date ?? msm.end
-                if (!endDate || endDate <= tempo.date) return null
-                return { ...tempo, endDate }
-            })
-            .filter((t): t is NonNullable<typeof t> => t !== null)
+        return inForce(tempos, msm.end)
     }, [shownLines, committedTempos, msm, part])
 
     /** The curves the skyline draws; under Draw the stroke itself stands for its preview. */
     const displayTempos = shownLines.length > 0 && mode !== 'draw' ? previewTempos : committedTempos
 
-    const buildTempoMidi = useCallback((tempo: TempoWithEndDate): MidiFile | undefined => {
+    /** What a curve sounds: the notes it covers as it times them, with a click every half bar. */
+    const tempoPassage = useCallback((tempo: TempoWithEndDate): Playable[] => {
         const notes = structuredClone(slice(tempo.date, tempo.endDate))
 
         // Re-time each note from the start of its <tempo>'s span. Both attributes are absolute
@@ -270,28 +264,13 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
             })
         }
 
-        notes.sort((a, b) => a['milliseconds.date'] - b['milliseconds.date'])
-        return asMIDI(notes)
+        return notes.sort((a, b) => a['milliseconds.date'] - b['milliseconds.date'])
     }, [slice])
 
-    const committedTempoMidis = useMemo(
-        () => displayTempos.map(buildTempoMidi),
-        [displayTempos, buildTempoMidi]
+    const tempoPassages = useMemo(
+        () => displayTempos.map(tempoPassage),
+        [displayTempos, tempoPassage]
     )
-
-    const handleTempoPlay = useCallback((midi: MidiFile | undefined) => {
-        stop()
-        if (midi) play(midi)
-    }, [play, stop])
-
-    const handleSegmentPlay = useCallback((from: number, to: number) => {
-        const notes = slice(from, to)
-        const midi = asMIDI(notes)
-        if (midi) {
-            stop()
-            play(midi)
-        }
-    }, [slice, play, stop])
 
     const insertTempoValues = () => {
         if (!tempoCluster || drawnLines.length === 0) return
@@ -338,18 +317,8 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
             <DeskToolbar>
                 {editable && (
                     <>
-                        {/* [knowledge] `?? undefined`: the group answers a click on the pressed
-                            button with `null`, which `SkylineMode` spells `undefined`. */}
                         <ToolGroup label='Mode'>
-                            <ToggleButtonGroup
-                                size='small'
-                                exclusive
-                                value={mode ?? null}
-                                onChange={(_, next: SkylineMode | null) => setMode(next ?? undefined)}
-                            >
-                                <ToggleButton value='draw'>Draw</ToggleButton>
-                                <ToggleButton value='split'>Split</ToggleButton>
-                            </ToggleButtonGroup>
+                            <ToolChoice value={mode} choices={MODES} onChange={setMode} onClear={() => setMode(undefined)} />
                         </ToolGroup>
 
                         <ToolGroup>
@@ -431,13 +400,9 @@ export const TempoDesk = ({ msm, mpm, addCall, part, secondary, setSecondary }: 
                                 setSilentOnset(second.date.start, onset)
                                 setTempoCluster(new TempoCluster([...tempoCluster.segments, first, second]))
                             }}
-                            onPlaySegment={handleSegmentPlay}
-                            onStopSegment={stop}
                             activeElements={activeElements}
                             onActivateElement={setActiveElement}
-                            onPlayTempo={handleTempoPlay}
-                            onStopTempo={stop}
-                            committedTempoMidis={committedTempoMidis}
+                            tempoPassages={tempoPassages}
                         />
                     )}
                 </div>

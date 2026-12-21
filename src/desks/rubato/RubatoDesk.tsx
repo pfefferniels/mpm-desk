@@ -3,7 +3,6 @@ import { DeskProps } from "../DeskProps"
 import { useMemo, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
-import type { InsertRubatoOptions } from "../../fitting/transformers/rubato/InsertRubato"
 import { call } from "../../fitting/calls"
 import { performedInstructions } from "../../fitting/instructions/index"
 import { RubatoInstruction } from "./RubatoInstruction"
@@ -16,7 +15,7 @@ import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { Add, Clear, Merge } from "@mui/icons-material"
-import { usePiano } from "../../performance/piano"
+import { evidenceDates as evidenceDatesOf } from "../dynamics/segments"
 
 /**
  * The rubato desk: each chord's score date against where the recording put it on the tick grid,
@@ -28,7 +27,6 @@ export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => 
     const { activeElements, setActiveElement, activeEvidence } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
-    const { play, stop } = usePiano()
     const [frame, setFrame] = useState<Frame>()
     const stretchX = useSymbolicZoom()
 
@@ -41,12 +39,9 @@ export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => 
     const height = 20
 
     const handleInsertRubato = () => {
-        if (!frame || !frame.length) return
+        if (!frame?.length) return
 
-        addCall(call('InsertRubato', {
-            scope: part,
-            ...(frame as Omit<InsertRubatoOptions, 'scope'>)
-        }))
+        addCall(call('InsertRubato', { scope: part, date: frame.date, length: frame.length }))
     }
 
     const handleCombine = () => {
@@ -74,11 +69,7 @@ export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => 
 
     /** The dates of this part's chords any of whose notes a selected call was fitted to. */
     const evidenceDates = useMemo(
-        () => new Set(
-            msm.in(part).notes()
-                .filter(note => activeEvidence.has(note['xml:id']))
-                .map(note => note.date)
-        ),
+        () => evidenceDatesOf(msm.in(part).notes(), activeEvidence),
         [msm, part, activeEvidence]
     )
 
@@ -106,8 +97,6 @@ export const RubatoDesk = ({ msm, mpm, residual, addCall, part }: DeskProps) => 
                 stretchX={stretchX}
                 height={height * stretchY}
                 chords={chords}
-                play={play}
-                stop={stop}
                 onClick={() => {
                     if (id !== undefined) setActiveElement(id)
                 }}

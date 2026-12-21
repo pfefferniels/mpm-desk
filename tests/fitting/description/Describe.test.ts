@@ -5,13 +5,14 @@ import { validate } from '../../../src/fitting/transformers/Order';
 import { Describe, type DescribeOptions } from '../../../src/fitting/transformers/index';
 import { evidenceOf, runCall } from '../../../src/fitting/transformers/Transformer';
 import { call, isCallOf } from '../../../src/fitting/calls';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { Alignment } from '../../../src/fitting/alignment';
 import { runFit } from '../../../src/fitting/fit';
 import { parseWorkFile, serializeWorkFile, type Call } from '../../../src/model/Work';
 import { EMPTY_WORK } from '../../../src/model/workReducer';
+import { alignedNote } from '../../support/alignment';
 
-const note = (id: string, date: number): AlignedNote =>
-  ({ 'xml:id': id, part: 1, date, duration: 720, 'midi.pitch': 60, 'milliseconds.date': date, 'milliseconds.date.end': date + 500, velocity: 40 }) as AlignedNote;
+const note = (id: string, date: number) =>
+  alignedNote(id, { date, 'milliseconds.date': date, 'milliseconds.date.end': date + 500, velocity: 40 });
 
 const score = () => new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)], []);
 

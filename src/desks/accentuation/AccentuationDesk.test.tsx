@@ -1,148 +1,41 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm } from '../../fitting/instructions/index';
-import type { Call } from '../../model/Work';
-import type { Residual } from '../../fitting/residual';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { Alignment } from '../../fitting/alignment';
+import {
+    alignedNote,
+    dotAt,
+    identityScreenMatrix,
+    renderDesk,
+    residualOnScore,
+    type DeskOptions,
+} from '../../test/desk';
 import { AccentuationDesk } from './AccentuationDesk';
 
-/** An identity screen matrix, which jsdom lacks; without it `svgPoint` names no date. */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
+beforeAll(identityScreenMatrix);
 
 const STRETCH_X = 0.1;
 
-const note = (id: string, date: number, velocity: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity,
-});
-
-const alignment = () =>
-    new Alignment([
-        note('a', 0, 64),
-        note('b', 720, 74),
-        note('c', 1440, 54),
-        note('d', 2160, 68),
-    ]);
-
 /**
- * A recording louder and softer than the MPM renders it, note by note. A residual of
+ * Over a recording louder and softer than the MPM renders it, note by note; a residual of
  * `undefined` would draw no dots.
  */
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: note.velocity - 64,
-        renderedVelocity: 64,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-interface MountOptions {
-    /** False for the viewer. */
-    editable?: boolean;
-    /** What the last fit reported per call, and which calls are selected. */
-    outcomes?: CallOutcome[];
-    active?: Set<string>;
-}
-
-const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOptions = {}) => {
-    const msm = alignment();
-    const addCall = vi.fn<(call: Call) => void>();
-
-    // The app bar's second row; without it the desk renders no toolbar.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    stretchX: 20,
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <NotesProvider notes={msm.allNotes}>
-                    <ScrollSyncProvider
-                        symbolicZoom={STRETCH_X}
-                        physicalZoom={20}
-                        tickToSeconds={(tick) => tick / 720}
-                        secondsToTick={(seconds) => seconds * 720}
-                    >
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={outcomes}
-                            activeCallIds={active}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <AccentuationDesk
-                                    part='global'
-                                    msm={msm}
-                                    mpm={createMpm()}
-                                    residual={residual()}
-                                    performanceXml=''
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addCall={addCall}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
-    return { addCall };
-};
+const mount = (options: DeskOptions = {}) =>
+    renderDesk(AccentuationDesk, {
+        msm: new Alignment([
+            alignedNote('a', 0, { velocity: 64 }),
+            alignedNote('b', 720, { velocity: 74 }),
+            alignedNote('c', 1440, { velocity: 54 }),
+            alignedNote('d', 2160, { velocity: 68 }),
+        ]),
+        residual: residualOnScore(64),
+        ...options,
+    });
 
 /** The plot's hit surface, which every gesture below is aimed at rather than at a dot on it. */
 const surface = () => {
     const rect = document.querySelector('svg.accentuationPlot rect.pickSurface');
     if (!rect) throw new Error('no pick surface');
     return rect;
-};
-
-/** The dot the plot draws for a chord, found by the date it is stamped with. */
-const dotAt = (date: number) => {
-    const dot = document.querySelector(`circle[data-date="${String(date)}"]`);
-    if (!dot) throw new Error(`no dot at date ${String(date)}`);
-    return dot;
 };
 
 /** A client x, which under the identity CTM is the user x `date * STRETCH_X`. */

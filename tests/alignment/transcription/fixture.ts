@@ -11,6 +11,7 @@ import {
   insertWhen,
 } from '../../../src/mei/when'
 import type { NoteSpan } from '../../../src/performance/midiSpans'
+import { playedNote } from '../../support/spans'
 
 /**
  * Two bars of C major in common time, a quarter note every half second.
@@ -61,17 +62,8 @@ export const PLAYED: Record<string, { ms: number; pitch: number }> = {
   b3: { ms: 2000, pitch: 48 },
 }
 
-export const span = (id: string, onsetMs: number, pitch: number, lengthMs = 240): NoteSpan => ({
-  type: 'note',
-  id,
-  onset: onsetMs,
-  offset: onsetMs + lengthMs,
-  onsetMs,
-  offsetMs: onsetMs + lengthMs,
-  pitch,
-  velocity: 60,
-  channel: 0,
-})
+export const span = (id: string, onsetMs: number, pitch: number, lengthMs = 240): NoteSpan =>
+  playedNote(id, onsetMs, pitch, lengthMs, 60)
 
 export const added = (
   id: string,

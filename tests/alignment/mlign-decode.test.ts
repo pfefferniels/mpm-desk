@@ -1,14 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import { decodeTraced, dualSoftmax } from '../../src/alignment/mlign/decode'
 import type { MlignRow, SimBundle, ScoreRow, PerfRow } from '../../src/alignment/mlign/types'
+import { LOCAL_GOLDEN, MLIGN_GOLDEN, readF32, readManifest } from '../support/golden'
 
 /** Golden-fixture parity for the decode port, stage by stage. */
-
-const LOCAL_GOLDEN = join(__dirname, 'golden')
-/** See `mlign-featurize.test.ts`: unset, the fixtures it names skip. */
-const MLIGN_GOLDEN = process.env.MLIGN_GOLDEN
 
 interface Manifest {
     meta: { n: number; m: number; windowed: boolean; constants: Record<string, number> }
@@ -30,13 +27,8 @@ interface Manifest {
     triples: { label: string; score_idx?: number; perf_idx?: number; confidence: number }[]
 }
 
-function readF32(path: string): Float32Array {
-    const b = readFileSync(path)
-    return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4)
-}
-
 function loadFixture(dir: string) {
-    const manifest: Manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8'))
+    const manifest = readManifest<Manifest>(dir)
     const { n, m } = manifest.meta
     const bundle: SimBundle = {
         n,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
+import { alignedPedal, scoreNote } from '../../support/alignment';
 
 /** The degenerate ends of `lastDate`, `end` and `shiftToFirstOnset`. */
 // [knowledge] None may spread into `Math.max`/`Math.min`: `Math.min()` of nothing is `Infinity`.
@@ -8,26 +9,15 @@ import { at } from '../../support/at';
 /** Onsets are in milliseconds; a note left without one is one the recording never reached. */
 const note = (id: string, date: number, duration = 720, onset?: number): AlignedNote =>
   ({
-    'xml:id': id,
-    part: 1,
-    date,
-    duration,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
+    ...scoreNote(id, { date, duration }),
     velocity: 100,
     ...(onset === undefined
       ? {}
       : { 'milliseconds.date': onset, 'milliseconds.date.end': onset + 1000 }),
   }) as AlignedNote;
 
-const pedal = (id: string, onset: number, duration = 1000): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': onset,
-  'milliseconds.date.end': onset + duration,
-});
+const pedal = (id: string, onset: number, duration = 1000): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': onset, 'milliseconds.date.end': onset + duration });
 
 describe('the bounds of a score', () => {
   test('an empty score ends where it begins', () => {

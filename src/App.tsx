@@ -431,9 +431,9 @@ export const App = ({ mode = 'edit' }: AppProps) => {
     /** Opens the picker below. */
     const openFilePicker = useCallback(() => fileInputRef.current?.click(), []);
 
-    /** Adds a desk's call to the document, and selects it in the editor. */
-    const addCall = useCallback((call: Call) => {
-        edit({ type: 'add-call', call });
+    /** Adds a desk's call to the document, in place of `replacing`, and selects it in the editor. */
+    const addCall = useCallback((call: Call, replacing: readonly string[] = []) => {
+        edit(replacing.length > 0 ? { type: 'replace-calls', remove: replacing, add: [call] } : { type: 'add-call', call });
         if (editable) setActiveCallIds(new Set([call.id]));
     }, [edit, editable]);
 

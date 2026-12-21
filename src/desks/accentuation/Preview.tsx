@@ -1,4 +1,4 @@
-import { DynamicsSegment } from "../dynamics/DynamicsDesk";
+import type { DynamicsSegment } from "../dynamics/segments";
 import { MouseEventHandler } from "react";
 import { convexHull } from "../../utils/convexHull";
 import { rangeOf, type Candidate } from "./candidate";

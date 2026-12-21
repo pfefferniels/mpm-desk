@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 const moment = (note: ScoreNote) => `${note.onset}:${note.pitch}`
 
 let collapsed: ScoreNote[]

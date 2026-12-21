@@ -22,21 +22,29 @@ export const evidenceDates = (
     return new Set(notes.filter((note) => ids.has(note['xml:id'])).map((note) => note.date));
 };
 
-/** The recorded velocities of a part, one dot per distinct velocity per chord. */
-export const extractDynamicsSegments = (msm: Alignment, part: Scope): DynamicsSegment[] => {
+/**
+ * The velocities of a part, one dot per distinct velocity per chord.
+ *
+ * @param velocityOf where a note's dot stands, or `undefined` for a note that has none; absent,
+ *   at the velocity it was recorded at
+ */
+export const extractDynamicsSegments = (
+    msm: Alignment,
+    part: Scope,
+    velocityOf: (note: AlignedNote) => number | undefined = (note) => note.velocity,
+): DynamicsSegment[] => {
     const segments: DynamicsSegment[] = [];
     msm.in(part).chords().forEach((notes, date) => {
-        if (!notes.length) return;
-
         for (const note of notes) {
-            if (segments.findIndex((s) => s.date.start === date && s.velocity === note.velocity) !== -1)
-                continue;
+            const velocity = velocityOf(note);
+            if (velocity === undefined) continue;
+            if (segments.some((s) => s.date.start === date && s.velocity === velocity)) continue;
             segments.push({
                 date: {
                     start: date,
                     end: date,
                 },
-                velocity: note.velocity,
+                velocity,
                 active: false,
                 noteID: note['xml:id'],
             });

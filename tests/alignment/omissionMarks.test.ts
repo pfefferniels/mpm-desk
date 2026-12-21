@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterEach } from 'vitest'
-import { readFileSync } from 'fs'
 import { loadVerovio, renderPerformance, staffSpace } from '../../src/verovio/toolkit'
 import {
   clearOmissionMarks,
@@ -8,9 +7,9 @@ import {
   type OmittedGroup,
 } from '../../src/verovio/omissionMarks'
 import type { VerovioToolkit } from 'verovio/esm'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 /** A note verovio drew, and where it drew it. */
 interface Drawn {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { performMsmToData } from 'espressivo';
-import { Alignment, type AlignedNote, type ScoreNote } from '../../../src/fitting/alignment';
+import type { Alignment, AlignedNote } from '../../../src/fitting/alignment';
 import {
   Mpm,
   createMpm,
@@ -17,46 +17,25 @@ import {
   sequenceOf,
 } from '../../../src/fitting/transformers/ornamentation/noteOrder';
 import { at, only } from '../../support/at';
+import { G4, alignedNote, inCommonTime, scoreNote } from '../../support/alignment';
 
 /** `@note.order` names the roll both halves of an `<ornament>` are measured along. */
 
-const note = (
-  id: string,
-  pitch: number,
-  onset: number,
-  velocity: number,
-  date = 0,
-): AlignedNote =>
-  ({
-    'xml:id': id,
-    date,
-    part: 1,
-    pitchname: 'g',
-    octave: 4,
-    accidentals: 0,
-    duration: 0.25 * 4 * 720,
+const note = (id: string, pitch: number, onset: number, velocity: number, date = 0) =>
+  alignedNote(id, {
+    ...G4,
     'midi.pitch': pitch,
+    date,
     'milliseconds.date': onset,
     'milliseconds.date.end': onset + 1000,
     velocity,
-  }) as AlignedNote;
+  });
 
 /** A principal the recording strikes only as the grace note tied into it: a score note, no row. */
-const principal = (id: string, pitch: number, date = 0): ScoreNote => ({
-  'xml:id': id,
-  date,
-  part: 1,
-  staff: '1',
-  layer: '1',
-  pitchname: 'c',
-  octave: 3,
-  accidentals: 0,
-  duration: 0.25 * 4 * 720,
-  'midi.pitch': pitch,
-});
+const principal = (id: string, pitch: number, date = 0) =>
+  scoreNote(id, { octave: 3, 'midi.pitch': pitch, date });
 
-const chord = (notes: AlignedNote[]) =>
-  new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+const chord = (notes: AlignedNote[]) => inCommonTime(notes);
 
 const gradient = (msm: Alignment, mpm: Mpm) =>
   InsertDynamicsGradient.run(

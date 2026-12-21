@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { Alignment } from '../../../src/fitting/alignment';
+import type { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
   Mpm,
@@ -9,40 +9,9 @@ import {
 } from '../../../src/fitting/instructions/index';
 import { InsertTemporalSpread } from '../../../src/fitting/transformers/index';
 import { at, only } from '../../support/at';
+import { rolledChord } from '../../support/alignment';
 
-/** A simple aligned note, position and duration in wholes (0.25 is a quarter). */
-const generateNote = (position: number, duration: number, pitch: number, part = 1) => ({
-  'xml:id': `n_${part}_${pitch}`,
-  date: position * 4 * 720,
-  part: part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: duration * 4 * 720,
-  accidentals: 0,
-  'midi.pitch': pitch,
-});
-
-/** Two notes of one chord, struck a second apart: a rolled chord, seen from the recording. */
-const msmFixture = () =>
-  new Alignment(
-    [
-      {
-        ...generateNote(0, 0.25, 60),
-        'milliseconds.date': 500,
-        'milliseconds.date.end': 1500,
-        velocity: 50,
-      },
-      {
-        ...generateNote(0, 0.25, 67),
-        'milliseconds.date': 1500,
-        'milliseconds.date.end': 2500,
-        velocity: 50,
-      },
-    ],
-    [{ date: 0, numerator: 1, denominator: 4 }],
-  );
+const msmFixture = () => rolledChord([50, 50], 'n_1_');
 
 const run = (msm: Alignment, mpm: Mpm) =>
   InsertTemporalSpread.run(

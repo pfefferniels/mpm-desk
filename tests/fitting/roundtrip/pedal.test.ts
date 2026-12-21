@@ -10,7 +10,8 @@ import {
 import { call } from '../../../src/fitting/calls';
 import type { AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
-import { buildScore, QUARTER } from './score';
+import { alignedPedal } from '../../support/alignment';
+import { pedalledScore, QUARTER } from './score';
 import { assertWellFormed } from './invariants';
 import { MODELLED_PRESS } from '../pedal/pressLine';
 
@@ -22,26 +23,8 @@ const RAMP_TICKS = 60;
 /** 120 bpm at 720 ppq, which is what the onsets below describe: 1.44 ticks to the millisecond. */
 const TICKS_PER_MS = QUARTER / 500;
 
-const press = (id: string, onsetMs: number, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': onsetMs,
-  'milliseconds.date.end': onsetMs + 1000,
-  ...over,
-});
-
-const pedalledScore = (pedals: AlignedPedal[]) => {
-  const score = buildScore({ beats: 8 });
-  for (const note of score.allNotes) {
-    // Half a second to the quarter, which is the 120 bpm the assertions below read back.
-    const onset = (note.date / QUARTER) * 500;
-    note['milliseconds.date'] = onset;
-    note['milliseconds.date.end'] = onset + 500;
-    note.velocity = 64;
-  }
-  score.pedals = pedals;
-  return score;
-};
+const press = (id: string, onsetMs: number, over: Partial<AlignedPedal> = {}): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': onsetMs, 'milliseconds.date.end': onsetMs + 1000, ...over });
 
 /** Down on beat 1 and again on beat 5, as switches: 0 ms and 2000 ms at 120 bpm. */
 const switches = () => pedalledScore([press('ped0', 0), press('ped1', 2000)]);

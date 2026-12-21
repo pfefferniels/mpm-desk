@@ -1,14 +1,12 @@
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import type { TimeSignature } from '../../../src/fitting/timeSignature';
+import { scoreNote, sharpSpelling } from '../../support/alignment';
 
 export const PPQ = 720;
 /** One quarter note, the beat these scores are built on. */
 export const QUARTER = PPQ;
 /** What a spec that states no signature is counted in. */
 export const COMMON_TIME: TimeSignature = { numerator: 4, denominator: 4 };
-
-const PITCH_NAMES = ['c', 'c', 'd', 'd', 'e', 'f', 'f', 'g', 'g', 'a', 'a', 'b'];
-const ACCIDENTALS = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
 
 export interface ScoreSpec {
   /** Number of beats. One note per voice per beat. */
@@ -35,19 +33,35 @@ export const buildScore = (spec: ScoreSpec): Alignment => {
   for (let beat = 0; beat < spec.beats; beat++) {
     pitches.forEach((pitch, voice) => {
       const part = spec.separateParts ? voice + 1 : 1;
-      notes.push({
-        'xml:id': `n${voice}_${beat}`,
-        part,
-        date: beat * beatTicks,
-        duration: Math.round(beatTicks * gate),
-        pitchname: PITCH_NAMES[pitch % 12],
-        accidentals: ACCIDENTALS[pitch % 12],
-        octave: Math.floor(pitch / 12) - 1,
-        'midi.pitch': pitch,
-      } as AlignedNote);
+      notes.push(
+        scoreNote(`n${voice}_${beat}`, {
+          part,
+          date: beat * beatTicks,
+          duration: Math.round(beatTicks * gate),
+          ...sharpSpelling(pitch),
+          octave: Math.floor(pitch / 12) - 1,
+          'midi.pitch': pitch,
+        }) as AlignedNote,
+      );
     });
   }
 
   return new Alignment(notes, [{ date: 0, ...(spec.timeSignature ?? COMMON_TIME) }]);
 };
 
+
+/**
+ * Eight beats as a recording at 120 bpm played them, under `pedals`: half a second to the quarter,
+ * each note held half a second at 64.
+ */
+export const pedalledScore = (pedals: AlignedPedal[]): Alignment => {
+  const score = buildScore({ beats: 8 });
+  for (const note of score.allNotes) {
+    const onset = (note.date / QUARTER) * 500;
+    note['milliseconds.date'] = onset;
+    note['milliseconds.date.end'] = onset + 500;
+    note.velocity = 64;
+  }
+  score.pedals = pedals;
+  return score;
+};

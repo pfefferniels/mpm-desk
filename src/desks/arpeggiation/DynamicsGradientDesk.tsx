@@ -8,19 +8,19 @@ import { usePhysicalZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
-import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolCheckbox } from "../../components/toolbar/ToolCheckbox"
-import { Add, DeleteOutline } from "@mui/icons-material"
-import { usePiano } from "../../performance/piano"
+import { Add } from "@mui/icons-material"
 import { useNotes } from "../../hooks/NotesProvider"
-import { asMIDI } from "../../utils/utils"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useCallMenu } from "../../components/CallMenu"
-import { call, isCallOf } from "../../fitting/calls"
+import { call } from "../../fitting/calls"
 import { SilentOrnaments } from "../SilentOrnaments"
 import { useEditable } from "../../hooks/Editing"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { velocityAxis, type VelocityAxis } from "../velocityAxis"
+import { useAudition } from "../kit/audition"
+import { useOwnCall } from "../kit/calls"
+import { SingleCall } from "../kit/SingleCall"
 
 /** Labelled every ten steps, which at this desk's font size is as close as the labels go. */
 const SCALE_STEP = 10
@@ -72,7 +72,7 @@ type RawGradientProps = {
 }
 
 const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
-    const { play, stop } = usePiano();
+    const { hear } = useAudition()
     const { slice } = useNotes()
 
     const [hovered, setHovered] = useState<number>()
@@ -101,16 +101,7 @@ const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
     return (
         <g
             data-date={notes[0].date}
-            onMouseEnter={() => {
-                if (notes.length === 0) return;
-
-                const sliced = slice(notes[0].date, notes[0].date + 1);
-                const midi = asMIDI(sliced);
-                if (midi) {
-                    stop();
-                    play(midi);
-                }
-            }}
+            onMouseEnter={() => hear(slice(notes[0].date, notes[0].date + 1))}
             onMouseMove={onChoose && ((e) => setHovered(velocityAt(e.clientY)))}
             onMouseLeave={() => setHovered(undefined)}
         >
@@ -296,15 +287,13 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => 
     const stretchX = usePhysicalZoom()
     // The axis spans the whole recording, so the plot keeps its width across the picker.
     const physicalEnd = Math.max(...msm.allNotes.map(releaseSeconds))
-    const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { activeElements, activeEvidence, setActiveElement } = useCallSelection()
     const { forElement } = useCallMenu()
 
     const scoped = msm.in(part)
 
     // [knowledge] Look up by scope: `transformDefault` writes one default per part.
-    const defaultCall = calls
-        .filter(isCallOf('InsertDynamicsGradient'))
-        .find(t => t.options.scope === part && !('date' in t.options))
+    const defaultCall = useOwnCall('InsertDynamicsGradient', options => options.scope === part && !('date' in options))
 
     const scrollContainerRef = useScrollRegistration('dynamics-gradient-desk', 'physical');
 
@@ -370,25 +359,14 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => 
             {editable && (
                 <DeskToolbar>
                     <ToolGroup label='Default'>
-                        <ToolbarButton
+                        <SingleCall
+                            held={defaultCall}
+                            insert={{ label: 'Insert Default', held: 'Already inserted' }}
+                            remove={{ label: 'Remove Default', absent: 'No default here' }}
+                            onInsert={transformDefault}
                             primary
                             icon={<Add />}
-                            label='Insert Default'
-                            tooltip={defaultCall ? 'Already inserted' : ''}
-                            disabled={defaultCall !== undefined}
-                            onClick={transformDefault}
-                        >
-                            Insert Default
-                        </ToolbarButton>
-                        <ToolbarButton
-                            icon={<DeleteOutline />}
-                            label='Remove Default'
-                            tooltip={defaultCall ? '' : 'No default here'}
-                            disabled={!defaultCall}
-                            onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
-                        >
-                            Remove Default
-                        </ToolbarButton>
+                        />
                     </ToolGroup>
                     <ToolGroup label='Settings'>
                         <ToolCheckbox

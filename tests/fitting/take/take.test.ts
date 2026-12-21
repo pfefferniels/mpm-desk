@@ -4,7 +4,6 @@
  */
 import { createRequire } from 'node:module';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import { runFit } from '../../../src/fitting/fit';
 import { getInstructions, parseMPM } from '../../../src/fitting/instructions/index';
 import { analyse, voicedFrames } from '../../../src/fitting/take/acoustics';
@@ -28,7 +27,8 @@ import type { CreateVtl } from '../../../src/fitting/take/vtl/module';
 import { decodeWav, encodeWav, resample } from '../../../src/fitting/take/wav';
 import type { Call } from '../../../src/model/Work';
 import { readFileSync } from 'node:fs';
-import { loadPublished, type Published } from '../description/published';
+import { loadPublished, type Published } from '../../support/published';
+import { alignedNote, inCommonTime } from '../../support/alignment';
 
 const require = createRequire(import.meta.url);
 const SPEAKER = '../../../vendor/vocaltractlab/hummer.speaker.xml';
@@ -447,20 +447,16 @@ describe('invert', () => {
 
 /** A one-voice roll in 4/4: a note at each date, sounding at the time given. */
 function smallRoll(notes: readonly { date: number; time: number; velocity?: number }[]): Roll {
-    const aligned = notes.map(
-        (n, i) =>
-            ({
-                'xml:id': `n${String(i)}`,
-                part: 1,
-                date: n.date,
-                duration: 360,
-                'midi.pitch': 60,
-                'milliseconds.date': n.time * 1000,
-                'milliseconds.date.end': n.time * 1000 + 300,
-                velocity: n.velocity ?? 40,
-            }) as AlignedNote,
+    const aligned = notes.map((n, i) =>
+        alignedNote(`n${String(i)}`, {
+            date: n.date,
+            duration: 360,
+            'milliseconds.date': n.time * 1000,
+            'milliseconds.date.end': n.time * 1000 + 300,
+            velocity: n.velocity ?? 40,
+        }),
     );
-    return rollOf(new Alignment(aligned, [{ date: 0, numerator: 4, denominator: 4 }]));
+    return rollOf(inCommonTime(aligned));
 }
 
 describe('rubato and accents', () => {

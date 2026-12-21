@@ -11,7 +11,8 @@ import {
 } from '../../../fitting/description/index';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { createFakePiano } from '../../../test/fakePiano';
-import { bar, loadPublished, remark, step } from '../../../../tests/fitting/description/published';
+import { bar, remark, step } from '../../../../tests/fitting/description/published';
+import { loadPublished } from '../../../../tests/support/published';
 import { endOf } from './hearing';
 import { useDescribePlayback } from './index';
 

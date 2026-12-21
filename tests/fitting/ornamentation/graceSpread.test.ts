@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import {
   Alignment,
@@ -29,36 +28,22 @@ import { asMSM } from '../../../src/fitting/asMSM';
 import { runFit } from '../../../src/fitting/fit';
 import { parseWorkFile } from '../../../src/model/Work';
 import { partNamesOf } from '../../../src/model/workReducer';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
 import { at, only } from '../../support/at';
+import { alignedGrace, alignedNote, inCommonTime, scoreNote, sharpSpelling } from '../../support/alignment';
 
 /** A score note at `date`, recorded at `ms`. */
-const note = (id: string, date: number, pitch: number, ms: number, part = 1): AlignedNote => ({
-  'xml:id': id,
-  date,
-  part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'c',
-  octave: 4,
-  duration: 720,
-  accidentals: 0,
-  'midi.pitch': pitch,
-  'milliseconds.date': ms,
-  'milliseconds.date.end': ms + 500,
-  velocity: 60,
-});
+const note = (id: string, date: number, pitch: number, ms: number, part = 1): AlignedNote =>
+  alignedNote(id, {
+    part,
+    date,
+    'midi.pitch': pitch,
+    'milliseconds.date': ms,
+    'milliseconds.date.end': ms + 500,
+    velocity: 60,
+  });
 
-/** A pitch's spelling with sharps, where a test has no score to say otherwise. */
-const spellingOf = (pitch: number): Pick<AlignedGrace, 'pitchname' | 'accidentals'> => {
-  const [pitchname, accidentals] = SHARPS[((pitch % 12) + 12) % 12];
-  return { pitchname, accidentals };
-};
-const SHARPS: readonly (readonly [string, number])[] = [
-  ['c', 0], ['c', 1], ['d', 0], ['d', 1], ['e', 0], ['f', 0], ['f', 1], ['g', 0], ['g', 1], ['a', 0], ['a', 1], ['b', 0],
-];
-
-/** A grace note of `group`, recorded at `ms`, leading to `principal` at `date`. */
+/** A grace note of `group`, recorded at `ms`, leading to `principal` (at 720 unless `over` says). */
 const grace = (
   id: string,
   group: string,
@@ -66,43 +51,29 @@ const grace = (
   slot: number,
   pitch: number,
   ms: number,
-  { tied = false, date = 720, part = 1, source }: Partial<AlignedGrace> = {},
-): AlignedGrace => ({
-  'xml:id': id,
-  group,
-  principal,
-  tied,
-  part,
-  date,
-  slot,
-  'midi.pitch': pitch,
-  ...spellingOf(pitch),
-  'milliseconds.date': ms,
-  'milliseconds.date.end': ms + 100,
-  velocity: 40,
-  ...(source !== undefined && { source }),
-});
+  over: Partial<AlignedGrace> = {},
+): AlignedGrace =>
+  alignedGrace(id, {
+    group,
+    principal,
+    slot,
+    'midi.pitch': pitch,
+    ...sharpSpelling(pitch),
+    'milliseconds.date': ms,
+    'milliseconds.date.end': ms + 100,
+    ...over,
+  });
 
 /** A principal the recording strikes only as the grace note tied into it. */
-const tiedPrincipal = (id: string, date: number, pitch: number, part = 1): ScoreNote => ({
-  'xml:id': id,
-  date,
-  part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'f',
-  octave: 3,
-  duration: 2160,
-  accidentals: 0,
-  'midi.pitch': pitch,
-});
+const tiedPrincipal = (id: string, date: number, pitch: number, part = 1): ScoreNote =>
+  scoreNote(id, { part, date, pitchname: 'f', octave: 3, duration: 2160, 'midi.pitch': pitch });
 
 const alignment = (
   notes: AlignedNote[],
   graces: AlignedGrace[],
   tiedPrincipals: ScoreNote[] = [],
 ): Alignment => {
-  const msm = new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+  const msm = inCommonTime(notes);
   msm.graces = graces;
   msm.tiedPrincipals = tiedPrincipals;
   return msm;
@@ -393,7 +364,7 @@ describe('how loud a figure is', () => {
 });
 
 describe('the published transcription', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
+  const mei = readPublished('mei');
   const movement = at(convertMeiToMsm(mei), 0, 'movement');
 
   test('times every grace note the score writes, once per take', () => {
@@ -459,7 +430,7 @@ describe('the published transcription', () => {
   // The published chain, frames in ticks. Bar 18's C leads the F of `ritard.`, which is on a
   // `<tempo>` that the tempo before it does not land on.
   test('plays bar 18’s C as far ahead of its F as the roll does, through the tempo map', () => {
-    const work = parseWorkFile(readFileSync(publishedPath('work'), 'utf-8'));
+    const work = parseWorkFile(readPublished('work'));
     const result = runFit(work, asMSM(mei, movement.msm, movement.graces));
     const fitted = new Alignment(result.ground.notes, result.ground.timeSignatures);
     fitted.tiedPrincipals = result.ground.tiedPrincipals;

@@ -6,7 +6,7 @@ import type { VerovioToolkit } from 'verovio/esm'
 import { loadVerovio, renderPerformance, defaultOptions } from '../../src/verovio/toolkit'
 import { readPerformedNote } from '../../src/verovio/performedNote'
 import { loadFixture, renderToPng, comparePng } from './setup'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
 const SNAPSHOT_DIR = join(__dirname, '__snapshots__')
 /**
@@ -46,7 +46,7 @@ function notesOf(svg: string) {
 
 beforeAll(async () => {
   toolkit = await loadVerovio()
-  mei = readFileSync(publishedPath('mei'), 'utf-8')
+  mei = readPublished('mei')
   pages = renderPerformance(toolkit, mei, { performanceRecording: '1' })
 })
 

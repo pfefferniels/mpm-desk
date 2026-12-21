@@ -22,8 +22,6 @@ describe('a rubato on the plot', () => {
                     onClick={() => undefined}
                     active={false}
                     chords={new Map()}
-                    play={() => undefined}
-                    stop={() => undefined}
                 />
             </svg>,
         );

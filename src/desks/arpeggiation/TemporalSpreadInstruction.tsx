@@ -3,8 +3,7 @@ import type { AlignedNote } from "../../fitting/alignment";
 import type { OrnamentSpread } from "espressivo";
 import type { Instruction } from "../../fitting/instructions/index";
 import type { SpreadFrame } from "./spreadFrame";
-import { usePiano } from "../../performance/piano";
-import { asMIDI, type PartialBy } from "../../utils/utils";
+import { useAudition, type Playable } from "../kit/audition";
 import { soundingAt } from "../noteTiming";
 import { sequenceOf } from "../../fitting/transformers/ornamentation/noteOrder";
 // [knowledge] Named imports, not `import * as Tone`: the namespace import defeats tree shaking.
@@ -56,7 +55,7 @@ export const TemporalSpreadInstruction = ({
     colour = "gray",
 }: TemporalSpreadInstructionProps) => {
     const [hovered, setHovered] = useState(false);
-    const { play, stop } = usePiano();
+    const { hear, stop } = useAudition();
 
     const ticksToSeconds = useCallback(
         (ticks: number) => ticks * 60 / (refBPM * beatLength),
@@ -79,23 +78,19 @@ export const TemporalSpreadInstruction = ({
 
         // A synthesized preview, so it states `milliseconds.*` itself: `asMIDI` reads absolute
         // onsets and releases in ms.
-        const reconstructed: PartialBy<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>[] = sortedNotes.map((note, i) => {
+        const reconstructed: Playable[] = sortedNotes.map((note, i) => {
             const t = n === 1 ? 0 : Math.pow(i / (n - 1), intensity);
             const offsetTicks = frameStart + t * frameLength;
             const onsetSeconds = ticksToSeconds(offsetTicks);
             return { ...note, ...soundingAt(onsetSeconds, PREVIEW_SOUNDING_SECONDS) };
         });
 
-        const midi = asMIDI(reconstructed);
-        if (midi) {
-            stop();
-            play(midi);
-        }
+        hear(reconstructed);
 
         const beatOffsetSeconds = ticksToSeconds(-frameStart);
         const now = toneNow();
         getClickSynth().triggerAttackRelease("32n", now + beatOffsetSeconds);
-    }, [sortedNotes, spread, frame, ticksToSeconds, play, stop]);
+    }, [sortedNotes, spread, frame, ticksToSeconds, hear]);
 
     const handleStop = useCallback(() => {
         stop();

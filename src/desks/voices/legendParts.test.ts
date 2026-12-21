@@ -1,23 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment } from '../../fitting/alignment';
+import { alignedNote } from '../../test/desk';
 import { voicesOf } from '../../fitting/voices';
 import { legendParts } from './legendParts';
 
-const note = (id: string, staff: string, layer: string, part: number): AlignedNote => ({
-    'xml:id': id,
-    part,
-    staff,
-    layer,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 64,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 500,
-});
+const note = (id: string, staff: string, layer: string, part: number) =>
+    alignedNote(id, 0, { staff, layer, part });
 
 /** Two voices on one staff and one on another, as a conversion with no layout leaves them. */
 const asConverted = () =>

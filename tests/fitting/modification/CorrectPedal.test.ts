@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createMpm, type Mpm } from '../../../src/fitting/instructions/index';
-import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
+import { Alignment, type AlignedPedal } from '../../../src/fitting/alignment';
 import {
     CorrectPedal,
     newPressId,
@@ -14,29 +14,13 @@ import { call } from '../../../src/fitting/calls';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { parseWorkFile, serializeWorkFile, type WorkFile } from '../../../src/model/Work';
 import type { Travel } from '../../../src/performance/pedalTravel';
-import { buildScore, QUARTER } from '../roundtrip/score';
+import { pedalledScore, QUARTER } from '../roundtrip/score';
+import { alignedNote as note, alignedPedal } from '../../support/alignment';
 
 /**
  * `CorrectPedal` replaces the line a recorded pedal drew between press and release, adds a press
  * the roll lacks, or removes one the pianist did not make.
  */
-
-const note = (id: string, over: Partial<AlignedNote> = {}): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 2000,
-    'midi.pitch': 60,
-    velocity: 64,
-    ...over,
-});
 
 const line: Travel = [
     { ms: 0, position: 1 },
@@ -51,14 +35,8 @@ const redrawn: Travel = [
     { ms: 3000, position: 0 },
 ];
 
-const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
-    'xml:id': id,
-    type: 'sustain',
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 3000,
-    travel: line,
-    ...over,
-});
+const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal =>
+    alignedPedal(id, { travel: line, ...over });
 
 const withPresses = () => {
     const msm = new Alignment([note('a')]);
@@ -236,14 +214,7 @@ describe('its place in the chain', () => {
 describe('where a correction is placed', () => {
     // Half a second to the quarter (120 bpm), so a press of one second is two quarters
     const placedScore = () => {
-        const score = buildScore({ beats: 8 });
-        for (const n of score.allNotes) {
-            const onset = (n.date / QUARTER) * 500;
-            n['milliseconds.date'] = onset;
-            n['milliseconds.date.end'] = onset + 500;
-            n.velocity = 64;
-        }
-        score.pedals = [pedal('ped0', { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, travel: [{ ms: 0, position: 1 }, { ms: 1000, position: 0 }] })];
+        const score = pedalledScore([pedal('ped0', { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, travel: [{ ms: 0, position: 1 }, { ms: 1000, position: 0 }] })]);
         const mpm = createMpm();
         const chain = [
             call('InsertTempo', { scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),

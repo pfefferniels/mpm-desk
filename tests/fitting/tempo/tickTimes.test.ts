@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import {
   type Fields,
   createMpm,
@@ -8,6 +7,7 @@ import {
 import { computeTickTimes } from '../../../src/fitting/transformers/tempo/tickTimes';
 import { placeTempos, segmentAtMs } from '../../../src/fitting/transformers/tempo/placedTempos';
 import { at } from '../../support/at';
+import { G4, alignedNote, alignedPedal, inCommonTime } from '../../support/alignment';
 
 const QUARTER = 720;
 const BOUNDARY = 2 * QUARTER;
@@ -17,42 +17,25 @@ const BOUNDARY = 2 * QUARTER;
  * `<tempo>` puts it, so modelled and measured times disagree.
  */
 const score = () => {
-  const msm = new Alignment(
+  const msm = inCommonTime(
     [0, 1, 2, 3].map((beat) => {
       // The note on the boundary arrives 200 ms early; the rest are played as written.
       const onset = beat === 2 ? 1800 : beat * 1000;
-      return {
-        'xml:id': `n${beat}`,
+      return alignedNote(`n${beat}`, {
+        ...G4,
         date: beat * QUARTER,
-        part: 1,
-        pitchname: 'g',
-        octave: 4,
-        accidentals: 0,
-        duration: QUARTER,
-        'midi.pitch': 67,
         velocity: 100,
         'milliseconds.date': onset,
         'milliseconds.date.end': onset + 1000,
-      } as AlignedNote;
+      });
     }),
-    [{ date: 0, numerator: 4, denominator: 4 }],
   );
 
   msm.pedals = [
     // Down exactly with the boundary note, so its tick position is that note's
-    {
-      'xml:id': 'ped_boundary',
-      type: 'sustain',
-      'milliseconds.date': 1800,
-      'milliseconds.date.end': 2300,
-    },
+    alignedPedal('ped_boundary', { 'milliseconds.date': 1800, 'milliseconds.date.end': 2300 }),
     // Down after the last modelled moment of the piece, and released later still.
-    {
-      'xml:id': 'ped_late',
-      type: 'sustain',
-      'milliseconds.date': 3500,
-      'milliseconds.date.end': 3900,
-    },
+    alignedPedal('ped_late', { 'milliseconds.date': 3500, 'milliseconds.date.end': 3900 }),
   ];
   return msm;
 };
@@ -108,9 +91,7 @@ describe('every recorded event gets a position', () => {
   test('a press takes its line onto the grid, vertex by vertex', () => {
     const msm = score();
     msm.pedals = [
-      {
-        'xml:id': 'ped_line',
-        type: 'sustain',
+      alignedPedal('ped_line', {
         'milliseconds.date': 1800,
         'milliseconds.date.end': 2300,
         travel: [
@@ -118,7 +99,7 @@ describe('every recorded event gets a position', () => {
           { ms: 100, position: 1 },
           { ms: 500, position: 0 },
         ],
-      },
+      }),
       ...msm.pedals,
     ];
     const times = computeTickTimes(msm, twoTempi());

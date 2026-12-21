@@ -3,21 +3,20 @@
  * score, never the raw conversion of the MEI. Every instruction naming a note has to find it there.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import { asMSM } from '../../src/fitting/asMSM';
 import { runFit } from '../../src/fitting/fit';
 import { Alignment } from '../../src/fitting/alignment';
 import { parseWorkFile, sourcesOf } from '../../src/model/Work';
 import { partNamesOf } from '../../src/model/workReducer';
-import { publishedPath } from '../../src/test/published';
+import { readPublished } from '../support/published';
 import { at } from '../support/at';
 
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 describe('the score the app renders the published MPM against', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
-  const work = parseWorkFile(readFileSync(publishedPath('work'), 'utf-8'));
+  const mei = readPublished('mei');
+  const work = parseWorkFile(readPublished('work'));
   const movement = at(convertMeiToMsm(mei), 0, 'movement');
   const pristine = asMSM(mei, movement.msm, movement.graces);
 

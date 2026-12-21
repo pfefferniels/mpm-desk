@@ -11,7 +11,8 @@ import {
     type DescriptionRun,
 } from '../../../src/fitting/description/index';
 import type { Call } from '../../../src/model/Work';
-import { bar, loadPublished, remark, step, type Published } from './published';
+import { bar, remark, step } from './published';
+import { loadPublished, type Published } from '../../support/published';
 
 // Two bars that press forward and grow louder, described as a tempo and as a loudness.
 const [FROM, TO] = [bar(16), bar(18)];

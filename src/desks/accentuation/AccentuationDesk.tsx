@@ -1,19 +1,14 @@
 import { type JSX, type MouseEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
-import { usePiano } from "../../performance/piano";
-import { useNotes } from "../../hooks/NotesProvider";
-import { asMIDI } from "../../utils/utils";
-import { Scope, DeskProps } from "../DeskProps";
+import { DeskProps } from "../DeskProps";
 import { call } from "../../fitting/calls";
 import { accentuationTuplesOf, DEFAULT_PATTERN_LENGTH, getDefinition, performedInstructions, Instruction } from "../../fitting/instructions/index";
-import { Alignment, AlignedNote } from "../../fitting/alignment";
 import { bars as barsOf } from "../../fitting/timeSignature";
 import { PULSES_PER_WHOLE } from "../../fitting/ppq";
-import { Residual } from "../../fitting/residual";
 import { Box } from "@mui/material";
 import { DynamicsCircle } from "../dynamics/DynamicsCircle";
-import { DynamicsSegment } from "../dynamics/DynamicsDesk";
-import { evidenceDates } from "../dynamics/segments";
+import { evidenceDates, extractDynamicsSegments } from "../dynamics/segments";
+import { useNotatedAudition } from "../kit/audition";
 import { Pattern } from "./Pattern";
 import { Add, Delete, Merge } from "@mui/icons-material";
 import { AccentuationDialog } from "./AccentuationDialog";
@@ -28,7 +23,6 @@ import { afterClick, fittable, isPending, type Candidate, type Cell } from "./ca
 import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
-import { v4 } from "uuid";
 
 /**
  * One `<accentuation>` of a pattern, as the def states it: espressivo's positional
@@ -45,32 +39,6 @@ export interface Accentuation {
 
 type Pattern = (Instruction<'accentuationPattern'> & { length: number, children: Accentuation[] })
 
-const extractDynamicsSegments = (msm: Alignment, part: Scope, residual: Residual) => {
-    const segments: DynamicsSegment[] = []
-    msm.in(part).chords().forEach((notes, date) => {
-        if (!notes.length) return
-
-        for (const note of notes) {
-            // Recorded velocity minus rendered. `undefined` means the MPM cannot render the note,
-            // so it gets no dot, as the fit skips it; zero is a real reading on the centre line.
-            const velocity = residual.of(note)?.velocity
-            if (velocity === undefined) continue
-
-            if (segments.findIndex(s => s.date.start === date && s.velocity === velocity) !== -1) continue
-            segments.push({
-                date: {
-                    start: date,
-                    end: date
-                },
-                velocity,
-                active: false
-            })
-        }
-    })
-
-    return segments
-}
-
 /**
  * Where metrical accentuation patterns are fitted to what the dynamics curves leave over.
  *
@@ -81,12 +49,12 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
-    const { play, stop } = usePiano()
-    const { slice } = useNotes()
+
+    // An unmeasurable residual sounds at the baseline 40; the drawing skips it.
+    const { played, play } = useNotatedAudition(msm, part, note => 40 + (residual?.of(note)?.velocity ?? 0))
 
     const scrollContainerRef = useScrollRegistration('accentuation-desk', 'symbolic');
 
-    const [datePlayed, setDatePlayed] = useState<number>()
     const [selectedPatterns, setSelectedPatterns] = useState<Pattern[]>([])
 
     // creating a new metrical accentuation
@@ -107,9 +75,11 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
         return (1 - velocity) * stretchY + 100
     }
 
+    // Each dot at recorded velocity minus rendered. `undefined` means the MPM cannot render the
+    // note, so it gets no dot, as the fit skips it; zero is a real reading on the centre line.
     const segments = useMemo(
         // Nothing to segment, or draw, without a residual.
-        () => (residual ? extractDynamicsSegments(msm, part, residual) : []),
+        () => (residual ? extractDynamicsSegments(msm, part, note => residual.of(note)?.velocity) : []),
         [msm, part, residual],
     )
 
@@ -185,31 +155,6 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
         setSelectedPatterns([])
     }
 
-    const handlePlay = (from: number, to?: number) => {
-        let notes =
-            slice(from, to).map(n => {
-                // Without its `milliseconds.*`, `asMIDI` plays a note at its score date.
-                const partial: Partial<AlignedNote> = { ...n }
-                delete partial['milliseconds.date']
-                delete partial['milliseconds.date.end']
-                // An unmeasurable residual sounds at the baseline 40; the drawing skips it.
-                partial.velocity = 40 + (residual.of(n)?.velocity ?? 0)
-                return partial as Omit<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>
-            })
-
-        if (typeof part === 'number') notes = notes.filter(n => n.part - 1 === part)
-        const midi = asMIDI(notes)
-
-        if (midi) {
-            stop()
-            play(midi, (e) => {
-                if (e.type === 'meta' && e.subtype === 'text') {
-                    setDatePlayed(+e.text)
-                }
-            })
-        }
-    }
-
     /**
      * The date a gesture at `svgX` means: the nearest date the plot draws a dot on, so a click
      * anywhere in a dot's column lands on it.
@@ -242,7 +187,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
 
         const { shiftKey } = event
         setCursor(date)
-        setCandidate(prev => afterClick(prev, date, shiftKey, () => `pattern-${v4().slice(0, 8)}`))
+        setCandidate(prev => afterClick(prev, date, shiftKey, () => `pattern-${crypto.randomUUID().slice(0, 8)}`))
     }
 
     const marked = evidenceDates(msm.in(part).notes(), activeEvidence)
@@ -252,10 +197,10 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
             <DynamicsCircle
                 key={`velocity_segment_${segment.date}_${i}`}
                 segment={segment}
-                datePlayed={datePlayed}
+                datePlayed={played}
                 stretchX={stretchX}
                 screenY={getScreenY}
-                handlePlay={handlePlay}
+                handlePlay={play}
                 evidence={marked.has(segment.date.start)}
             />
         )
@@ -265,7 +210,7 @@ export const AccentuationDesk = ({ part, msm, mpm, residual, addCall }: DeskProp
     const height = 300
 
     return (
-        <div ref={scrollContainerRef} style={{ height: '400', overflow: 'scroll' }}>
+        <div ref={scrollContainerRef} style={{ height: 400, overflow: 'scroll' }}>
             {/* [knowledge] Sticky on the caption itself: `DeskToolbar` portals into the app bar,
                 so a wrapper around both would lay out only the caption. */}
             <Box sx={{ m: 1, position: 'sticky', left: 0 }}>

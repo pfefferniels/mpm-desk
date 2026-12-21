@@ -15,13 +15,13 @@ import {
   unshowableScoreIds,
   type MatchedNote,
 } from '../../src/alignment/mlign'
-import type { ScoreNote } from '../../src/score/scoreNotes'
 import type { NoteSpan } from '../../src/performance/midiSpans'
 // Types only: importing the module itself would pull onnxruntime-web into the run
 import type { EncoderOutput, MlignSession, ModelFeeds } from '../../src/alignment/mlign/session'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
+import { playedNote, writtenNote } from '../support/spans'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 /** A repeat written the way a score writes one, rather than written out */
 const withRepeatSigns = `<?xml version="1.0" encoding="UTF-8"?>
@@ -74,24 +74,9 @@ describe('repeat signs', () => {
   })
 })
 
-const note = (onset: number, pitch: number, id?: string): ScoreNote => ({
-  onset,
-  duration: 1,
-  pitch,
-  note: id ?? `n${onset}-${pitch}`,
-})
+const note = (onset: number, pitch: number, id?: string) => writtenNote(id ?? `n${onset}-${pitch}`, onset, pitch)
 
-const span = (onsetMs: number, pitch: number, id?: string): NoteSpan => ({
-  type: 'note',
-  id: id ?? `s${onsetMs}-${pitch}`,
-  onset: onsetMs,
-  offset: onsetMs + 100,
-  onsetMs,
-  offsetMs: onsetMs + 100,
-  pitch,
-  velocity: 64,
-  channel: 0,
-})
+const span = (onsetMs: number, pitch: number, id?: string) => playedNote(id ?? `s${onsetMs}-${pitch}`, onsetMs, pitch)
 
 describe('what is refused before the model is ever fetched', () => {
   it('says so when the score has no notes', async () => {

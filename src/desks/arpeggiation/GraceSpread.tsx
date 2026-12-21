@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { usePiano } from "../../performance/piano";
-import { asMIDI } from "../../utils/utils";
+import { useAudition } from "../kit/audition";
 import { onsetSeconds } from "../noteTiming";
 import { rowId, type AlignedNote } from "../../fitting/alignment";
 import { EVIDENCE_COLOUR } from "../evidence";
@@ -31,7 +30,7 @@ interface GraceSpreadProps {
  * dashed.
  */
 export const GraceSpread = ({ figure, notes, onClick, selected = false, evidence = false, stretch, height }: GraceSpreadProps) => {
-    const { play, stop } = usePiano();
+    const { hear, stop } = useAudition();
     const [hovered, setHovered] = useState(false);
 
     const first = notes[0];
@@ -70,11 +69,7 @@ export const GraceSpread = ({ figure, notes, onClick, selected = false, evidence
         >
             <rect
                 onMouseOver={() => {
-                    const midi = asMIDI(notes);
-                    if (midi) {
-                        stop();
-                        play(midi);
-                    }
+                    hear(notes);
                     setHovered(true);
                 }}
                 onMouseOut={() => {

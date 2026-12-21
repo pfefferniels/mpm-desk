@@ -1,17 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Score } from '../../src/verovio/Score'
 import { readPerformedNote } from '../../src/verovio/performedNote'
 import type { OmittedGroup } from '../../src/verovio/omissionMarks'
 import { performedOptions, unitsPerSecond } from '../../src/verovio/toolkit'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
 /** The three overlays, drawn through `<Score>`. */
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 const options = { ...performedOptions, performanceRecording: '1' }
 
 let container: HTMLDivElement

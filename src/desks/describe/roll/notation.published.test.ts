@@ -1,7 +1,7 @@
 // The published reconstruction spelled as its score: notes, grace notes, key and accidentals.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { describe as runDescription, type DescriptionRun } from '../../../fitting/description/index';
-import { loadPublished, type Published } from '../../../../tests/fitting/description/published';
+import { loadPublished, type Published } from '../../../../tests/support/published';
 import { groundOf, notesOf, spellingOf } from '../adapter';
 import { notationOf } from './geometry';
 import { accidentalOf, writes } from '../../pitch/staff';

@@ -1,123 +1,35 @@
 /** The dynamics desk, editable and read-only; selecting a curve marks its evidence dots. */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import type { CallOutcome } from '../../fitting/fit';
-import { createMpm, insertInstruction, type Mpm } from '../../fitting/instructions/index';
-import type { Call } from '../../model/Work';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
+import { fireEvent, screen } from '@testing-library/react';
+import { Alignment } from '../../fitting/alignment';
+import { createMpm, insertInstruction } from '../../fitting/instructions/index';
+import {
+    alignedNote,
+    dotAt,
+    identityScreenMatrix,
+    renderDesk,
+    velocityScale,
+    type DeskOptions,
+} from '../../test/desk';
 import { DynamicsDesk } from './DynamicsDesk';
 
-/** An identity screen matrix, which jsdom lacks, so the drag is aimed at `date * STRETCH_X`. */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
+/** So that the drag is aimed at `date * STRETCH_X`. */
+beforeAll(identityScreenMatrix);
 
 const STRETCH_X = 0.1;
 
-const note = (id: string, date: number, velocity: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity,
-});
-
-interface MountOptions {
-    /** False for the viewer. */
-    editable?: boolean;
-    /** What the last fit reported per call, and which calls are selected. */
-    outcomes?: CallOutcome[];
-    active?: Set<string>;
-    mpm?: Mpm;
+interface MountOptions extends DeskOptions {
     /** The velocities of the four chords, a quarter apart from date 0. */
     velocities?: [number, number, number, number];
 }
 
-const mount = ({
-    editable = true,
-    outcomes = [],
-    active = new Set(),
-    mpm = createMpm(),
-    velocities = [64, 74, 54, 68],
-}: MountOptions = {}) => {
-    const msm = new Alignment(
-        (['a', 'b', 'c', 'd'] as const).map((id, i) => note(id, i * 720, velocities[i]!)),
-    );
-    const addCall = vi.fn<(call: Call) => void>();
-
-    // The app bar's second row; without it the desk renders no toolbar.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    stretchX: 20,
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <NotesProvider notes={msm.allNotes}>
-                    <ScrollSyncProvider symbolicZoom={STRETCH_X}>
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={outcomes}
-                            activeCallIds={active}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <DynamicsDesk
-                                    part='global'
-                                    msm={msm}
-                                    mpm={mpm}
-                                    residual={null}
-                                    performanceXml=''
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addCall={addCall}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
-    return { addCall };
-};
-
-/** The dot the plot draws for a chord, found by the date it is stamped with. */
-const dotAt = (date: number) => {
-    const dot = document.querySelector(`circle[data-date="${String(date)}"]`);
-    if (!dot) throw new Error(`no dot at date ${String(date)}`);
-    return dot;
-};
+const mount = ({ velocities = [64, 74, 54, 68], ...options }: MountOptions = {}) =>
+    renderDesk(DynamicsDesk, {
+        msm: new Alignment(
+            (['a', 'b', 'c', 'd'] as const).map((id, i) => alignedNote(id, i * 720, { velocity: velocities[i]! })),
+        ),
+        ...options,
+    });
 
 /** Press on the plot at one date, move to another, and let go. */
 const drag = (from: number, to: number) => {
@@ -189,14 +101,6 @@ describe('what a selected curve was fitted to', () => {
     });
 });
 
-/** The velocities the scale labels, and where it puts each one. */
-const ticks = () =>
-    new Map(
-        [...document.querySelectorAll('svg text')]
-            .filter((label) => /^\d+$/.test(label.textContent))
-            .map((label) => [Number(label.textContent), Number(label.getAttribute('y'))]),
-    );
-
 describe('what the plot shows', () => {
     /** Corrections take the softest notes down to 8, below the recorded 35 to 62. */
     it('draws every chord inside the plot, the softest and the loudest', () => {
@@ -210,7 +114,7 @@ describe('what the plot shows', () => {
         }
 
         // And the scale labels what is drawn, rather than a stretch chosen in advance.
-        const labelled = [...ticks().keys()];
+        const labelled = [...velocityScale().keys()];
         expect(Math.min(...labelled)).toBeLessThanOrEqual(8);
         expect(Math.max(...labelled)).toBeGreaterThanOrEqual(120);
     });
@@ -221,7 +125,7 @@ describe('pencilling in a guide', () => {
         mount();
         fireEvent.click(screen.getByRole('button', { name: 'Guide' }));
 
-        const at = ticks();
+        const at = velocityScale();
         const plot = dotAt(0).closest('svg')!;
         fireEvent.click(plot, { clientX: 1440 * STRETCH_X, clientY: at.get(60)! });
 

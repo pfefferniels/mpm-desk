@@ -1,13 +1,7 @@
-import { beforeAll, describe, expect, it } from 'vitest';
-import { act, useReducer, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { PerformancesProvider } from '../../hooks/Performances';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
+import { beforeAll, describe, expect, it, type Mock } from 'vitest';
 import { transcribe } from '../../alignment/transcription';
 import { strictRecordings } from '../../alignment/transcription/strictRecordings';
-import { initialHistory, workHistoryReducer } from '../../model/workReducer';
+import { click, mountOnce, settle, wait } from '../../test/desk';
 import { SOURCE, added, aligned, missing, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
@@ -24,53 +18,9 @@ const start = strictRecordings(
 );
 
 let desk: HTMLElement;
-let bar: HTMLElement;
+let setMei: Mock<(mei: string) => void>;
 /** Every text the document has been, the latest last */
-const written: string[] = [];
-
-const Reopened = () => {
-    const [mei, setMei] = useState(start);
-    const [history, dispatch] = useReducer(workHistoryReducer, initialHistory());
-    return (
-        <WorkDocumentProvider history={history} dispatch={dispatch}>
-            <ScoreDocumentProvider
-                mei={mei}
-                setMei={(next) => {
-                    written.push(next);
-                    setMei(next);
-                }}
-                recording=""
-                pristine={null}
-            >
-                <PerformancesProvider value={{ performances: [], openPerformance: () => Promise.resolve(undefined) }}>
-                    <DeskToolbarProvider target={bar}>
-                        <AlignmentDesk />
-                    </DeskToolbarProvider>
-                </PerformancesProvider>
-            </ScoreDocumentProvider>
-        </WorkDocumentProvider>
-    );
-};
-
-const settle = async (until: () => boolean) => {
-    for (let attempt = 0; attempt < 400 && !until(); attempt++) {
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 25));
-        });
-    }
-};
-
-const wait = (ms: number) =>
-    act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, ms));
-    });
-
-const click = async (element: Element | null | undefined) => {
-    expect(element).toBeTruthy();
-    await act(async () => {
-        element!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-};
+const written = () => setMei.mock.calls.map(([text]) => text);
 
 const kind = (name: string) =>
     [...document.querySelectorAll('.MuiPopover-paper button')].find(
@@ -78,13 +28,7 @@ const kind = (name: string) =>
     );
 
 beforeAll(async () => {
-    desk = document.createElement('div');
-    bar = document.createElement('div');
-    document.body.append(desk, bar);
-
-    await act(async () => {
-        createRoot(desk).render(<Reopened />);
-    });
+    ({ desk, setMei } = await mountOnce(AlignmentDesk, start, { live: true }));
     await settle(() => desk.querySelector('.alignment-added') !== null);
 }, 120_000);
 
@@ -100,7 +44,7 @@ describe('the alignment desk, over a document that was saved', () => {
 
     it('writes nothing for being looked at', async () => {
         await wait(1500);
-        expect(written).toHaveLength(0);
+        expect(written()).toHaveLength(0);
     });
 
     it('takes a change of mind, writes it once, and is quiet again', async () => {
@@ -108,16 +52,16 @@ describe('the alignment desk, over a document that was saved', () => {
         await settle(() => document.querySelector('.MuiPopover-paper .alignment-bar svg') !== null);
 
         await click(kind('Grace'));
-        await settle(() => written.length > 0);
-        expect(written.at(-1)).toContain('grace=');
+        await settle(() => written().length > 0);
+        expect(written().at(-1)).toContain('grace=');
 
-        const count = written.length;
+        const count = written().length;
         await wait(1500);
-        expect(written).toHaveLength(count);
+        expect(written()).toHaveLength(count);
     });
 
     it('saves what it wrote as the same kind of document again', () => {
-        const saved = strictRecordings(written.at(-1)!);
+        const saved = strictRecordings(written().at(-1)!);
 
         expect(saved).not.toMatch(/type="(insertion|deletion|substitution|transcribed)"/);
         expect(saved).toContain('grace=');

@@ -24,7 +24,6 @@
     "@emotion/styled": "^11.11.5",
     "@mui/icons-material": "^5.18.0",
     "@mui/material": "^5.18.0",
-    "@types/uuid": "^10.0.0",
     "espressivo": "file:vendor/espressivo-0.14.0-481164a.tgz",
     "jszip": "^3.10.1",
     "midifile-ts": "^1.5.2",
@@ -34,7 +33,6 @@
     "react-hotkeys-hook": "^5.2.4",
     "react-pianosound": "^0.1.0",
     "tone": "^14.9.17",
-    "uuid": "^11.1.0",
     "verovio": "file:vendor/verovio"
   },
   "devDependencies": {

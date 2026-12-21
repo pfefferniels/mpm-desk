@@ -3,32 +3,22 @@
  * calls, the later one leading with it, as `CallSelection` relies on.
  */
 import { expect, test } from 'vitest';
-import { Alignment } from '../../../src/fitting/alignment';
+import type { Alignment } from '../../../src/fitting/alignment';
 import { createMpm, type Mpm } from '../../../src/fitting/instructions/index';
 import { InsertDynamics } from '../../../src/fitting/transformers/index';
 import { runCall } from '../../../src/fitting/transformers/Transformer';
+import { G4, alignedNote, inCommonTime } from '../../support/alignment';
 
-const note = (position: number, velocity: number) => ({
-  'xml:id': `n_${position}`,
-  date: position * 720,
-  part: 1,
-  staff: '1',
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: 720,
-  accidentals: 0,
-  'midi.pitch': 67,
-  'milliseconds.date': position * 1000,
-  'milliseconds.date.end': position * 1000 + 900,
-  velocity,
-});
+const note = (position: number, velocity: number) =>
+  alignedNote(`n_${position}`, {
+    ...G4,
+    date: position * 720,
+    'milliseconds.date': position * 1000,
+    'milliseconds.date.end': position * 1000 + 900,
+    velocity,
+  });
 
-const msm = () =>
-  new Alignment(
-    [note(0, 40), note(1, 60), note(2, 80), note(3, 70), note(4, 50)],
-    [{ date: 0, numerator: 4, denominator: 4 }],
-  );
+const msm = () => inCommonTime([note(0, 40), note(1, 60), note(2, 80), note(3, 70), note(4, 50)]);
 
 /** Fits dynamics from `from` to `to` and returns what the call is credited with. */
 const fit = (alignment: Alignment, mpm: Mpm, from: number, to: number): string[] =>

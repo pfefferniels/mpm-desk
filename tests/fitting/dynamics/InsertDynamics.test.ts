@@ -9,20 +9,10 @@ import {
 import { InsertDynamics } from '../../../src/fitting/transformers/index';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { at } from '../../support/at';
+import { inWholes } from '../../support/alignment';
 
-/** A simple aligned note, position and duration in wholes (0.25 is a quarter). */
-const generateNote = (position: number, duration: number, part = 1) => ({
-  'xml:id': `n_${part}_${position}`,
-  date: position * 4 * 720,
-  part: part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: duration * 4 * 720,
-  accidentals: 0,
-  'midi.pitch': 67,
-});
+const generateNote = (position: number, duration: number, part = 1) =>
+  inWholes(`n_${part}_${position}`, position, duration, { part });
 
 const msmFixture = () =>
   new Alignment(

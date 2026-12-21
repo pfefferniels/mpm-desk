@@ -2,11 +2,7 @@ import { calculateRubatoOnDate } from "../../fitting/transformers/rubato/rubatoM
 import type { AlignedNote, ChordMap } from "../../fitting/alignment"
 import type { Instruction } from "../../fitting/instructions/index"
 import { type JSX, MouseEventHandler, useState } from "react"
-import { MidiFile } from "midifile-ts"
-import { asMIDI } from "../../utils/utils"
-
-/** One note as `asMIDI` wants it, so the click preview follows whatever that function takes. */
-type PlayableNote = Parameters<typeof asMIDI>[0][number]
+import { useAudition, type Playable } from "../kit/audition"
 
 interface RubatoInstructionProps {
     rubato: Instruction<'rubato'>
@@ -16,8 +12,6 @@ interface RubatoInstructionProps {
     onClick: MouseEventHandler<SVGRectElement>
     active: boolean
     chords: ChordMap
-    play: (midi: MidiFile) => void
-    stop: () => void
 }
 
 const getHighestPitchBeforeDate = (chords: ChordMap, date: number): number => {
@@ -31,7 +25,8 @@ const getHighestPitchBeforeDate = (chords: ChordMap, date: number): number => {
     return highestNote['midi.pitch']
 }
 
-export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretchX, height, chords, play, stop }: RubatoInstructionProps) => {
+export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretchX, height, chords }: RubatoInstructionProps) => {
+    const { hear } = useAudition()
     const [hovered, setHovered] = useState(false)
     const lines: JSX.Element[] = []
 
@@ -41,7 +36,7 @@ export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretch
     const handleClick = () => {
         const n = 4
         const gap = 0.02
-        const notes: PlayableNote[] = []
+        const notes: Playable[] = []
 
         for (let i = 0; i < n; i++) {
             const symbolicDate = rubato.date + frameLength / n * i
@@ -74,11 +69,7 @@ export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretch
             })
         }
 
-        const midi = asMIDI(notes)
-        if (midi) {
-            stop()
-            play(midi)
-        }
+        hear(notes)
     }
 
     onsetDates.forEach((date, i) => {

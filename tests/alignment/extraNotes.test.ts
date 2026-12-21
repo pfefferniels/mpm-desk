@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { loadVerovio, renderPerformance, unitsPerSecond } from '../../src/verovio/toolkit'
 import { clearExtraNotes, drawExtraNotes, type ExtraNote } from '../../src/verovio/extraNotes'
 import type { VerovioToolkit } from 'verovio/esm'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 /** One rendered note to measure against: its time, its pitch, its notehead. */
 interface Drawn {

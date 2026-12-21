@@ -1,124 +1,29 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm } from '../../fitting/instructions/index';
-import type { Call } from '../../model/Work';
-import type { Residual } from '../../fitting/residual';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { Alignment } from '../../fitting/alignment';
+import {
+    alignedNote,
+    identityScreenMatrix,
+    renderDesk,
+    residualOnScore,
+    type DeskOptions,
+} from '../../test/desk';
 import { RubatoDesk } from './RubatoDesk';
 
-/** An identity screen matrix, which jsdom lacks; without it `svgPoint` names no date. */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
+beforeAll(identityScreenMatrix);
 
 const STRETCH_X = 0.1;
 
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-});
-
-/** Quarters, so the eighth-note grid rules a line between every pair of them. */
-const alignment = () =>
-    new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)]);
-
-/** The recording landing exactly on the score grid; an `undefined` one would draw nothing. */
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: 0,
-        renderedVelocity: note.velocity,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-const mount = ({
-    editable = true,
-    outcomes = [],
-    active = new Set<string>(),
-}: { editable?: boolean; outcomes?: CallOutcome[]; active?: Set<string> } = {}) => {
-    const msm = alignment();
-    const addCall = vi.fn<(call: Call) => void>();
-
-    // The app bar's second row; without it the desk renders no toolbar.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    stretchX: 20,
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <NotesProvider notes={msm.allNotes}>
-                    <ScrollSyncProvider
-                        symbolicZoom={STRETCH_X}
-                        physicalZoom={20}
-                        tickToSeconds={(tick) => tick / 720}
-                        secondsToTick={(seconds) => seconds * 720}
-                    >
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={outcomes}
-                            activeCallIds={active}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <RubatoDesk
-                                    part='global'
-                                    msm={msm}
-                                    mpm={createMpm()}
-                                    residual={residual()}
-                                    performanceXml=''
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addCall={addCall}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
-    return { addCall, bar };
-};
+/**
+ * Over quarters, so the eighth-note grid rules a line between every pair of them, recorded
+ * exactly on the score grid; an `undefined` residual would draw nothing.
+ */
+const mount = (options: DeskOptions = {}) =>
+    renderDesk(RubatoDesk, {
+        msm: new Alignment(['a', 'b', 'c', 'd'].map((id, i) => alignedNote(id, i * 720))),
+        residual: residualOnScore(),
+        ...options,
+    });
 
 /** The row's hit surface, which every gesture below is aimed at rather than at a mark on it. */
 const surface = () => {

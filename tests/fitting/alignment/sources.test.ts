@@ -1,35 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
 /** Which readings an alignment holds: below two, the editor greys out Base Text. */
 
 const note = (id: string, source?: string): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 100,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 1000,
-    source,
-  }) as AlignedNote;
+  alignedNote(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, velocity: 100, source });
 
-const pedal = (id: string, source?: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  source,
-});
+const pedal = (id: string, source?: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, source });
 
 describe('the readings an alignment holds', () => {
   test('a score nothing has been aligned into holds none', () => {
@@ -62,7 +44,7 @@ describe('the readings an alignment holds', () => {
 
 /** The same count, off a real MEI's `<recording>` elements. */
 describe('the readings of the shipped transcription', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
+  const mei = readPublished('mei');
 
   const withoutSecondRecording = (): string => {
     const document = new DOMParser().parseFromString(mei, 'application/xml');

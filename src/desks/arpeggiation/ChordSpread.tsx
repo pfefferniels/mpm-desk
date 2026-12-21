@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { usePiano } from "../../performance/piano";
-import { asMIDI } from "../../utils/utils";
+import { useAudition } from "../kit/audition";
 import { onsetSeconds } from "../noteTiming";
 import type { ArpeggioPlacement } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { rowId, type AlignedNote } from "../../fitting/alignment";
@@ -25,7 +24,7 @@ interface ChordSpreadProps {
  * line a pending insert would place it on.
  */
 export const ChordSpread = ({ notes, onClick, spread, placement, evidence = false, stretch, height }: ChordSpreadProps) => {
-    const { play, stop } = usePiano();
+    const { hear, stop } = useAudition();
     const [hovered, setHovered] = useState(false);
 
     let firstOnset = onsetSeconds(notes[0]);
@@ -53,11 +52,7 @@ export const ChordSpread = ({ notes, onClick, spread, placement, evidence = fals
         <g className='chord' data-date={notes[0].date} data-evidence={evidence || undefined}>
             <rect
                 onMouseOver={() => {
-                    const midi = asMIDI(notes);
-                    if (midi) {
-                        stop();
-                        play(midi);
-                    }
+                    hear(notes);
                     setHovered(true);
                 }}
                 onMouseOut={() => {

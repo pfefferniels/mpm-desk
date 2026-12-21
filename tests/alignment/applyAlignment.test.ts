@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { readFileSync } from 'fs'
 import type { MidiFile } from 'midifile-ts'
 import { applyAlignment } from '../../src/alignment/applyAlignment'
 import { parseRecordings } from '../../src/mei/parseRecordings'
 import { buildMidiFile } from '../../src/performance/buildMidiFile'
 import { asSpans } from '../../src/performance/midiSpans'
 import { parseTravel } from '../../src/performance/pedalTravel'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 let midi: MidiFile
 /** A note the document really holds, and a performed note to align it to */

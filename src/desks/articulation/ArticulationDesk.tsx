@@ -1,16 +1,14 @@
 
 import { DeskProps } from "../DeskProps"
-import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
 import { MouseEventHandler, SVGProps, useState } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
-import { asMIDI } from "../../utils/utils"
+import { useAudition } from "../kit/audition"
 import type { ArticulationProperty } from "../../fitting/transformers/articulation/index"
 import { call } from "../../fitting/calls"
 import { rowId, type AlignedNote } from "../../fitting/alignment"
 import { performedInstructions, getDefinition, type DefOf } from "../../fitting/instructions/index"
 import type { Residual } from "../../fitting/residual"
-import { v4 } from "uuid"
 import { UnitDialog } from "./UnitDialog"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
@@ -47,7 +45,7 @@ interface ArticulatedNoteProps extends SVGProps<SVGRectElement> {
 }
 
 const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, selected, evidence, ...svgProps }: ArticulatedNoteProps) => {
-    const { play, stop } = usePiano()
+    const { hear, stop } = useAudition()
     const { slice } = useNotes()
 
     const [hovered, setHovered] = useState(false)
@@ -67,12 +65,7 @@ const ArticulatedNote = ({ note, residual, stretchX, y, accidental, onClick, sel
 
     const handleMouseOver = () => {
         setHovered(true)
-        const notes = slice(note.date, note.date + 1)
-        const midi = asMIDI(notes)
-        if (midi) {
-            stop()
-            play(midi)
-        }
+        hear(slice(note.date, note.date + 1))
     }
 
     const handleMouseOut = () => {
@@ -250,7 +243,7 @@ export const ArticulationDesk = ({ msm, mpm, residual, part, addCall }: DeskProp
                             const newUnit: UnitWithDef = {
                                 notes: [note],
                                 aspects: new Set(),
-                                name: v4()
+                                name: crypto.randomUUID()
                             }
                             setCurrentUnit(newUnit)
                         }

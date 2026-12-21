@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { DeskProps } from "../DeskProps";
 import { ornamentStylesOf } from "../../fitting/transformers/ornamentation/StylizeOrnamentation";
 import { FrameDomain } from "../../fitting/instructions";
@@ -7,13 +7,12 @@ import { Plot } from "./Plot";
 import { axisOver } from "./axis";
 import { DeskToolbar } from "../../components/DeskToolbar";
 import { ToolGroup } from "../../components/toolbar/ToolGroup";
-import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
-import { DeleteOutline } from "@mui/icons-material";
-import { useCallSelection } from "../../hooks/CallSelection";
 import { useEditable } from "../../hooks/Editing";
-import { call, isCallOf } from "../../fitting/calls";
+import { call } from "../../fitting/calls";
 import { SilentOrnaments } from "../SilentOrnaments";
 import { GRACE_COLOUR } from "../arpeggiation/graceFigures";
+import { useTolerances } from "./tolerances";
+import { StyleButtons, ToleranceNote } from "./StyleCall";
 
 interface ToleranceProps {
     label: string
@@ -68,28 +67,9 @@ const unitOf = (units: readonly FrameDomain[]): string =>
  * the viewer clusters at the defaults. Silent ornaments are counted on the finished document.
  */
 export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) => {
-    const { calls, removeCall } = useCallSelection()
     const editable = useEditable()
-
-    // [knowledge] Found by name alone: `StylizeOrnamentationOptions` has no `scope`, as one call
-    // covers the whole document.
-    const existingCall = calls.find(isCallOf('StylizeOrnamentation'))
-    const [draftTick, setTickTolerance] = useState(DEFAULT_TOLERANCES.tickTolerance)
-    const [draftIntensity, setIntensityTolerance] = useState(DEFAULT_TOLERANCES.intensityTolerance)
-    const [draftGradient, setGradientTolerance] = useState(DEFAULT_TOLERANCES.gradientTolerance)
-    const { tickTolerance, intensityTolerance, gradientTolerance } = existingCall
-        ? { ...DEFAULT_TOLERANCES, ...existingCall.options }
-        : editable
-            ? { tickTolerance: draftTick, intensityTolerance: draftIntensity, gradientTolerance: draftGradient }
-            : DEFAULT_TOLERANCES
-
-    const transformOrnaments = () => {
-        addCall(call('StylizeOrnamentation', {
-            tickTolerance,
-            intensityTolerance,
-            gradientTolerance
-        }))
-    }
+    const { held, tolerances, adjust } = useTolerances('StylizeOrnamentation', DEFAULT_TOLERANCES)
+    const { tickTolerance, intensityTolerance, gradientTolerance } = tolerances
 
     // Memoised: a slider drag repaints this desk on every frame.
     const plotted = found ?? mpm
@@ -103,26 +83,13 @@ export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) =>
         <div>
             <DeskToolbar>
                 <ToolGroup>
-                    {editable && <>
-                        <ToolbarButton
-                            primary
+                    {editable && (
+                        <StyleButtons
                             label='Stylize Ornaments'
-                            tooltip={existingCall ? 'Already stylized' : ''}
-                            disabled={existingCall !== undefined}
-                            onClick={transformOrnaments}
-                        >
-                            Stylize Ornaments
-                        </ToolbarButton>
-                        <ToolbarButton
-                            icon={<DeleteOutline />}
-                            label='Remove Style'
-                            tooltip={existingCall ? '' : 'Not stylized'}
-                            disabled={!existingCall}
-                            onClick={() => { if (existingCall) removeCall(existingCall.id) }}
-                        >
-                            Remove Style
-                        </ToolbarButton>
-                    </>}
+                            held={held}
+                            onInsert={() => addCall(call('StylizeOrnamentation', tolerances))}
+                        />
+                    )}
                     <SilentOrnaments mpm={mpm} scope={part} />
                 </ToolGroup>
             </DeskToolbar>
@@ -161,20 +128,13 @@ export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) =>
                 </Box>
 
                 <Stack spacing={3} sx={{ width: 240 }}>
-                    {!editable && (
-                        <Typography variant='body2' color='text.secondary'>
-                            {existingCall
-                                ? `Stylized: frame within ${tickTolerance} ${unit}, intensity within ${intensityTolerance}, gradient within ${gradientTolerance}`
-                                : 'Not stylized: clustered at the default tolerances'}
-                        </Typography>
-                    )}
                     {editable && <>
                         <Tolerance
                             label='Frame'
                             unit={unit}
                             value={tickTolerance}
-                            onChange={setTickTolerance}
-                            disabled={existingCall !== undefined}
+                            onChange={value => adjust('tickTolerance', value)}
+                            disabled={held !== undefined}
                             step={1}
                             min={1}
                             max={200}
@@ -182,8 +142,8 @@ export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) =>
                         <Tolerance
                             label='Intensity'
                             value={intensityTolerance}
-                            onChange={setIntensityTolerance}
-                            disabled={existingCall !== undefined}
+                            onChange={value => adjust('intensityTolerance', value)}
+                            disabled={held !== undefined}
                             step={0.05}
                             min={0}
                             max={2}
@@ -191,18 +151,17 @@ export const OrnamentationStyles = ({ mpm, found, addCall, part }: DeskProps) =>
                         <Tolerance
                             label='Gradient'
                             value={gradientTolerance}
-                            onChange={setGradientTolerance}
-                            disabled={existingCall !== undefined}
+                            onChange={value => adjust('gradientTolerance', value)}
+                            disabled={held !== undefined}
                             step={0.05}
                             min={0}
                             max={2}
                         />
-                        {existingCall && (
-                            <Typography variant='body2' color='text.secondary'>
-                                Remove Style to change the tolerances.
-                            </Typography>
-                        )}
                     </>}
+                    <ToleranceNote
+                        held={held}
+                        stated={`frame within ${tickTolerance} ${unit}, intensity within ${intensityTolerance}, gradient within ${gradientTolerance}`}
+                    />
                     <Typography variant='body2' color='text.secondary'>
                         {`${styles.points.length} ornaments → ${styles.definitions} definitions`}
                     </Typography>

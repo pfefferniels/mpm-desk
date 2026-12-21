@@ -1,27 +1,12 @@
 import { expect, test } from 'vitest';
 import { Alignment } from '../../../src/fitting/alignment';
-import {
-  Mpm,
-  createMpm,
-  getDefinition,
-  getInstructions,
-  insertInstruction,
-} from '../../../src/fitting/instructions/index';
+import { Mpm, getDefinition, getInstructions } from '../../../src/fitting/instructions/index';
 import { InsertArticulation } from '../../../src/fitting/transformers/index';
+import { inWholes } from '../../support/alignment';
+import { atSixtyBpm } from '../../support/mpm';
 
-/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
-const generateNote = (position: number, duration: number, id: string, part = 1) => ({
-  'xml:id': id,
-  date: position * 4 * 720,
-  part: part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: duration * 4 * 720,
-  accidentals: 0,
-  'midi.pitch': 67,
-});
+const generateNote = (position: number, duration: number, id: string, part = 1) =>
+  inWholes(id, position, duration, { part });
 
 /**
  * Two notes of a chord, one played half as long as written, one twice, at 60 bpm (1000 ms is 720
@@ -51,13 +36,6 @@ const msmFixture = () =>
     ],
     [{ date: 0, numerator: 1, denominator: 4 }],
   );
-
-/** The tempo the recorded milliseconds above are read against. */
-const atSixtyBpm = () => {
-  const mpm = createMpm();
-  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
-  return mpm;
-};
 
 const run = (msm: Alignment, mpm: Mpm) =>
   InsertArticulation.run(

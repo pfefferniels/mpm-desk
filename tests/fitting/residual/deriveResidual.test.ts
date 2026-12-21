@@ -12,37 +12,24 @@ import {
 } from '../../../src/fitting/transformers/index';
 import { computeTickTimes } from '../../../src/fitting/transformers/tempo/tickTimes';
 import { at } from '../../support/at';
+import { G4, alignedNote, inCommonTime } from '../../support/alignment';
+import { atSixtyBpm } from '../../support/mpm';
 
 const note = (position: number, onset: number, velocity = 100, duration = 1000): AlignedNote =>
-  ({
-    'xml:id': `n_${position}`,
+  alignedNote(`n_${position}`, {
+    ...G4,
     date: position * 4 * 720,
-    part: 1,
-    pitchname: 'g',
-    octave: 4,
-    accidentals: 0,
-    duration: 0.25 * 4 * 720,
-    'midi.pitch': 67,
     'milliseconds.date': onset,
     'milliseconds.date.end': onset + duration,
     velocity,
-  }) as AlignedNote;
+  });
 
 /** Three quarter notes at 60bpm, the last one late and quiet. */
-const fixture = () =>
-  new Alignment([note(0, 0), note(0.25, 1000), note(0.5, 2100, 80)], [
-    { date: 0, numerator: 4, denominator: 4 },
-  ]);
-
-const withTempo = () => {
-  const mpm = createMpm();
-  insertInstruction(mpm, 'tempo', 'global', { id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
-  return mpm;
-};
+const fixture = () => inCommonTime([note(0, 0), note(0.25, 1000), note(0.5, 2100, 80)]);
 
 describe('deriveResidual, tick domain', () => {
   test('hands back exactly what the tick walk computed', () => {
-    const mpm = withTempo();
+    const mpm = atSixtyBpm();
 
     const msm = fixture();
     const computed = computeTickTimes(msm, mpm);
@@ -60,7 +47,7 @@ describe('deriveResidual, tick domain', () => {
     const msm = fixture();
     const before = JSON.stringify(msm.allNotes);
 
-    deriveResidual(msm, withTempo());
+    deriveResidual(msm, atSixtyBpm());
 
     expect(JSON.stringify(msm.allNotes)).toEqual(before);
   });
@@ -74,20 +61,12 @@ describe('deriveResidual, tick domain', () => {
 describe('deriveResidual, velocity', () => {
   // meico sounds a note at 100 where no dynamics instruction covers it
   test('measures against 100 when the MPM says nothing about dynamics', () => {
-    const derived = deriveResidual(fixture(), withTempo());
+    const derived = deriveResidual(fixture(), atSixtyBpm());
     expect(derived.notes.map((n) => n.velocity)).toEqual([0, 0, -20]);
   });
 
-  test('measures against the curve once there is one', () => {
-    const mpm = withTempo();
-    insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 80 });
-
-    const derived = deriveResidual(fixture(), mpm);
-    expect(derived.notes.map((n) => n.velocity)).toEqual([20, 20, 0]);
-  });
-
   test('without holds a dimension out of the measurement', () => {
-    const mpm = withTempo();
+    const mpm = atSixtyBpm();
     insertInstruction(mpm, 'dynamics', 'global', { id: 'd1', date: 0, volume: 80 });
 
     const withDynamics = deriveResidual(fixture(), mpm);
@@ -101,7 +80,7 @@ describe('deriveResidual, velocity', () => {
 describe('deriveResidual lookups', () => {
   test('of() finds a note by identity', () => {
     const msm = fixture();
-    const derived = deriveResidual(msm, withTempo());
+    const derived = deriveResidual(msm, atSixtyBpm());
 
     expect(derived.of(at(msm.allNotes, 2, 'note'))?.velocity).toBe(-20);
   });
@@ -113,26 +92,18 @@ describe('deriveResidual lookups', () => {
  */
 describe('deriveResidual, ornamentation', () => {
   const rolled = (position: number, pitch: number, onset: number, velocity: number): AlignedNote =>
-    ({
-      'xml:id': `n_${String(pitch)}`,
-      date: position * 4 * 720,
-      part: 1,
-      pitchname: 'g',
-      octave: 4,
-      accidentals: 0,
-      duration: 0.25 * 4 * 720,
+    alignedNote(`n_${String(pitch)}`, {
+      ...G4,
       'midi.pitch': pitch,
+      date: position * 4 * 720,
       'milliseconds.date': onset,
       'milliseconds.date.end': onset + 1000,
       velocity,
-    }) as AlignedNote;
+    });
 
   /** A chord rolled from the bottom up, each note louder than the last. */
   const arpeggio = () =>
-    new Alignment(
-      [rolled(0, 60, 1000, 40), rolled(0, 64, 1060, 50), rolled(0, 67, 1120, 60)],
-      [{ date: 0, numerator: 4, denominator: 4 }],
-    );
+    inCommonTime([rolled(0, 60, 1000, 40), rolled(0, 64, 1060, 50), rolled(0, 67, 1120, 60)]);
 
   /** The two transformers that between them write one `<ornament>` and its definition. */
   const fitArpeggio = (msm: Alignment) => {

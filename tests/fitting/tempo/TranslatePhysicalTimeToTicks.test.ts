@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { performMsmToData } from 'espressivo';
-import { Alignment } from '../../../src/fitting/alignment';
+import type { Alignment } from '../../../src/fitting/alignment';
 import {
   FrameDomain,
   type Fields,
@@ -10,56 +10,42 @@ import {
   type Scope,
   createMpm,
   exportMPM,
-  fillInAt,
   getInstructions,
   insertInstruction,
   ornamentFitOf,
-  setOrnamentFit,
 } from '../../../src/fitting/instructions/index';
 import { TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/TranslatePhysicalTimeToTicks';
 import { StylizeOrnamentation } from '../../../src/fitting/transformers/ornamentation/StylizeOrnamentation';
 import { deriveResidual } from '../../../src/fitting/residual';
+import { inCommonTime, inWholes } from '../../support/alignment';
+import { insertOrnament } from '../../support/mpm';
 
-/** A simple MSM note, position and duration in wholes (0.25 is a quarter). */
-const generateNote = (position: number, duration: number, part = 1) => ({
-  'xml:id': `n_${part}_${position}`,
-  date: position * 4 * 720,
-  part: part,
-  staff: String(part),
-  layer: '1',
-  pitchname: 'g',
-  octave: 4,
-  duration: duration * 4 * 720,
-  accidentals: 0,
-  'midi.pitch': 67,
-});
+const generateNote = (position: number, duration: number, part = 1) =>
+  inWholes(`n_${part}_${position}`, position, duration, { part });
 
 /** The hinge: it takes no options. */
 const translate = (msm: Alignment, mpm: Mpm) => TranslatePhysicalTimeToTicks.run({}, msm, mpm);
 
-const msmFixture = new Alignment(
-  [
-    {
-      ...generateNote(0, 0.5), // half note ...
-      'milliseconds.date': 0,
-      'milliseconds.date.end': 2000, // lasting 2000 ms (i.e. 60bpm)
-      velocity: 100,
-    },
-    {
-      ...generateNote(0.5, 0.25), // quarter note ...
-      'milliseconds.date': 2000,
-      'milliseconds.date.end': 3000, // lasting 1000 ms (i.e. 60bpm too)
-      velocity: 100,
-    },
-    {
-      ...generateNote(0.75, 0.25),
-      'milliseconds.date': 3000,
-      'milliseconds.date.end': 4000,
-      velocity: 100,
-    },
-  ],
-  [{ date: 0, numerator: 4, denominator: 4 }],
-);
+const msmFixture = inCommonTime([
+  {
+    ...generateNote(0, 0.5), // half note ...
+    'milliseconds.date': 0,
+    'milliseconds.date.end': 2000, // lasting 2000 ms (i.e. 60bpm)
+    velocity: 100,
+  },
+  {
+    ...generateNote(0.5, 0.25), // quarter note ...
+    'milliseconds.date': 2000,
+    'milliseconds.date.end': 3000, // lasting 1000 ms (i.e. 60bpm too)
+    velocity: 100,
+  },
+  {
+    ...generateNote(0.75, 0.25),
+    'milliseconds.date': 3000,
+    'milliseconds.date.end': 4000,
+    velocity: 100,
+  },
+]);
 
 test('at 60bpm a recorded onset lands on the tick the beat length implies', () => {
   const mpm = createMpm();
@@ -77,29 +63,26 @@ test('at 60bpm a recorded onset lands on the tick the beat length implies', () =
 
 test('it translates existing physical modifiers into tick modifiers', () => {
   // At 60 bpm with beatLength 0.25 a quarter (720 ticks) lasts 1000 ms: 0.72 ticks per ms
-  const msm = new Alignment(
-    [
-      {
-        ...generateNote(0, 0.25),
-        'milliseconds.date': 0,
-        'milliseconds.date.end': 1000,
-        velocity: 100,
-      },
-      {
-        ...generateNote(0.25, 0.25),
-        'milliseconds.date': 1000,
-        'milliseconds.date.end': 2000,
-        velocity: 100,
-      },
-      {
-        ...generateNote(0.5, 0.25),
-        'milliseconds.date': 2000,
-        'milliseconds.date.end': 3000,
-        velocity: 100,
-      },
-    ],
-    [{ date: 0, numerator: 4, denominator: 4 }],
-  );
+  const msm = inCommonTime([
+    {
+      ...generateNote(0, 0.25),
+      'milliseconds.date': 0,
+      'milliseconds.date.end': 1000,
+      velocity: 100,
+    },
+    {
+      ...generateNote(0.25, 0.25),
+      'milliseconds.date': 1000,
+      'milliseconds.date.end': 2000,
+      velocity: 100,
+    },
+    {
+      ...generateNote(0.5, 0.25),
+      'milliseconds.date': 2000,
+      'milliseconds.date.end': 3000,
+      velocity: 100,
+    },
+  ]);
 
   const mpm = createMpm();
   insertInstruction(mpm, 'tempo', 'global', {
@@ -121,7 +104,7 @@ test('it translates existing physical modifiers into tick modifiers', () => {
     ],
   ];
   for (const [options, fit] of physicalArpeggios) {
-    setOrnamentFit(mpm, fillInAt(mpm, 'ornament', 'global', options), fit);
+    insertOrnament(mpm, 'global', options, fit);
   }
 
   translate(msm, mpm);
@@ -168,9 +151,9 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     length: number,
     scope: Scope = 'global',
   ) => {
-    setOrnamentFit(mpm, fillInAt(mpm, 'ornament', scope, options), {
-        frameStart: start,
-        frameLength: length,
+    insertOrnament(mpm, scope, options, {
+      frameStart: start,
+      frameLength: length,
       frameDomain: FrameDomain.Milliseconds,
       noteOffShift: NoteOffShift.Monophonic,
     });
@@ -197,17 +180,14 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
 
   // The renderer times a chord on a `<tempo>`'s date, and the roll's notes, by the tempo before it
   test('a roll on a tempo boundary, either side of the beat', () => {
-    const msm = new Alignment(
-      [
-        recorded('a', 0, 0),
-        recorded('b', QUARTER, 1000),
-        recorded('low', 2 * QUARTER, 2000, 48),
-        recorded('mid', 2 * QUARTER, 2000, 60),
-        recorded('top', 2 * QUARTER, 2000, 72),
-        recorded('d', 4 * QUARTER, 3400),
-      ],
-      [{ date: 0, numerator: 4, denominator: 4 }],
-    );
+    const msm = inCommonTime([
+      recorded('a', 0, 0),
+      recorded('b', QUARTER, 1000),
+      recorded('low', 2 * QUARTER, 2000, 48),
+      recorded('mid', 2 * QUARTER, 2000, 60),
+      recorded('top', 2 * QUARTER, 2000, 72),
+      recorded('d', 4 * QUARTER, 3400),
+    ]);
     const mpm = twoTempi();
     park(mpm, { id: 'roll', date: 2 * QUARTER, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, -100, 200);
 
@@ -224,16 +204,13 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   // Each grace note is timed by the tempo at its tick: the principal 350 ms past the boundary,
   // the grace note 600 ms ahead of it, 250 ms of which are at the slow tempo.
   test('a grace figure that reaches back across a tempo boundary', () => {
-    const msm = new Alignment(
-      [
-        recorded('a', 0, 0),
-        recorded('b', QUARTER, 1000),
-        recorded('x', 2 * QUARTER, 2000),
-        recorded('p', 2.5 * QUARTER, 2350, 72),
-        recorded('d', 4 * QUARTER, 3400),
-      ],
-      [{ date: 0, numerator: 4, denominator: 4 }],
-    );
+    const msm = inCommonTime([
+      recorded('a', 0, 0),
+      recorded('b', QUARTER, 1000),
+      recorded('x', 2 * QUARTER, 2000),
+      recorded('p', 2.5 * QUARTER, 2350, 72),
+      recorded('d', 4 * QUARTER, 3400),
+    ]);
     const mpm = twoTempi();
     park(
       mpm,
@@ -260,15 +237,12 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
 
   // The tempo map starts later than the piece: nothing to measure the frame under
   test('a roll before the tempo map begins stays in milliseconds', () => {
-    const msm = new Alignment(
-      [
-        recorded('low', 0, 0, 48),
-        recorded('top', 0, 0, 72),
-        recorded('b', 2 * QUARTER, 2000),
-        recorded('d', 4 * QUARTER, 3400),
-      ],
-      [{ date: 0, numerator: 4, denominator: 4 }],
-    );
+    const msm = inCommonTime([
+      recorded('low', 0, 0, 48),
+      recorded('top', 0, 0, 72),
+      recorded('b', 2 * QUARTER, 2000),
+      recorded('d', 4 * QUARTER, 3400),
+    ]);
     const mpm = createMpm();
     insertInstruction(mpm, 'tempo', 'global', { id: 'late', date: 2 * QUARTER, bpm: QUICK, beatLength: 0.25 });
     park(mpm, { id: 'roll', date: 0, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, 0, 150);
@@ -286,16 +260,13 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
   // The renderer cannot time a note an ornament moves before the start of its chord's
   // transition, so such a frame stays in milliseconds, added after the tempo map.
   test('a roll that begins before the transition its chord lies in stays in milliseconds', () => {
-    const msm = new Alignment(
-      [
-        recorded('a', 0, 0),
-        recorded('b', 0.25 * QUARTER, 300),
-        recorded('low', 0.25 * QUARTER, 300, 48),
-        recorded('d', 2 * QUARTER, 2000),
-        recorded('e', 4 * QUARTER, 3400),
-      ],
-      [{ date: 0, numerator: 4, denominator: 4 }],
-    );
+    const msm = inCommonTime([
+      recorded('a', 0, 0),
+      recorded('b', 0.25 * QUARTER, 300),
+      recorded('low', 0.25 * QUARTER, 300, 48),
+      recorded('d', 2 * QUARTER, 2000),
+      recorded('e', 4 * QUARTER, 3400),
+    ]);
     const mpm = twoTempi({ transitionTo: 40, meanTempoAt: 0.4 });
     // A quarter of a beat in, the roll begins 400 ms ahead: before the tempo does.
     park(mpm, { id: 'roll', date: 0.25 * QUARTER, nameRef: 'neutralArpeggio', noteOrder: 'ascending pitch' }, -400, 400);
@@ -324,16 +295,13 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
     });
 
     const score = () =>
-      new Alignment(
-        [
-          recorded('a', 0, 0),
-          recorded('b', QUARTER, 1000),
-          recorded('x', 2 * QUARTER, 2000),
-          recorded('p', 2.5 * QUARTER, 2350, 72),
-          recorded('d', 4 * QUARTER, 3400),
-        ],
-        [{ date: 0, numerator: 4, denominator: 4 }],
-      );
+      inCommonTime([
+        recorded('a', 0, 0),
+        recorded('b', QUARTER, 1000),
+        recorded('x', 2 * QUARTER, 2000),
+        recorded('p', 2.5 * QUARTER, 2350, 72),
+        recorded('d', 4 * QUARTER, 3400),
+      ]);
 
     // In the global map each note is warped on its own, so the grace note is written where the
     // rushing warp lands it 300 ms before the principal.
@@ -368,17 +336,14 @@ describe('a frame in ticks plays back as it was measured in milliseconds', () =>
 
     // Under an easing tempo that is a slower place, so the same milliseconds are fewer ticks
     test('a roll is counted from where the rubato puts its chord', () => {
-      const msm = new Alignment(
-        [
-          recorded('a', 0, 0),
-          recorded('low', QUARTER, 1000, 48),
-          recorded('top', QUARTER, 1000, 72),
-          recorded('held', QUARTER, 1000, 60),
-          recorded('d', 2 * QUARTER, 2000),
-          recorded('e', 4 * QUARTER, 3400),
-        ],
-        [{ date: 0, numerator: 4, denominator: 4 }],
-      );
+      const msm = inCommonTime([
+        recorded('a', 0, 0),
+        recorded('low', QUARTER, 1000, 48),
+        recorded('top', QUARTER, 1000, 72),
+        recorded('held', QUARTER, 1000, 60),
+        recorded('d', 2 * QUARTER, 2000),
+        recorded('e', 4 * QUARTER, 3400),
+      ]);
       const mpm = twoTempi({ transitionTo: 40, meanTempoAt: 0.4 });
       insertInstruction(mpm, 'rubato', 'global', { ...rush, date: 0 });
       // Two of the chord's three notes are rolled; the third stays on the date and says where

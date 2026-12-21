@@ -1,11 +1,11 @@
 import type { ChordMap } from "../../fitting/alignment"
 import type { InsertRubatoOptions } from "../../fitting/transformers/rubato/InsertRubato"
 import type { Residual } from "../../fitting/residual"
-import { asMIDI, PartialBy } from "../../utils/utils"
+import type { PartialBy } from "../../utils/utils"
 import { svgPoint } from "../../utils/svgPoint"
 import { beatLengthInTicks } from "../../fitting/ppq"
-import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
+import { useAudition } from "../kit/audition"
 import { Fragment, type JSX, type MouseEvent, useState } from "react"
 import { FrameBox, PendingFrame } from "./Frame"
 import { EVIDENCE_COLOUR } from "../evidence"
@@ -34,7 +34,7 @@ interface DatesRowProps {
 const noEvidence: ReadonlySet<number> = new Set()
 
 export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onPickDate, evidenceDates = noEvidence, instructions }: DatesRowProps) => {
-    const { play, stop } = usePiano()
+    const { hear, stop } = useAudition()
     const { slice } = useNotes()
 
     const [cursor, setCursor] = useState<number>()
@@ -66,24 +66,13 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
         return point === null ? undefined : nearestDate(point.x)
     }
 
-    const playFrame = (frame: Frame) => {
-        if (!frame.length) return
-        const notes = slice(frame.date, frame.date + frame.length)
-        const midi = asMIDI(notes)
-        if (!midi) return
-
-        stop()
-        play(midi)
-    }
-
     const handleMouseMove = (event: MouseEvent<SVGGElement>) => {
         const date = dateUnder(event)
         if (date === undefined || date === cursor) return
 
         setCursor(date)
         stop()
-        const midi = asMIDI(slice(date, date + 1))
-        if (midi) play(midi)
+        hear(slice(date, date + 1))
     }
 
     const handleMouseLeave = () => {
@@ -135,7 +124,7 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
             stretchX={stretchX}
             height={height}
             onClick={() => {
-                if (frame.length) playFrame(frame)
+                if (frame.length) hear(slice(frame.date, frame.date + frame.length))
             }}
         />
     )
