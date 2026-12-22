@@ -463,9 +463,10 @@ export const correspondingDesks: DeskEntry[] = [
         desk: lazy(() => import('./pedal/PedalDesk').then((m) => ({ default: m.PedalDesk }))),
         group: 'pedalling',
         help: {
-            summary: 'Each recorded press, with the movements written below.',
+            summary: 'Each recorded press, with the movements written for it, one lane per pedal.',
             actions: [
                 { gesture: 'Click a press', does: 'write it as movements', edits: true },
+                { gesture: 'Click the line of a written press', does: 'write it afresh', edits: true },
                 { gesture: 'g', does: 'switch between Trace and Guide', edits: true },
                 { gesture: 'Backspace', does: 'remove the selected call', edits: true },
             ],

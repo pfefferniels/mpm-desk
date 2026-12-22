@@ -22,11 +22,12 @@ const halfway: TickVertex[] = [
     { date: 2160, ms: 1000, position: 0 },
 ]
 
-/** Drawn at a zoom that makes a tick a pixel, on a row starting at the top of the plot. */
-const renderPress = (line: TickVertex[] = held, onPick = vi.fn()) => {
+/** Drawn at a zoom that makes a tick a pixel, in a lane starting at the top of the plot. */
+const renderPress = (line: TickVertex[] = held, grab?: 'box' | 'line') => {
+    const onPick = vi.fn()
     render(
         <svg>
-            <PressBox pedal={pedal} line={line} y={0} stretchX={1} onPick={onPick} />
+            <PressBox pedal={pedal} line={line} stretchX={1} grab={grab} onPick={onPick} />
         </svg>,
     )
 
@@ -34,6 +35,7 @@ const renderPress = (line: TickVertex[] = held, onPick = vi.fn()) => {
         onPick,
         line: document.querySelector('polyline[data-line="sustain_0"]'),
         box: document.querySelector('rect[data-press="sustain_0"]') as SVGRectElement,
+        grip: document.querySelector('polyline[data-press="sustain_0"]') as SVGPolylineElement,
     }
 }
 
@@ -41,13 +43,13 @@ describe('PressBox', () => {
     it('draws a switch as the step it is, a full stroke tall', () => {
         const { line } = renderPress()
 
-        expect(line?.getAttribute('points')).toBe('1440,0 1440,30 2160,30 2160,0')
+        expect(line?.getAttribute('points')).toBe('1440,0 1440,60 2160,60 2160,0')
     })
 
     it('holds each position of a line until the next vertex', () => {
         const { line } = renderPress(halfway)
 
-        expect(line?.getAttribute('points')).toBe('1440,0 1440,15 1800,15 1800,30 2160,30 2160,0')
+        expect(line?.getAttribute('points')).toBe('1440,0 1440,30 1800,30 1800,60 2160,60 2160,0')
     })
 
     it('is grabbed by the box it encloses, which names the press', () => {
@@ -55,9 +57,21 @@ describe('PressBox', () => {
 
         expect(box.getAttribute('x')).toBe('1440')
         expect(box.getAttribute('width')).toBe('720')
-        expect(box.querySelector('title')?.textContent).toBe('sustain @1440')
+        expect(box.parentElement?.querySelector('title')?.textContent).toBe('sustain @1440')
 
         fireEvent.click(box)
+
+        expect(onPick).toHaveBeenCalledWith(pedal)
+    })
+
+    it('is grabbed by its line alone where the box would cover other targets', () => {
+        const { box, grip, line, onPick } = renderPress(held, 'line')
+
+        expect(box).toBeNull()
+        expect(grip.getAttribute('fill')).toBe('none')
+        expect(grip.getAttribute('points')).toBe(line?.getAttribute('points'))
+
+        fireEvent.click(grip)
 
         expect(onPick).toHaveBeenCalledWith(pedal)
     })

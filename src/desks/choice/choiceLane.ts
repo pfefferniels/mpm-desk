@@ -37,12 +37,10 @@ const labelWidth = (label: string) => label.length * FONT * 0.6
 export const listed = (words: readonly string[]): string =>
     words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 
-/** What a mark says: the reading and what is taken of it, `#take-75: velocity and soft pedal`. */
-const labelOf = ({ preference, takes }: PlacedChoice, name: string) => {
-    const what = takes.map(aspect =>
-        aspect === 'pedalling' && preference.pedals?.length === 1 ? `${preference.pedals[0] ?? ''} pedal` : aspect)
-    return `${name}: ${listed(what)}`
-}
+/** What a mark says: what is taken, `velocity and soft pedal`. Its colour says of which reading. */
+const labelOf = ({ preference, takes }: PlacedChoice) =>
+    listed(takes.map(aspect =>
+        aspect === 'pedalling' && preference.pedals?.length === 1 ? `${preference.pedals[0] ?? ''} pedal` : aspect))
 
 export interface LaidChoice extends PlacedChoice {
     label: string
@@ -63,11 +61,10 @@ export interface LaidChoice extends PlacedChoice {
 export const layChoices = (
     choices: readonly PlacedChoice[],
     width: number,
-    nameFor: (source: string) => string,
     editable: boolean,
 ): { marks: LaidChoice[]; height: number } => {
     const laid = choices.map(choice => {
-        const label = labelOf(choice, nameFor(choice.preference.source))
+        const label = labelOf(choice)
         const room = labelWidth(label) + 2 * INSET + HANDLE
         const { reach } = choice
         const placed = reach.kind === 'everything'

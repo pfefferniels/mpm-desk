@@ -1,5 +1,5 @@
 import { PULSES_PER_QUARTER } from '../../fitting/ppq'
-import { LANE_HEIGHT, ROW_HEIGHT, type PedalPlot } from './layout'
+import { LANE_HEIGHT, type PedalPlot } from './layout'
 
 const RULE = '#e5e7eb'
 const TEXT = '#6b7280'
@@ -41,17 +41,11 @@ const PositionScale = ({ y }: { y: number }) => (
 )
 
 /**
- * What each row of the plot holds, in a column beside it: drawn left of x = 0 in the plot's own
- * vertical coordinates, so that a name meets its row.
+ * What each lane of the plot holds, in a column beside it: drawn left of x = 0 in the plot's own
+ * vertical coordinates, so that a name meets its lane.
  */
 export const PedalGutter = ({ plot }: { plot: PedalPlot }) => (
     <>
-        {plot.rows.map(row => (
-            <Name key={`row_${row.type}`} y={row.y + ROW_HEIGHT / 2}>
-                {row.type}
-            </Name>
-        ))}
-
         {plot.lanes.map(lane => (
             <g key={`lane_${lane.controller}`}>
                 <Name y={lane.y + LANE_HEIGHT / 2}>{lane.controller}</Name>

@@ -72,6 +72,24 @@ const withMovements = (...controllers: string[]): Mpm => {
     return mpm
 }
 
+/** An MPM holding the movements of one press: down, held, up and at rest, by its id. */
+const writtenFor = (press: string): Mpm => {
+    const mpm = createMpm()
+    const move = (id: string, date: number, position: number, transitionTo?: number) =>
+        insertInstruction(mpm, 'movement', 'global', {
+            id: `${press}_${id}`,
+            date,
+            position: position as Normalized,
+            ...(transitionTo !== undefined && { transitionTo: transitionTo as Normalized }),
+            controller: 'sustain',
+        })
+    move('down', 0, 0, 1)
+    move('held', 90, 1)
+    move('up', 600, 1, 0)
+    move('rest', 700, 0)
+    return mpm
+}
+
 const mount = (
     pedals: readonly AlignedPedal[],
     mpm: Mpm,
@@ -83,18 +101,18 @@ const mount = (
     return renderDesk(PedalDesk, { msm, mpm, residual: placing(placed), ...options })
 }
 
-/** Everything the plot and its gutter have written, which is one name per row and lane. */
+/** Everything the plot and its gutter have written, which is one name per lane. */
 const names = () => [...document.querySelectorAll('text')].map(text => text.textContent)
 
 describe('PedalDesk', () => {
-    it('names the row of every press it draws', () => {
+    it('names the lane of every press it draws', () => {
         mount([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         expect(names()).toContain('sustain')
         expect(names()).toContain('soft')
     })
 
-    it('names no row for a press the residual cannot place', () => {
+    it('has no lane for a press the residual cannot place', () => {
         mount([pedal('sustain', 0), pedal('soft', 720)], createMpm(), [pedal('sustain', 0)])
 
         expect(names()).toContain('sustain')
@@ -107,7 +125,7 @@ describe('PedalDesk', () => {
         expect(names()).toEqual(expect.arrayContaining(['sustain', 'soft', 'ticks']))
     })
 
-    it('stacks the lanes sustain over soft, as the rows of presses above them', () => {
+    it('draws the presses and the movements of a pedal in one lane, sustain over soft', () => {
         // The MPM mentions soft first; the lanes must still stack sustain on top.
         mount([pedal('sustain', 0), pedal('soft', 720)], withMovements('soft', 'sustain'))
         const top = (selector: string) =>
@@ -116,16 +134,30 @@ describe('PedalDesk', () => {
             )?.[1])
 
         expect(top('g.controller_sustain')).toBeLessThan(top('g.controller_soft'))
-        expect(names().filter(name => name === 'sustain' || name === 'soft'))
-            .toEqual(['sustain', 'soft', 'sustain', 'soft'])
+        expect(names().filter(name => name === 'sustain' || name === 'soft')).toEqual(['sustain', 'soft'])
+        for (const [type, press] of [['sustain', 'sustain_0'], ['soft', 'soft_720']]) {
+            const lane = document.querySelector(`g.controller_${type}`)!
+            expect(lane.querySelectorAll('g.movementSegment')).toHaveLength(2)
+            expect([...lane.querySelectorAll('[data-line]')].map(line => line.getAttribute('data-line'))).toEqual([press])
+        }
     })
 
-    it('draws each press as the line it recorded, at rest along the top of its row', () => {
-        // 720 ticks at a tenth of a pixel each, on a row thirty tall starting eight below the top.
+    it('leaves the area of a written press to its movements, and the press its line', () => {
+        const { addCall } = mount([pedal('sustain', 0), pedal('sustain', 2000)], writtenFor('sustain_0'))
+
+        expect(document.querySelector('rect[data-press="sustain_0"]')).toBeNull()
+        expect(document.querySelector('rect[data-press="sustain_2000"]')).not.toBeNull()
+
+        fireEvent.click(document.querySelector('polyline[data-press="sustain_0"]')!)
+        expect(addCall.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
+    })
+
+    it('draws each press as the line it recorded, at rest along the rail of its lane', () => {
+        // 720 ticks at a tenth of a pixel each, in a lane sixty tall.
         mount([pedal('sustain', 0)], createMpm())
 
         expect(document.querySelector('polyline[data-line="sustain_0"]')?.getAttribute('points'))
-            .toBe('0,8 0,38 72,38 72,8')
+            .toBe('0,0 0,60 72,60 72,0')
     })
 
     it('writes the line of the press that was clicked, and nothing else', () => {
@@ -189,18 +221,19 @@ describe('PedalDesk', () => {
 })
 
 describe('PedalDesk, guiding a press', () => {
-    /** The first lane's rail: the movement lanes start a hundred below the first row's top. */
-    const RAIL = 108
-    const at = (date: number, position: number) => ({ clientX: date * 0.1, clientY: RAIL + position * 30 })
+    /** The first lane's rail, and how far below it a full pedal is. */
+    const RAIL = 8
+    const FULL = 60
+    const at = (date: number, position: number) => ({ clientX: date * 0.1, clientY: RAIL + position * FULL })
 
     const guideMode = () => act(() => {
         screen.getByRole('button', { name: 'Guide' }).click()
     })
     const pick = (id: string) => fireEvent.click(document.querySelector(`[data-press="${id}"]`)!)
-    const surface = () => document.querySelector('.draftGuides rect')!
+    const surface = () => document.querySelector('[data-draft-surface]')!
     const drafted = () => [...document.querySelectorAll('[data-draft-guide]')].map(handle => [
         Number(handle.getAttribute('data-draft-guide')),
-        Number(handle.getAttribute('cy')) / 30,
+        Number(handle.getAttribute('cy')) / FULL,
     ])
     const apply = () => act(() => {
         screen.getByRole('button', { name: 'Apply' }).click()
@@ -271,25 +304,25 @@ describe('PedalDesk, guiding a press', () => {
 
     it('starts a press that has no guides from where its movements turn', () => {
         // Down over 90 ticks, held, and up again from 600 to 700: what a trace or a ramp writes.
-        const mpm = createMpm()
-        const move = (id: string, date: number, position: number, transitionTo?: number) =>
-            insertInstruction(mpm, 'movement', 'global', {
-                id: `sustain_0_${id}`,
-                date,
-                position: position as Normalized,
-                ...(transitionTo !== undefined && { transitionTo: transitionTo as Normalized }),
-                controller: 'sustain',
-            })
-        move('down', 0, 0, 1)
-        move('held', 90, 1)
-        move('up', 600, 1, 0)
-        move('rest', 700, 0)
-        mount([pedal('sustain', 0)], mpm)
+        mount([pedal('sustain', 0)], writtenFor('sustain_0'))
 
         guideMode()
         pick('sustain_0')
 
         expect(drafted()).toEqual([[0, 0], [90, 1], [600, 1], [700, 0]])
+    })
+
+    it('picks a written press by its box, and with one picked the others of its lane by their line', () => {
+        mount([pedal('sustain', 0), pedal('sustain', 2000)], writtenFor('sustain_0'))
+
+        guideMode()
+        fireEvent.click(document.querySelector('rect[data-press="sustain_0"]')!)
+        expect(document.querySelector('.draftGuides')).toHaveAttribute('data-press', 'guiding_sustain_0')
+        // The rest of the lane takes guides, wherever they fall.
+        expect(document.querySelectorAll('rect[data-press]')).toHaveLength(0)
+
+        fireEvent.click(document.querySelector('polyline[data-press="sustain_2000"]')!)
+        expect(document.querySelector('.draftGuides')).toHaveAttribute('data-press', 'guiding_sustain_2000')
     })
 
     it('drags a guide to where it is to go, and Alt+Shift+click takes one away', () => {
@@ -339,7 +372,7 @@ describe('PedalDesk, guiding a press', () => {
 
         const crosses = [...document.querySelectorAll('[data-guide]')]
         expect(crosses.map(cross => cross.getAttribute('data-guide'))).toEqual(['guided@0', 'guided@100'])
-        expect(crosses.map(cross => [cross.getAttribute('x'), cross.getAttribute('y')])).toEqual([['0', '0'], ['10', '30']])
+        expect(crosses.map(cross => [cross.getAttribute('x'), cross.getAttribute('y')])).toEqual([['0', '0'], ['10', '60']])
         expect(crosses[0]).toHaveAttribute('fill', 'orange')
     })
 })

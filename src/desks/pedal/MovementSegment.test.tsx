@@ -63,4 +63,15 @@ describe('MovementSegment', () => {
 
         expect(d.endsWith(`L ${end * zoomedIn} 0`)).toBe(true)
     })
+
+    it('strokes its curve, and not the sides that close the area under it', () => {
+        const { container } = render(
+            <svg>
+                <MovementSegment instruction={{ ...movement(1), endDate: 8_100 }} stretchX={0.1} stretchY={20} />
+            </svg>,
+        )
+
+        expect(container.querySelector('path')).toHaveAttribute('stroke', 'transparent')
+        expect(container.querySelector('polyline')).toHaveAttribute('points', '710,20 810,20')
+    })
 })
