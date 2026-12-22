@@ -4,7 +4,7 @@ import { fireEvent } from '@testing-library/react';
 import { convertMeiToMsm } from 'espressivo';
 import { Alignment } from '../../fitting/alignment';
 import { asMSM } from '../../fitting/asMSM';
-import { rampVelocities } from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
+import { InsertDynamicsGradient, rampVelocities } from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
 import { isCallOf, type OptionsOf } from '../../fitting/calls';
 import { wasSounded } from '../noteTiming';
 import { createMpm } from '../../fitting/instructions/index';
@@ -28,8 +28,7 @@ beforeAll(() => {
 });
 
 /** The desk over `msm`, the shipped transcription on one reading unless given. */
-const mount = (part: Scope, { msm: score = msm, ...options }: DeskOptions = {}) => {
-    const mpm = createMpm();
+const mount = (part: Scope, { msm: score = msm, mpm = createMpm(), ...options }: DeskOptions = {}) => {
     const desk = renderDesk(DynamicsGradientDesk, {
         msm: score,
         mpm,
@@ -213,5 +212,39 @@ describe('what a selected call was fitted to', () => {
         const marked = [...document.querySelectorAll('[data-evidence]')];
         expect(marked.map((group) => group.getAttribute('data-evidence'))).toEqual([String(date)]);
         expect(marked[0]!.querySelectorAll('circle')).toHaveLength(notes.length);
+    });
+});
+
+describe('a chord a ramp has been written for', () => {
+    it('still shows the velocities the ramp was fitted to', () => {
+        const [date] = [...msm.in('global').chords()].find(
+            ([, chord]) =>
+                chord.length > 1 &&
+                chord.every(wasSounded) &&
+                new Set(chord.map((note) => note.velocity)).size > 1,
+        )!;
+
+        // As the editor's chain runs it: the call writes into a copy of the recording.
+        const fitted = msm.deepClone();
+        const mpm = createMpm();
+        InsertDynamicsGradient.run(
+            { scope: 'global', date, gradient: { from: -1, to: 0 }, sortVelocities: false },
+            fitted,
+            mpm,
+        );
+        const left = fitted.in('global').chords().get(date)!;
+        expect(new Set(left.map((note) => note.velocity)).size).toBe(1);
+
+        const at = (element: Element) => ['x1', 'x2', 'y1', 'y2'].map((name) => element.getAttribute(name));
+
+        // The chord as drawn before the call, its handle's line.
+        const before = mount('global');
+        const recorded = at(document.querySelector(`svg g[data-date="${String(date)}"] line`)!);
+        before.unmount();
+        expect(recorded[2]).not.toBe(recorded[3]);
+
+        mount('global', { msm: fitted, corrected: msm, mpm });
+        expect(document.querySelector(`svg g[data-date="${String(date)}"]`)).toBeNull();
+        expect(at(document.querySelector(`[data-recorded="${String(date)}"]`)!)).toEqual(recorded);
     });
 });

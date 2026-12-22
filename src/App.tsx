@@ -226,6 +226,7 @@ export const App = ({ mode = 'edit' }: AppProps) => {
                                                                     mpm={mpm}
                                                                     found={input === undefined ? null : (result.before[input] ?? null)}
                                                                     chosen={fit.chosen}
+                                                                    corrected={fit.corrected}
                                                                     residual={residual}
                                                                     performanceXml={result.mpm}
                                                                     secondary={doc.secondary}

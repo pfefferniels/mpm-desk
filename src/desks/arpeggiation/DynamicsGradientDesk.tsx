@@ -213,6 +213,30 @@ const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) =
         })
 }
 
+/**
+ * A chord's softest and loudest note as the call found them, drawn under its ramp: once the ramp
+ * is written the chain leaves every note at one standard velocity. Takes no pointer, so the ramp
+ * over it stays selectable.
+ */
+const Recorded = ({ date, notes, getY }: { date: number, notes: AlignedNote[], getY: (velocity: number) => number }) => {
+    const stretchX = usePhysicalZoom()
+    const { softest, loudest } = getDynamicsExtremes(notes)
+
+    return (
+        <line
+            data-recorded={date}
+            x1={softest.onset * stretchX}
+            x2={loudest.onset * stretchX}
+            y1={getY(softest.vel)}
+            y2={getY(loudest.vel)}
+            stroke="black"
+            strokeOpacity={0.35}
+            strokeWidth={2}
+            pointerEvents="none"
+        />
+    )
+}
+
 /** An `<ornament>` this desk has drawn a ramp for, and the ramp's two ends. */
 interface WrittenRamp {
     ornament: Instruction<'ornament'>
@@ -222,32 +246,30 @@ interface WrittenRamp {
 
 type GradientInstructionProps = {
     notes: AlignedNote[]
+    /** The one velocity the chain left the chord's notes at. */
+    standard: number
     ramp: WrittenRamp
     getY: (velocity: number) => number
     active: boolean
     onClick: () => void
 }
 
-/** The velocities a written ramp is drawn between, and the chord's standard on it. */
-const rampSpan = (notes: AlignedNote[], { ornament, from, to }: WrittenRamp) => {
+/** The velocities a written ramp is drawn between, around the chord's `standard`. */
+const rampSpan = (standard: number, { ornament, from, to }: WrittenRamp) => {
     // Absent, `@scale` is 0.0 by the spec, and the ramp is as flat as the renderer plays it.
     const scale = ornament.scale ?? 0
 
-    // Post-transformation, all notes share the same "standard" velocity
-    const standard = notes[0].velocity
-
     return {
-        standard,
         lowVel: standard + Math.min(from, to) * scale,
         highVel: standard + Math.max(from, to) * scale,
     }
 }
 
-const GradientInstruction = ({ notes, ramp, getY, active, onClick }: GradientInstructionProps) => {
+const GradientInstruction = ({ notes, standard, ramp, getY, active, onClick }: GradientInstructionProps) => {
     const [hovered, setHovered] = useState(false)
     const stretchX = usePhysicalZoom()
 
-    const { standard, lowVel, highVel } = rampSpan(notes, ramp)
+    const { lowVel, highVel } = rampSpan(standard, ramp)
     const avgOnset = notes.reduce((sum, n) => sum + onsetSeconds(n), 0) / notes.length
 
     const x = avgOnset * stretchX
@@ -280,17 +302,22 @@ const GradientInstruction = ({ notes, ramp, getY, active, onClick }: GradientIns
 
 /**
  * How loud each note of a rolled chord was against the others, with the ramps written for them.
+ * Chords are drawn from `corrected`, as the calls found them; only a ramp's standard is read off
+ * what the chain left (`msm`).
  */
-export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
+export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addCall }: DeskProps) => {
     const editable = useEditable()
     const [sortVelocities, setSortVelocities] = useState(true)
     const stretchX = usePhysicalZoom()
     // The axis spans the whole recording, so the plot keeps its width across the picker.
-    const physicalEnd = Math.max(...msm.allNotes.map(releaseSeconds))
+    const recording = corrected ?? msm
+    const physicalEnd = Math.max(...recording.allNotes.map(releaseSeconds))
     const { activeElements, activeEvidence, setActiveElement } = useCallSelection()
     const { forElement } = useCallMenu()
 
-    const scoped = msm.in(part)
+    const scoped = recording.in(part)
+    const fitted = msm.in(part).chords()
+    const standardAt = (date: number, notes: AlignedNote[]) => (fitted.get(date) ?? notes)[0].velocity
 
     // [knowledge] Look up by scope: `transformDefault` writes one default per part.
     const defaultCall = useOwnCall('InsertDynamicsGradient', options => options.scope === part && !('date' in options))
@@ -348,7 +375,7 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => 
         ...Array.from(scoped.chords()).flatMap(([date, notes]) => {
             const gradient = getMPMGradient(date)
             if (!gradient) return []
-            const { lowVel, highVel } = rampSpan(notes, gradient)
+            const { lowVel, highVel } = rampSpan(standardAt(date, notes), gradient)
             return [lowVel, highVel]
         }),
     ], height)
@@ -397,8 +424,10 @@ export const DynamicsGradientDesk = ({ msm, mpm, part, addCall }: DeskProps) => 
                                 if (mpmGradient) {
                                     return (
                                         <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.ornament.id)}>
+                                            <Recorded date={date} notes={notes} getY={getY} />
                                             <GradientInstruction
                                                 notes={notes}
+                                                standard={standardAt(date, notes)}
                                                 ramp={mpmGradient}
                                                 getY={getY}
                                                 active={mpmGradient.ornament.id !== undefined && activeElements.includes(mpmGradient.ornament.id)}

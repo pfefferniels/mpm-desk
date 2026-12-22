@@ -33,6 +33,12 @@ export interface ViewProps {
     chosen?: Alignment | null;
 
     /**
+     * The recording as the corrections left it, before any fitter wrote back into it; absent
+     * where nothing has been fitted.
+     */
+    corrected?: Alignment | null;
+
+    /**
      * What the MPM does not yet explain, with this desk's own dimension held out; derived once
      * per fit and shared.
      *
