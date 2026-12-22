@@ -399,7 +399,8 @@ describe('every reading, and what the chain took of each', () => {
             'aria-label',
             'rec1, preferred for velocity, timing and pedalling over the whole piece',
         );
-        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1: velocity, timing and pedalling');
+        // The reading is said by the mark's colour, and by name in its tooltip.
+        expect(choiceMark('choice', 'rec1').parentElement?.textContent).toBe('velocity, timing and pedalling');
     });
 
     it('says a narrower choice by its range, and takes the reading there alone', () => {

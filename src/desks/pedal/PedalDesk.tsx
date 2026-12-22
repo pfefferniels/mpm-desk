@@ -17,7 +17,7 @@ import { PressBox } from "./PressBox"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { filterMap } from "espressivo"
 import { PedalGutter, TickScale } from "./PedalAxes"
-import { GUTTER_WIDTH, LANE_HEIGHT, MOVEMENT_TOP, PLOT_TOP, pedalPlot, rowY } from "./layout"
+import { GUTTER_WIDTH, LANE_HEIGHT, PLOT_TOP, pedalPlot } from "./layout"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
@@ -44,10 +44,11 @@ interface Draft {
 }
 
 /**
- * The pedal desk: each recorded press as the line it drew, on the tick grid, with the movements
- * the document holds below, one lane per controller.
+ * The pedal desk: a lane per pedal on the tick grid, with each recorded press as the line it drew
+ * and the movements the document holds under it, both at the depth they are at.
  *
- * In Trace mode a click on a press writes its recorded line as movements. In Guide mode a click
+ * In Trace mode a click on a press writes its recorded line as movements; one that has movements
+ * is clicked on its line, the area being theirs to be selected by. In Guide mode a click
  * picks the press and a click in its lane pencils in a guide, a point its curve passes through;
  * a guide drags, and Alt+Shift+click removes it. Apply writes the curve through the guides.
  *
@@ -91,11 +92,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
         return { pedal, line }
     })
 
-    // A lane for the press being guided, though nothing has moved its pedal yet.
-    const plot = pedalPlot(
-        presses.map(press => press.pedal.type),
-        [...new Set([...Object.keys(movementsByController), ...(draft ? [draft.pedal.type] : [])])],
-    )
+    const plot = pedalPlot([...presses.map(press => press.pedal.type), ...Object.keys(movementsByController)])
     const width = msm.end * stretchX
 
     const pedalCalls = callsOf(calls, 'InsertPedal')
@@ -110,6 +107,10 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
         return type === undefined || pedal === draft?.pedal['xml:id'] ? [] : [{ call, type, guides }]
     })
 
+    /** The movements written for a press, which carry its id. */
+    const movementsOf = (pedal: string) =>
+        allMovements.filter(movement => movement.id?.startsWith(`${pedal}_`))
+
     /** Writes a press's call, in place of the ones it had. */
     const write = (options: InsertPedalOptions & { pedal: string }) =>
         addCall(
@@ -121,7 +122,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
     const guide = (pedal: AlignedPedal) => {
         const id = pedal['xml:id']
         const guides = guided.find(had => had.pedal === id)?.guides
-            ?? guidesOfMovements(allMovements.filter(movement => movement.id?.startsWith(`${id}_`)))
+            ?? guidesOfMovements(movementsOf(id))
         setDraft({ pedal, guides: new Map(guides) })
     }
 
@@ -178,7 +179,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
             </DeskToolbar>}
 
             {/* The names have a column of their own beside the scroller; both halves are
-                `plot.height` tall over the same viewBox extent, so a name meets its row. */}
+                `plot.height` tall over the same viewBox extent, so a name meets its lane. */}
             <div style={{ display: 'flex', alignItems: 'flex-start', width: '100vw' }}>
                 <svg
                     style={{ flex: '0 0 auto' }}
@@ -206,8 +207,9 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                         onMouseLeave={dragging === undefined ? undefined : () => setDragging(undefined)}
                     >
                         {/* `'global'`, unlike the arpeggiation desks: `InsertPedal` writes to
-                            `movement`/`global` whatever the scope. Under the presses, so that a
-                            press stays one target. */}
+                            `movement`/`global` whatever the scope. Under the lanes, so that a
+                            press stays one target, and past them, so that a chord can be heard
+                            wherever the pedal is. */}
                         {Array.from(msm.in('global').chords().entries()).map(([date, chord]) => {
                             return (
                                 <g key={`chord_${date}`}>
@@ -215,7 +217,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                                         x1={date * stretchX}
                                         y1={PLOT_TOP}
                                         x2={date * stretchX}
-                                        y2={MOVEMENT_TOP}
+                                        y2={plot.axisY}
                                         stroke='black'
                                         strokeOpacity={0.2}
                                         strokeWidth={3}
@@ -224,23 +226,6 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                                 </g>
                             )
                         })}
-
-                        {presses.map(({ pedal, line }) => (
-                            <PressBox
-                                key={`pedal_${rowId(pedal)}`}
-                                pedal={pedal}
-                                line={line}
-                                y={rowY(pedal.type)}
-                                stretchX={stretchX}
-                                evidence={activeEvidence.has(pedal['xml:id'])}
-                                onPick={!editable
-                                    ? undefined
-                                    : mode === 'trace'
-                                      ? picked => write({ pedal: picked['xml:id'] })
-                                      : guide}
-                                picked={draft?.pedal['xml:id'] === pedal['xml:id']}
-                            />
-                        ))}
 
                         {plot.lanes.map(lane => {
                             const movements = [...(movementsByController[lane.controller] ?? [])]
@@ -269,6 +254,47 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                                         </g>
                                     ))}
 
+                                    {/* Over the movements, which in Guide mode are the surface and
+                                        not a target. */}
+                                    {draft && lane === draftLane && (
+                                        <rect
+                                            data-draft-surface
+                                            x={0}
+                                            y={0}
+                                            width={width}
+                                            height={LANE_HEIGHT}
+                                            fill='transparent'
+                                            style={{ cursor: 'crosshair' }}
+                                            onClick={(e) => {
+                                                const at = pointer(e, lane.y)
+                                                if (!at || draft.guides.has(at.date)) return
+                                                setDraft({ ...draft, guides: new Map(draft.guides).set(at.date, at.position) })
+                                            }}
+                                        />
+                                    )}
+
+                                    {presses.filter(({ pedal }) => pedal.type === lane.controller).map(({ pedal, line }) => (
+                                        <PressBox
+                                            key={`pedal_${rowId(pedal)}`}
+                                            pedal={pedal}
+                                            line={line}
+                                            stretchX={stretchX}
+                                            // Only by its line, where its box would cover the
+                                            // movements it has or the lane guides are pencilled in.
+                                            grab={lane === draftLane
+                                                || (!(editable && mode === 'guide') && movementsOf(pedal['xml:id']).length > 0)
+                                                ? 'line'
+                                                : 'box'}
+                                            evidence={activeEvidence.has(pedal['xml:id'])}
+                                            onPick={!editable
+                                                ? undefined
+                                                : mode === 'trace'
+                                                  ? picked => write({ pedal: picked['xml:id'] })
+                                                  : guide}
+                                            picked={draft?.pedal['xml:id'] === pedal['xml:id']}
+                                        />
+                                    ))}
+
                                     {stated.filter(({ type }) => type === lane.controller).map(({ call, guides }) =>
                                         [...guides].map(([date, position]) => (
                                             <text
@@ -290,13 +316,7 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
                                     {draft && lane === draftLane && (
                                         <DraftGuides
                                             draft={draft}
-                                            width={width}
                                             stretchX={stretchX}
-                                            onPencil={(e) => {
-                                                const at = pointer(e, lane.y)
-                                                if (!at || draft.guides.has(at.date)) return
-                                                setDraft({ ...draft, guides: new Map(draft.guides).set(at.date, at.position) })
-                                            }}
                                             onGrab={setDragging}
                                             onRemove={(date) => {
                                                 const guides = new Map(draft.guides)
@@ -319,34 +339,21 @@ export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
 
 interface DraftGuidesProps {
     draft: Draft
-    width: number
     stretchX: number
-    /** A click in the lane, between the guides. */
-    onPencil: (e: MouseEvent<SVGRectElement>) => void
     onGrab: (date: number) => void
     onRemove: (date: number) => void
 }
 
 /**
- * The press being guided, in its lane: a surface to pencil guides in, the curve they would write,
- * dashed, and the guides themselves, each a handle.
+ * The press being guided, in its lane: the curve its guides would write, dashed, and the guides
+ * themselves, each a handle.
  */
-const DraftGuides = ({ draft, width, stretchX, onPencil, onGrab, onRemove }: DraftGuidesProps) => {
+const DraftGuides = ({ draft, stretchX, onGrab, onRemove }: DraftGuidesProps) => {
     const id = draft.pedal['xml:id']
     const movements = guidedMovements([...draft.guides].map(([date, position]) => ({ date, position })))
 
     return (
         <g className='draftGuides' data-press={`guiding_${id}`}>
-            {/* Over the movements, which in Guide mode are the surface and not a target. */}
-            <rect
-                x={0}
-                y={0}
-                width={width}
-                height={LANE_HEIGHT}
-                fill='transparent'
-                style={{ cursor: 'crosshair' }}
-                onClick={onPencil}
-            />
             {movements.map((movement, i) => (
                 <MovementSegment
                     key={`draft_${String(movement.date)}`}

@@ -469,7 +469,6 @@ export const ReadingsRoll = ({
             reach: reachOnRoll(preference.where, readings.notes, stretchX),
         })),
         width,
-        nameFor,
         editable,
     )
 
