@@ -15,10 +15,10 @@ const savedMpm = readFileSync(publishedPath('performance'), 'utf-8');
 
 describe('indexMarkup', () => {
     /** espressivo's serializer adds no whitespace, so the document arrives on one line. */
-    it('turns the two-line document the app writes into something with lines in it', () => {
-        // The declaration, then the whole document on one line.
+    it('turns the one-line document the app writes into something with lines in it', () => {
+        // The whole document on one line.
         const written = savedMpm.trimEnd().split('\n');
-        expect(written.length).toBe(2);
+        expect(written.length).toBe(1);
         expect(Math.max(...written.map((line) => line.length))).toBeGreaterThan(50000);
 
         const { lines } = indexMarkup(savedMpm);
