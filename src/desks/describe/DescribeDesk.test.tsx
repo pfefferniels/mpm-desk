@@ -413,8 +413,14 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, transport, held, one, roll, boxOf, bracket, click, blank, pen, say, calls: document_, remarks, undo, settled, card };
 };
 
-/** The roll is drawn once the first run is in. */
-const drawn = () => screen.findByLabelText('Piano roll');
+/**
+ * The roll is drawn once the first run is in, and can be played once the desk has offered it to
+ * the transport, which is an effect after that: until then Space does nothing.
+ */
+const drawn = async () => {
+    await screen.findByLabelText('Piano roll');
+    await waitFor(() => expect(screen.getByLabelText('Play')).toBeEnabled());
+};
 
 describe('the describe desk shows the document', () => {
     it('runs the document and draws its roll: the notes where the run renders them, each over its shadow', async () => {
