@@ -1,41 +1,21 @@
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { scoreNote } from '../../support/alignment';
 import { bars } from '../../../src/fitting/timeSignature';
 import {
-  AccentuationPatternDef,
   createMpm,
   ensureDefaultStyle,
   exportMPM,
   insertDefinition,
-  requireMap,
-  unwrap,
+  insertInstruction,
 } from '../../../src/fitting/instructions/index';
 
-/**
- * What an alignment knows about the metre — the whole `<timeSignatureMap>`, rather than the entry
- * the document happens to state first.
- *
- * Issue #22: the shipped transcription opens with a quarter of anacrusis, so its first entry is
- * the 1/4 of the upbeat bar and its second the 4/4 that governs the rest. Read as one signature,
- * the piece was reported to be in 1/4 throughout — a bar one beat long for espressivo to place
- * every accentuation in, and no metric level above the quarter for the tempo desk to group by.
- */
+/** The whole `<timeSignatureMap>` an alignment knows, not only its first entry. */
 
-const note = (id: string, date: number): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-  }) as AlignedNote;
+const note = (id: string, date: number) => scoreNote(id, { date }) as AlignedNote;
 
 /** The anacrusis of the shipped transcription: one quarter of upbeat, then common time. */
 const ANACRUSIS = [
@@ -55,7 +35,7 @@ describe('reading the map off the score', () => {
   let alignment: Alignment;
 
   beforeAll(() => {
-    const mei = readFileSync(publishedPath('mei'), 'utf-8');
+    const mei = readPublished('mei');
     alignment = asMSM(mei, convertMeiToMsm(mei)[0]!.msm);
   });
 
@@ -124,7 +104,6 @@ describe('the bars the metre lays out', () => {
     expect(bars(common, 8640, PULSES_PER_WHOLE).map((bar) => bar.number)).toEqual([1, 2, 3]);
   });
 
-  // A shortening at a metre change is a shorter bar, not an upbeat: only the first can be one.
   test('reads a bar that shortens mid-piece as a bar, not as an anacrusis', () => {
     const signatures = [
       { date: 0, numerator: 4, denominator: 4 },
@@ -146,9 +125,6 @@ describe('Alignment.serialize time signatures', () => {
     expect(written(xml)).toEqual(ANACRUSIS);
   });
 
-  // The renderer derives the bar from this map — `tickLengthOfOneMeasure = 4 * ppq / denominator
-  // * numerator` in espressivo's `MetricalAccentuationMap` — so a document stating only the first
-  // entry has espressivo place every note of the piece on beat 1 of a one-beat bar.
   test('states the metre the anacrusis gives way to, and not only the anacrusis', () => {
     const xml = new Alignment([note('a', 0), note('b', 720)], ANACRUSIS).serializeScore()!;
 
@@ -162,14 +138,7 @@ describe('Alignment.serialize time signatures', () => {
   });
 });
 
-/**
- * What the truncation cost, rendered.
- *
- * espressivo derives the bar from the map — `tickLengthOfOneMeasure = ticksPerBeat * numerator` —
- * and places a note in the pattern by `1 + (date − tsDate) % measure / ticksPerBeat`. A document
- * stating the 1/4 of the anacrusis alone has a bar one beat long, so every note of the piece is
- * beat 1 and a pattern fitted against 4/4 renders flat.
- */
+/** espressivo derives the bar from the map: a lone 1/4 anacrusis would render 4/4 flat. */
 describe('the bar a rendering counts', () => {
   const QUARTER = 720;
   /** The upbeat, then two bars of common time, one note to the beat. */
@@ -182,13 +151,16 @@ describe('the bar a rendering counts', () => {
   /** An accentuation on the downbeat and nothing on the other three beats, looped. */
   const downbeats = () => {
     const mpm = createMpm();
-    const def = unwrap(AccentuationPatternDef.fromNameLength('downbeat', 4));
-    [1, 2, 3, 4].forEach((beat) => {
-      const value = beat === 1 ? 1 : 0;
-      def.addAccentuation(beat, value, value, value);
-    });
+    const def = {
+      name: 'downbeat',
+      length: 4,
+      accentuations: [1, 2, 3, 4].map((beat) => {
+        const value = beat === 1 ? 1 : 0;
+        return { beat, value, transitionFrom: value, transitionTo: value };
+      }),
+    };
     insertDefinition(mpm, 'accentuationPatternDef', def, 'global');
-    requireMap(mpm, 'accentuationPattern', 'global').addAccentuationPattern({
+    insertInstruction(mpm, 'accentuationPattern', 'global', {
       accentuationPatternDefName: 'downbeat',
       date: QUARTER,
       scale: 20,

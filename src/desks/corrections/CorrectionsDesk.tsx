@@ -1,16 +1,14 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { Box } from '@mui/material';
 import { Check, Clear, UnfoldMore } from '@mui/icons-material';
-import type { ScopedTransformerViewProps } from '../TransformerViewProps';
-import {
-    Modify,
-    type ExpansionOptions,
-    type ModifyOptions,
-    type ModifySelector,
-    type ShiftOptions,
+import type { DeskProps } from '../DeskProps';
+import type {
+    ExpansionOptions,
+    ModifyOptions,
+    ModifySelector,
+    ShiftOptions,
 } from '../../fitting/transformers/modification/Modify';
-import { CorrectPedal } from '../../fitting/transformers/modification/CorrectPedal';
 import { sameTravel } from '../../performance/pedalTravel';
 import { DeskToolbar } from '../../components/DeskToolbar';
 import { ToolGroup } from '../../components/toolbar/ToolGroup';
@@ -31,11 +29,11 @@ import { correctionsOf, type Correction } from './describeCorrection';
 import { useEditable } from '../../hooks/Editing';
 import { useCallSelection } from '../../hooks/CallSelection';
 import { useWorkDocument } from '../../hooks/WorkDocument';
-import { isCallOf } from '../../fitting/calls';
+import { call, isCallOf } from '../../fitting/calls';
 import type { Call } from '../../model/Work';
-import type { AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
+import type { AlignedGrace, AlignedNote, AlignedPedal, Alignment } from '../../fitting/alignment';
 import { withDraft } from './lineDraft';
-import { drafted, type Unfitted } from './drafted';
+import { drafted, type Events, type Unfitted } from './drafted';
 import { useHearOptions } from '../compare/useHearOptions';
 import { light, PLAYING_STYLE, quoted } from '../compare/light';
 import { useComparePlayback } from '../compare/useComparePlayback';
@@ -56,10 +54,7 @@ type Pending =
     /** A correction said again from the list: `was` is the call as the fit still has it. */
     | { call: 'edit'; was: Call };
 
-/**
- * The plot a correction is drawn on: a press's line and a shift in time on the roll, a velocity on
- * the velocity plot. None for a call this desk did not make.
- */
+/** The plot a correction is drawn on, or none for a call this desk did not make. */
 const plotOf = ({ name, options }: Call): Plot | undefined => {
     if (name === 'CorrectPedal') return 'timing';
     if (name !== 'Modify') return undefined;
@@ -84,10 +79,7 @@ const AS_READ = 'as read';
 const CORRECTED = 'corrected';
 const DRAFT = 'draft';
 
-/**
- * The dates of the notes struck while a press is down, which are where it is in the score; with
- * none, those of the notes either side of it.
- */
+/** The dates of the notes struck while a press is down, or else of the notes either side of it. */
 const heldOver = (pedal: AlignedPedal, notes: readonly AlignedNote[]): number[] => {
     const from = pedal['milliseconds.date'];
     const to = pedal['milliseconds.date.end'];
@@ -106,6 +98,12 @@ const heldOver = (pedal: AlignedPedal, notes: readonly AlignedNote[]): number[] 
     return [latest, earliest].flatMap((note) => (note ? [note.date] : []));
 };
 
+/** `events` and `graces` as heard with `unfitted` drawn in. */
+const heardWith = (events: Events, graces: readonly AlignedGrace[], unfitted: readonly Unfitted[]) => {
+    const { notes, pedals } = drafted(events, unfitted);
+    return heardOf([...notes, ...graces], pedals);
+};
+
 /** Why a recording cannot be heard as one: its readings still stand side by side. */
 const unheard = (alignment: Alignment): string | undefined => {
     const unchosen = alignment.unchosenNotes();
@@ -115,85 +113,23 @@ const unheard = (alignment: Alignment): string | undefined => {
 };
 
 /**
- * Corrections to the recording.
+ * Corrections to the recording: shifts and expansions of note and pedal values (`Modify`) and
+ * pedal lines (`CorrectPedal`), on a velocity plot and a timing roll.
  *
- * ## What this desk is not
- *
- * It writes no performance instruction. `Modify` and `CorrectPedal` are among the calls that edit
- * the *ground* a performance is fitted to rather than the performance itself: `MakeChoice` picks
- * between the readings of a passage, these correct the reading that was picked, and
- * `InsertMetadata` says who did the picking. None of them puts anything in the MPM, which is why
- * they are grouped together in the aspect menu. A correction states that the roll scan read
- * something wrong rather than claiming anything about the performance.
- *
- * ## The selector says what, the grab says which property
- *
- * One click model over two plots. What was clicked becomes the call's selector — a list of note
- * ids, a stretch of the tick grid, a list of pedal ids — and where it was grabbed becomes the
- * aspect: a dot on the velocity plot can only be dragged up and down, and on the roll the body of
- * an event is its attack while its right edge is its release. So the two questions a shift
- * asks are answered by two different parts of the same gesture, and neither needs a control.
- *
- * A pedal's line is the third kind of grab: a handle on it, a flat run of it, or the lane it is
- * missing from. Those make a `CorrectPedal`, which is about one press and states its whole line.
- *
- * A drag is a *draft*: nothing is sent until Apply, and until then the displaced events and the
- * blue ghost behind them are the whole of the preview.
- *
- * ## An expansion, typed rather than dragged
- *
- * The one call here that is not a gesture. A `Modify` moves its events by a constant, which is
- * the drag, or along a scale: an expansion maps a range of recorded values onto another — the
- * roll's softest velocity to a softer one, its loudest to somewhat less — so it is stated as
- * points in a dialog. It takes the selection as its selector, as a shift does, and with nothing
- * selected it is about every event of the part: the case it is made for, a claim about the scale
- * the whole roll was recorded on.
- *
- * ## The corrections already made
- *
- * Every correction the document holds that the plot in front draws, in the order the chain runs
- * them. A correction writes no instruction, so nothing else on the plot stands for one: this is
- * where one is selected — which rings what it changed — said again (Edit…) or taken back (✕). An
- * edit keeps the call where it stands, under its id; see `edit-call` in `workReducer.ts`.
- *
- * On the velocity plot they are drawn on the plot itself, each as a mark under the stretch of the
- * score it reaches, in a lane that scrolls and zooms with the dots (`CorrectionLane`). On the roll
- * they are still a list under it: a correction there is a shift in time or a press's line, and a
- * mark under a stretch of the score would not say which.
- *
- * ## What it draws
- *
- * The recording as the corrections left it (`plotsCorrected` in the desk registry), not as the
- * whole chain did: the fitters after them write back into the recording what they have explained,
- * and a chord the dynamics gradient has read shows one velocity where the roll has several.
- *
- * ## Heard before and after
- *
- * A correction is a claim about what the roll sounded like, and the ear checks it best. The bars
- * of what is selected, or the whole piece, can be played as the roll read it (`chosen`), as the
- * corrections left it, and with the correction being drafted, which is heard before it is
- * applied, and changes as the drag does. A change of version while it plays goes on from the same
- * place in the score (`../compare`). A line being drawn is played over the bars of its press.
- *
- * ## In the viewer
- *
- * The two plots and the switch between them, the transport, and nothing that makes a correction: no selection,
- * no drag, no line, no Apply or Expand, no Edit… or ✕. What the chain corrected is still drawn as
- * it always is, as the grey ghost each event or press carries back to where the roll had it, and
- * the events a selected call corrected are marked in the evidence colour. The marks under the
- * dots, and the list under the roll, still select.
+ * A drag is a draft until Apply. The passage can be heard as read, as corrected, and with the
+ * draft. The viewer selects and hears but makes no correction.
  */
 export const CorrectionsDesk = ({
     part,
     msm,
     chosen,
-    addTransformer,
-}: ScopedTransformerViewProps<Modify | CorrectPedal>) => {
+    addCall,
+}: DeskProps) => {
     const editable = useEditable();
-    const { activeEvidence, activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } =
+    const { activeEvidence, activeCallIds, selectCall, removeCall } =
         useCallSelection();
-    // From the document rather than the selection, whose `calls` deliberately re-renders nothing:
-    // the list has to lose a correction the moment it is taken back, not when the fit answers.
+    // From the document, not the selection, whose `calls` re-renders nothing: the list must drop
+    // a correction as soon as it is taken back.
     const { calls: held, editCall } = useWorkDocument();
     const corrections = useMemo(() => correctionsOf(held, part), [held, part]);
 
@@ -206,10 +142,9 @@ export const CorrectionsDesk = ({
 
     const { selection, select, clear, selected } = useEventSelection(msm, part);
 
-    // The optimistic preview is answered by the next fit: once the corrected value is in `msm`
-    // there is nothing left to preview, and the call's own grey ghost takes over. Adjusted during
-    // render — React's way of reacting to a changed prop — rather than in an effect, which would
-    // commit the stale preview over the new fit for one frame.
+    // The next fit answers the optimistic preview.
+    // [knowledge] Reset during render, not in an effect, which would draw the stale preview over
+    // the new fit for one frame.
     const [lastFit, setLastFit] = useState({ msm, part });
     if (lastFit.msm !== msm || lastFit.part !== part) {
         setPending(undefined);
@@ -253,13 +188,7 @@ export const CorrectionsDesk = ({
     const correction = shift && shift.change !== 0 ? `${signed(shift.change)}${unit}` : undefined;
     const line = draft?.aspect === 'line' && lineChanged(draft) ? draft : undefined;
 
-    /**
-     * The button says the whole sentence: what will be added, and to what.
-     *
-     * It grows and shrinks as the drag proceeds, which a bar of fixed-width readouts exists to
-     * avoid — but the cursor is on the plot for the whole of that drag, and by the time it comes
-     * looking for the button the wording has settled.
-     */
+    /** The button says the whole sentence: what will be added, and to what. */
     const applyLabel = line
         ? lineLabel(line)
         : !scopeLabel
@@ -268,18 +197,17 @@ export const CorrectionsDesk = ({
             ? `Apply ${correction} to ${scopeLabel}`
             : `Apply to ${scopeLabel}`;
 
-    const clearAll = useCallback(() => {
+    const clearAll = () => {
         setDraft(undefined);
         clear();
-    }, [clear]);
+    };
 
-    // The plots have no focusable element to hang this on, so it is bound on the document — as on
-    // the voices desk, where Escape likewise drops what is picked wherever the pointer is.
+    // Bound on the document: the plots have no focusable element to hang it on.
     useHotkeys('escape', clearAll, { enabled: editable }, [clearAll]);
 
     const commit = () => {
         if (line) {
-            addTransformer(new CorrectPedal(line.change));
+            addCall(call('CorrectPedal', line.change));
             setPending({ call: 'line', draft: line });
             setDraft(undefined);
             clear();
@@ -294,15 +222,14 @@ export const CorrectionsDesk = ({
             change: shift.change,
         };
 
-        addTransformer(new Modify(options));
+        addCall(call('Modify', options));
         setPending({ call: 'shift', options });
         setDraft(undefined);
         clear();
     };
 
-    // An expansion reaches the selection, or every event of the part. On the velocity plot that
-    // is the notes alone; on the roll the pedals too, where the desk is on the whole piece rather
-    // than on one part — as `Modify` itself has it.
+    // An expansion reaches the selection, or every event of the part: on the roll, pedals too
+    // where the desk is on the whole piece, as `Modify` has it.
     const expandAspects: readonly ModifyOptions['aspect'][] =
         plot === 'velocity' ? ['velocity'] : ['onset', 'duration'];
     const pedalsOnly = selection !== undefined && 'pedalIDs' in selection;
@@ -336,33 +263,25 @@ export const CorrectionsDesk = ({
     };
 
     const expand = (aspect: ModifyOptions['aspect'], points: ExpansionOptions['points']) => {
-        const call = new Modify({ ...(selection ?? {}), scope: part, aspect, points });
-        addTransformer(call);
+        const expansion = call('Modify', { ...(selection ?? {}), scope: part, aspect, points });
+        addCall(expansion);
         // Not drawn ahead of the fit, unlike a shift: where each event lands depends on the map.
-        // So the call is only held out of the ghosts until the fit shows what it did.
-        setPending({ call: 'expansion', id: call.id });
+        setPending({ call: 'expansion', id: expansion.id });
         setExpanding(false);
         setDraft(undefined);
         clear();
     };
 
-    /** Say a correction again from the list, where it stands. */
+    /** Says a correction again from the list, where it stands. */
     const reword = (call: Call, options: Call['options']) => {
         editCall(call.id, options);
-        // Until the fit answers, the alignment shows what the call said before, and its ghosts are
-        // read off that.
+        // Until the fit answers, the ghosts are read off what the call said before.
         setPending({ call: 'edit', was: call });
         setEditing(undefined);
     };
 
     /** A plain click selects one correction, or lets go of the one selected; ⌘ adds or drops it. */
-    const selectCorrection = (id: string, additive: boolean) => {
-        if (additive) toggleActiveCall(id);
-        else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(id) ? new Set() : new Set([id]));
-    };
-
-    // What is heard: the roll as read, the recording with what has been sent and not yet fitted,
-    // and that with the draft.
+    // What is heard: as read, with what was sent but not yet fitted, and that with the draft.
     const sent = useMemo((): Unfitted[] => {
         if (pending?.call === 'shift') {
             const { aspect, change } = pending.options;
@@ -374,16 +293,10 @@ export const CorrectionsDesk = ({
         (): Unfitted[] => (line ? [{ line }] : shift && correction ? [{ shift, ids: selected }] : []),
         [line, shift, correction, selected],
     );
-    const heardAsRead = useMemo(() => (chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined), [chosen]);
-    const heardCorrected = useMemo(() => {
-        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, sent);
-        return heardOf([...notes, ...msm.graces], pedals);
-    }, [msm, sent]);
-    const heardDraft = useMemo(() => {
-        if (unsent.length === 0) return undefined;
-        const { notes, pedals } = drafted({ notes: msm.allNotes, pedals: msm.pedals }, [...sent, ...unsent]);
-        return heardOf([...notes, ...msm.graces], pedals);
-    }, [msm, sent, unsent]);
+    const heardAsRead = chosen ? heardOf([...chosen.allNotes, ...chosen.graces], chosen.pedals) : undefined;
+    const heardCorrected = heardWith({ notes: msm.allNotes, pedals: msm.pedals }, msm.graces, sent);
+    const heardDraft =
+        unsent.length === 0 ? undefined : heardWith({ notes: msm.allNotes, pedals: msm.pedals }, msm.graces, [...sent, ...unsent]);
     const several = unheard(msm);
     const versions: Version[] = [
         {
@@ -466,9 +379,8 @@ export const CorrectionsDesk = ({
                 <PlotSwitch
                     plot={plot}
                     onChange={(next) => {
-                        // The selection carries over — the same events are on both plots — but a
-                        // draft cannot: its `change` is velocity steps on one plot and
-                        // milliseconds or a line on the other.
+                        // The selection carries over, but a draft cannot: its unit differs
+                        // between the plots.
                         setDraft(undefined);
                         setPlot(next);
                     }}
@@ -556,7 +468,7 @@ export const CorrectionsDesk = ({
                         corrections: shown,
                         active: activeCallIds,
                         editable,
-                        onSelect: selectCorrection,
+                        onSelect: selectCall,
                         onEdit: setEditing,
                         onRemove: removeCall,
                     }}
@@ -599,7 +511,7 @@ export const CorrectionsDesk = ({
                         corrections={shown}
                         active={activeCallIds}
                         editable={editable}
-                        onSelect={selectCorrection}
+                        onSelect={selectCall}
                         onEdit={setEditing}
                         onRemove={removeCall}
                     />

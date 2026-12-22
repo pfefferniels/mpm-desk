@@ -3,19 +3,12 @@ import { Box, Button, IconButton, Popover, TextField, Tooltip, Typography } from
 import { SettingsOutlined } from '@mui/icons-material';
 
 interface KeyFieldProps {
-    /** The key in use, if there is one. */
     held: string | null;
     onChange: (key: string | null) => void;
-    /** The model the key speaks to. */
     model: string;
 }
 
-/**
- * Where the reader's own key is entered, and what is said of it wherever it is asked for: where
- * it is kept, and what is sent with it.
- *
- * The key is never shown again once it is kept, only that there is one.
- */
+/** The field for the reader's API key; a kept key is never shown again. */
 export const KeyField = ({ held, onChange, model }: KeyFieldProps) => {
     const [typed, setTyped] = useState('');
     const keep = () => {
@@ -64,12 +57,7 @@ export const KeyField = ({ held, onChange, model }: KeyFieldProps) => {
     );
 };
 
-/**
- * The key, called up from the settings beside the desk's help.
- *
- * The icon says whether there is one: without it remarks are kept as words and nothing comes of
- * them, which the reader should not have to make a remark to find out.
- */
+/** The expert settings button and its key popover; the icon warns when there is no key. */
 export const ExpertKey = ({ held, onChange, model }: KeyFieldProps) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     return (

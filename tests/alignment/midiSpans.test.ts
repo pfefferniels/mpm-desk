@@ -1,10 +1,5 @@
 // @vitest-environment node
-//
-// Node's realm, not jsdom's. `read` checks its argument with `instanceof ArrayBuffer`, and under
-// jsdom that names jsdom's `ArrayBuffer` — so the buffer sliced out of a Node `Buffer` below is
-// an object of some other kind and the parser refuses it outright. aligned-mei set no global
-// environment and so got node here by default; mpm-desk's is jsdom, which is why it has to be
-// said.
+// [knowledge] Node's realm: under jsdom, `read`'s `instanceof ArrayBuffer` refuses this buffer.
 import { describe, it, expect, beforeAll } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -13,8 +8,7 @@ import { asSpans, type NoteSpan, type PedalSpan } from '../../src/performance/mi
 
 /** A Welte reproducing roll, which accelerates throughout: 29 tempo changes */
 const bytes = readFileSync(join(__dirname, 'welte-red_midi-exp_wv912mm2332_exp(1).mid'))
-// Node hands out buffers that are views into a shared pool, so the file has to be
-// cut out of it before it can be read as an ArrayBuffer of its own
+// The file's own ArrayBuffer, cut out of Node's shared buffer pool
 const roll = read(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
 
 /** The same integration, written independently of the implementation */
@@ -55,8 +49,7 @@ describe('timing a performance whose tempo moves', () => {
   })
 
   it('integrates the tempo map rather than scaling by the tempo in force', () => {
-    // Applying the current tempo to the whole elapsed tick count instead drifts by
-    // seconds on this roll, and the drift grows as the roll accelerates
+    // Scaling by the tempo in force drifts by seconds on this accelerating roll
     for (const note of notes) {
       expect(note.onsetMs).toBeCloseTo(millisecondsAt(roll, note.onset), 6)
       expect(note.offsetMs).toBeCloseTo(millisecondsAt(roll, note.offset), 6)
@@ -92,7 +85,7 @@ const controllerTrack = (steps: readonly (readonly [deltaTime: number, value: nu
   ],
 } as MidiFile)
 
-/** One step per unit level, the way linked-rolls writes a traversal: the label on the first step. */
+/** One step per unit level, as linked-rolls writes a traversal, the label on the first step. */
 const traversal = (label: string, deltaTime: number, from: number, to: number): (readonly [number, number] | readonly [number, string])[] => {
   const levels = Array.from({ length: Math.abs(to - from) + 1 }, (_, i) => from + Math.sign(to - from) * i)
   return levels.flatMap((value, i): (readonly [number, number] | readonly [number, string])[] =>
@@ -129,8 +122,7 @@ describe('reading a pedal off a controller stream', () => {
     expect(press.travel.at(-1)?.ms).toBeCloseTo(press.offsetMs - press.onsetMs, 6)
   })
 
-  // The label sits on the first step after the perforation, which is not where the line crosses
-  // the middle: a reader that only looked at the crossing would find no label there
+  // The label sits on the first step after the perforation, not where the line crosses the middle
   it('gives the press the labels of both perforations, however many steps lie between', () => {
     const [press] = pedalsOf(controllerTrack([
       [0, 0],

@@ -4,9 +4,7 @@ import { remarkCall, remarksOf } from '../document';
 import type { Reach } from '../place';
 import { BADGE_WIDTH, GUTTER, layOut } from './layout';
 
-/**
- * The board laid out: boxes on the bars at a tenth of a pixel a tick, loose badges above them.
- */
+// The board laid out at a tenth of a pixel per tick.
 
 const tempo = (id: string): Call => ({ id, name: 'InsertTempo', options: {} });
 const said = (id: string, pointsTo: string[]): Call => {

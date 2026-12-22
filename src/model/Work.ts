@@ -1,78 +1,53 @@
 /**
  * The work file: what a reconstruction is saved as, and read back from.
  *
- * One array, and the little that names it: **`provenance`**, the calls, in the order they ran,
- * each with the options it ran with. Rebuild the chain out of it, run it over the same MEI, and
- * the same MPM comes back.
+ * Its `provenance`, the calls in the order they ran, rebuilds the chain that turns the same MEI
+ * into the same MPM.
  */
 
 /** What a reconstruction is *of*: a name, and the two documents it moves between. */
 interface Work {
     name: string;
-    /** Path to the MEI, relative to the file. Always `transcription.mei` so far. */
+    /** Path to the MEI, relative to the file. */
     mei: string;
-    /** Path to the MPM the chain writes. Always `performance.mpm` so far. */
+    /** Path to the MPM the chain writes. */
     mpm: string;
 }
 
 /**
  * One transformer call, as the file records it: enough to build it and run it again.
  *
- * `options` is plain JSON and stays plain. A `Set`-valued option crosses as
- * `{ dataType: 'Set', value: [...] }` and a `Map` as `{ dataType: 'Map', value: [[k, v], ...] }`
- * — the envelope espressivo's `importWork` decodes. Anything that rewrites a work file has to
- * carry those through byte for byte rather than parsing and re-encoding them: the shipped
- * reconstruction holds 87 of them, and a reviver that ran on the way in without a matching
- * replacer on the way out would turn every one into `{}`.
+ * In the file, a `Set` option is `{ dataType: 'Set', value: [...] }` and a `Map` option
+ * `{ dataType: 'Map', value: [[k, v], ...] }`.
  */
 export interface Call {
     id: string;
-    /** The name of the transformer that made the call, as the registry knows it. */
+    /** The name of the transformer the call is of, as `TRANSFORMERS` lists it. */
     name: string;
     options: Record<string, unknown>;
 
     /**
      * The `xml:id`s this call is answerable for, as of the run it was last saved from.
      *
-     * **Recorded, because it cannot be derived.** A call's elements are the difference the
-     * document shows before and after it runs — which credits a call that *reshaped* an
-     * instruction as well as one that added it — so nothing short of running the chain can say
-     * what they are. Written down, the published file says without a chain which decision wrote
-     * which instruction of `performance.mpm`.
+     * Recorded because only running the chain can derive it.
      */
     elements?: string[];
 
     /**
-     * The stretch of score it acted on, in ticks. `to` is null where it names a date rather than
-     * a span; the whole field is absent where it names no place at all.
-     *
-     * Recorded for one reason: **`InsertPedal` has no other way to be placed.** Every other
-     * call's range is a pure function of its own options, but a recorded pedal has no symbolic
-     * date, so putting one on the tick grid takes the residual — and the residual takes a run.
-     * Storing it for every call rather than only for pedals keeps the reader from needing to
-     * know which is which.
+     * The stretch of score it acted on, in ticks: `to` is null where it names a date, and the
+     * field is absent where it names no place. Recorded, as an `InsertPedal` takes a run to place.
      */
     range?: { from: number; to: number | null };
 }
 
 export interface WorkFile extends Work {
     provenance: Call[];
-    /**
-     * Desk state that is not part of what the pipeline reads — today the tempo desk's clusters,
-     * its silent onsets and its drawn lines. Opaque here on purpose: the file carries it so a
-     * desk can reopen where it was left, and nothing else may depend on its shape.
-     */
+    /** Desk state the chain does not read; opaque, since only the desks may depend on its shape. */
     secondary?: Record<string, unknown>;
 }
 
-// The envelopes are why these are not `JSON.parse`/`JSON.stringify` at the call site. A
-// transformer's options are not only JSON data: `InsertArticulation` takes a `Set` of aspects
-// and `InsertDynamics` a `Map` of guides, and both must survive the round trip.
-//
-// Getting it wrong is silent in one direction and loud in the other. A reviver without a
-// matching replacer turns all 87 envelopes in the shipped file into `{}`, which has no `.get`,
-// so the first guide read throws somewhere else entirely. A replacer without a
-// reviver writes envelopes nothing ever opens.
+// [knowledge] Parse and write work files only through these: `Map` and `Set` options travel in
+// envelopes, and a reviver without the matching replacer silently turns each into `{}`.
 
 /** `Map` and `Set` survive the round trip; nothing else needs to. */
 function replacer(_: string, value: unknown) {
@@ -92,27 +67,17 @@ function reviver(_: string, value: unknown) {
     return value;
 }
 
-/**
- * What a work file saved before November 2026 carries and this one does not: the claims the
- * calls were grouped under, `segments` beside the provenance and a `segment` on each call.
- */
+/** An older work file, which also carries `segments` and a `segment` on each call. */
 interface LegacyWorkFile extends WorkFile {
     segments?: unknown;
     provenance: (Call & { segment?: unknown })[];
 }
 
 /**
- * Calls renamed since a file could have been saved: the name a call was saved under, and the one
- * it goes by now. `InsertDynamics` was `InsertDynamicsInstructions` until November 2026, and
- * `AlignSource` was `Align`. An expansion was an `Expand` until then as well, a transformer of
- * its own beside `Modify`, whose options are the ones a `Modify` now takes for one: the name is
- * all that changes. The lead of a grace figure was an `InsertGraceNotes`, beside the
- * `InsertTemporalSpread` that fits the roll of a chord and now fits both; its options carry over
- * but for one case, which {@link nameEveryGrace} writes out.
- *
- * A `Map` rather than an object literal, so that a call named after an `Object.prototype` member
- * cannot read back an inherited function as its new name.
+ * Former transformer names, mapped to the current ones. Options carry over, except as
+ * {@link nameEveryGrace} rewrites them.
  */
+// [knowledge] A `Map`, so that a name like `constructor` cannot read an inherited member.
 const RENAMED: ReadonlyMap<string, string> = new Map([
     ['InsertDynamicsInstructions', 'InsertDynamics'],
     ['Align', 'AlignSource'],
@@ -121,17 +86,14 @@ const RENAMED: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * What an `InsertGraceNotes` call said by saying nothing: that it writes every grace figure of
- * its scope. It named one group or none, and none meant all of them. Under the name it goes by
- * now that cannot be left unsaid, a spread without a date being the default over the chords, so
- * it is written out as `graces: 'all'`.
+ * Writes out `graces: 'all'` on an `InsertGraceNotes` call that names no `group`, which under
+ * its new name would mean the chords instead.
  *
- * Asks for the call by the name it was saved under, so it has to run before the call is renamed.
+ * Run it before the call is renamed.
  */
 function nameEveryGrace(call: Call): void {
     if (call.name !== 'InsertGraceNotes') return;
     if (typeof call.options['group'] === 'string') return;
-    // A `group` that is no name, a `null` say, means none as its absence does.
     call.options = {
         ...Object.fromEntries(Object.entries(call.options).filter(([key]) => key !== 'group')),
         graces: 'all',
@@ -139,12 +101,10 @@ function nameEveryGrace(call: Call): void {
 }
 
 /**
- * The guides of an `InsertDynamics` call under the name a file saved before November 2026 gives
- * them, `phantomVelocities`, renamed in place, so that the option keeps its position and the next
- * save differs from the old file by the names alone. A call that already names its guides keeps
- * those.
+ * Renames an `InsertDynamics` call's `phantomVelocities` to `guides` in place, keeping its
+ * position; a call that already has `guides` keeps them.
  *
- * Asks for the call by its current name, so the call has to be renamed first.
+ * Run it after the call is renamed.
  */
 function renameGuides(call: Call): void {
     if (call.name !== 'InsertDynamics' || !('phantomVelocities' in call.options)) return;
@@ -161,18 +121,10 @@ function renameGuides(call: Call): void {
 }
 
 /**
- * Read a work file, reviving the `Map` and `Set` options a chain needs in order to run.
+ * Reads a work file, reviving the `Map` and `Set` options a chain needs in order to run.
  *
- * Deliberately *not* validating beyond the shape: a file naming a transformer this build does
- * not have is a real case — it is what a reconstruction saved by a newer build looks like — and
- * it is the chain builder's business to report, not this function's to refuse.
- *
- * The claims an older file grouped its calls under are dropped on the way in, so that the next
- * save writes a file without them. Nothing reads them any more, and a field carried through
- * unread is one nobody can edit. A call saved under a transformer's former name is renamed, for
- * the same reason: past this point every transformer has one name, and the next save writes it.
- * Its guides are read under the name they have now, and a call that wrote every grace figure
- * says so.
+ * Checks only the shape: an unknown transformer is left for the chain builder to report. An
+ * older file is brought up to date: its claims dropped, former names and guides renamed.
  */
 export function parseWorkFile(json: string): WorkFile {
     const work = JSON.parse(json, reviver) as LegacyWorkFile;
@@ -186,18 +138,12 @@ export function parseWorkFile(json: string): WorkFile {
     return work;
 }
 
-/** Write a work file, with the `Map` and `Set` options wrapped so they survive. */
+/** Writes a work file, with the `Map` and `Set` options wrapped so they survive. */
 export function serializeWorkFile(work: WorkFile): string {
     return JSON.stringify(work, replacer, 2);
 }
 
-/**
- * The recording ids a `MakeChoice` call preferred — which reading each note was taken from.
- *
- * Read off the provenance rather than stored. Those a choice took the timing from come first,
- * since the timing is what keeps a reading's row of a note: a reading only the velocity or the
- * pedalling was taken from is not the one the notes are played from.
- */
+/** The recording ids `MakeChoice` calls preferred, the ones preferred for timing first. */
 export const sourcesOf = (provenance: readonly Call[]): string[] => {
     const options = provenance
         .filter((call) => call.name === 'MakeChoice')

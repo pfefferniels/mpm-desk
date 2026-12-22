@@ -1,39 +1,16 @@
-/**
- * Which checkpoints there are, and where they sit.
- *
- * Its own module, importing nothing, so `index.ts` can name a model without
- * dragging `session.ts` and the whole onnxruntime-web bundle into the route's
- * first chunk. Which *mode* a model runs in is likewise not recorded here: a
- * file name is not evidence about weights, so `session.ts` reads the attribution
- * head off the loaded graph's own outputs.
- *
- * Only v4 ships. v1 to v3 are dominated: on the 740 ornament figures of
- * Batik-plays-Mozart carrying ground truth, v4 attributes .4784 entirely
- * correctly against v3's .3297, paired over the same figures, while tying v3 and
- * v2 on every alignment measure (match, insertion and deletion F, p = .95, .95,
- * .74 against v3). Three superseded checkpoints would cost ~9.7 MB of download
- * to offer a worse answer.
- *
- * Reading a document written by an older model needs no model at all. Only
- * re-aligning does, and that is what v4 is for.
- */
+/** The alignment checkpoints and where they are served. */
 
-/** Which checkpoint to align with — the ones whose weights ship. */
+// [knowledge] Keep this module import-free: `index.ts` names models without pulling
+// `session.ts` and onnxruntime-web into the route's first chunk.
+
+/** A checkpoint that ships, and so can align. */
 export type MlignModelId = "v4";
 
-/**
- * What a document may say ran, which is not the same set.
- *
- * A provenance chain records a fact about the past, so reading one must return
- * what it says even when those weights are gone. Coercing `v3` to `v4` on the
- * way in would not make the older run reproducible, it would only lose the
- * record that it happened.
- */
+// [knowledge] Never coerce a recorded id to a shipped one: provenance must say what ran.
+/** A model a document may record as having run, shipped or not. */
 export type RecordedModelId = MlignModelId | "v1" | "v2" | "v3";
 
-/**
- * The checkpoints, as shipped in `public/`. Fetched at run time, never imported.
- */
+/** The checkpoints shipped in `public/`, fetched at run time, never imported. */
 const MLIGN_MODELS: Record<MlignModelId, { file: string; note: string }> = {
     v4: {
         file: "mlign-v4-fp16.onnx",
@@ -56,8 +33,7 @@ export function isRecordedModelId(value: unknown): value is RecordedModelId {
 
 /** Where a given checkpoint sits, as a URL the browser can fetch. */
 export function modelUrl(model: MlignModelId = DEFAULT_MODEL): string {
-    // `BASE_URL` rather than a leading-slash literal, so a sub-path deploy
-    // resolves correctly.
+        // [knowledge] Use `BASE_URL`, not a leading slash, so a sub-path deploy resolves.
     const base = import.meta.env?.BASE_URL ?? "/";
     return `${base}${MLIGN_MODELS[model].file}`;
 }

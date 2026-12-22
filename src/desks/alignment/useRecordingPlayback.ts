@@ -1,20 +1,9 @@
 /**
- * Hearing the *recording*, or any stretch of it, while the score follows along.
- *
- * Not `hooks/PlaybackProvider`, which plays what the chain wrote: espressivo rendering an MSM
- * through an MPM, which does not exist until something has been fitted. This plays the MIDI file
- * itself, which is the only thing there is to hear while an alignment is being checked — and
- * checking one is exactly listening to whether the right notes light up.
- *
- * The stretch to play is chosen here and the piano is handed that stretch rebased to its own
- * start, because checking one bar by ear otherwise means sitting through everything before it,
- * which in practice means not checking it.
- *
- * What lights up is left to the caller: a played note may answer to a written note, to a cross
- * drawn where nothing was written, or to nothing on screen at all.
+ * Plays the recording itself (the MIDI file, not what the chain wrote), or any stretch of it,
+ * lighting wherever the caller says each sounding note is drawn.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePiano, whenSamplesArrive, type Piano } from "../../performance/piano";
 import type { TransportOption } from "../../hooks/Transport";
 import type { AnyEvent } from "midifile-ts";
@@ -37,9 +26,8 @@ interface PlaybackOptions {
     notes: readonly PlayableNote[];
     pedals?: readonly PlayablePedal[];
     /**
-     * Where the note with this id is drawn: every place, when it is on screen more than once.
-     * The first is the one the page is scrolled to. The default looks for the `data-id`
-     * verovio gives every note it renders.
+     * Where the note with this id is drawn, the first being the one scrolled to; by default the
+     * element with its `data-id`.
      */
     elementsFor?: (id: string) => readonly Element[];
 }
@@ -53,22 +41,13 @@ export interface Playback {
     /** Whether the range still covers the whole performance */
     whole: boolean;
     playing: boolean;
-    /**
-     * A press was refused because the samples were still coming, and starts by itself once
-     * they are here; `stop` cancels it
-     */
+    /** A press waits for the samples, and starts by itself once they arrive; `stop` cancels it */
     pending: boolean;
     play: () => void;
-    /**
-     * Sound one stretch of the performance and leave the range as it is: for hearing a single
-     * place, which is a question about that place and not a change of what the transport plays.
-     */
+    /** Sounds one stretch of the performance, leaving the range as it is */
     playStretch: (fromMs: number, toMs: number) => void;
     stop: () => void;
-    /**
-     * Whether the piano is ready, still fetching its samples, or has failed. `undefined` until
-     * something has asked for sound, which is when the samples are sent for.
-     */
+    /** Whether the piano is ready, loading or failed; `undefined` until something asks for sound */
     status: "loading" | "done" | "error" | undefined;
 }
 
@@ -92,28 +71,17 @@ function clearHighlights() {
 export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOptions): Playback {
     const piano = usePiano();
     const [playing, setPlaying] = useState(false);
-    /**
-     * The chosen stretch, and the performance it was chosen in. Loading another
-     * one has to put the range back to the whole of it, and remembering what it
-     * was chosen for says so without an effect that resets it afterwards.
-     */
+    /** The chosen stretch, with the duration it was chosen for, so another performance resets it */
     const [chosen, setChosen] = useState<{ of: number; range: [number, number] }>();
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    /**
-     * What cancels a press that is waiting for the samples. Stop, another press,
-     * another performance and leaving the desk all go through `stop`, which calls it.
-     */
+    /** Cancels a press that is waiting for the samples; `stop` calls it */
     const pending = useRef<(() => void) | null>(null);
     const [waiting, setWaiting] = useState(false);
-    // The latest `stop`, for the timer and the effect below, which call it later
-    // than the render they were made in: `usePiano` hands back a new object on
-    // every render, and an earlier render's `stop` holds a piano since replaced.
+    // [knowledge] The latest `stop`, for callbacks made in an earlier render: `usePiano` returns
+    // a new object every render, and an old `stop` holds a piano since replaced.
     const latest = useRef<() => void>(() => {});
 
-    const durationMs = useMemo(
-        () => notes.reduce((longest, note) => Math.max(longest, note.offsetMs), 0),
-        [notes]
-    );
+    const durationMs = notes.reduce((longest, note) => Math.max(longest, note.offsetMs), 0);
 
     const range: [number, number] =
         chosen && chosen.of === durationMs ? chosen.range : [0, durationMs];
@@ -129,7 +97,7 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
         clearHighlights();
     };
 
-    /** Light the note a sounding event belongs to, wherever it is drawn */
+    /** Lights the note a sounding event belongs to, wherever it is drawn */
     const light = (event: AnyEvent) => {
         if (event.type !== "meta" || event.subtype !== "text" || !("text" in event)) return;
 
@@ -153,9 +121,7 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
 
         stop();
         const file = midiFileOf(playable, pedals, { fromMs, toMs });
-        // The transport runs on after the last note, so the end of the sound is
-        // worked out here rather than waited for - otherwise the button stays on
-        // "Stop" for a performance that finished a minute ago
+        // The end of the sound, worked out here: the transport runs on after the last note
         const last = playable.reduce((end, note) => Math.max(end, note.offsetMs), fromMs);
 
         const start = (ready: Piano) => {
@@ -166,9 +132,8 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
         };
         if (start(piano)) return;
 
-        // Refused while the samples are still coming, and the first press is what sends for
-        // them. It starts by itself once they are here, rather than taking a second press,
-        // unless `stop` has cancelled it by then
+        // Refused while the samples load (the first press sends for them): it starts by itself
+        // once they arrive, unless `stop` cancels it
         const cancel = whenSamplesArrive((arrived) => {
             pending.current = null;
             setWaiting(false);
@@ -183,9 +148,8 @@ export function useRecordingPlayback({ notes, pedals, elementsFor }: PlaybackOpt
         playStretch(range[0], range[1]);
     };
 
-    // Leaving the page, or loading another performance, has to silence this one,
-    // and drop a press still waiting to start. Through `latest`, because an
-    // effect keyed on `stop` would stop the sound as fast as it started.
+    // Leaving, or loading another performance, silences this one.
+    // [knowledge] Through `latest`: an effect keyed on `stop` would stop the sound as it starts.
     useEffect(() => {
         latest.current = stop;
     });

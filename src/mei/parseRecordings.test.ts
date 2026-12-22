@@ -1,11 +1,3 @@
-/**
- * What a recording read back out of a score sounds as.
- *
- * A `<when>` points at a note and says when. The pitch is the score's, and the score says it as
- * scores do: under a key signature, with accidentals that hold for their bar, under an ottava.
- * Read off the note alone, a recording in three flats came back in none — every e, a and b a
- * semitone high — which is what "Hear it" played once the transcription had been written.
- */
 import { describe, expect, it } from 'vitest';
 import { parseRecordings } from './parseRecordings';
 

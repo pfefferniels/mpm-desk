@@ -15,7 +15,7 @@ import {
     withVertex,
     type Travel,
 } from '../../performance/pedalTravel';
-import type { Scope } from '../TransformerViewProps';
+import type { Scope } from '../DeskProps';
 import { usePhysicalZoom } from '../../hooks/ZoomProvider';
 import { useScrollRegistration } from '../../hooks/useScrollRegistration';
 import { svgPoint, svgUnitsPerPixel } from '../../utils/svgPoint';
@@ -55,7 +55,7 @@ interface TimingRollProps {
     onSelect: (clicked: Clicked, modifiers: SelectionModifiers) => void;
     /** Milliseconds, reported continuously while an event is dragged. */
     onDrag: (aspect: TimingAspect, change: number) => void;
-    /** A press's line, reported continuously while it is redrawn, once when a press is added or removed. */
+    /** A press's line, reported while it is redrawn, and once when a press is added or removed. */
     onDraw: (draft: LineDraft) => void;
     preview: TimingPreview | undefined;
     previewIds: ReadonlySet<string>;
@@ -64,32 +64,23 @@ interface TimingRollProps {
     durationGhosts: ReadonlyMap<string, number>;
     /** The line each press had before the chain redrew it, keyed by pedal id. */
     lineGhosts: ReadonlyMap<string, LineGhost>;
-    /**
-     * False in the viewer: nothing is selected, dragged, redrawn, added or dropped, and no event
-     * offers a cursor that says it could be.
-     */
+    /** False in the viewer, where nothing is selected, dragged, redrawn, added or dropped. */
     editable?: boolean;
-    /** What the selected calls corrected, by note or pedal id — see `../evidence.ts`. */
+    /** What the selected calls corrected, by note or pedal id. */
     evidence?: ReadonlySet<string>;
 }
 
 /** The notes' share of the height: the room for the key signature, and the rows under it. */
 const ROLL_HEIGHT = 300;
-/** Above the rows, the room the key signature stands in beside them: just over the top row, and never higher than this. */
+/** The room above the rows for the key signature, at most. */
 const HEAD = 30;
 const SIGNATURE_Y = 16;
-/**
- * The tallest a row is drawn. A note is dragged by its body, and the taller it is the easier it is
- * to take, but past this a narrow piece would be drawn as a few fat bars.
- */
+/** The tallest a row is drawn, in pixels. */
 const MOST = 14;
 /** What parts a note from one on the row next to it. */
 const NOTE_GAP = 1.5;
 const MARGIN = 20;
-/**
- * Taller than the band the choice desk compares readings in: a position is dragged here, and at
- * 64 px over two lanes one pixel would be a twentieth of the stroke.
- */
+/** The pedal band's height, taller than on the choice desk since a position is dragged here. */
 const CORRECTIONS_PEDAL_AREA = 160;
 const CHART_HEIGHT = ROLL_HEIGHT + PEDAL_GUTTER + CORRECTIONS_PEDAL_AREA + MARGIN;
 /** How near the right edge counts as grabbing the release rather than the body, in pixels. */
@@ -133,7 +124,7 @@ const released = (pedal: AlignedPedal, ms: number): AlignedPedal => {
     };
 };
 
-/** The presses as the preview has them: the selected ones shifted, or one press redrawn, added or gone. */
+/** The presses as the preview has them: the selected ones shifted, or one press's line drafted. */
 const withPreview = (
     pedals: readonly AlignedPedal[],
     preview: TimingPreview | undefined,
@@ -152,28 +143,12 @@ const withPreview = (
 };
 
 /**
- * The recording as a roll: what sounded, when, and for how long.
+ * The recording as a roll, notes and pedals in the same seconds: a body drag moves the attack,
+ * a right-edge drag the release.
  *
- * The plot `ChoiceDesk` draws, put to the other use the recording admits. There a rectangle is
- * evidence for choosing between two readings; here it is the thing being corrected, its body
- * moving the attack and its right edge the release.
- *
- * **Notes and pedals share the surface deliberately.** A pedal correction is almost always made
- * because of what it does to the notes under it, and both are drawn in the same seconds.
- *
- * A pedal is drawn as the line it recorded, held until the next vertex the way a controller
- * value is. Its body still moves the press and its right edge the release, as a note's do; once
- * it is selected, every vertex is a handle and every flat run can be raised or lowered, an
- * alt-press on the line adds a vertex, a shift-alt-press drops one, and a shift-alt-press on the
- * body drops the press. An alt-press on an empty stretch of a lane adds a press there.
- *
- * A note or a press a selected call corrected is outlined in the evidence colour.
- *
- * **The notes stand on the Desk's rows**, as on the describe desk's roll (`../pitch/rows.ts`): by
- * their spelling, a row to each staff position from the lowest note in scope to the highest, the
- * name of every C beside them and a line under it. Every note is as tall as its row
- * allows, whatever its velocity: it is what is taken hold of, and its velocity is corrected on the
- * other plot.
+ * A selected pedal's line is edited through handles: drag a vertex or a flat run, alt-press to add
+ * a vertex, shift-alt-press to drop a vertex or the press. An alt-press on an empty stretch of a
+ * lane adds a press.
  */
 export const TimingRoll = ({
     msm,
@@ -218,31 +193,25 @@ export const TimingRoll = ({
     const gutter = Math.max(PEDAL_LABEL_WIDTH, gutterOf(notation.signature));
 
     const lineDraft = preview?.aspect === 'line' ? preview : undefined;
-    const presses = useMemo(
-        () => withPreview(msm.pedals, preview, previewIds),
-        [msm, preview, previewIds],
-    );
+    const presses = withPreview(msm.pedals, preview, previewIds);
 
-    /** The lanes the recording has, with one for a press only the draft has; a roll with no soft pedal shows no soft lane. */
+    /** The lanes the recording has, plus one for a press only the draft has. */
     const lanes = useMemo(
         () => pedalLanes([...msm.pedals, ...presses], ROLL_HEIGHT + PEDAL_GUTTER, CORRECTIONS_PEDAL_AREA),
         [msm, presses],
     );
     const laneOf = new Map(lanes.map((lane) => [lane.type, lane]));
 
-    const width = useMemo(() => {
-        const last = notes.reduce((acc, n) => Math.max(acc, onsetSeconds(n) + soundedSeconds(n)), 0);
-        const lastPedal = presses.reduce((acc, p) => Math.max(acc, p['milliseconds.date.end'] / 1000), 0);
-        return Math.max(last, lastPedal) * stretchX + MARGIN;
-    }, [notes, presses, stretchX]);
+    const lastSound = notes.reduce((acc, n) => Math.max(acc, onsetSeconds(n) + soundedSeconds(n)), 0);
+    const lastPedal = presses.reduce((acc, p) => Math.max(acc, p['milliseconds.date.end'] / 1000), 0);
+    const width = Math.max(lastSound, lastPedal) * stretchX + MARGIN;
 
-    // Seconds on the axis, milliseconds in the call — the recording is stated in milliseconds
-    // and so is every correction.
+    // Seconds on the axis, milliseconds in the call.
     const msAt = (x: number) => Math.round((x / stretchX) * 1000);
 
     const recorded = (id: string) => msm.pedals.find((pedal) => pedal['xml:id'] === id);
 
-    /** A press as a line gesture finds it: under the standing draft, if that names it, else as recorded. */
+    /** A press as a line gesture finds it: as the standing draft has it, else as recorded. */
     const editedPress = (drawn: AlignedPedal, lane: PedalLane): EditedPress => {
         const id = drawn['xml:id'];
         const standing = lineDraft?.change.pedal === id ? lineDraft : undefined;
@@ -264,10 +233,7 @@ export const TimingRoll = ({
     ) => {
         e.preventDefault();
 
-        // Selecting comes first and is not conditional on the rest. The same press both says
-        // what the correction is about and opens the drag that says how much, but only the
-        // second half needs the element's screen matrix — so where there is no matrix the press
-        // still selects rather than doing nothing at all.
+        // Selects first, regardless: only the drag needs the element's screen matrix.
         onSelect(clicked, { metaKey: e.metaKey, shiftKey: e.shiftKey });
 
         const svg = svgRef.current;
@@ -472,7 +438,7 @@ export const TimingRoll = ({
         );
     }
 
-    /** The line the drafted press had, drawn blue under it while the draft or the sent call stands. */
+    /** The line the drafted press had, drawn blue under it while the draft or sent call stands. */
     const draftGhost = (id: string) => {
         if (lineDraft?.change.pedal !== id || lineDraft.before === null) return undefined;
         const original = recorded(id);
@@ -492,8 +458,7 @@ export const TimingRoll = ({
         const x = (pedal['milliseconds.date'] / 1000) * stretchX;
         const held = Math.max(1, (returnToRest(travelOf(pedal)) / 1000) * stretchX);
 
-        // Between the two levels rather than on either: the leader would otherwise run along the
-        // rail or along the floor of the press, where it reads as part of the line.
+        // Between the two levels, so that the leader does not read as part of the line.
         marks.push(...ghostFor(id, x, x + held, (lane.rest + lane.pressed) / 2));
 
         bodies.push(
@@ -532,10 +497,7 @@ export const TimingRoll = ({
     }
 
     return (
-        // The lane names have a column of their own beside the scroller, as on `ChoiceDesk`, so
-        // `sustain` still says which rail it belongs to once the roll has been scrolled on, and the
-        // name of each C its row. Both halves are `CHART_HEIGHT` tall over the same viewBox
-        // extent, so a name meets its line.
+        // [knowledge] Both halves share `CHART_HEIGHT` and viewBox extent: a name meets its line.
         <div style={{ display: 'flex', alignItems: 'flex-start' }}>
             <svg
                 style={{ flex: '0 0 auto' }}
@@ -568,8 +530,7 @@ export const TimingRoll = ({
                 >
                     <Octaves rows={rows} width={width} stroke="#e5e7eb" />
                     <PedalRails lanes={lanes} width={width} />
-                    {/* Under everything: the one thing an empty stretch of a lane takes is a new
-                        press — in the editor. */}
+                    {/* Under everything: an empty stretch of a lane takes a new press. */}
                     {editable && lanes.map((lane) => (
                         <rect
                             key={`lane_${lane.type}`}

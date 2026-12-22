@@ -1,12 +1,6 @@
 /**
  * A run's rendering with the instructions of one remark brought out: those instructions
  * exaggerated, every other one held back, by instruction rather than by dimension.
- *
- * As on welte225.org (`app/src/worker/emphasis.ts` there): espressivo exaggerates and holds back
- * whole dimensions (tempo, dynamics, rubato and so on), so the MPM is made twice, once with the
- * dimensions the instructions govern exaggerated and once with everything held back, and the
- * instructions are taken from the first into the second. Another remark's tempo beside the one
- * brought out is held back with the rest.
  */
 import {
     EXPRESSION_DIMENSIONS,
@@ -24,13 +18,13 @@ export interface BroughtOut {
     notes: { id: string; ms: number; msEnd: number; velocity: number }[];
     /** The sustaining pedal's moves each once, in time order; `value` is of 127. */
     pedal: { ms: number; value: number }[];
-    /** The expression dimensions the instructions govern; empty where nothing could be brought out. */
+    /** The expression dimensions the instructions govern; empty where none could be brought out. */
     spared: string[];
 }
 
 /**
- * What is left of a dimension held back to nothing. espressivo refuses none at all, and leaves a
- * transition as it is rather than make it constant: a thousandth, which is not heard.
+ * What is left of a dimension held back to nothing: a thousandth, which is not heard. espressivo
+ * refuses none at all.
  */
 const NOTHING = 1e-3;
 
@@ -61,7 +55,7 @@ const replaced = (text: string, old: string, by: string) => text.replace(old, ()
 const tagOf = (mpm: string, id: string): string | null =>
     new RegExp(`<[A-Za-z][\\w.-]*\\b[^>]*\\sxml:id="${escaped(id)}"[^>]*>`).exec(mpm)?.[0] ?? null;
 
-/** A definition in an MPM's header by its name, the whole of it as written; null where it has none. */
+/** A definition in an MPM's header by name, all of it as written; null where there is none. */
 const definitionOf = (mpm: string, name: string): string | null =>
     new RegExp(`<(\\w+Def)\\b[^>]*\\sname="${escaped(name)}"[^>]*?(?:/>|>[\\s\\S]*?</\\1>)`).exec(mpm)?.[0] ?? null;
 
@@ -101,7 +95,10 @@ const takenOver = (into: string, from: string, ids: readonly string[]): string =
     return text;
 };
 
-/** `mpm` with the instructions `ids` exaggerated by `factor` and every other one held back to `attenuation`. */
+/**
+ * `mpm` with the instructions `ids` exaggerated by `factor` and every other one held back to
+ * `attenuation`.
+ */
 const emphasize = (mpm: string, ids: readonly string[], factor: number, attenuation: number) => {
     const plain = { mpm, spared: [] as string[] };
     const present = ids.filter((id) => mpm.includes(`xml:id="${id}"`));
@@ -135,7 +132,8 @@ const emphasize = (mpm: string, ids: readonly string[], factor: number, attenuat
 
 /**
  * The rendering of a run with the instructions `ids` exaggerated by `factor` (1 to 1.9) and every
- * other instruction held back to `attenuation` (0, nothing of it, to 1). Ids the MPM does not hold are passed over.
+ * other instruction held back to `attenuation` (0, nothing of it, to 1). Ids the MPM does not
+ * hold are passed over.
  *
  * @param run the `mpm` and the `score` of the `DescriptionRun` the instructions belong to.
  */

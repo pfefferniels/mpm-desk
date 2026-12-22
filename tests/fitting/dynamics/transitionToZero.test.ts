@@ -6,26 +6,12 @@ import {
   volumeAtDate,
 } from '../../../src/fitting/transformers/dynamics/Approximation';
 import type { DynamicsWithEndDate } from '../../../src/fitting/transformers/dynamics/InsertDynamics';
-import type { InstructionOptions } from '../../../src/fitting/instructions/index';
+import type { Fields } from '../../../src/fitting/instructions/index';
 
-/**
- * A `@transition.to` of **0** is a target, not an absence.
- *
- * Both evaluators used to test the attribute for truthiness — `!` of it for dynamics, `=== undefined`
- * for movement — and the dynamics one therefore read a fade to silence as *no transition at all*,
- * holding the start volume flat across the whole span. A `<movement>` lifting a pedal fully is
- * the same shape. See issue #46.
- *
- * This is a behaviour change on documents that already exist: anything fitted against the
- * held-flat reading now renders as the fade it always said it was.
- */
+/** A `@transition.to` of 0 is a target, not an absence. */
 const straightRamp = computeInnerControlPointsXPositions(0.0, 0.0);
 
-/**
- * A 0..1 quantity as `<movement>` types one. The brand is compile-time only and espressivo emits
- * no converter for it (`units.ts` is required to produce no JavaScript), so a plain number
- * reaches it through an assertion — the same one `InsertPedal` makes.
- */
+/** A 0..1 quantity as `<movement>` types one; the brand has no runtime converter. */
 const normalized = (value: number) => value as Normalized;
 
 const fadeToSilence: DynamicsWithEndDate & typeof straightRamp = {
@@ -37,7 +23,7 @@ const fadeToSilence: DynamicsWithEndDate & typeof straightRamp = {
   ...straightRamp,
 };
 
-const pedalFullyUp: InstructionOptions<'movement'> & {
+const pedalFullyUp: Fields<'movement'> & {
   position: Normalized;
   endDate: number;
 } & typeof straightRamp = {
@@ -54,7 +40,7 @@ test('a <dynamics> fading to silence is a transition, not a held level', () => {
   expect(volumeAtDate(fadeToSilence, 0)).toBe(100);
   expect(volumeAtDate(fadeToSilence, 720)).toBe(0);
 
-  // The whole of the bug: the midpoint used to answer 100, because `!0` said "no target".
+  // `!0` would read as "no target" and answer 100
   const midpoint = volumeAtDate(fadeToSilence, 360);
   expect(midpoint).toBeLessThan(100);
   expect(midpoint).toBeGreaterThan(0);
@@ -72,8 +58,7 @@ test('a <movement> lifting the pedal fully is a transition, not a held position'
 });
 
 test('an absent @transition.to is still a held level', () => {
-  // The other half of the distinction: absence really does mean "no transition", and `??` has
-  // to keep answering that where `||` accidentally did.
+  // Absence still means "no transition"
   const held: DynamicsWithEndDate & typeof straightRamp = {
     ...fadeToSilence,
     transitionTo: undefined,

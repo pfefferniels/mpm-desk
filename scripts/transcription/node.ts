@@ -1,10 +1,6 @@
 /**
- * What the corpus scripts need of a browser, under Node.
- *
- * The app reads its documents with the platform `DOMParser` and runs the aligner on
- * onnxruntime-web, whose WebAssembly binary a page fetches by URL. Node has neither a parser nor
- * a site to fetch from, so the parser comes from jsdom and the binary is handed to the runtime as
- * bytes. Import this before anything from `src/`.
+ * Supplies what the corpus scripts need of a browser under Node: a jsdom `DOMParser` and
+ * onnxruntime-web's WebAssembly binary as bytes. Import this before anything from `src/`.
  */
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -16,8 +12,7 @@ const dom = new JSDOM();
 const scope = globalThis as unknown as Record<string, unknown>;
 scope.DOMParser ??= dom.window.DOMParser;
 scope.XMLSerializer ??= dom.window.XMLSerializer;
-// `src/` escapes ids for selectors with the platform's `CSS.escape`, which Node lacks. The ids
-// of an MEI file are XML names, so a backslash before anything a selector could misread does.
+// Enough of `CSS.escape` for XML-name ids: a backslash before anything a selector could misread.
 scope.CSS ??= { escape: (value: string) => value.replace(/[^a-zA-Z0-9_\u00A0-\uFFFF-]/g, '\\$&') };
 
 let session: Promise<MlignSession> | undefined;

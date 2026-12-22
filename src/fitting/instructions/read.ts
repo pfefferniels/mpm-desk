@@ -1,260 +1,209 @@
 /**
- * Reading instructions out of an espressivo document, and the two sweeps that ask what a
- * transformer just did to it.
- *
- * espressivo reads by index and by type — `getTempoOptionsOf(3)` — and the question here is
- * "every `<tempo>` in scope S". {@link getInstructions} is that adapter, and the `READ` table
- * below is the only thing in the whole `mpm` module that knows one instruction type from
- * another. Writing needs no such table: a transformer inserting a `<tempo>` holds a `TempoMap`
- * and calls `addTempo` on it.
+ * Reading instructions out of the document, and the comparison that says what a transformer just
+ * did to it.
  */
-import { Mpm } from 'espressivo';
-import { Element } from 'espressivo';
-import { mapOf, scopesOf } from './scope';
-import { getDefinition } from './styles';
+import {
+  globalEnvironmentOf,
+  ORNAMENTATION_STYLE,
+  partEnvironmentsOf,
+  type EnvironmentView,
+  type InstructionRecord,
+  type MapRecord,
+  type MpmRecord,
+  type OrnamentDefRecord,
+} from 'espressivo';
+import { dateOfNode, keyOfNode, plain, sameNode } from './record';
+import { mapOf, type Mpm, performanceOf, scopesOf } from './scope';
+import { DEFAULT_PATTERN_LENGTH, getDefinition } from './styles';
 import {
   type AnyInstruction,
   type Instruction,
-  type InstructionOptions,
   type InstructionType,
   instructionTypes,
-  type MapFor,
+  mapNames,
+  requiredFields,
   type Scope,
 } from './types';
 import { PULSES_PER_WHOLE } from '../ppq';
 import { timeSignatureAt, type DatedTimeSignature } from '../timeSignature';
 
-/** `NaN`, `Infinity` and `-Infinity` as an attribute would be spelled. See {@link auditInstructions}. */
-const NON_FINITE = /([\w.:]+)="(-?Infinity|NaN)"/g;
+interface DatedNode {
+  readonly node: InstructionRecord;
+  readonly date: number;
+}
 
-/**
- * How one instruction type is read back out of its map.
- *
- * A total mapped type over {@link InstructionType}, so a ninth type added to `OptionsOfType`
- * fails to compile here rather than falling through a `switch` at runtime.
- */
-const READ: {
-  readonly [K in InstructionType]: (map: MapFor<K>, index: number) => InstructionOptions<K> | null;
-} = {
-  tempo: (map, index) => map.getTempoOptionsOf(index),
-  dynamics: (map, index) => map.getDynamicsOptionsOf(index),
-  movement: (map, index) => map.getMovementOptionsOf(index),
-  articulation: (map, index) => map.getArticulationOptionsOf(index),
-  rubato: (map, index) => map.getRubatoOptionsOf(index),
-  ornament: (map, index) => map.getOrnamentOptionsOf(index),
-  accentuationPattern: (map, index) => map.getAccentuationPatternOptionsOf(index),
-  asynchrony: (map, index) => map.getAsynchronyOptionsOf(index),
+const sortKey = (date: number): number => (Number.isNaN(date) ? -Infinity : date);
+
+/** A map's dated entries in date order, entries of one date in document order. */
+export const datedEntriesOf = (map: MapRecord): DatedNode[] => {
+  const entries: DatedNode[] = [];
+  let sorted = true;
+  for (const node of map.entries) {
+    const date = dateOfNode(node);
+    if (date === null) continue;
+    const previous = entries.at(-1);
+    if (previous && sortKey(previous.date) > sortKey(date)) sorted = false;
+    entries.push({ node, date });
+  }
+  return sorted ? entries : entries.sort((a, b) => sortKey(a.date) - sortKey(b.date) || 0);
 };
 
-/** The snapshot for the entry at `index`, or null if it is not an instruction of that type. */
-const at = <K extends InstructionType>(
-  type: K,
-  map: MapFor<K>,
-  index: number,
+/** The instruction a dated node of a map reads as, or null if it is no usable one of the kind. */
+export const instructionOf = (
+  kind: InstructionType,
+  { node, date }: DatedNode,
   scope: Scope,
-): Instruction<K> | null => {
-  const options = READ[type](map, index);
-  const element = map.getElement(index);
-  if (options === null || element === null) return null;
-  return { ...options, type, element, scope };
+): AnyInstruction | null => {
+  const key = keyOfNode(node);
+  if (node.kind !== kind || key === null) return null;
+  const view = plain(node) as Record<string, unknown>;
+  if (requiredFields[kind].some((field: string) => view[field] === undefined)) return null;
+  return { ...view, date, kind, key, scope } as AnyInstruction;
+};
+
+const environmentsOf = (record: MpmRecord): Map<Scope, EnvironmentView> => {
+  const environments = new Map<Scope, EnvironmentView>();
+  const performance = performanceOf(record);
+  if (!performance) return environments;
+  if (performance.global) environments.set('global', globalEnvironmentOf(performance));
+  for (const environment of partEnvironmentsOf(performance)) {
+    const number = environment.part?.number;
+    if (typeof number !== 'number' || !Number.isInteger(number)) continue;
+    // The first part of a number, as espressivo's places find one.
+    if (!environments.has(number - 1)) environments.set(number - 1, environment);
+  }
+  return environments;
+};
+
+interface Found {
+  readonly instruction: AnyInstruction;
+  readonly node: InstructionRecord;
+  readonly environment: EnvironmentView;
+}
+
+const sweep = (
+  record: MpmRecord,
+  kinds: readonly InstructionType[],
+  scopes: readonly Scope[] | undefined,
+): Found[] => {
+  const environments = environmentsOf(record);
+  const found: Found[] = [];
+  for (const [scope, environment] of environments) {
+    if (scopes && !scopes.includes(scope)) continue;
+    for (const kind of kinds) {
+      const map = environment.maps.get(mapNames[kind]);
+      if (!map) continue;
+      for (const entry of datedEntriesOf(map)) {
+        const instruction = instructionOf(kind, entry, scope);
+        if (instruction) found.push({ instruction, node: entry.node, environment });
+      }
+    }
+  }
+  return found;
 };
 
 /**
- * Every instruction of a type, as snapshots, in document order. `<style>` switches are
- * excluded — `getStyles` answers those.
+ * Every instruction of a kind, in date order, except `<style>` switches (see `getStyles`) and
+ * nodes without the {@link requiredFields} of their kind.
  *
- * Naming a type gives back that type: the caller states its intent once, in the argument, and
- * does not have to repeat it as an assertion the compiler cannot check. Naming none gives every
- * type, which is what a caller wanting the whole document asks for.
- *
- * @param type the instruction type to read; all types if omitted
+ * @param kind the instruction kind to read; all kinds if omitted
  * @param scope the part to read; every scope if omitted
  */
 export function getInstructions<K extends InstructionType>(
   mpm: Mpm,
-  type: K,
+  kind: K,
   scope?: Scope,
 ): Instruction<K>[];
-export function getInstructions(mpm: Mpm, type?: undefined, scope?: Scope): AnyInstruction[];
-export function getInstructions(mpm: Mpm, type?: InstructionType, scope?: Scope): AnyInstruction[] {
-  const scopes: Scope[] = scope !== undefined ? [scope] : scopesOf(mpm);
-  const types = type ? [type] : instructionTypes;
-
-  const result: AnyInstruction[] = [];
-  for (const one of scopes) {
-    for (const instructionType of types) {
-      const map = mapOf(mpm, instructionType, one);
-      if (!map) continue;
-      for (let index = 0; index < map.size(); ++index) {
-        // The one uncorrelated step: `instructionType` is a loop variable over the
-        // union, so nothing ties it to the map it just produced. The pairing is
-        // `mapNames`'.
-        const instruction = at(instructionType, map, index, one) as AnyInstruction | null;
-        if (instruction) result.push(instruction);
-      }
-    }
-  }
-  return result;
+export function getInstructions(mpm: Mpm, kind?: undefined, scope?: Scope): AnyInstruction[];
+export function getInstructions(mpm: Mpm, kind?: InstructionType, scope?: Scope): AnyInstruction[] {
+  return sweep(
+    mpm.record,
+    kind ? [kind] : instructionTypes,
+    scope !== undefined ? [scope] : undefined,
+  ).map(({ instruction }) => instruction);
 }
 
 /**
- * The instructions of a type that a scope performs: a part's own where it has a map of that type,
- * the global ones where it has none.
- *
- * MPM does not merge the two. espressivo resolves a part's maps as
- * `dated.getMapOfKind(kind) ?? globalMaps[kind]` (`Performance.resolvePartMaps`), so a part with no
- * map of the type, or no `<part>` at all, performs the global map whole, and a part with a map
- * performs that alone, even an empty one. {@link getInstructions} reads the one map it is pointed
- * at, which is what a writer wants and not what a reader looking at one part wants: over a
- * document whose maps are all global it answers nothing for every part.
- *
- * Each snapshot keeps the scope it is written in, so an inherited one says `'global'`.
+ * The instructions of a kind that a scope performs: a part's own where it has a map of that kind,
+ * the global ones where it has none. An inherited instruction keeps the scope `'global'`.
  */
 export const performedInstructions = <K extends InstructionType>(
   mpm: Mpm,
-  type: K,
+  kind: K,
   scope: Scope,
 ): Instruction<K>[] =>
   getInstructions(
     mpm,
-    type,
-    scope !== 'global' && mapOf(mpm, type, scope) === null ? 'global' : scope,
+    kind,
+    scope !== 'global' && mapOf(mpm, kind, scope) === null ? 'global' : scope,
   );
 
-/**
- * The instruction with this `xml:id`, or null. It searches every map, so it cannot know which
- * type it will find — callers narrow on `.type`.
- */
-export const findInstructionById = (mpm: Mpm, id: string): AnyInstruction | null => {
-  for (const scope of scopesOf(mpm)) {
-    for (const type of instructionTypes) {
-      const map = mapOf(mpm, type, scope);
-      const element = map?.getElementByID(id);
-      if (!map || !element) continue;
-      const found = at(type, map, map.getElementIndexOf(element), scope) as AnyInstruction | null;
-      if (found) return found;
+/** The `<ornamentDef>`s of an environment's ornamentation styles, by name. */
+const ornamentDefsOf = (environment: EnvironmentView): Map<string, OrnamentDefRecord> => {
+  const defs = new Map<string, OrnamentDefRecord>();
+  for (const styleDef of environment.styleCollections.get(ORNAMENTATION_STYLE)?.styleDefs ?? []) {
+    for (const def of styleDef.defs) {
+      if (def.kind === 'ornamentDef' && typeof def.name === 'string') defs.set(def.name, def);
     }
   }
-  return null;
-};
-
-/** Remove the instruction this snapshot stands for, wherever in the document it is. */
-export const removeInstruction = (mpm: Mpm, instruction: AnyInstruction): void => {
-  for (const scope of scopesOf(mpm)) {
-    const map = mapOf(mpm, instruction.type, scope);
-    if (!map || map.getElementIndexOf(instruction.element) < 0) continue;
-    map.removeElement(instruction.element);
-    return;
-  }
+  return defs;
 };
 
 /**
- * What one walk of the document says about it: what every instruction currently is, and the two
- * things that are always bugs.
- *
- * `unnamed` — an instruction with no `@xml:id` cannot be named in the work file's provenance
- * and has its span silently dropped by the bake. That happened, and cost nine `<tempo>`
- * elements.
- *
- * `nonFinite` — `String(NaN)` is `'NaN'`, and `'NaN'` is a perfectly well-formed attribute
- * value: the document stays schema-valid and says something no renderer can act on, several
- * steps after the fit that produced it. espressivo will not refuse it (its RULE E1 freezes the
- * interior at logs-and-returns), so the guard is this module's. A sweep rather than a check on the
- * way in, which is what lets writes go straight through an espressivo map.
+ * What each instruction with an `xml:id` says: its node, and for an ornament with a provisional
+ * def (one named after the ornament) that def as well, which the fit that wrote it answers for.
  */
-interface InstructionAudit {
-  readonly fingerprints: Map<string, string>;
-  readonly unnamed: string[];
-  readonly nonFinite: string[];
-}
-
-/**
- * One pass over every instruction, answering the three questions `AbstractTransformer.run` asks
- * after a transformer has run.
- *
- * One pass and not three, because each of them is a full walk of the document and `run` is
- * called once per transformer in the chain.
- */
-export const auditInstructions = (mpm: Mpm): InstructionAudit => {
-  const fingerprints = new Map<string, string>();
-  const unnamed: string[] = [];
-  const nonFinite: string[] = [];
-
-  for (const instruction of getInstructions(mpm)) {
-    const xml = instruction.element.toXML();
-
-    if (instruction.id === undefined) {
-      unnamed.push(`<${instruction.type}> at ${String(instruction.date)}`);
-    } else {
-      fingerprints.set(instruction.id, xml);
+const saying = (record: MpmRecord): Map<string, unknown> => {
+  const said = new Map<string, unknown>();
+  const defs = new Map<EnvironmentView, Map<string, OrnamentDefRecord>>();
+  for (const { node, environment } of sweep(record, instructionTypes, undefined)) {
+    if (node.id === null) continue;
+    if (node.kind !== 'ornament') {
+      said.set(node.id, node);
+      continue;
     }
-
-    // Read off the serialized text, not off the parsed options, and not for free: the
-    // attributes that most need this are the ones a fitter computes, and two of those —
-    // `@bpm` and `@volume` — may hold a style-relative NAME as well as a number, so
-    // espressivo reads `bpm="NaN"` back as the string `'NaN'` and a test on the parsed value
-    // sees a perfectly ordinary string. The text says what the document says.
-    for (const [, name, value] of xml.matchAll(NON_FINITE)) {
-      nonFinite.push(`<${instruction.type} @${name}>="${value}"`);
-    }
+    if (!defs.has(environment)) defs.set(environment, ornamentDefsOf(environment));
+    said.set(node.id, [node, defs.get(environment)?.get(node.id)]);
   }
-
-  return { fingerprints, unnamed, nonFinite };
+  return said;
 };
 
 /**
- * Every instruction in the document, by `xml:id`, as the text of its element.
- *
- * What `AbstractTransformer.run` diffs to find out what a transformer did. Comparing the
- * serialized element rather than a set of ids catches an instruction that was *changed* as well
- * as one that was added.
+ * The `xml:id`s of the instructions `after` holds that `before` does not, or that say something
+ * else there.
  */
-export const fingerprintInstructions = (mpm: Mpm): Map<string, string> =>
-  auditInstructions(mpm).fingerprints;
+export const changedIds = (before: MpmRecord, after: MpmRecord): string[] => {
+  if (before === after) return [];
+  const was = saying(before);
+  return [...saying(after)].filter(([id, now]) => !sameNode(was.get(id), now)).map(([id]) => id);
+};
 
 /**
- * The instructions in force at a date: those exactly at it, plus the last one before it where
- * that instruction is still running.
+ * The instructions of a kind in force at a date: those at it, and the one before it whose span
+ * reaches it. No instruction is named twice.
  *
- * A **set**: no instruction is named twice. Otherwise one can be named three times, an
- * instruction exactly at the date being pushed by the filter and again as `ongoing`, and a
- * looping rubato covering the date qualifying on more than one count. Every caller takes `[0]`,
- * so nothing goes visibly wrong, but the name promises a set (issue #47).
- *
- * Deduplicated by `element` rather than by the snapshot: {@link getInstructions} builds a fresh
- * object per call, so two readings of one instruction are equal in every field and identical in
- * none. The element is what survives a snapshot.
- *
- * `articulation`, `ornament` and `asynchrony` have no branch. They are instantaneous, so being in
- * force at a date and being *at* it are the same thing and the filter has answered. A statement
- * about MPM rather than an omission.
- *
- * @param signatures the score's `<timeSignatureMap>`. An MPM document does not carry the metre —
- * the score does — so a caller that knows it has to say, and common time is the assumption rather
- * than the truth. The whole map because a pattern is counted in the beats in force where it
- * begins, which in a score with an anacrusis is not the first entry (issue #22). Spelling the
- * conversion `* 720 * 4 / 4` instead hides the denominator's place in the arithmetic as a
- * cancelling `4 / 4` (issue #42).
+ * @param signatures the score's `<timeSignatureMap>`, which an MPM does not carry; common time
+ * where it is empty.
  */
 export const instructionsEffectiveAtDate = <K extends InstructionType>(
   mpm: Mpm,
   date: number,
-  type: K,
+  kind: K,
   scope?: Scope,
   signatures: readonly DatedTimeSignature[] = [],
 ): Instruction<K>[] => {
   const scopes: Scope[] = scope !== undefined ? [scope] : scopesOf(mpm);
 
-  const seen = new Set<Element>();
+  const seen = new Set<unknown>();
   const result: Instruction<K>[] = [];
   const take = (instruction: Instruction<K>) => {
-    if (seen.has(instruction.element)) return;
-    seen.add(instruction.element);
+    if (seen.has(instruction.key)) return;
+    seen.add(instruction.key);
     result.push(instruction);
   };
 
   for (const one of scopes) {
-    const instructions = getInstructions(mpm, type, one);
+    const instructions = getInstructions(mpm, kind, one);
     for (const instruction of instructions) {
       if (instruction.date === date) take(instruction);
     }
@@ -265,25 +214,20 @@ export const instructionsEffectiveAtDate = <K extends InstructionType>(
       .find((i) => i.date <= date);
     if (!ongoing) continue;
 
-    // `Instruction<K>` for a generic `K` is not a discriminated union, so `.type` does not
-    // narrow it. Widening to the union first is what makes the three arms readable.
+    // `.kind` does not narrow `Instruction<K>` for a generic `K`: it is no discriminated union.
     const running = ongoing as AnyInstruction;
 
-    if (running.type === 'tempo' || running.type === 'dynamics' || running.type === 'movement') {
+    if (running.kind === 'tempo' || running.kind === 'dynamics' || running.kind === 'movement') {
       take(ongoing);
-    } else if (running.type === 'rubato') {
-      // `@frameLength` is optional on the instruction — absent, the `rubatoDef` it names
-      // supplies one. Reading that would mean resolving the def here; treating absence as
-      // a zero-length frame gives the same reading as the arithmetic on an absent one,
-      // which is `NaN` and so falls through the same way.
+    } else if (running.kind === 'rubato') {
+      // An absent `@frameLength` (the `rubatoDef` supplies one) reads as a zero-length frame here.
       if (running.loop || date < running.date + (running.frameLength ?? 0)) take(ongoing);
-    } else if (running.type === 'accentuationPattern') {
+    } else if (running.kind === 'accentuationPattern') {
       const def = getDefinition(mpm, 'accentuationPatternDef', running.accentuationPatternDefName);
-      // `@length` is in beats, and a beat is `4 * ppq / denominator` ticks under the signature
-      // the pattern begins in — the same conversion espressivo's `MetricalAccentuationMap` makes
-      // when it renders the pattern.
+      // `@length` is in beats of `4 * ppq / denominator` ticks, under the signature it begins in.
       const denominator = timeSignatureAt(signatures, running.date)?.denominator ?? 4;
-      if (def && date < running.date + (def.getLength() * PULSES_PER_WHOLE) / denominator) {
+      const length = def ? (def.length ?? DEFAULT_PATTERN_LENGTH) : undefined;
+      if (length !== undefined && date < running.date + (length * PULSES_PER_WHOLE) / denominator) {
         take(ongoing);
       }
     }

@@ -1,63 +1,37 @@
 /**
  * One run of a document for the describe desk.
  *
- * The document holds three kinds of call: the remarks (`Describe`), the calls a remark's steps
- * resolved to the last time they were resolved, and the calls made by hand on other desks. The
- * second kind is passed over, being derived: the steps are resolved again, against the recording
- * and against one another, and what they come to is handed back to be written in its place. The
- * third kind runs as it stands.
+ * The document holds remarks (`Describe`), the calls their steps resolved to last time, and calls
+ * made by hand. The second kind is passed over and resolved again; the third runs as it stands. A
+ * call that cannot run is left out with its reason, so a run always renders.
  *
- * Where `runFit` refuses a chain, this leaves a call out and says why, a step at a time: a reader
- * describing a piece bit by bit is never without a rendering.
+ * Where a remark and a call made by hand speak of one place, the remark on trial takes the call's
+ * place ({@link RemarkReport.displaced}), and a written remark is cut round the calls that stand
+ * ({@link StepReport.gaveWayTo}).
  *
- * ## A remark and the calls made by hand
- *
- * Where a remark speaks of a place a call made by hand speaks of too, one of the two gives way,
- * as an earlier remark gives way to a later one (`settle.ts`), and which is the reader's to say:
- *
- * - **On trial**, the remark is later than every call made by hand. Its steps take their place,
- *   the run is the document as it would stand after that, and the remark's report names what
- *   it displaces ({@link RemarkReport.displaced}) with what is left of each. Nothing is taken
- *   from the document by that: it is what the reader is asked about.
- * - **Written**, a remark is earlier than the calls made by hand that still stand in its place:
- *   they were made after it, or kept when it was written. Its steps are cut round them
- *   ({@link StepReport.gaveWayTo}), and one that is left with nothing says so
- *   ({@link StepReport.behind}).
- *
- * So a remark tried and then written without what it displaces being taken out comes out cut
- * round those calls; that is "keep". "Replace" is one edit of the document, from the run of the
- * trial: with `tried` the remark on trial's report,
- *
- * ```ts
- * replaceCalls(
- *     [
- *         ...(tried.displaced ?? []).map(({ call }) => call.id),
- *         ...every `Describe` call's id, and every id one of them names in `calls`,
- *     ],
- *     [
- *         ...(tried.displaced ?? []).flatMap(({ left }) => left),
- *         ...run.remarks.flatMap((remark) => [
- *             the remark's `Describe` call, with `calls` the ids of `remark.concrete`,
- *             ...remark.concrete,
- *         ]),
- *     ],
- * );
- * ```
- *
- * in that order: what is left of the calls made by hand, then every remark with what it resolved
- * to. A remark new to the document is given a `date` later than every other's, as it was last on
- * trial. A plain run of the document so written resolves every remark to the same calls and
- * displaces nothing, and the Desk's own chain makes the same MPM of it, less what was assumed.
+ * To replace what the trial displaces, replace the displaced calls and every remark (with the
+ * calls it names) by what is left of the displaced calls, then each remark followed by its
+ * `concrete`. A remark new to the document takes a `date` later than every other's.
  */
 import { Alignment } from '../alignment';
+import type { TransformerName } from '../calls';
 import { buildChain } from '../chain';
-import { createMpm, exportMPM } from '../instructions/index';
+import { AuthoringError, createMpm, exportMPM, type Mpm } from '../instructions/index';
 import { clearResidualCache, deriveResidual, type Residual } from '../residual';
+import { GROUND, groundOf } from '../take/played';
 import type { DescribeOptions } from '../transformers/description/Describe';
-import { validate } from '../transformers/Order';
-import type { Transformer } from '../transformers/Transformer';
+import { compareCalls, rankOf, transformerOf, validate } from '../transformers/Order';
+import type { Range } from '../transformers/range';
+import { evidenceOf, runCall, type AnyTransformer } from '../transformers/Transformer';
 import { parseWorkFile, serializeWorkFile, type Call } from '../../model/Work';
-import { assume, AssumeLevel, AssumeTempo, levelOf, STANDS_FOR } from './assume';
+import {
+    assume,
+    assumeLevel,
+    assumeTempo,
+    levelOf,
+    type AssumeLevelOptions,
+    type AssumeTempoOptions,
+} from './assume';
 import { expand, rolledBy, type Step } from './expand';
 import { silently } from './perform';
 import { layRoll, type Assumed, type Roll } from './roll';
@@ -70,7 +44,8 @@ import {
     type Places,
     type StepCall,
 } from './settle';
-import { FitDynamics, FitTempo } from './steps';
+import { fitDynamics, fitTempo, type Fitted } from './steps';
+import { messageOf } from '../../utils/messageOf';
 
 /** What one step of a remark came to in a run. */
 export interface StepReport {
@@ -88,30 +63,18 @@ export interface StepReport {
     fitted: Record<string, unknown>[];
     /** The stretch of score it acted on, in ticks; null where it names no place. */
     range: { from: number; to: number | null } | null;
-    /**
-     * Why it, or one of the calls it was written out as, could not run. What could not run is
-     * left out, and the rest still run.
-     */
+    /** Why it, or one of the calls it was written out as, could not run; the rest still run. */
     error?: string;
     /**
-     * Why calls of it that ran here are kept out of `concrete`: the Desk's own chain would refuse
-     * the document holding them, for want of something this run only assumed; or they wrote
-     * nothing, what they say being said in their place already.
+     * Why calls of it that ran are kept out of `concrete`: the Desk's own chain would refuse them
+     * for want of something this run only assumed, or they wrote nothing.
      */
     withheld?: string;
-    /**
-     * On trial, where it takes the place of calls made by hand: their ids. What becomes of each
-     * is in the remark's `displaced`.
-     */
+    /** On trial, the ids of the calls made by hand it takes the place of; see `displaced`. */
     displaces?: string[];
-    /**
-     * Where it gave way to calls made by hand, being cut round them or left out: their ids.
-     */
+    /** Where it gave way to calls made by hand, being cut round them or left out: their ids. */
     gaveWayTo?: string[];
-    /**
-     * Where giving way left nothing of the step: what it stands behind, in words. That is no
-     * error, and it comes to no call until what stands in its place is gone.
-     */
+    /** Where giving way left nothing of the step: what it stands behind, in words. Not an error. */
     behind?: string;
 }
 
@@ -120,29 +83,22 @@ export interface RemarkReport {
     /** The id of its `Describe` call. */
     id: string;
     /**
-     * The plain Desk calls its steps resolve to, ready to be written into the document. Named
-     * after the remark, the step and the call's place in it (`${id}.${step}.${part}`), so that a
-     * run of the same document names them alike.
+     * The plain Desk calls its steps resolve to, ready to be written into the document, with ids
+     * `${id}.${step}.${part}` that a run of the same document repeats.
      */
     concrete: Call[];
     /** Per step, in the order of `Describe.options.steps`. */
     steps: StepReport[];
     /**
-     * On the remark on trial, where calls made by hand stand in its place: each of them as the
-     * document holds it, with what is left of it, to be put in its place (none where it goes
-     * entirely). Absent on every other remark, and where nothing made by hand stands in the way.
-     *
-     * A remainder keeps the call's id, and a second one is `${id}.1` (or the next id the
-     * document has free), so the same trial names them alike each time it is run.
+     * On the remark on trial only: each call made by hand standing in its place, with what is
+     * left of it (none where it goes entirely). A remainder keeps the call's id; a second one
+     * takes `${id}.1` or the next id the document has free.
      */
     displaced?: Displaced[];
 }
 
 export interface DescriptionRun {
-    /**
-     * The MPM of this run: the document's calls, the remarks' steps, and what is assumed where
-     * nothing is described.
-     */
+    /** The MPM of this run: the document's calls, the remarks' steps, and what is assumed. */
     mpm: string;
     /** The score that MPM is rendered against, as MSM. With `mpm`, what `bringOut` takes. */
     score: string;
@@ -150,15 +106,11 @@ export interface DescriptionRun {
     /** Per `Describe` call of the document, in document order; a new remark on trial comes last. */
     remarks: RemarkReport[];
     /**
-     * Where each call made by hand acted, by its id, in ticks: a remark said of some is where they
-     * are. `to` is null where the call names a date, the whole null where it names no place; a
-     * call that did not run, or that a remark on trial took the place of, is not here.
+     * Where each call made by hand acted, by its id, in ticks: `to` null where it names a date, the
+     * whole null where it names no place. A call that did not run, or was displaced, is absent.
      */
     reaches: Record<string, { from: number; to: number | null } | null>;
-    /**
-     * The MPM elements each call made by hand wrote, by its id: to bring out a remark said of such
-     * calls, as a remark's own steps are.
-     */
+    /** The MPM elements each call made by hand wrote, by its id. */
     wrote: Record<string, Pick<StepReport, 'elements'>>;
     /** Problems that belong to no step. */
     problems: string[];
@@ -166,21 +118,15 @@ export interface DescriptionRun {
 
 export interface DescribeRunOptions {
     /**
-     * Steps tried in place of one remark's for this run alone. A remark the document does not
-     * hold is taken for a new one, made after every other. The remark on trial takes the place
-     * of the calls made by hand it stands over; see the head of this file.
+     * Steps tried in place of one remark's for this run alone. A remark the document does not hold
+     * is taken for a new one, made after every other.
      */
     trial?: { remark: string; steps: DescribeOptions['steps'] };
 }
 
 const DESCRIBE = 'Describe';
 
-/**
- * The calls that edit the recording by hand. With them applied the recording is the base text:
- * the readings chosen, and the editor's corrections to them. What is read off it is read after them.
- */
-const GROUND = new Set(['ProcessVoices', 'MakeChoice', 'CorrectPedal', 'Modify']);
-/** Those of them that correct the readings chosen: the editorial modifications. */
+/** The editorial modifications: those of {@link GROUND} that correct the readings chosen. */
 const CORRECTIONS = new Set(['CorrectPedal', 'Modify']);
 
 const TEMPO_CALLS = new Set(['AssumeTempo', ...TEMPO]);
@@ -242,42 +188,31 @@ const read = (calls: readonly Call[], trial: DescribeRunOptions['trial']) => {
 };
 
 /**
- * The chain with the calls of one family in score order among themselves.
- *
- * The registry runs every fitted step before the first of the calls they make. But a tempo is
- * measured from where the one before it ends, and a document holds the made calls, which the
- * Desk runs by their dates: so here they run by their dates too, where two share one in the order
- * `position` gives.
+ * The chain with the calls of one family in score order among themselves, by `from`, ties in
+ * `position` order.
  */
 const inScoreOrder = (
-    chain: readonly Transformer[],
+    chain: readonly Call[],
     family: ReadonlySet<string>,
-    position: (transformer: Transformer) => number,
-): Transformer[] => {
-    const from = ({ options }: Transformer) => {
-        const stated = (options as { from?: unknown }).from;
+    position: (call: Call) => number,
+): Call[] => {
+    const from = ({ options }: Call) => {
+        const stated = options['from'];
         return typeof stated === 'number' ? stated : 0;
     };
     const members = chain
-        .filter((transformer) => family.has(transformer.name))
+        .filter((call) => family.has(call.name))
         .sort((a, b) => from(a) - from(b) || position(a) - position(b));
     let next = 0;
-    return chain.map((transformer) =>
-        family.has(transformer.name) ? members[next++]! : transformer,
-    );
+    return chain.map((call) => (family.has(call.name) ? members[next++]! : call));
 };
 
-/**
- * The start tag of every element with an `xml:id`, the ids more than one element goes by, and
- * every definition by its name.
- */
+/** The start tag of every element with an `xml:id`, and every definition by its name. */
 const elementsOf = (xml: string) => {
     const tags = new Map<string, string>();
-    const twice = new Set<string>();
     for (const [tag, , id] of xml.matchAll(
         /<[\w.:-]+(\s+[\w.:-]+="[^"]*")*?\s+xml:id="([^"]+)"[^>]*>/g,
     )) {
-        if (tags.has(id!)) twice.add(id!);
         tags.set(id!, tag);
     }
     const definitions = new Map<string, string>();
@@ -286,49 +221,149 @@ const elementsOf = (xml: string) => {
     )) {
         definitions.set(name!, definition);
     }
-    return { tags, definitions, twice };
+    return { tags, definitions };
 };
 
-/** The plain Desk calls a call of a step came to when it ran, and what it read off the recording. */
+/** What a transformer of the run's own wrote besides its instructions. */
+interface Outcome {
+    /** A fitted step's. */
+    fitted?: Fitted;
+    /** An assumption's: what it assumed. */
+    assumed?: Partial<Assumed>;
+}
+
+/**
+ * A transformer only a description's run calls: the fitted steps a remark makes, and what the
+ * run assumes. No document holds a call of one, so none is among `TRANSFORMERS`.
+ */
+interface OwnTransformer<O> {
+    /** The transformer of the plain calls it makes, which it stands for in a `requires`. */
+    makes: TransformerName;
+    /** As a transformer's `range`. */
+    range(options: O): Range | undefined;
+    run(options: O, msm: Alignment, mpm: Mpm): Outcome;
+}
+
+/** A fitted step: it acts on its span. */
+const fittedStep = <O extends { from: number; to: number }>(
+    makes: TransformerName,
+    fit: (options: O, msm: Alignment, mpm: Mpm) => Fitted,
+): OwnTransformer<O> => ({
+    makes,
+    range: ({ from, to }) => ({ from, to }),
+    run: (options, msm, mpm) => ({ fitted: fit(options, msm, mpm) }),
+});
+
+/** An assumption: it is about no place in the score. */
+const assumption = <O>(
+    makes: TransformerName,
+    read: (options: O, msm: Alignment, mpm: Mpm) => Partial<Assumed>,
+): OwnTransformer<O> => ({
+    makes,
+    range: () => undefined,
+    run: (options, msm, mpm) => ({ assumed: read(options, msm, mpm) }),
+});
+
+/**
+ * The transformers of the run's own, by name. Each ranks just before the calls it makes, so a
+ * requirement the one meets the other meets too; an assumption before the fitted step making the
+ * same calls, so that what is described is written over what is assumed.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each takes its own options
+const OWN = new Map<string, OwnTransformer<any>>([
+    [
+        'AssumeTempo',
+        assumption('InsertTempo', (options: AssumeTempoOptions, msm, mpm) => ({
+            tempo: [assumeTempo(options, msm, mpm)],
+        })),
+    ],
+    ['FitTempo', fittedStep('InsertTempo', fitTempo)],
+    [
+        'AssumeLevel',
+        assumption('InsertDynamics', (options: AssumeLevelOptions, msm, mpm) => ({
+            level: assumeLevel(options, msm, mpm),
+            levelDates: options.dates,
+        })),
+    ],
+    ['FitDynamics', fittedStep('InsertDynamics', fitDynamics)],
+]);
+const OWN_NAMES = [...OWN.keys()];
+
+/**
+ * The transformer `call` names. One of the run's own is made a transformer that hands what it
+ * wrote besides its instructions to `keep`.
+ */
+const transformerFor = (
+    call: Call,
+    keep: (outcome: Outcome) => void = () => {},
+): AnyTransformer => {
+    const own = OWN.get(call.name);
+    if (!own) return transformerOf(call);
+    return {
+        name: call.name,
+        range: own.range,
+        run(options, msm, mpm) {
+            const outcome = own.run(options, msm, mpm);
+            keep(outcome);
+            return outcome.fitted?.restored;
+        },
+    };
+};
+
+/**
+ * Orders calls for `Array.sort` as `compareCalls` does, each of the run's own transformers just
+ * before the calls it makes, in {@link OWN} order.
+ */
+const inChainOrder = (a: Call, b: Call): number => {
+    const rank = ({ name }: Call): [number, number] => {
+        const own = OWN.get(name);
+        return own ? [rankOf(own.makes), OWN_NAMES.indexOf(name) - OWN.size] : [rankOf(name), 0];
+    };
+    const [rankA, ownA] = rank(a);
+    const [rankB, ownB] = rank(b);
+    return rankA - rankB || ownA - ownB || compareCalls(a, b);
+};
+
+/** A call that ran. */
+interface Ran {
+    call: Call;
+    /** The `xml:id`s it is answerable for, as {@link runCall} gives them. */
+    created: string[];
+    /** One of the run's own: what it wrote besides its instructions. */
+    outcome?: Outcome;
+}
+
+/** Runs `call` as {@link runCall} does. */
+const perform = (call: Call, msm: Alignment, mpm: Mpm): Ran => {
+    const ran: Ran = { call, created: [] };
+    const spec = transformerFor(call, (outcome) => (ran.outcome = outcome));
+    ran.created = runCall(spec, call, msm, mpm);
+    return ran;
+};
+
+/** The plain Desk calls a step's call came to when it ran, and what it read off the recording. */
 const madeBy = (
-    transformer: Transformer,
+    fitted: Fitted | undefined,
     { call, remark, step, part }: StepCall,
     pieces: number,
 ): { calls: Call[]; fitted?: Record<string, unknown> } => {
-    const { id } = call;
-    if (transformer instanceof FitTempo) {
-        if (!transformer.fitted) return { calls: [] };
-        const { rmsMs, onsets, ...options } = transformer.fitted;
-        const calls = [{ id, name: 'InsertTempo', options }];
-        // One more call of the part, numbered after the pieces a cut left of it.
-        if (transformer.closing) {
-            calls.push({
-                id: `${remark}.${step}.${part}.${pieces}`,
-                name: 'InsertTempo',
-                options: { ...transformer.closing },
-            });
-        }
-        return { calls, fitted: { ...options, rmsMs, onsets } };
-    }
-    if (transformer instanceof FitDynamics) {
-        if (!transformer.fitted) return { calls: [] };
-        const { call: made, volume, chords } = transformer.fitted;
-        return {
-            calls: [{ id, name: 'InsertDynamics', options: { ...made } }],
-            fitted: { ...transformer.options, volume, chords },
-        };
-    }
-    return { calls: [call] };
+    if (!fitted) return { calls: [call] };
+    // The first in its place; the rest numbered after the pieces a cut left of the part.
+    const calls = fitted.calls.map((made, at) => ({
+        id: at === 0 ? call.id : `${remark}.${step}.${part}.${pieces + at - 1}`,
+        ...made,
+    }));
+    return { calls, fitted: fitted.read };
 };
 
 /** Where a call that ran acted; null where it names no place, or cannot say. */
 const reachOf = (
-    transformer: Transformer,
+    call: Call,
     piece: Alignment,
     residual: Residual | undefined,
 ): DescriptionRun['reaches'][string] => {
     try {
-        const range = transformer.range(piece, residual);
+        const range = transformerFor(call).range(call.options, piece, residual);
         return range ? { from: range.from, to: range.to ?? null } : null;
     } catch {
         return null;
@@ -338,13 +373,14 @@ const reachOf = (
 /** Where a call that ran acted and what it was fitted to, added to its step's report. */
 const locate = (
     report: StepReport,
-    transformer: Transformer,
+    call: Call,
     piece: Alignment,
     residual: Residual | undefined,
 ) => {
     try {
-        report.evidence.push(...transformer.evidence(piece, residual));
-        const range = transformer.range(piece, residual);
+        const spec = transformerFor(call);
+        report.evidence.push(...evidenceOf(spec, call.options, piece, residual));
+        const range = spec.range(call.options, piece, residual);
         if (!range) return;
         const to = range.to ?? null;
         report.range = report.range
@@ -398,7 +434,7 @@ const resolve = (
         reports.get(remark)![step]!;
     const problems: string[] = [];
 
-    /** The calls the steps came to, by their ids; those that could not run; those that wrote none. */
+    /** The calls the steps came to, by id; those that could not run; those that wrote none. */
     const origin = new Map<string, StepCall>();
     const stopped = new Map<StepCall, string>();
     const mute = new Map<StepCall, string>();
@@ -443,17 +479,20 @@ const resolve = (
 
     const piece = alignment.deepClone();
     const mpm = createMpm();
-    const ran: Transformer[] = [];
-    const attempt = (transformer: Transformer) => {
+    const ran: Ran[] = [];
+    /** The calls whose element goes by an id an element written before has, and that id. */
+    const taken = new Map<Call, string>();
+    const attempt = (call: Call) => {
         try {
-            silently(() => transformer.run(piece, mpm));
-            ran.push(transformer);
+            ran.push(silently(() => perform(call, piece, mpm)));
         } catch (thrown) {
-            blame(
-                transformer.id,
-                transformer.name,
-                thrown instanceof Error ? thrown.message : String(thrown),
-            );
+            // Two calls describing one thing come to one id, and the later write is refused: not
+            // this call's error, but an overlap decided at the handover.
+            if (thrown instanceof AuthoringError && thrown.fault.kind === 'idTaken') {
+                taken.set(call, thrown.fault.id);
+                return;
+            }
+            blame(call.id, call.name, messageOf(thrown));
         }
     };
 
@@ -461,17 +500,13 @@ const resolve = (
     // written out as depends on where a chord sounds, and that is asked of the recording as played.
     const corrections = writeOut(steps.filter(corrects), piece);
     for (const entry of corrections) origin.set(entry.call.id, entry);
-    /** In the order of the document, which is the order the calls stand in once they are written. */
+    /** In document order, the order the calls stand in once they are written. */
     const ofRemarks = (entries: StepCall[]) =>
         remarks.flatMap((remark) =>
             entries.filter((entry) => entry.remark === remark.id).sort((a, b) => a.step - b.step),
         );
-    const ground = buildChain([
-        ...byHand.filter((call) => GROUND.has(call.name)),
-        ...ofRemarks(corrections).map((entry) => entry.call),
-    ]).transformers.filter((transformer) => GROUND.has(transformer.name));
-
-    for (const transformer of ground) attempt(transformer);
+    for (const call of groundOf([...byHand, ...ofRemarks(corrections).map((entry) => entry.call)]))
+        attempt(call);
 
     const unchosen = piece.unchosenNotes();
     if (unchosen > 0) {
@@ -538,44 +573,39 @@ const resolve = (
         ...derived.filter((entry) => !GROUND.has(entry.call.name)).map((entry) => entry.call),
     ];
     const assumptions = assume(standing, played);
-    const built = buildChain([...assumptions, ...standing]);
+    const toRun = [...assumptions, ...standing];
+    const built = buildChain(toRun.filter((call) => !OWN.has(call.name)));
     for (const call of built.unknown)
         blame(call.id, call.name, `There is no transformer called ${call.name}`);
+    const own = toRun.filter((call) => OWN.has(call.name));
+    const chain = [...built.calls, ...own].sort(inChainOrder);
 
     // What is assumed goes first where two calls share a date, and is written over.
-    const position = new Map([...assumptions, ...standing].map((call, at) => [call.id, at]));
-    const placed = (transformer: Transformer) => position.get(transformer.id) ?? 0;
-    const ordered = inScoreOrder(
-        inScoreOrder(built.transformers, TEMPO_CALLS, placed),
-        DYNAMICS,
-        placed,
-    );
+    const position = new Map(toRun.map((call, at) => [call.id, at]));
+    const placed = (call: Call) => position.get(call.id) ?? 0;
+    const ordered = inScoreOrder(inScoreOrder(chain, TEMPO_CALLS, placed), DYNAMICS, placed);
 
     // A call whose `requires` nothing before it meets is left out, as is every call of a step
     // that has already failed.
-    const unmet = new Set<Transformer>();
-    const done = new Set(ran.map((transformer) => transformer.name));
-    for (const transformer of ordered) {
-        for (const Required of transformer.requires) {
-            const needed = new Required().name;
+    const unmet = new Set<Call>();
+    const done = new Set(ran.map(({ call }) => call.name));
+    for (const call of ordered) {
+        for (const needed of transformerFor(call).requires ?? []) {
             if (done.has(needed)) continue;
-            unmet.add(transformer);
+            unmet.add(call);
             blame(
-                transformer.id,
-                transformer.name,
-                `${transformer.name} needs a ${needed} before it, and nothing described so far makes one`,
+                call.id,
+                call.name,
+                `${call.name} needs a ${needed} before it, and nothing described so far makes one`,
             );
         }
-        done.add(STANDS_FOR.get(transformer.name) ?? transformer.name);
+        done.add(OWN.get(call.name)?.makes ?? call.name);
     }
-    const failed = (transformer: Transformer) => {
-        const entry = origin.get(transformer.id);
-        return (
-            unmet.has(transformer) || (entry !== undefined && reportOf(entry).error !== undefined)
-        );
+    const failed = (call: Call) => {
+        const entry = origin.get(call.id);
+        return unmet.has(call) || (entry !== undefined && reportOf(entry).error !== undefined);
     };
-    for (const transformer of ordered.filter((candidate) => !failed(candidate)))
-        attempt(transformer);
+    for (const call of ordered.filter((candidate) => !failed(candidate))) attempt(call);
 
     const xml = exportMPM(mpm);
     const score = silently(() => piece.serializeScore());
@@ -583,18 +613,15 @@ const resolve = (
     try {
         residual = silently(() => deriveResidual(piece, mpm, { without: ['movement'] }));
     } catch (thrown) {
-        problems.push(thrown instanceof Error ? thrown.message : String(thrown));
+        problems.push(messageOf(thrown));
     }
 
-    const level = ran.find(
-        (transformer): transformer is AssumeLevel => transformer instanceof AssumeLevel,
-    );
+    const parts = ran.flatMap(({ outcome }) => outcome?.assumed ?? []);
+    const [level] = parts.filter((part) => part.level !== undefined);
     const assumed: Assumed = {
-        tempo: ran
-            .filter((transformer): transformer is AssumeTempo => transformer instanceof AssumeTempo)
-            .map(({ options, bpm }) => ({ from: options.from, to: options.to, bpm: bpm ?? NaN })),
+        tempo: parts.flatMap((part) => part.tempo ?? []),
         level: level?.level ?? null,
-        levelDates: level?.options.dates ?? [],
+        levelDates: level?.levelDates ?? [],
     };
     const roll = silently(() =>
         layRoll({
@@ -612,48 +639,40 @@ const resolve = (
     // What each call that ran wrote, and the plain Desk calls it came to.
     const pieces = Map.groupBy(described, ({ remark, step, part }) => `${remark}.${step}.${part}`);
     const concrete = new Map<string, Call[]>();
-    for (const transformer of ran) {
-        const entry = origin.get(transformer.id);
+    for (const { call, created, outcome } of ran) {
+        const entry = origin.get(call.id);
         if (!entry) continue;
         const report = reportOf(entry);
-        report.elements.push(...transformer.created);
-        silently(() => locate(report, transformer, piece, residual));
+        report.elements.push(...created);
+        silently(() => locate(report, call, piece, residual));
 
         const base = `${entry.remark}.${entry.step}.${entry.part}`;
-        const { calls: made, fitted } = madeBy(transformer, entry, pieces.get(base)?.length ?? 1);
+        const cut = pieces.get(base)?.length ?? 1;
+        const { calls: made, fitted } = madeBy(outcome?.fitted, entry, cut);
         if (fitted) report.fitted.push(fitted);
         concrete.set(entry.call.id, made);
     }
 
-    // Nothing is handed over that says nothing: a call whose business is an instruction, and
-    // which left none in the document, found its place spoken for. Nor one whose element goes by
-    // an id another element has, which two calls describing one thing come to.
-    const { tags, definitions, twice } = elementsOf(xml);
-    if (twice.size > 0) {
-        problems.push(
-            `${twice.size} elements of the MPM share their xml:id with another ` +
-                `(${[...twice].slice(0, 3).join(', ')}): two calls describe the same thing`,
-        );
-    }
-    for (const transformer of ran) {
-        const entry = origin.get(transformer.id);
-        if (!entry || !/^(Insert|Fit)/.test(transformer.name)) continue;
-        const shared = transformer.created.find((id) => twice.has(id));
-        if (shared !== undefined) {
-            mute.set(
-                entry,
-                `${transformer.name} wrote ${shared}, which another call wrote as well`,
-            );
-            reportOf(entry).withheld ??= mute.get(entry);
-        } else if (transformer.created.some((id) => tags.has(id))) {
+    // Nothing is handed over that wrote no instruction (its place was spoken for), or wrote an id
+    // another element has.
+    const { tags, definitions } = elementsOf(xml);
+    for (const [call, shared] of taken) {
+        const why = `${call.name} wrote ${shared}, which another call wrote as well`;
+        const entry = origin.get(call.id);
+        if (!entry) {
+            problems.push(`${why}: two calls describe the same thing`);
             continue;
-        } else {
-            mute.set(
-                entry,
-                `${transformer.name} wrote nothing: what it says is said in its place already`,
-            );
-            silent.set(reportOf(entry), mute.get(entry)!);
         }
+        mute.set(entry, why);
+        reportOf(entry).withheld ??= why;
+        concrete.delete(entry.call.id);
+    }
+    for (const { call, created } of ran) {
+        const entry = origin.get(call.id);
+        if (!entry || !/^(Insert|Fit)/.test(call.name)) continue;
+        if (created.some((id) => tags.has(id))) continue;
+        mute.set(entry, `${call.name} wrote nothing: what it says is said in its place already`);
+        silent.set(reportOf(entry), mute.get(entry)!);
         concrete.delete(entry.call.id);
     }
 
@@ -662,9 +681,9 @@ const resolve = (
     const kept = [...byHand.filter((call) => GROUND.has(call.name)), ...settled.byHand];
     for (;;) {
         const handed = derived.flatMap((entry) => concrete.get(entry.call.id) ?? []);
-        const { transformers } = buildChain([...kept, ...handed]);
+        const { calls: chain } = buildChain([...kept, ...handed]);
         const refused = new Map(
-            validate(transformers).map(({ index, message }) => [transformers[index]!.id, message]),
+            validate(chain).map(({ index, message }) => [chain[index]!.id, message]),
         );
         const withheld = derived.filter((entry) =>
             concrete.get(entry.call.id)?.some((call) => refused.has(call.id)),
@@ -684,8 +703,7 @@ const resolve = (
         reportOf(entry).calls.push(...(concrete.get(entry.call.id) ?? []).map((call) => call.id));
     }
     for (const report of [...reports.values()].flat()) {
-        // Said only where the step comes to nothing by it: a press that cannot be placed, among
-        // the presses of a step that traces them all, is passed over as an unrolled chord is.
+        // Said only where the step comes to nothing by it.
         if (report.calls.length === 0 && !report.error && !report.behind) {
             report.withheld ??= silent.get(report);
         }
@@ -699,15 +717,14 @@ const resolve = (
         report.evidence = [...new Set(report.evidence)];
     }
 
-    // Where the calls made by hand acted: a remark that points to some is where they are, and
-    // the board lays out every one of them there, in a remark or not.
+    // Where the calls made by hand acted: a remark that points to some is where they are.
     const handMade = new Set(kept.map((call) => call.id));
     const reaches: DescriptionRun['reaches'] = {};
     const wrote: DescriptionRun['wrote'] = {};
-    for (const transformer of ran) {
-        if (handMade.has(transformer.id)) {
-            reaches[transformer.id] = silently(() => reachOf(transformer, piece, residual));
-            wrote[transformer.id] = { elements: [...new Set(transformer.created)].filter((id) => tags.has(id)) };
+    for (const { call, created } of ran) {
+        if (handMade.has(call.id)) {
+            reaches[call.id] = silently(() => reachOf(call, piece, residual));
+            wrote[call.id] = { elements: [...new Set(created)].filter((id) => tags.has(id)) };
         }
     }
 
@@ -744,21 +761,18 @@ const resolve = (
 };
 
 /**
- * Run a document's calls and its remarks' steps over an alignment.
+ * Runs a document's calls and its remarks' steps over an alignment.
  *
  * @param alignment the recording as it was loaded; it is copied, never written through.
- * @param calls the document's calls as they stand.
- * @throws where the readings still stand side by side: nothing can be read off a recording
- * that has not been chosen.
+ * @throws where the readings still stand side by side.
  */
 export const describe = (
     alignment: Alignment,
     calls: readonly Call[],
     { trial }: DescribeRunOptions = {},
 ): DescriptionRun => {
-    // A call of the remark on trial that takes the place of calls made by hand and then cannot
-    // run, or writes nothing, would leave their place empty. The run is made again without it:
-    // what it would have displaced stands, and its step says why it came to nothing.
+    // A trial call that displaces calls made by hand and then comes to nothing would leave their
+    // place empty, so the run is made again without it.
     const idle = new Map<string, Idle>();
     for (;;) {
         const { run, undone } = resolve(alignment, calls, trial, idle);

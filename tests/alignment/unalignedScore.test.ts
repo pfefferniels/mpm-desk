@@ -10,17 +10,7 @@ import { createMpm } from '../../src/fitting/instructions/index'
 import { EMPTY_WORK } from '../../src/model/workReducer'
 import '../../src/fitting/transformers/Order'
 
-/**
- * A score nobody has aligned yet — which is where a project now starts.
- *
- * The editor opens on an MEI, converts it and reads the recording out of its `<performance>`. A
- * file that has none yields an alignment of no notes, and everything downstream of that has to
- * survive being asked about a recording that does not exist: the alignment desk is reachable only
- * *through* the editor, so a throw here is a score that cannot be aligned at all.
- *
- * The chopin fixture is a plain engraving — see `fixtures/README.md` — so it is exactly the file
- * somebody would open first.
- */
+/** A score nobody has aligned yet: everything downstream survives a recording of no notes. */
 
 const unaligned = readFileSync(join(__dirname, 'fixtures', 'chopin-op38-mm18-22.mei'), 'utf-8')
 

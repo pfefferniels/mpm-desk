@@ -1,9 +1,3 @@
-/**
- * Drawing a `<dynamics>` or `<movement>` transition: where to sample it, and the area path that
- * comes out of the samples. Shared by the dynamics and pedal desks, which draw the same curve
- * against different baselines.
- */
-
 /** One sampled point of a transition: where it sits on screen, and what the curve holds there. */
 interface TransitionSample {
   /** The sample's x, in pixels. */
@@ -19,17 +13,8 @@ interface AreaPoint {
 }
 
 /**
- * The points a transition needs in order to be drawn at `stretchX` pixels per tick.
- *
- * The step is a property of the zoom rather than of the score's grid. Sampling once per tick put
- * between 3 and 200 points on every screen pixel across the symbolic zoom range, and 144,183
- * points on the pedal desk over the shipped fixture; nothing finer than a pixel can be shown.
- * See issue #31.
- *
- * A span whose endpoints agree is constant — `transitionValueAt` answers `from` for the whole of
- * it — and the curve is monotone between two differing endpoints, so equal ones are an exact test
- * for a flat stretch and two points describe it. That is the gap between one pedal's release and
- * the next one's press, which is most of what the pedal desk draws.
+ * The points a transition needs in order to be drawn at `stretchX` pixels per tick: about one per
+ * pixel, or only the two ends where they agree, the curve then being flat.
  */
 export const sampleTransition = (
   span: { date: number; endDate: number },
@@ -55,10 +40,8 @@ export const sampleTransition = (
 };
 
 /**
- * The filled area between a sampled transition and its baseline.
- *
- * `closed` decides whether the outline runs back along the baseline: the dynamics desk strokes
- * that edge, the pedal desk leaves it to the rail its lane already draws.
+ * The filled area between a sampled transition and its baseline, run back along the baseline
+ * where `closed`.
  */
 export const areaPath = (
   points: readonly AreaPoint[],

@@ -4,6 +4,7 @@ import { loadVerovio, renderScore, type ScoreOptions } from './toolkit';
 import { clearExtenders, drawExtenders } from './extenders';
 import { clearExtraNotes, drawExtraNotes, type ExtraNote } from './extraNotes';
 import { clearOmissionMarks, drawOmissionMarks, type OmittedGroup } from './omissionMarks';
+import { messageOf } from '../utils/messageOf';
 
 /** The classes drawn onto the score here, which the observer below must not react to. */
 const DRAWN = ['performanceExtender', 'performanceExtraNote', 'performanceOmission'];
@@ -19,14 +20,8 @@ interface ScoreProps {
     mei: string;
     options?: Partial<ScoreOptions>;
     /**
-     * Everything drawn on top of verovio's markup — colours, selection, whatever a desk adds.
-     *
-     * Called after every render and again whenever React replaces the SVG. It must be a stable
-     * identity, because it is what this re-runs on: when the thing it closes over changes, the
-     * markup is repainted and **verovio is not touched**.
-     *
-     * It runs *after* the three overlays below, so a desk that colours by class reaches the marks
-     * they drew as well as the notes verovio engraved.
+     * Draws a desk's additions on the engraving, after the overlays, on every render and every
+     * replacement of the SVG. A new identity repaints without re-engraving.
      */
     paint?: (root: HTMLElement) => void;
     /** Draw a line from each notehead to the point the note was released at. */
@@ -45,10 +40,7 @@ interface ScoreProps {
 /**
  * A score, engraved by verovio and handed to a desk to draw on.
  *
- * The render is the expensive part — about a third of a second for the whole transcription — and
- * it is keyed on the MEI and the *content* of the options, not their identity, because the options
- * arrive as an object literal from the call site. So selecting notes, recolouring a part, renaming
- * one, or dispatching a move all repaint without re-engraving.
+ * Re-engraves only when the MEI or the content of the options changes; all else repaints.
  */
 export const Score = ({
     mei,
@@ -65,19 +57,10 @@ export const Score = ({
     const container = useRef<HTMLDivElement>(null);
     const toolkit = useRef<Promise<VerovioToolkit> | null>(null);
 
-    // The options are an object literal at the call site, so a render keyed on their identity
-    // would re-engrave on every render of the desk. Content, not identity.
     const optionsKey = JSON.stringify(options ?? {});
     const key = `${String(mei.length)}|${optionsKey}`;
 
-    /**
-     * The last finished engraving, and what it was of.
-     *
-     * One piece of state rather than `pages` plus a `rendering` flag, so that "a newer render is
-     * running" is *derived* — `done.key !== key` — instead of being set from inside the effect.
-     * A flag would have to be raised synchronously in the effect body, which is a cascading
-     * render, and the two could then disagree about which score is on screen.
-     */
+    /** The last finished engraving, and the key it was made for. */
     const [done, setDone] = useState<{ key: string; pages: string[] } | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -98,7 +81,7 @@ export const Score = ({
             })
             .catch((reason: unknown) => {
                 if (cancelled) return;
-                setError(reason instanceof Error ? reason.message : String(reason));
+                setError(messageOf(reason));
             });
 
         return () => {
@@ -116,9 +99,7 @@ export const Score = ({
             if (extenders) drawExtenders(root, drawn);
             else clearExtenders(root);
 
-            // Before the crosses, which measure against the notes verovio placed: a bracketed
-            // group is taken out of sight but not out of the layout, so it still has a position
-            // to measure from.
+            // Before the crosses: a hidden bracketed note still has a position to measure from.
             if (omissions?.length) drawOmissionMarks(root, omissions, drawn);
             else clearOmissionMarks(root);
 
@@ -130,10 +111,8 @@ export const Score = ({
 
         draw();
 
-        // React re-inserts the rendered SVG whole when the document changes, which detaches
-        // anything drawn into it. The painting pass only writes attributes and classes, but the
-        // three overlays add and remove nodes — so the observer has to be able to tell its own
-        // work from a new render, or it triggers itself for ever.
+        // [knowledge] React re-inserts the SVG when the document changes. The overlays add nodes,
+        // so the observer must ignore their mutations or it retriggers forever.
         const observer = new MutationObserver((records) => {
             if (records.every(isDrawing)) return;
             draw();
@@ -142,20 +121,12 @@ export const Score = ({
         return () => {
             observer.disconnect();
         };
-        // `done` rather than the pages read out of it: `done?.pages ?? []` is a fresh array on
-        // every render, so depending on it would repaint on renders that engraved nothing.
+        // `done`, not `done?.pages ?? []`, which is a fresh array every render.
     }, [done, paint, extenders, extraNotes, omissions, tonic, optionsKey]);
 
-    /**
-     * The pages as React takes them, the same objects from one render to the next.
-     *
-     * React 19 sets `innerHTML` again whenever `dangerouslySetInnerHTML` is handed a *different
-     * object*, without looking at whether the string in it changed. An object literal in the JSX
-     * is a different object on every render, so every repaint of a desk, a note selected or a
-     * colour changed, threw the whole engraving away and parsed it again: slow on a long score,
-     * and worse, every element a click had just been made on was no longer in the document, so
-     * that a popover anchored to a note opened in the corner of the window instead.
-     */
+    /** The pages as `dangerouslySetInnerHTML` takes them, the same objects across renders. */
+    // [knowledge] React 19 resets `innerHTML` whenever it gets a new object, which detaches the
+    // elements a click or a popover is anchored to.
     const pages = useMemo(() => (done?.pages ?? []).map((page) => ({ __html: page })), [done]);
 
     if (error) {

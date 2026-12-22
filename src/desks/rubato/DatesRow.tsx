@@ -1,11 +1,11 @@
 import type { ChordMap } from "../../fitting/alignment"
 import type { InsertRubatoOptions } from "../../fitting/transformers/rubato/InsertRubato"
 import type { Residual } from "../../fitting/residual"
-import { asMIDI, PartialBy } from "../../utils/utils"
+import type { PartialBy } from "../../utils/utils"
 import { svgPoint } from "../../utils/svgPoint"
 import { beatLengthInTicks } from "../../fitting/ppq"
-import { usePiano } from "../../performance/piano"
 import { useNotes } from "../../hooks/NotesProvider"
+import { useAudition } from "../kit/audition"
 import { Fragment, type JSX, type MouseEvent, useState } from "react"
 import { FrameBox, PendingFrame } from "./Frame"
 import { EVIDENCE_COLOUR } from "../evidence"
@@ -20,10 +20,7 @@ interface DatesRowProps {
     height: number
     width: number
     chords: ChordMap
-    /**
-     * Where the recording put each note on the score grid, with rubato held out — the row's
-     * whole subject, derived per fit rather than carried on the note.
-     */
+    /** Where the recording put each note on the score grid, with rubato held out. */
     residual: Residual
     frame?: Frame
     /** What a click on the row marks. Absent in the viewer, where a click marks nothing. */
@@ -37,15 +34,13 @@ interface DatesRowProps {
 const noEvidence: ReadonlySet<number> = new Set()
 
 export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onPickDate, evidenceDates = noEvidence, instructions }: DatesRowProps) => {
-    const { play, stop } = usePiano()
+    const { hear, stop } = useAudition()
     const { slice } = useNotes()
 
     const [cursor, setCursor] = useState<number>()
 
     const onsets = Array.from(chords, ([date, notes]) => {
-        // `undefined` where the MPM cannot place the note yet — no `<tempo>` covers it. The
-        // row draws the distance from the score date to the recorded one, and a note with no
-        // recorded position on the grid has no such distance, so it gets no line at all.
+        // `undefined` where no `<tempo>` covers the note yet; such a note gets no line.
         const firstNote = notes[0]
         const tickDate = firstNote === undefined ? undefined : residual.of(firstNote)?.tickDate
         return tickDate === undefined ? undefined : { date, tickDate }
@@ -56,13 +51,7 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
         (_, i) => i * GRID
     )
 
-    /**
-     * The date a gesture at `svgX` means: the nearest of everything the row draws.
-     *
-     * Both sets of marks are candidates, so a date with nothing sounding on it is as easy to
-     * hit as one with a note on it. Hitting a grid line by its own geometry meant landing on a
-     * mark one pixel wide and five tall.
-     */
+    /** The date a gesture at `svgX` means: the nearest note or grid line the row draws. */
     const nearestDate = (svgX: number) => {
         const target = svgX / stretchX
         return [...onsets.map(onset => onset.date), ...gridDates].reduce(
@@ -77,24 +66,13 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
         return point === null ? undefined : nearestDate(point.x)
     }
 
-    const playFrame = (frame: Frame) => {
-        if (!frame.length) return
-        const notes = slice(frame.date, frame.date + frame.length)
-        const midi = asMIDI(notes)
-        if (!midi) return
-
-        stop()
-        play(midi)
-    }
-
     const handleMouseMove = (event: MouseEvent<SVGGElement>) => {
         const date = dateUnder(event)
         if (date === undefined || date === cursor) return
 
         setCursor(date)
         stop()
-        const midi = asMIDI(slice(date, date + 1))
-        if (midi) play(midi)
+        hear(slice(date, date + 1))
     }
 
     const handleMouseLeave = () => {
@@ -146,13 +124,12 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
             stretchX={stretchX}
             height={height}
             onClick={() => {
-                if (frame.length) playFrame(frame)
+                if (frame.length) hear(slice(frame.date, frame.date + frame.length))
             }}
         />
     )
 
-    // A frame with no length yet is one waiting for its second click, and that is the state the
-    // preview belongs to.
+    // A frame with no length yet is waiting for its second click: the preview's state.
     const anchor = frame && frame.length === undefined ? frame.date : undefined
 
     return (
@@ -162,12 +139,7 @@ export const DatesRow = ({ stretchX, height, width, chords, residual, frame, onP
                 onMouseLeave={handleMouseLeave}
                 onClick={handleClick}
             >
-                {/*
-                    The row's whole area is the target. Where the click lands is answered by
-                    `nearestDate` rather than by which mark happens to be under the pointer, so
-                    the marks themselves need no hit geometry — but a <g> has none of its own,
-                    and the space between them has to be hit for that to be true.
-                */}
+                {/* The whole row is the target; `nearestDate` answers where a click lands. */}
                 <rect
                     className="pickSurface"
                     x={0}

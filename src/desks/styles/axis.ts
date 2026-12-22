@@ -7,12 +7,7 @@ export interface Axis {
     max: number;
 }
 
-/**
- * The range a set of points covers in one dimension, padded so nothing lands on an axis.
- *
- * For the plots whose units are the recording's own — milliseconds of roll, say — where a range
- * written into the call site is a guess about the piece rather than about the measurement.
- */
+/** The range a set of points covers in one dimension, padded so nothing lands on an axis. */
 export const axisOver = (label: string, points: readonly IPoint[], dimension: number): Axis => {
     const values = points
         .map(point => point.value[dimension])

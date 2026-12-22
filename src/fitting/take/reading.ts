@@ -186,7 +186,7 @@ const MIN_POINTS = 3;
 const MAX_LAG: Seconds = 0.2;
 /** Scales a median absolute deviation to a standard deviation. */
 const MAD_TO_SD = 1.4826;
-/** A tap in a spread chord under this fraction places the beat on its first note, over the other on its last. */
+/** Where a spread chord's tap puts its beat: first note under `onBeat`, last over `beforeBeat`. */
 const PLACEMENT = { onBeat: 0.35, beforeBeat: 0.65 } as const;
 /** Which of two boundaries closer than a pulse is kept. */
 const PRECEDENCE = { breath: 3, trough: 2, peak: 1 } as const;
@@ -216,10 +216,8 @@ function powerOf(points: readonly (readonly [number, number])[]): number {
 const pulseOrigin = (roll: Roll): Ticks => roll.bars.find((b) => b.number === 1)?.date ?? 0;
 
 /**
-  * A tempo instruction fitted to (date, time) points from `from` to `to`. It takes exactly as long
-  * as the roll from the first point to the last; only its shape is fitted (the ratio of its end to
-  * its start, and where its mean tempo falls), so that one gesture's misfit is not carried into the
-  * next.
+  * A tempo instruction fitted to (date, time) points from `from` to `to`, or null for fewer than
+  * two. It takes as long as the roll from the first point to the last; only its shape is fitted.
   */
 export function fitTempo(
     points: readonly { readonly date: Ticks; readonly time: Seconds }[],
@@ -293,9 +291,7 @@ export function fitTempo(
 
 /**
  * The dynamics instruction through a gesture's points (its chords and the values between them), as
- * the chain's `InsertDynamics` fits it (`approximateDynamics`): from the first point to the last,
- * constant for one point, linear for two, and for more bent until at most five velocity steps are
- * left unexplained.
+ * `InsertDynamics` fits it (`approximateDynamics`); null for no points.
  */
 export function fitDynamics(
     points: readonly { readonly date: Ticks; readonly velocity: number }[],
@@ -487,7 +483,7 @@ function velocityOf(chords: readonly Chord[], effortAt: (time: Seconds) => numbe
     return { scale: clip(Math.sqrt(svv / see), SCALE.least, SCALE.most), r: sev / Math.sqrt(see * svv) };
 }
 
-/** The roll's clock: each chord's beat (a spread chord's as placed) and each beat tapped where no note sounds. */
+/** The roll's clock: each chord's beat (a spread chord's as placed) and each tapped silent beat. */
 function clockOf(
     roll: Roll,
     beatTime: (c: Chord) => Seconds,
@@ -594,9 +590,8 @@ export function read(
     };
     const velocity = velocityOf(chords, effortAt);
     /**
-      * The dynamics where no note sounds: the line between the neighbouring chords, plus how far the
-      * voice departs there from its own line between them (a swell through a held note, a sinking
-      * away). Where the voice is silent there or at either chord, the line alone.
+      * The dynamics where no note sounds: the line between the neighbouring chords plus the voice's
+      * departure from its own line there; the line alone where the voice is silent.
       */
     const between = (date: Ticks): Between | null => {
         const before = roll.chords.findLast((c) => c.date < date);
@@ -605,13 +600,13 @@ export function read(
         const part = (date - before.date) / (after.date - before.date);
         const line = before.velocity + part * (after.velocity - before.velocity);
         const at = timeAt(roll, date);
-        // the voice at each chord, or where it begins just after the first or ends just before the second
+        // the voice at each chord, or where it begins after the first or ends before the second
         const [e0, e1, e] = [effortNear(before.first, at), effortNear(after.first, at), effortAt(at)];
         const voiced = Number.isFinite(e0) && Number.isFinite(e1) && Number.isFinite(e);
         const beyond = voiced ? voiceWeight * velocity.scale * (e - (e0 + part * (e1 - e0))) : 0;
         return { date, velocity: Math.max(1, Math.round(line + beyond)), line, voiced };
     };
-    // at every site and boundary without a chord; a boundary needs a value even where the voice is silent
+    // at every site and boundary without a chord; a boundary needs a value even in silence
     const betweens = [...new Set([...sites, ...boundaries.map((b) => b.date)])]
         .filter((date) => !roll.chords.some((c) => c.date === date))
         .sort((a, b) => a - b)
@@ -637,7 +632,7 @@ export function read(
     const tempos: TempoInstruction[] = [];
     const fittedTempo: Fitted[] = [];
     for (const g of gestures) {
-        // the tempo follows the beats (the rubato takes what happens within them) and the gesture's ends
+        // the tempo follows the beats (the rubato takes what is within them) and the gesture's ends
         const beatwise = clock.filter((p) => onPulse(p.date) || p.date === g.from || p.date === g.to);
         const tempo = fitTempo(beatwise, g.from, g.to, beatLength);
         if (!tempo) continue;

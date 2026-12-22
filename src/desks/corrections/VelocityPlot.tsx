@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { usePiano } from '../../performance/piano';
 import type { Alignment, AlignedNote } from '../../fitting/alignment';
-import type { Scope } from '../TransformerViewProps';
-import { useNotes } from '../../hooks/NotesProvider';
+import type { Scope } from '../DeskProps';
 import { useSymbolicZoom } from '../../hooks/ZoomProvider';
-import { useScrollRegistration } from '../../hooks/useScrollRegistration';
-import { asMIDI } from '../../utils/utils';
 import { svgPoint } from '../../utils/svgPoint';
 import { DynamicsCircle } from '../dynamics/DynamicsCircle';
-import { VerticalScale } from '../dynamics/VerticalScale';
 import { MarkedRegion } from '../dynamics/MarkedRegion';
 import { extractDynamicsSegments } from '../dynamics/segments';
 import { COMMITTED_GHOST, DeltaGhost, PENDING_GHOST } from './DeltaGhost';
@@ -18,6 +13,8 @@ import type { SelectionModifiers } from '../selection';
 import { EVIDENCE_COLOUR } from '../evidence';
 import { velocityAxis } from '../velocityAxis';
 import { CorrectionLane, type CorrectionLaneProps } from './CorrectionLane';
+import { useNotatedAudition } from '../kit/audition';
+import { CHART_HEIGHT, CHART_MARGIN, VelocityChart } from '../kit/VelocityChart';
 
 interface VelocityPlotProps {
     msm: Alignment;
@@ -27,37 +24,22 @@ interface VelocityPlotProps {
     onSelect: (clicked: Clicked, modifiers: SelectionModifiers) => void;
     /** Velocity steps, reported continuously while a dot is dragged. */
     onDrag: (change: number) => void;
-    /** How far the selected dots are displaced right now — a live drag, or a sent call. */
+    /** How far the selected dots are displaced right now, by a live drag or a sent call. */
     preview: number;
     previewIds: ReadonlySet<string>;
     /** What the chain has already corrected, keyed by note id. */
     ghosts: ReadonlyMap<string, number>;
-    /** The stretch a range selection covers, so the user can see what shift-click reached. */
+    /** The stretch a range selection covers. */
     range?: { from: number; to?: number };
-    /**
-     * False in the viewer: a dot sounds and plays on, and is neither selected nor dragged, so
-     * nothing about it says it can be.
-     */
+    /** False in the viewer, where a dot sounds but is neither selected nor dragged. */
     editable?: boolean;
-    /** What the selected calls corrected, by note id — see `../evidence.ts`. */
+    /** What the selected calls corrected, by note id (see `../evidence.ts`). */
     evidence?: ReadonlySet<string>;
     /** The corrections already made, drawn in a lane under the dots they reach. */
     lane?: CorrectionLaneProps;
 }
 
-const MARGIN = 20;
-const CHART_HEIGHT = 300 + MARGIN;
-/** Wide enough for the tick, its gap and a three-digit velocity at font size 8. */
-const SCALE_WIDTH = 34;
-/**
- * The axis line sits on x = 0 and is 1.5 wide, so the gutter's viewBox has to reach a hair past
- * it — an outermost <svg> clips to its viewport, and half the stroke would go missing.
- */
-const AXIS_BLEED = 1;
-/**
- * How long the pointer rests on a dot of several notes before it opens into them: long enough
- * that a pointer passing over the plot leaves the dots it crosses as they are.
- */
+/** How long the pointer rests on a dot of several notes before it opens into them, in ms. */
 const OPEN_AFTER = 200;
 
 /** Whether `set` holds some of `ids` and not the others. */
@@ -67,26 +49,10 @@ const divides = (set: ReadonlySet<string>, ids: readonly string[]) => {
 };
 
 /**
- * The recording's velocities, one dot per chord, and nothing drawn over them.
+ * The recording's velocities, one dot per chord struck at one velocity, to drag up or down.
  *
- * The same plot the dynamics desk draws, minus the curves — because here the dots *are* the
- * subject rather than the evidence a curve is fitted to. Dragging one up or down states that the
- * roll scan read it wrong.
- *
- * A dot a selected call corrected is ringed in the evidence colour. A dot stands for every note of
- * its chord struck at its velocity, so it is ringed where any of them was corrected.
- *
- * ## A dot of several notes
- *
- * Pressed, it is about all of them. Rested on, it opens into its notes (see `ExplodedDot`), each of
- * which can then be pressed, selected and dragged on its own. It stays open for as long as the
- * pointer is over it, and for as long as the selection or the preview holds some of its notes and
- * not the others, since closed it could not show which.
- *
- * ## Under the dots, the corrections
- *
- * The corrections already made, each as a mark under the stretch it reaches, in the scroller with
- * the dots so that the two scroll and zoom together — see `CorrectionLane`.
+ * A dot of several notes opens into its notes (see `ExplodedDot`) while the pointer rests on it,
+ * or while the selection or preview holds some of them and not the others.
  */
 export const VelocityPlot = ({
     msm,
@@ -105,27 +71,19 @@ export const VelocityPlot = ({
     const stretchX = useSymbolicZoom();
     const svgRef = useRef<SVGSVGElement>(null);
     const [dragStartY, setDragStartY] = useState<number>();
-    const [datePlayed, setDatePlayed] = useState<number>();
     // The dot the pointer has opened, by `date:velocity`, and the wait before it does.
     const [opened, setOpened] = useState<string>();
     const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
     useEffect(() => () => clearTimeout(dwell.current), []);
 
-    const { play, stop } = usePiano();
-    const { slice } = useNotes();
-    const scrollContainerRef = useScrollRegistration('corrections-desk', 'symbolic');
+    // The recording as corrected, which is what the dots show, and not as the chain left it.
+    const { played, play } = useNotatedAudition(msm, part);
 
-    const segments = useMemo(() => extractDynamicsSegments(msm, part), [msm, part]);
+    const segments = extractDynamicsSegments(msm, part);
 
-    /**
-     * The velocities the plot shows: those of the dots, and of the ghosts at what the roll scan
-     * read before the chain corrected it — the range the dynamics desk reads off the same two,
-     * so a dot sits at the same height whichever desk is showing it.
-     *
-     * Not the drag. The range moving under the pointer would move the scale a drag is measured
-     * on, so a drag stays inside it instead (see `handleMouseMove`), and the range catches up
-     * once the fit has the corrected velocity in `msm`.
-     */
+    // [knowledge] Not over the drag: a scale moving under the pointer would move what the drag
+    // is measured on.
+    /** The velocity scale, over the dots and their ghosts, as on the dynamics desk. */
     const axis = useMemo(
         () =>
             velocityAxis(
@@ -139,10 +97,7 @@ export const VelocityPlot = ({
     );
     const screenY = axis.y;
 
-    /**
-     * The notes behind each dot, by `date:velocity`: every note of the chord struck at that
-     * velocity, lowest first. Pressed, a dot is all of them; opened, each of them.
-     */
+    /** The notes behind each dot, by `date:velocity`, lowest first. */
     const notesOfDot = useMemo(() => {
         const notes = new Map<string, AlignedNote[]>();
         for (const note of msm.in(part).notes()) {
@@ -156,35 +111,15 @@ export const VelocityPlot = ({
     }, [msm, part]);
 
     /** `date:velocity` of every dot a corrected note is drawn as. */
-    const evidenced = useMemo(() => {
-        const dots = new Set<string>();
-        if (!evidence || evidence.size === 0) return dots;
-        for (const note of msm.in(part).notes())
-            if (evidence.has(note['xml:id'])) dots.add(`${String(note.date)}:${String(note.velocity)}`);
-        return dots;
-    }, [msm, part, evidence]);
-
-    /** Play the notes from `from` to `to`, or only those of them among `only`. */
-    const handlePlay = (from: number, to?: number, only?: readonly string[]) => {
-        let notes = slice(from, to).map((n) => {
-            // Play off the score grid, not off the recording: the recording states itself in
-            // `milliseconds.date` / `milliseconds.date.end`, so dropping those two leaves
-            // `asMIDI` to fall back to the symbolic date.
-            const partial: Partial<AlignedNote> = { ...n };
-            delete partial['milliseconds.date'];
-            delete partial['milliseconds.date.end'];
-            return partial as Omit<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>;
-        });
-
-        if (typeof part === 'number') notes = notes.filter((n) => n.part - 1 === part);
-        if (only) notes = notes.filter((n) => only.includes(n['xml:id']));
-        const midi = asMIDI(notes);
-        if (!midi) return;
-        stop();
-        play(midi, (e) => {
-            if (e.type === 'meta' && e.subtype === 'text') setDatePlayed(+e.text);
-        });
-    };
+    const evidenced = new Set(
+        evidence && evidence.size > 0
+            ? msm
+                  .in(part)
+                  .notes()
+                  .filter((note) => evidence.has(note['xml:id']))
+                  .map((note) => `${String(note.date)}:${String(note.velocity)}`)
+            : [],
+    );
 
     const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
         if (dragStartY === undefined) return;
@@ -192,10 +127,8 @@ export const VelocityPlot = ({
         if (!pt) return;
 
         let delta = Math.round((dragStartY - pt.y) / axis.perStep);
-        // No selected dot may leave the scale, which ends at 0 and 127 or sooner. Clamped over the
-        // whole selection rather than per dot, so a group keeps its internal differences instead
-        // of flattening against the ends, and rounded inwards, so a corrected velocity that is
-        // not a whole number still moves by whole steps.
+        // No selected dot may leave the scale. Clamped over the whole selection, so a group keeps
+        // its differences, and rounded inwards, so a fractional velocity moves by whole steps.
         for (const segment of segments) {
             if (!segment.noteID) continue;
             const dot = `${String(segment.date.start)}:${String(segment.velocity)}`;
@@ -207,31 +140,21 @@ export const VelocityPlot = ({
         onDrag(delta);
     };
 
-    /**
-     * The press on a dot or on a slot of an opened one: it selects the notes it stands for and
-     * opens the drag that says how far they move.
-     */
+    /** Selects the notes a pressed dot or slot stands for, and starts the drag that moves them. */
     const startDrag = (ids: readonly string[], date: number, e: React.MouseEvent) => {
         clearTimeout(dwell.current);
         if (ids.length === 0) return;
-        // Selecting comes first and is not conditional on the rest: the same press says what the
-        // correction is about and opens the drag that says how much, and only the second half
-        // needs the element's screen matrix.
+        // Selects first, regardless: only the drag needs the element's screen matrix.
         onSelect({ kind: 'note', ids, date }, { metaKey: e.metaKey, shiftKey: e.shiftKey });
 
         const svg = svgRef.current;
         if (!svg) return;
-        // Where the drag starts is what every later delta is measured against, so without it
-        // there is no drag to begin.
         const pt = svgPoint(svg, 0, e.clientY);
         if (!pt) return;
         setDragStartY(pt.y);
     };
 
-    /**
-     * The end of a drag, and of the opened dot with it where the pointer is no longer over it — a
-     * drag holds a dot open, since the pointer leaving it on the way is not the user leaving it.
-     */
+    /** Ends a drag, closing the opened dot unless the pointer is still over it. */
     const endDrag = (e: React.MouseEvent) => {
         setDragStartY(undefined);
         const over = e.target instanceof Element ? e.target.closest('[data-chord]') : null;
@@ -271,10 +194,10 @@ export const VelocityPlot = ({
                         };
                     })}
                     right={msm.end * stretchX}
-                    playing={datePlayed === segment.date.start}
+                    playing={played === segment.date.start}
                     onPress={editable ? (pressed, e) => startDrag(pressed, segment.date.start, e) : undefined}
-                    onAudition={(heard) => handlePlay(segment.date.start, segment.date.start + 1, heard)}
-                    onListen={() => handlePlay(segment.date.start)}
+                    onAudition={(heard) => play(segment.date.start, segment.date.start + 1, heard)}
+                    onListen={() => play(segment.date.start)}
                     onLeave={() => {
                         if (dragStartY === undefined) setOpened(undefined);
                     }}
@@ -315,8 +238,8 @@ export const VelocityPlot = ({
 
         if (evidenced.has(dot)) {
             marks.push(
-                // The date in `data-evidence` itself: `data-date` names the dot, and a ring
-                // stamped with it would be found in its place.
+                // The date in `data-evidence`: a ring stamped with `data-date` would be found in
+                // the dot's place.
                 <circle
                     key={`evidence_${segment.date.start}_${i}`}
                     data-evidence={segment.date.start}
@@ -338,10 +261,10 @@ export const VelocityPlot = ({
                     ...segment,
                     active: ids.some((id) => selected.has(id)),
                 }}
-                datePlayed={datePlayed}
+                datePlayed={played}
                 stretchX={stretchX}
                 screenY={screenY}
-                handlePlay={handlePlay}
+                handlePlay={play}
                 cursor={editable ? 'ns-resize' : undefined}
                 onDragStart={editable ? (_, e) => startDrag(ids, segment.date.start, e) : undefined}
                 yOffset={displaced ? -preview * axis.perStep : 0}
@@ -349,8 +272,7 @@ export const VelocityPlot = ({
         );
         circles.push(
             notes.length > 1 ? (
-                // Resting on it opens it, unless a drag is under way: the pointer crossing a dot
-                // on the way is not resting on it.
+                // Resting on it opens it, unless a drag is under way.
                 <g
                     key={`velocity_${segment.date.start}_${i}`}
                     onMouseEnter={() => {
@@ -369,52 +291,32 @@ export const VelocityPlot = ({
     }
 
     return (
-        // The scale in a column of its own beside the scroller, as on the dynamics desk: the
-        // chart starts where the scale ends, so nothing can be drawn behind it and a dot scrolls
-        // past the axis rather than under it. The two plots share their height and read their
-        // range off the same velocities, so a dot sits at the same height whichever desk is
-        // showing it.
-        <div style={{ display: 'flex', alignItems: 'flex-start' }}>
-            <svg
-                style={{ flex: '0 0 auto' }}
-                width={SCALE_WIDTH}
-                height={CHART_HEIGHT}
-                viewBox={`${String(-SCALE_WIDTH + AXIS_BLEED)} 0 ${String(SCALE_WIDTH)} ${String(CHART_HEIGHT)}`}
-            >
-                <VerticalScale axis={axis} />
-            </svg>
-
-            <div
-                ref={scrollContainerRef}
-                style={{ flex: 1, minWidth: 0, overflowX: 'auto', overflowY: 'hidden' }}
-            >
-                <svg
-                    ref={svgRef}
-                    // A block, so the lane under it starts where the chart ends rather than a
-                    // line's descent further down.
-                    style={{ display: 'block' }}
-                    width={msm.end * stretchX + MARGIN}
-                    height={CHART_HEIGHT}
-                    viewBox={[-MARGIN, 0, msm.end * stretchX + MARGIN, CHART_HEIGHT].join(' ')}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={endDrag}
-                    onMouseLeave={endDrag}
-                >
-                    {marks}
-                    {circles}
-                    {exploded}
-                    <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
-                </svg>
-                {lane && (
+        <VelocityChart
+            axis={axis}
+            width={msm.end * stretchX}
+            scrollId="corrections-desk"
+            svgRef={svgRef}
+            // A block, so the lane under it starts where the chart ends.
+            style={{ display: 'block' }}
+            onMouseMove={handleMouseMove}
+            onMouseUp={endDrag}
+            onMouseLeave={endDrag}
+            below={
+                lane && (
                     <CorrectionLane
                         {...lane}
                         msm={msm}
-                        origin={MARGIN}
-                        width={msm.end * stretchX + MARGIN}
+                        origin={CHART_MARGIN}
+                        width={msm.end * stretchX + CHART_MARGIN}
                         chartHeight={CHART_HEIGHT}
                     />
-                )}
-            </div>
-        </div>
+                )
+            }
+        >
+            {marks}
+            {circles}
+            {exploded}
+            <MarkedRegion from={range?.from} to={range?.to} svgRef={svgRef} />
+        </VelocityChart>
     );
 };

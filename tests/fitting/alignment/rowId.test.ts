@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
 import {
@@ -8,37 +7,16 @@ import {
   type AlignedPedal,
 } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
-/**
- * What tells one row of the alignment from another, which is what every desk keys its lists by,
- * and how many notes still have more than one. The id alone tells them apart no better than the
- * readings do, for as long as both stand.
- */
+/** What tells one row of the alignment from another, and how many notes still have several. */
 
 const note = (id: string, source?: string): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 100,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 1000,
-    source,
-  }) as AlignedNote;
+  alignedNote(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, velocity: 100, source });
 
-const pedal = (id: string, source?: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  source,
-});
+const pedal = (id: string, source?: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, source });
 
 describe('the identity of an aligned row', () => {
   test('two takes of one note are two rows', () => {
@@ -62,9 +40,7 @@ describe('the identity of an aligned row', () => {
   });
 
   test('a source spelled as a URI does not blur the seam', () => {
-    // The pair is spelled into one string, and `@source` is a URI reference, so slashes in it are
-    // the normal case rather than the odd one. An `xml:id` is an NCName and can hold none, which
-    // is what makes the first `/` the seam.
+    // `@source` is a URI and may hold slashes; an `xml:id` cannot, so the first `/` is the seam
     expect(rowId(note('a', 'http://x/take1'))).not.toBe(rowId(note('a', 'http://x/take2')));
     expect(rowId(note('a', 'http://x/take1'))).not.toBe(rowId(note('b', 'http://x/take1')));
   });
@@ -80,8 +56,7 @@ describe('how many notes are still on more than one reading', () => {
   });
 
   test('three takes of one note is one note, not two and not three', () => {
-    // Score notes rather than rows, and a third reading is where the two part company. The count
-    // goes into a sentence the reader is shown, and that sentence says notes.
+    // The count is of score notes, not rows
     const takes = new Alignment([note('a', 'welte'), note('a', 'hupfeld'), note('a', 'duo-art')]);
     expect(takes.unchosenNotes()).toBe(1);
     expect(takes.sources().size).toBe(3);
@@ -92,12 +67,9 @@ describe('how many notes are still on more than one reading', () => {
   });
 });
 
-/**
- * The same question against the document the editor opens, where the duplication is not
- * hypothetical: this is the file whose desks warned on every render.
- */
+/** The same question against the shipped transcription, which does duplicate rows. */
 describe('the rows of the shipped transcription, before a base text is chosen', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
+  const mei = readPublished('mei');
   const takes = asMSM(mei, convertMeiToMsm(mei)[0]!.msm);
 
   const distinct = (values: string[]) => new Set(values).size;
@@ -106,7 +78,7 @@ describe('the rows of the shipped transcription, before a base text is chosen', 
     expect(takes.allNotes).toHaveLength(900);
     expect(distinct(takes.allNotes.map((n) => n['xml:id']))).toBe(450);
     expect(distinct(takes.allNotes.map(rowId))).toBe(900);
-    // The figure the aspect menu shows while the desks that fit from the recording are greyed out.
+    // The figure the aspect menu shows
     expect(takes.unchosenNotes()).toBe(450);
   });
 

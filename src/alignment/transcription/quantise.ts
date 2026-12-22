@@ -1,21 +1,7 @@
 /**
- * Where in the score a played note belongs that the score does not write.
- *
- * Rhythm transcription in the line of Cemgil, Desain and Kappen (2000) and of the metrical
- * hidden Markov models after Raphael (2002) and Nakamura, Yoshii and Sagayama (2017): every
- * candidate place in the bar has a prior, how ordinary it is to write a note there, and a
- * likelihood, how well the moment the note was struck fits it, and the most probable assignment
- * of a whole run of notes is found by dynamic programming.
- *
- * What is different here is everything those models have to infer. They do not know the tempo,
- * so they track it; here it is read off the matched notes on either side (see `./timeMap`). They
- * do not know whether a passage moves in triplets, so they learn a prior from a corpus; here the
- * bars around the note say so themselves (see `./grid`). What is left is small enough to solve
- * exactly, one gap between two matched moments at a time.
- *
- * A note too quick for any place on the grid is not measured at all: it is a grace note, and
- * the model holds that as one more hypothesis beside the grid positions, after the "k grace
- * notes and a note" symbols of Foscarin, Jacquemard, Rigaux and Sakai (2019).
+ * Where in the score a played note belongs that the score does not write. Each candidate place
+ * has a metrical prior and a timing likelihood, and dynamic programming finds the most probable
+ * assignment for each gap between two matched moments. A note too quick for the grid is a grace.
  */
 
 import { gridPositions, levelOf, levelPrior, placesAt, type Level } from "./grid";
@@ -49,22 +35,13 @@ type Placement =
 interface Quantised {
     cluster: Cluster;
     placement: Placement;
-    /**
-     * P(this placement | everything else it could have been), each weighed alone.
-     *
-     * Not the posterior of the whole run: a run of five notes has one most probable reading and
-     * that reading has no single number per note. This is the share the chosen place takes of
-     * this note's own candidates, which is what a reader deciding whether to look wants.
-     */
+    /** The chosen place's share of this note's own candidates, not a posterior over the run. */
     confidence: number;
     /** The best measured place, even where a grace note won: what `measured` would write */
     measured?: { onset: number; level: Level; coincides: boolean };
     /** Whether a grace note is a reading the timing allows at all */
     graceable: boolean;
-    /**
-     * Every place it could have been written at, in score order: the two written moments it
-     * was played between and the grid between them. What a reader moves it along.
-     */
+    /** Every place it could be written at, in score order, from one written moment to the next. */
     places: number[];
 }
 
@@ -72,39 +49,27 @@ interface QuantiseOptions {
     /** Written events to read the score without, for holding notes out of it. */
     hidden?: ReadonlySet<ScoreEvent>;
     /**
-     * What the reader has asked for, by cluster; absent lets the model decide.
-     *
-     * A `kind` says which notation and leaves the place to the model. An `onset` says the place
-     * outright, one of the cluster's own {@link Quantised.places}: the note is put there and
-     * the notes around it are placed as though it were not theirs to argue with.
+     * What the reader asked for, by cluster; absent lets the model decide. A `kind` picks the
+     * notation; an `onset`, one of {@link Quantised.places}, fixes the place, and the other notes
+     * are placed around it.
      */
     force?: (cluster: Cluster) => { kind?: "measured" | "grace"; onset?: number } | undefined;
     settings?: Partial<QuantiseSettings>;
 }
 
-/**
- * The numbers of the model.
- *
- * Every one of them is measured or taken from a measurement, and `scripts/transcription` is
- * where: the timing scales are fitted to matched notes of 33 SUPRA rolls held out of their own
- * scores, the grace-note timing to the grace notes those scores write.
- */
+// [knowledge] Each is fitted by `scripts/transcription`: timing to matched notes of 33 held-out
+// SUPRA rolls, grace timing to the graces those scores write.
+/** The numbers of the model. */
 export interface QuantiseSettings {
-    /** Notes struck within this of the first are one moment. Nakamura et al. (2017) use 35 ms. */
+    /** Notes struck within this of the first are one moment, in milliseconds. */
     clusterMs: number;
-    /**
-     * How far a note falls from where a straight line between its neighbours puts it, at best:
-     * the scale of the timing noise, in milliseconds.
-     */
+    /** The timing noise at best: how far a note falls from the line between its neighbours, ms. */
     noiseMs: number;
-    /**
-     * How much further it may fall the longer the stretch nothing was matched in, as a share of
-     * that stretch. Rubato inside a gap is unobserved, and a wide gap hides more of it.
-     */
+    /** How much further it may fall, as a share of the unmatched stretch it lies in. */
     rubato: number;
     /** How far outside a chord's own spread a note may be struck and still belong to it. */
     chordMs: number;
-    /** P(a played note the score does not write is a grace note), before its timing is looked at. */
+    /** P(a played note the score does not write is a grace note), before timing is considered. */
     graceShare: number;
     /** The median time a grace note takes before the note it leans on, in milliseconds. */
     graceMs: number;
@@ -116,15 +81,9 @@ export interface QuantiseSettings {
     graceLeap: number;
     /** The quickest a measured note can follow another, in milliseconds. */
     fastestMs: number;
-    /**
-     * How far apart two moments may be struck and still be written at one place, in
-     * milliseconds: the scale of a hand running ahead of the other, or of a chord being spread.
-     */
+    /** How far apart two moments may be struck and still be written at one place, in ms. */
     spreadMs: number;
-    /**
-     * The longest a grace note may take, as a share of the quickest notes the bars around it
-     * write. A note as long as those is one of them.
-     */
+    /** The longest a grace note may take, as a share of the quickest notes in the bars around. */
     graceCeiling: number;
 }
 
@@ -182,11 +141,8 @@ interface Candidate {
 }
 
 /**
- * Place every played note.
- *
- * The notes are taken a gap at a time, a gap being the stretch between two matched moments that
- * follow each other in the score: a note struck between them belongs between them, on one of
- * them, or leaning on whatever comes next.
+ * Places every played note, a gap at a time: a note struck between two consecutive matched
+ * moments belongs between them, on one of them, or as a grace before what comes next.
  */
 export function quantise(
     model: ScoreModel,
@@ -259,12 +215,7 @@ function reachOf(map: TimeMap, ms: number, chordMs: number): Anchor | undefined 
     return undefined;
 }
 
-/**
- * How many written onsets lie at each metrical level in the bars around a measure.
- *
- * The bar itself and one either side, every staff together: wide enough to know the figuration
- * and narrow enough to follow it when it changes.
- */
+/** What the written notes do in a measure and its neighbours, every staff together. */
 interface Surroundings {
     /** How many written onsets lie at each level */
     levels: Map<Level, number>;
@@ -387,17 +338,13 @@ function solveGap(
     const fit = (candidate: Candidate, cluster: Cluster): number => {
         const { ms } = cluster;
         if (candidate.anchor) {
-            // Struck with a written chord means struck with one of its notes. The chord's own
-            // spread is no measure of that: these pianists set one hand a tenth of a second
-            // before the other, and a note between the two is with neither.
+            // The nearest note of the written chord, not its spread: one hand often leads.
             let nearest = Infinity;
             for (const note of candidate.anchor.notes) nearest = Math.min(nearest, Math.abs(ms - note.ms));
             return timingCost(nearest, settings.chordMs);
         }
 
-        // Read between the two anchors in the hand that played it. The median of a chord is
-        // the wrong clock for a melody whose bass arrives a tenth of a second early: the note
-        // of each anchor nearest in pitch is the one that was played by the same hand.
+        // Interpolate in the playing hand's time: each anchor's note nearest in pitch.
         const pitch = cluster.notes[0].pitch;
         const start = handTime(before, pitch);
         const end = handTime(after, pitch);
@@ -411,8 +358,7 @@ function solveGap(
 
     const places = candidates.map((candidate) => candidate.onset);
 
-    // What a reader has put somewhere is there. It is taken out of the question before the
-    // others are asked it, so that one note moved by hand cannot make the rest unplaceable.
+    // Pinned notes are settled first, so one note moved by hand cannot make the rest unplaceable.
     const pinned = new Map<Cluster, Candidate>();
     for (const cluster of clusters) {
         const asked = force?.(cluster);
@@ -438,9 +384,7 @@ function solveGap(
     }));
     if (clusters.length === 0) return settled;
 
-    // A grace note is quicker than anything the bars around it write. Where the left hand runs
-    // in sixteenths a tenth of a second apart, a note a tenth of a second before the next is
-    // one of them; in a nocturne's quavers the same tenth of a second is an acciaccatura.
+    // A grace note is quicker than anything the surrounding bars write.
     const home = measureAt(model, pointsAt(firstMs));
     const ceiling = home
         ? settings.graceCeiling * levels(home).quickest * pace
@@ -457,8 +401,7 @@ function solveGap(
             forced === "grace" ? Infinity : measuredShare + candidate.prior + fit(candidate, cluster),
         );
 
-        // A grace note leans on whatever sounds next: the next played moment, or the next
-        // written one, whichever comes first
+        // A grace note leans on whatever sounds next, played or written
         const next = nextMoment(cluster, all, map, settings.clusterMs);
         const lean = next === undefined ? Infinity : next.ms - cluster.ms;
         const grace =
@@ -560,7 +503,7 @@ function solveGap(
     );
 }
 
-/** When the note of an anchor nearest a pitch was struck: the same hand's, as near as can be told. */
+/** When the anchor's note nearest a pitch was struck: the same hand's, as near as can be told. */
 function handTime(anchor: Anchor, pitch: number): number {
     let best = anchor.ms;
     let distance = Infinity;
@@ -630,11 +573,8 @@ function nextMoment(
 }
 
 /**
- * What it costs a note to be a grace note, for how far it lies from what it leans on.
- *
- * A grace note that is a step from its note is the ordinary acciaccatura. One a sixth or an
- * octave away is far more often a note of the chord struck early, which these pianists do all
- * the time and which is not a different text but a different way of playing the same one.
+ * What it costs a note to be a grace note, by its distance from what it leans on: a step is
+ * ordinary, and a wider interval is more often a chord note struck early.
  */
 function stepCost(cluster: Cluster, onto: number[], settings: QuantiseSettings): number {
     let nearest = Infinity;

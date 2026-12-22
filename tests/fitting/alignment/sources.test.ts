@@ -1,38 +1,17 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { asMSM } from '../../../src/fitting/asMSM';
-import { publishedPath } from '../../../src/test/published';
+import { readPublished } from '../../support/published';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
-/**
- * Which readings an alignment holds, which is what decides whether there is a choice to make at
- * all: the editor greys out Base Text below two of them.
- */
+/** Which readings an alignment holds: below two, the editor greys out Base Text. */
 
 const note = (id: string, source?: string): AlignedNote =>
-  ({
-    'xml:id': id,
-    part: 1,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 100,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 1000,
-    source,
-  }) as AlignedNote;
+  alignedNote(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, velocity: 100, source });
 
-const pedal = (id: string, source?: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-  source,
-});
+const pedal = (id: string, source?: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, source });
 
 describe('the readings an alignment holds', () => {
   test('a score nothing has been aligned into holds none', () => {
@@ -50,8 +29,7 @@ describe('the readings an alignment holds', () => {
   });
 
   test('a reading that differs only in its pedalling still counts', () => {
-    // What `MakeChoice` selects pedals on, and the case the desk's colouring exists for: the two
-    // takes agree on every note and disagree about the foot.
+    // The two takes agree on every note and disagree about the foot
     const msm = new Alignment([note('a', 'welte')]);
     msm.pedals = [pedal('sustain-0', 'welte'), pedal('sustain-0', 'hupfeld')];
     expect([...msm.sources()].sort()).toEqual(['hupfeld', 'welte']);
@@ -64,13 +42,9 @@ describe('the readings an alignment holds', () => {
   });
 });
 
-/**
- * The same count, taken the way the editor takes it — off a real MEI rather than off notes built
- * here. `asMSM` reads a source off the `<recording>` each `<when>` sits in, and this is the one
- * place that reading is checked against a document somebody actually recorded.
- */
+/** The same count, off a real MEI's `<recording>` elements. */
 describe('the readings of the shipped transcription', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
+  const mei = readPublished('mei');
 
   const withoutSecondRecording = (): string => {
     const document = new DOMParser().parseFromString(mei, 'application/xml');
@@ -86,8 +60,6 @@ describe('the readings of the shipped transcription', () => {
   });
 
   test('are one when the file holds one take', () => {
-    // Which is the whole criterion: below two readings there is no choice to make, and the editor
-    // greys Base Text out.
     expect(readingsOf(withoutSecondRecording()).size).toBe(1);
   });
 });

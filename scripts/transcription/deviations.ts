@@ -1,13 +1,10 @@
 /**
- * Every bar a performer played differently from the score, the score's bar above the played one.
+ * Engraves every bar a performer played differently from the score, the score's bar above the
+ * played one coloured as the alignment desk colours it, into `out/<roll>.deviations.html`.
  *
  *     npx vite-node scripts/transcription/deviations.ts <corpus dir> <roll> [title]
  *
- * Reads the alignment `align.ts` kept, transcribes it, and writes `out/<roll>.deviations.html`:
- * one block per bar that differs, engraved twice the ordinary way. The upper bar is the source's.
- * The lower is the performance's, coloured as the alignment desk colours it: green for what was
- * played and is not written, red for what is written and was not played, violet for a note
- * played at another pitch. The transcribed score itself is left in `out/<roll>.mei`.
+ * Reads the alignment `align.ts` kept. The transcribed score is left in `out/<roll>.mei`.
  */
 import './node';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +12,7 @@ import { join } from 'node:path';
 import { read } from 'midifile-ts';
 import { applyAlignment } from '../../src/alignment/applyAlignment';
 import { divergencesOf } from '../../src/alignment/divergences';
-import { hasRepeatSigns, toMatches, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
+import { hasRepeatSigns, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
 import { transcribe } from '../../src/alignment/transcription';
 import { readScore } from '../../src/alignment/transcription/scoreModel';
 import { ornamentSignsOf } from '../../src/mei/ornamentSigns';
@@ -39,7 +36,7 @@ const divergences = divergencesOf(
     { hasRepeats: hasRepeatSigns(mei) },
 );
 const hidden = unshowableScoreIds(mei, cached.result.matches);
-const aligned = applyAlignment(mei, midi, toMatches(cached.result.matches).filter((match) => !hidden.has(match.score_id)), { source, divergences });
+const aligned = applyAlignment(mei, midi, cached.result.matches.filter((match) => !hidden.has(match.scoreId)), { source, divergences });
 
 const written = transcribe({ mei: aligned, source, divergences, spans: cached.spans });
 // As the desk shows it: the notes that were left out still standing, to be drawn in red
@@ -52,7 +49,6 @@ const GREEN = '#15803d';
 const RED = '#dc2626';
 const VIOLET = '#7c3aed';
 
-// What to colour, and which bars to draw
 const colours = new Map<string, string>();
 const bars = new Map<number, string[]>();
 const say = (bar: number | undefined, text: string) => {

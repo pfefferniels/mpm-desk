@@ -33,7 +33,7 @@ import { useDescription, type Tried } from './useDescription';
 
 const NO_REMARKS: readonly Remark[] = [];
 
-/** What the chain said of each step of a remark that did not run, as the expert is told. */
+/** The chain's errors for the remark's steps that did not run, phrased for the expert. */
 const errorsOf = (run: DescriptionRun, remark: Remark): string[] =>
     (run.remarks.find((report) => report.id === remark.id)?.steps ?? []).flatMap((step, index) =>
         step.error === undefined ? [] : [`step ${String(index + 1)} (${remark.steps[index]?.name ?? '?'}): ${step.error}`],
@@ -47,41 +47,26 @@ const inWords = ({ id, text, about, steps }: Remark, places: ReadonlyMap<string,
     steps,
 });
 
-/** The remarks of the document, the run they come to, and everything that can be done with one. */
+/** The document's remarks, their run, and the operations on them. */
 export interface Remarks {
-    /** The alignment as loaded; null until a score is open. */
     alignment: AlignmentData | null;
     /** The document as it was last run; null until its first run is in. */
     run: DescriptionRun | null;
-    /** The calls `run` was made of. */
     ran: readonly Call[];
-    /** The same recording with nothing described. */
     bare: DescriptionRun | null;
-    /** A run is under way, and `run` is of a document since changed. */
     stale: boolean;
-    /** Why the document as it stands could not be run. */
     problem: string | null;
     remarks: readonly Remark[];
-    /**
-     * Where each is drawn, by its id: as it was drawn, or for a remark said of calls made by hand,
-     * where they act in `run` (`drawnAt`).
-     */
+    /** Each remark's place by id; for one said of hand-made calls, where they act (`drawnAt`). */
     places: ReadonlyMap<string, DescribedPlace>;
-    /** What is known of each remark's way through the expert. */
     asked: ReadonlyMap<string, Asked>;
     /** Whether there is a key, and so an expert to ask. */
     canAsk: boolean;
-    /**
-     * Record a remark, and ask the expert what it comes to; one about the whole piece with where
-     * on the roll it was written, if it was written at a place.
-     */
+    /** Records a remark and asks the expert about it; `at` places a whole-piece remark. */
     make: (text: string, about: DescribedPlace, at?: WrittenAt | null) => void;
-    /**
-     * Record a remark said of calls made by hand, pointing to them and taking them from any other
-     * remark that did. It is about what was drawn, and is not asked of the expert.
-     */
+    /** Records a remark on hand-made calls, taking them from any other remark; not asked. */
     sayOf: (text: string, ids: readonly string[]) => void;
-    /** Say a remark anew: what it became goes, and it is asked again. */
+    /** Changes a remark's words, clearing what it became; asks again unless it points to calls. */
     reword: (id: string, text: string) => void;
     /** Take a remark out, with everything it became. */
     remove: (id: string) => void;
@@ -89,33 +74,15 @@ export interface Remarks {
     stop: (id: string) => void;
     /** Answer what the expert asked about a remark. */
     reply: (id: string, answer: string) => void;
-    /**
-     * The reader's word on an answer that would take the place of calls made by hand: write it
-     * in their place, as one edit.
-     */
+    /** Writes an answer in place of the hand-made calls it would displace, as one edit. */
     replace: (id: string) => void;
-    /** Or keep them, and write the answer to stand behind them. */
+    /** Keeps those calls and writes the answer behind them instead. */
     keep: (id: string) => void;
 }
 
 /**
- * The describe desk's side of the document: its remarks, the run they come to, and the asking.
- *
- * - **Run and write.** Whenever the calls or the alignment change the document is run
- *   (`useDescription`), and what each remark came to is written into it as one edit
- *   (`document.ts`): a no-op, and no step of undo, where nothing changed.
- * - **Make.** A remark is in the document the moment it is said, as words and a place with no
- *   steps, so that the words are never lost; then the expert is asked, one remark at a time.
- * - **Ask.** The request is made of the document and the run in hand when a remark's turn
- *   comes; its answer is run before it is written, so that the steps and the calls they come to
- *   arrive together; and steps the chain refused go back once for mending.
- * - **Try, and ask the reader.** The answer is run on trial, where it takes the place of the
- *   calls made by hand it stands over. Where it takes no call's place it is written at once,
- *   from that run. Where it does, nothing is written: the remark waits for the reader to say
- *   "replace" (one edit: those calls out, what is left of them and the remark in) or "keep"
- *   (the remark is written to stand behind them). The line of remarks goes on meanwhile.
- *
- * In the viewer the document is run and shown, and nothing is written or asked.
+ * The describe desk's view of the document: its remarks, their run, and the expert queue. When
+ * not editable, nothing is written or asked.
  */
 export const useRemarks = (services: DescribeServices, expertKey: string | null): Remarks => {
     const editable = useEditable();
@@ -144,17 +111,11 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
     const expert = useMemo(() => (expertKey === null ? null : services.createExpert(expertKey)), [expertKey, services]);
     const asked = useSyncExternalStore(asking.subscribe, asking.read);
 
-    /**
-     * A run of the document is in: the calls its remarks came to go into it, as one edit.
-     *
-     * An answer reaches here only once the reader has said to keep what it would displace: it is
-     * in the document that was run, standing behind those calls, and is written with what it
-     * came to. Every other answer is written by `put`.
-     */
+    /** Writes a run's result as one edit, with any answers kept behind hand-made calls. */
     const write = (document: readonly Call[], run: DescriptionRun) => {
         if (!editable) return;
         const answers = [...asking.read()].flatMap(([id, entry]) => (entry.answer && entry.kept ? [id] : []));
-        // A state of the document undo has brought back is left as the reader asked for it.
+        // A state restored by undo is left as it is.
         if (answers.length === 0 && session.written.has(calls)) return;
         session.written.add(calls);
         const edit = resolved(document, run);
@@ -166,12 +127,7 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         }
     };
 
-    /**
-     * An answer written from the run it was tried in: the remark, what its steps came to and,
-     * where the reader said so, what is left of the calls made by hand in place of them. One edit.
-     *
-     * @returns the document as it now stands, which the trial's run is the run of.
-     */
+    /** Writes an answer from its trial run as one edit; returns the document as it now stands. */
     const put = (document: readonly Call[], { id, answer, run }: Pick<Tried, 'id' | 'answer' | 'run'>): Call[] => {
         const edit = replaced(document, id, answer, run);
         session.written.add(calls);
@@ -181,16 +137,13 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         return edited(document, edit);
     };
 
-    /**
-     * An answer has been tried. Where it takes the place of nothing made by hand it is written
-     * at once; where it does, the reader is asked first, and nothing is written.
-     */
+    /** Writes a tried answer, or asks the reader first if it displaces hand-made calls. */
     const tried = (document: readonly Call[], trial: Tried): Call[] | null => {
         const entry = asking.read().get(trial.id);
         // Asked anew, or gone, while it was tried.
         if (!editable || entry?.answer !== trial.answer || entry.kept) return null;
         if (displacedBy(trial.run, trial.id).length === 0) return put(document, trial);
-        // The score as loaded stands for the alignment: it is the same one when the desk is next opened.
+        // The loaded score stands for the alignment: it is the same object when the desk reopens.
         if (pristine) asking.tried(trial.id, { run: trial.run, key: trial.key, score: pristine });
         return null;
     };
@@ -217,7 +170,6 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
 
     const latest = useLatest({ made: description.made, run, alignment, expert, title: metadata.title, places });
 
-    // How a remark is asked, for as long as the desk is open and has a run to ask about.
     const hasRun = run !== null;
     useEffect(() => {
         if (!editable || !hasRun) return;
@@ -245,8 +197,7 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         return () => asking.drive(null);
     }, [asking, client, editable, hasRun, latest]);
 
-    // Remarks to ask as soon as the document holds them as they were just written: the expert is
-    // shown the document, and until then the document does not say what was just said.
+    // Remarks to ask once the document holds them, since the expert is shown the document.
     const toAsk = useRef(new Set<string>());
     useEffect(() => {
         for (const id of [...toAsk.current]) {
@@ -256,20 +207,18 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         }
     }, [remarks, asking]);
 
-    // The next in line is asked about the document as it now stands, the last answer in it.
+    // Ask the next remark once the document holds the last answer.
     useEffect(() => {
         asking.resume();
     }, [asking, description.made]);
 
-    // An answer waiting for the reader was tried on a document, and what it would displace is
-    // true of that one: where the document has changed since, it is tried again.
+    // A waiting answer's trial is retried when the document or score has changed since.
     useEffect(() => {
         for (const [id, { displacing }] of asked) {
             if (displacing !== null && (displacing.key !== description.key || displacing.score !== pristine)) asking.retry(id);
         }
     }, [asked, asking, description.key, pristine]);
 
-    // What is known of a remark the document no longer holds is known of nothing.
     useEffect(() => {
         if (!alignment) return;
         for (const id of asked.keys()) if (!remarks.some((remark) => remark.id === id)) asking.forget(id);
@@ -299,8 +248,7 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         },
         reword: (id, text) => {
             const edit = reworded(migrated(calls), id, { text, date: services.now() });
-            // A remark said of calls made by hand (on the board) is about what was
-            // drawn there and is not the expert's to turn into calls: it is not asked anew.
+            // A remark on hand-made calls is not the expert's to turn into calls: not asked anew.
             const pointing = remarks.find((remark) => remark.id === id)?.pointsTo.length ?? 0;
             asking.forget(id);
             replaceCalls(edit.remove, edit.add);
@@ -317,7 +265,7 @@ export const useRemarks = (services: DescribeServices, expertKey: string | null)
         replace: (id) => {
             const entry = asking.read().get(id);
             const trial = entry?.displacing;
-            // Only from a trial of the document as it stands: what was asked is what is done.
+            // Only from a trial of the current document, so what was approved is what is done.
             if (!entry?.answer || !trial || trial.key !== description.key || trial.score !== pristine) return;
             description.adopt(trial.run, put(description.made, { id, answer: entry.answer, run: trial.run }));
         },

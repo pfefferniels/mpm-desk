@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
-import type { ScopedTransformerViewProps } from "../TransformerViewProps";
-import { type ArpeggioPlacement, InsertTemporalSpread, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
-import { getDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
-import type { TemporalSpread } from "espressivo";
+import type { DeskProps } from "../DeskProps";
+import { type ArpeggioPlacement, spreadsGraces } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
+import type { OrnamentSpread } from "espressivo";
+import { ornamentDefinition, performedInstructions, type Instruction } from "../../fitting/instructions/index";
 import { frameIn } from "./spreadFrame";
 import { onsetSeconds, releaseSeconds } from "../noteTiming";
 import { ChordSpread } from "./ChordSpread";
@@ -16,50 +16,50 @@ import { ToolbarButton } from "../../components/toolbar/ToolbarButton";
 import { ToolField } from "../../components/toolbar/ToolField";
 import { usePhysicalZoom } from "../../hooks/ZoomProvider";
 import { useScrollRegistration } from "../../hooks/useScrollRegistration";
-import { Add, DeleteOutline } from "@mui/icons-material";
+import { Add } from "@mui/icons-material";
 import { TempoVariance } from "./TempoVariance";
 import { TemporalSpreadInstruction } from "./TemporalSpreadInstruction";
 import { useTimeMapping } from "../../hooks/useTimeMapping";
 import { useCallSelection } from "../../hooks/CallSelection";
 import { useCallMenu } from "../../components/CallMenu";
-import { isCallOf } from "../../fitting/calls";;
+import { call } from "../../fitting/calls";
 import { useNumberField } from "../../hooks/useNumberField";
 import { SilentOrnaments } from "../SilentOrnaments";
 import { useEditable } from "../../hooks/Editing";
+import { useOwnCall } from "../kit/calls";
+import { SingleCall } from "../kit/SingleCall";
+import type { AlignedNote } from "../../fitting/alignment";
+
+/** The pace from the first onset to the last, in beats of `beatLength` ticks a minute; 120 without one. */
+const averageBpmOf = (notes: readonly AlignedNote[], beatLength: number) => {
+    if (notes.length < 2) return 120
+    const firstNote = notes.reduce((a, b) => a.date < b.date ? a : b)
+    const lastNote = notes.reduce((a, b) => a.date > b.date ? a : b)
+    const totalTicks = lastNote.date - firstNote.date
+    const totalSeconds = onsetSeconds(lastNote) - onsetSeconds(firstNote)
+    if (totalSeconds <= 0 || totalTicks <= 0) return 120
+    return (totalTicks / beatLength) / (totalSeconds / 60)
+}
 
 /**
  * How each chord was rolled and each grace figure played, in the recording's own milliseconds,
  * with the spreads written for them.
  *
- * Both are ornaments that spread notes over a frame, fitted here, put into ticks by the chain and
- * given a definition on the Styles desk, so both are on this desk: a chord's roll in red, a grace
- * figure in `GRACE_COLOUR`, from its first grace note to the strike of its principal. Insert
- * writes whichever is selected, as an `InsertTemporalSpread` either way: over a date for a chord,
- * over a group for a figure. The strip below draws what has been written for either. Each has a
- * default of its own: every roll long enough, every grace figure.
- *
- * In the viewer the plot is only read: a chord or a figure sounds as the pointer passes and says
- * how long it took, a written spread selects the call that wrote it, and what that call was fitted
- * to is marked. What inserts or removes a spread, and the count of spreads still waiting for a
- * style, is the editor's.
+ * Insert writes the selected chord or figure as an `InsertTemporalSpread`, over a date or a
+ * group. Rolls and grace figures each have a default of their own.
  */
-export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertTemporalSpread>) => {
+export const TemporalSpreadDesk = ({ msm, mpm, part, addCall }: DeskProps) => {
     const editable = useEditable()
 
     /**
-     * Which insert the dialog is collecting options for. Held rather than derived from
-     * `currentDate`, so that "Insert Default" means the default even while a chord is selected.
+     * Which insert the dialog collects options for, so that "Insert Default" means the default
+     * even while a chord is selected.
      */
     const [insert, setInsert] = useState<'chord' | 'default'>()
 
-    // these are being defined in the drawer
     const [currentDate, setCurrentDate] = useState<number>()
 
-    /**
-     * The grace figure Insert would write, by its group. One selection between the two: choosing
-     * a figure lets go of the chord and the other way round, so that the bar's one Insert never
-     * has to say which of them it means.
-     */
+    /** The grace figure Insert would write, by group; choosing one lets go of the chord. */
     const [currentGroup, setCurrentGroup] = useState<string>()
     const [placement, setPlacement] = useState<ArpeggioPlacement>('estimate');
     useHotkeys(
@@ -73,80 +73,48 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
 
     /**
      * How long a chord's roll has to be, in ms, before the default insert writes a spread for it.
-     *
-     * Zero is a real setting — spread every chord whose onsets are not exactly simultaneous — so
-     * the floor is inclusive, and only a box that is empty or holds nonsense falls back to 35.
+     * Zero spreads every chord not struck at once; an empty or invalid box falls back to 35.
      */
     const durationThreshold = useNumberField(35, value => value >= 0);
 
-    // Only ever the tempo-curve preview under the chords: no transformer reads this.
-    // `averageBPM` divides by it, so a zero would take the whole preview to infinity.
+    // Read only by the tempo-curve preview, which divides by it.
     const beatLength = useNumberField(720, value => value > 0);
 
     const stretchX = usePhysicalZoom()
     const { tickToSeconds } = useTimeMapping(msm)
-    const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { activeElements, activeEvidence, setActiveElement } = useCallSelection()
     const { forElement } = useCallMenu()
 
-    // Scoped, and it has to be: `InsertTemporalSpread` writes one default per part, so a lookup
-    // by name alone reports part 1's default while part 2 is on screen. Under the old flip button
-    // that showed up as "Remove Default" offered in a part that has none; under the split it would
-    // be a permanently dead `Insert Default` in every part but the one holding the call.
-    //
-    // Among the spreads over chords: a spread over grace figures names no date either, and is
-    // no default of the rolls.
-    const spreadCalls = calls.filter(isCallOf('InsertTemporalSpread'))
-    const defaultCall = spreadCalls
-        .find(t => t.options.scope === part && !spreadsGraces(t.options) && !('date' in t.options))
+    // [knowledge] Look up by scope: `InsertTemporalSpread` writes one default per part. A spread
+    // over grace figures names no date either, and is no default of the rolls.
+    const defaultCall = useOwnCall('InsertTemporalSpread', options =>
+        options.scope === part && !spreadsGraces(options) && !('date' in options))
 
     // The call that writes every grace figure of the scope at once, which names no group.
-    const defaultFiguresCall = spreadCalls
-        .find(t => t.options.scope === part && 'graces' in t.options)
+    const defaultFiguresCall = useOwnCall('InsertTemporalSpread', options =>
+        options.scope === part && 'graces' in options)
 
-    const averageBPM = useMemo(() => {
-        const notes = msm.allNotes
-        if (notes.length < 2) return 120
-        const firstNote = notes.reduce((a, b) => a.date < b.date ? a : b)
-        const lastNote = notes.reduce((a, b) => a.date > b.date ? a : b)
-        const totalTicks = lastNote.date - firstNote.date
-        const totalSeconds = onsetSeconds(lastNote) - onsetSeconds(firstNote)
-        if (totalSeconds <= 0 || totalTicks <= 0) return 120
-        return (totalTicks / beatLength.value) / (totalSeconds / 60)
-    }, [msm, beatLength.value])
+    const averageBPM = averageBpmOf(msm.allNotes, beatLength.value)
 
     const scrollContainerRef = useScrollRegistration('temporal-spread-desk', 'physical');
 
-    // Derived, not held in state behind an effect: these are a pure function of the MPM and the
-    // scope, and stored they lagged a render behind — the first paint after a refit still drew
-    // the previous fit's spreads.
-    //
     // Rolls and grace figures alike: every ornament whose definition spreads notes over a frame.
-    // What tells them apart is the principal a figure names (`@noteid`), which is how each is
-    // matched to what it was fitted to below, a roll to the chord at its date and a figure to
-    // the group that leads to its principal.
+    // A figure names its principal (`@noteid`); a roll does not.
     const temporalSpreads = useMemo(
         () => performedInstructions(mpm, 'ornament', part)
-            .map(ornament => {
-                const def = getDefinition(mpm, 'ornamentDef', ornament.nameRef)
-                return {
-                    ...ornament,
-                    // `getTemporalSpread` answers null for a def that has none; the filter below
-                    // tests for absence, so null becomes undefined here.
-                    def: def?.getTemporalSpread() ?? undefined
-                }
-            })
-            .filter((spread): spread is (Instruction<'ornament'> & { def: TemporalSpread }) => spread.def !== undefined),
+            .map(ornament => ({
+                ...ornament,
+                def: ornamentDefinition(mpm, ornament.nameRef)?.spread ?? undefined
+            }))
+            .filter((spread): spread is (Instruction<'ornament'> & { def: OrnamentSpread }) => spread.def !== undefined),
         [mpm, part]
     )
 
     const transform = () => {
-        // What the user asked for, not what the selection happens to be: the dialog was opened by
-        // one of two buttons and `insert` records which. Reading `currentDate` here — as this did
-        // — meant "Insert Default" silently inserted a single spread whenever a chord was still
-        // selected, and it was a truthiness test besides, so a chord at tick 0 was a default.
+        // [knowledge] Branch on `insert`, not on `currentDate`: "Insert Default" must write the
+        // default while a chord is still selected.
         if (insert === 'chord' && currentDate !== undefined) {
-            // This is a single temporal spread
-            addTransformer(new InsertTemporalSpread({
+            addCall(call('InsertTemporalSpread', {
                 scope: part,
                 placement,
                 noteOffShiftTolerance: 2,
@@ -154,8 +122,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
             }))
         }
         else {
-            // This is a default temporal spread
-            addTransformer(new InsertTemporalSpread({
+            addCall(call('InsertTemporalSpread', {
                 scope: part,
                 placement,
                 noteOffShiftTolerance: 2,
@@ -176,22 +143,17 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
         })
         .sort((a, b) => b.frame.length - a.frame.length);
 
-    // The grace groups of the scope, with the notes each sounded: scoped as the chords are, and
-    // for their reason.
-    const figures = useMemo(
-        () => graceFiguresOf(msm, part)
-            // One reading, or there is nothing single to draw yet. A figure without a strike to
-            // measure to is kept: it has no frame, and `GraceSpread` draws it as one that has not.
-            .filter(figure => figure.readings === 1)
-            .map(figure => ({
-                ...figure,
-                notes: soundingNotesOf(
-                    figure,
-                    msm.allNotes.find(note => note['xml:id'] === figure.principal),
-                ),
-            })),
-        [msm, part],
-    );
+    // The scope's grace groups, with the notes each sounded.
+    const figures = graceFiguresOf(msm, part)
+        // Only figures with one reading. One without a strike is kept and drawn as such.
+        .filter(figure => figure.readings === 1)
+        .map(figure => ({
+            ...figure,
+            notes: soundingNotesOf(
+                figure,
+                msm.allNotes.find(note => note['xml:id'] === figure.principal),
+            ),
+        }));
     const figureOf = (noteid: string | undefined) =>
         noteid === undefined ? undefined : figures.find(figure => `#${figure.principal}` === noteid);
     const writtenFigure = (principal: string) =>
@@ -199,10 +161,8 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
     const selectedFigure = figures.find(figure => figure.group === currentGroup && figure.strike !== undefined)
     const hasFigures = figures.some(figure => figure.strike !== undefined)
 
-    // Scoped, and it has to be: this is both what the plot draws and what a written spread is
-    // measured over below, and `InsertTemporalSpread` frames the chord as `in(scope).chords()`. Left
-    // global, an instruction covering one hand would be drawn against the union of both.
-    const chordsByDate = useMemo(() => msm.in(part).chords(), [msm, part]);
+    // [knowledge] Scoped: `InsertTemporalSpread` frames the chord as `in(scope).chords()`.
+    const chordsByDate = msm.in(part).chords();
 
     const chords = []
     for (const notes of chordsByDate.values()) {
@@ -222,8 +182,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                 spread={existingSpread?.def}
                 onClick={editable ? () => { setCurrentDate(date); setCurrentGroup(undefined) } : undefined}
                 evidence={chordNotes.some(note => activeEvidence.has(note['xml:id']))}
-                // `!== undefined`, not truthiness — tick 0 is a real chord, and the first
-                // chord of the piece is exactly the one at it.
+                // `!== undefined`: tick 0 is a real chord.
                 placement={currentDate !== undefined && date === currentDate ? placement : undefined}
             />
         ))
@@ -232,21 +191,6 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
     return (
         <div>
             <DeskToolbar>
-                {/*
-                    Two buttons rather than one that changes what it does, which is the rule for
-                    every desk contributing to this bar.
-
-                    One control reading `Insert`, `Insert Default` or `Remove Default` by state
-                    would put opposite actions on the same pixel, so a double-click inserts and
-                    then deletes; would change label *and* icon with the state, so the button
-                    changes width under a cursor on its way to it; and would leave the state
-                    unreadable from the bar. Here it would be three actions on one button, chosen
-                    by a selection the button never displays.
-
-                    Split, always mounted, disabled rather than hidden: the state shows in which
-                    button is live, and the readout beside them names the chord. In the viewer
-                    neither group is there at all, which is not a state but a different desk.
-                */}
                 {editable && (
                     <>
                         <ToolGroup>
@@ -261,10 +205,9 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                                     ? writtenFigure(selectedFigure.principal) !== undefined
                                     : currentDate === undefined}
                                 onClick={() => {
-                                    // A figure has nothing to ask: it is placed by its principal
-                                    // and written as it was played, so there is no dialog for it.
+                                    // A figure is written as played, so it has no dialog.
                                     if (selectedFigure !== undefined) {
-                                        addTransformer(new InsertTemporalSpread({ scope: part, group: selectedFigure.group }))
+                                        addCall(call('InsertTemporalSpread', { scope: part, group: selectedFigure.group }))
                                         setCurrentGroup(undefined)
                                     }
                                     else setInsert('chord')
@@ -274,59 +217,26 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                             </ToolbarButton>
                         </ToolGroup>
                         <ToolGroup label='Default'>
-                            <ToolbarButton
+                            <SingleCall
+                                held={defaultCall}
+                                insert={{ label: 'Insert Default', held: 'Already inserted' }}
+                                remove={{ label: 'Remove Default', absent: 'No default here' }}
+                                onInsert={() => setInsert('default')}
                                 icon={<Add />}
-                                label='Insert Default'
-                                tooltip={defaultCall ? 'Already inserted' : ''}
-                                disabled={defaultCall !== undefined}
-                                onClick={() => setInsert('default')}
-                            >
-                                Insert Default
-                            </ToolbarButton>
-                            <ToolbarButton
-                                icon={<DeleteOutline />}
-                                label='Remove Default'
-                                tooltip={defaultCall ? '' : 'No default here'}
-                                disabled={!defaultCall}
-                                onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
-                            >
-                                Remove Default
-                            </ToolbarButton>
+                            />
                         </ToolGroup>
-                        {/*
-                            A group of their own, beside the rolls' default and not folded into
-                            it: that one asks how long a roll has to be before it is written, and
-                            a grace figure has no such threshold. Every figure is written as it
-                            was played, so there is nothing to ask and no dialog.
-                        */}
                         <ToolGroup label='Grace Notes'>
-                            <ToolbarButton
+                            <SingleCall
+                                held={defaultFiguresCall}
+                                insert={{ label: 'Insert All', held: 'Already inserted' }}
+                                remove={{ label: 'Remove All', absent: 'Not inserted' }}
+                                onInsert={() => addCall(call('InsertTemporalSpread', { scope: part, graces: 'all' }))}
+                                unavailable={hasFigures ? undefined : 'No grace figures here'}
                                 icon={<Add />}
-                                label='Insert All'
-                                tooltip={defaultFiguresCall ? 'Already inserted' : hasFigures ? '' : 'No grace figures here'}
-                                disabled={defaultFiguresCall !== undefined || !hasFigures}
-                                onClick={() => addTransformer(new InsertTemporalSpread({ scope: part, graces: 'all' }))}
-                            >
-                                Insert All
-                            </ToolbarButton>
-                            <ToolbarButton
-                                icon={<DeleteOutline />}
-                                label='Remove All'
-                                tooltip={defaultFiguresCall ? '' : 'Not inserted'}
-                                disabled={!defaultFiguresCall}
-                                onClick={() => { if (defaultFiguresCall) removeCall(defaultFiguresCall.id) }}
-                            >
-                                Remove All
-                            </ToolbarButton>
+                            />
                         </ToolGroup>
                     </>
                 )}
-                {/*
-                    `View` and not `Settings`: the beat length reaches `averageBPM` and
-                    `<TempoVariance>`, both of which only draw the tempo-curve preview under the
-                    chords. No transformer ever reads it, so changing it cannot alter the
-                    performance — only how this desk plots it.
-                */}
                 <ToolGroup label='View'>
                     <ToolField
                         label='Beat Length'
@@ -336,11 +246,6 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                         onChange={beatLength.setText}
                     />
                 </ToolGroup>
-                {/*
-                    Last in the bar, because it is about the document rather than about anything
-                    this desk does — a spread inserted here is inaudible until the Styles desk has
-                    given it a definition, and this is where that is said.
-                */}
                 {editable && (
                     <ToolGroup>
                         <SilentOrnaments mpm={mpm} scope={part} />
@@ -356,13 +261,10 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                 </svg>
                 <div ref={scrollContainerRef} style={{ overflow: 'scroll' }}>
                     <svg width={Math.max(...msm.allNotes.map(releaseSeconds)) * stretchX} height={height + instructionHeight + 30}>
-                        {/* Under the chords, which have to stay within reach inside a figure's lead. */}
+                        {/* Under the chords, which stay within reach inside a figure's lead. */}
                         <g>
                             {figures.map(figure => {
-                                // What a click on the figure does, which is the same two things
-                                // a click on a chord and on its written spread do between them:
-                                // it chooses the figure for Insert, in the editor, and selects
-                                // the call that wrote it, where one has.
+                                // Chooses the figure for Insert and selects its call.
                                 const written = writtenFigure(figure.principal)?.id
                                 return (
                                     <g key={`graceFigure_${figure.group}`} onContextMenu={forElement(written)}>
@@ -426,9 +328,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
             </div>
             <Dialog
                 open={insert !== undefined}
-                // Closing no longer clears `currentDate`. Cancelling a dialog is a decision about
-                // the dialog, and it was deselecting the chord underneath it — so backing out of
-                // the options meant hunting the chord down again to try a different placement.
+                // Closing keeps the chord selected; cancelling is about the dialog.
                 onClose={() => setInsert(undefined)}
             >
                 <DialogTitle>
@@ -472,10 +372,7 @@ export const TemporalSpreadDesk = ({ msm, mpm, part, addTransformer }: ScopedTra
                     <Button onClick={() => {
                         transform();
                         setInsert(undefined)
-                        // The chord is spent once its spread is written. Cancelling leaves it
-                        // selected — that is a decision about the dialog — but confirming must
-                        // not, or Insert stays live over a date that already has a call and a
-                        // second click writes a duplicate onto it.
+                        // Confirming spends the chord, or a second Insert would duplicate its call.
                         setCurrentDate(undefined)
                     }}>
                         Insert

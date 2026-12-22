@@ -1,33 +1,30 @@
 import { describe, expect, test } from 'vitest';
 import {
-  AccentuationPatternDef,
   createMpm,
-  type InstructionOptions,
+  type Fields,
   insertDefinition,
+  insertInstruction,
   instructionsEffectiveAtDate,
-  requireMap,
-  unwrap,
 } from '../../../src/fitting/instructions/index';
 import { PULSES_PER_WHOLE } from '../../../src/fitting/ppq';
 import { only } from '../../support/at';
 
-const withTempo = (...tempos: InstructionOptions<'tempo'>[]) => {
+const withTempo = (...tempos: Fields<'tempo'>[]) => {
   const mpm = createMpm();
-  const map = requireMap(mpm, 'tempo', 'global');
-  for (const tempo of tempos) map.addTempo(tempo);
+  for (const tempo of tempos) insertInstruction(mpm, 'tempo', 'global', tempo);
   return mpm;
 };
 
-const tempo = (date: number, bpm: number): InstructionOptions<'tempo'> => ({
+const tempo = (date: number, bpm: number): Fields<'tempo'> => ({
   id: `tempo_${date}`,
   date,
   bpm,
   beatLength: 0.25,
 });
 
-const withRubato = (over: Partial<InstructionOptions<'rubato'>> = {}) => {
+const withRubato = (over: Partial<Fields<'rubato'>> = {}) => {
   const mpm = createMpm();
-  requireMap(mpm, 'rubato', 'global').addRubato({
+  insertInstruction(mpm, 'rubato', 'global', {
     id: 'rubato_0',
     date: 0,
     frameLength: 720,
@@ -37,15 +34,7 @@ const withRubato = (over: Partial<InstructionOptions<'rubato'>> = {}) => {
   return mpm;
 };
 
-/**
- * "The instructions in force at a date" is a set, and the function has to answer with one.
- *
- * A list can name the same instruction two or three times: one at the requested date is pushed
- * by the exact-date filter and again as the last one still running, and a *looping* rubato
- * covering the date matches two separate `if`s. Every caller takes `[0]`, so nothing breaks,
- * which is exactly why it is worth pinning before someone reads the name and believes it
- * (issue #47).
- */
+/** "The instructions in force at a date" is a set, without repeats. */
 describe('instructionsEffectiveAtDate', () => {
   test('names an instruction at the requested date once, not twice', () => {
     const mpm = withTempo(tempo(0, 60));
@@ -82,20 +71,21 @@ describe('instructionsEffectiveAtDate', () => {
   });
 });
 
-/**
- * How long an `<accentuationPattern>` covers depends on the metre, which an MPM document does
- * not carry: `@length` is in beats and a beat is `4 * ppq / denominator` ticks, the conversion
- * espressivo's `MetricalAccentuationMap` makes when it renders one. So the caller says which
- * metre it means, with 4 the default. Spelling the span `def.length * 720 * 4 / 4` hides the
- * 4/4 assumption in a cancelling `4 / 4` (issue #42).
- */
+/** A pattern's span is in beats of a metre the caller names (denominator 4 by default). */
 describe("an accentuation pattern's span", () => {
   const withPattern = (length: number) => {
     const mpm = createMpm();
-    const def = unwrap(AccentuationPatternDef.fromNameLength('downbeat', length));
-    def.addAccentuation(1, 1, 1, 0);
-    insertDefinition(mpm, 'accentuationPatternDef', def, 'global');
-    requireMap(mpm, 'accentuationPattern', 'global').addAccentuationPattern({
+    insertDefinition(
+      mpm,
+      'accentuationPatternDef',
+      {
+        name: 'downbeat',
+        length,
+        accentuations: [{ beat: 1, value: 1, transitionFrom: 1, transitionTo: 0 }],
+      },
+      'global',
+    );
+    insertInstruction(mpm, 'accentuationPattern', 'global', {
       id: 'accentuationPattern_0',
       date: 0,
       accentuationPatternDefName: 'downbeat',
@@ -128,8 +118,7 @@ describe("an accentuation pattern's span", () => {
       instructionsEffectiveAtDate(mpm, barIn68, 'accentuationPattern', 'global', sixEight),
     ).toHaveLength(0);
 
-    // Read as quarters — the old, unconditional assumption — the same pattern claims twice
-    // the span it has.
+    // Read as quarters, the same pattern would claim twice its span
     expect(instructionsEffectiveAtDate(mpm, barIn68, 'accentuationPattern', 'global')).toHaveLength(
       1,
     );

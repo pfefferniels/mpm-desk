@@ -1,9 +1,7 @@
 /**
- * The describe desk's runs, off the main thread.
- *
- * Built like `fit.worker.ts`, and for its reasons: the alignment arrives once, flattened, and is
- * kept; every run starts from the alignment as it arrived; every request carries an id and every
- * reply echoes it. Which answers are still wanted is the client's to say (`client.ts`).
+ * The describe desk's runs, off the main thread, built like `fit.worker.ts`: the alignment
+ * arrives once and is kept, every run starts from it as it arrived, and every reply echoes its
+ * request's id.
  */
 import type { Call } from '../../model/Work';
 import { Alignment } from '../alignment';
@@ -15,6 +13,7 @@ import {
     type DescribeRunOptions,
     type DescriptionRun,
 } from './index';
+import { messageOf } from '../../utils/messageOf';
 
 export type DescriptionRequest =
     | { type: 'load'; requestId: number; alignment: AlignmentData }
@@ -78,7 +77,7 @@ self.onmessage = (event: MessageEvent<DescriptionRequest>) => {
         post({
             type: 'error',
             requestId,
-            message: error instanceof Error ? error.message : String(error),
+            message: messageOf(error),
         });
     }
 };

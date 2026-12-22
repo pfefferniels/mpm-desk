@@ -1,8 +1,3 @@
-/**
- * The guides of the dynamics curve follow the expansions of velocity: set on the expanded scale,
- * they move when an expansion is added or taken away, so that they stay beside the notes they
- * were set beside.
- */
 import { describe, expect, it } from 'vitest';
 import type { Call, WorkFile } from './Work';
 import { followExpansions } from './guides';

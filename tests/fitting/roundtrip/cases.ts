@@ -2,16 +2,11 @@ import type { Case } from './harness';
 import { QUARTER } from './score';
 
 /**
- * The coverage matrix.
- *
- * Every case's truth is **exactly representable in MPM** — it *is* an MPM document — so a
- * perfect chain would round-trip it to zero error. Whatever a bound admits above zero is a
- * measured gap in mpmify, and `note` says what causes it. Tightening a bound is what "fixed"
- * means for the issue it names; loosening one without a reason is the regression this file
- * exists to catch.
- *
- * Bounds are in milliseconds (onset, duration) and MIDI velocity units.
+ * The coverage matrix. Every case's truth is an MPM document, so a perfect chain round-trips it
+ * exactly; `note` says what a bound above zero measures. Bounds are in milliseconds (onset,
+ * duration) and MIDI velocity units.
  */
+// [knowledge] Bounds are measured: tighten one when its gap is fixed, never loosen one silently.
 
 const END = 7 * QUARTER;
 const EIGHT_BEATS = { beats: 8 };
@@ -20,16 +15,6 @@ const EIGHT_BEATS = { beats: 8 };
 const STEADY_TEMPO = [{ date: 0, bpm: 120 }];
 
 export const tierTwoCases: Case[] = [
-  // The four `tempo:` cases that used to open this file are gone with
-  // `ApproximateLogarithmicTempo`. They measured a fit of a tempo curve to the onsets it
-  // produced; `InsertTempo` is handed the curve, so the same case would only measure the
-  // writer. Every case below still carries a tempo — see `chainFor` — but as the substrate the
-  // aspect under test is measured over.
-  //
-  // Every bound in this file was re-recorded against that chain, so they are measurements
-  // again and the ratchet still means something. Three moved: the rubato-only case and
-  // `tempo + rubato` collapsed towards zero, and `all five aspects at once` traded all of its
-  // onset error for more duration error. Each says so on the row.
   {
     name: 'dynamics: constant',
     score: EIGHT_BEATS,
@@ -88,11 +73,7 @@ export const tierTwoCases: Case[] = [
   },
   {
     name: 'articulation: a chord, every note the same shortening',
-    // The case #53 needed and no other case here provides: notes that share a date *and* an
-    // articulation unit. `InsertArticulation` used to fold those into one instruction
-    // carrying `noteid="#a #b #c"`, which names no note at all — so every articulation on a
-    // chord was inert, and the whole chord rendered at its written length. Every other
-    // articulation case is monophonic, which is why 78 green tests never saw it.
+    // Notes sharing a date and an articulation unit, which need an instruction each
     score: { beats: 8, pitches: [60, 64, 67] },
     truth: {
       tempo: STEADY_TEMPO,
@@ -118,14 +99,8 @@ export const tierTwoCases: Case[] = [
         pattern: ['loud', 'soft'],
       },
     },
-    // Issue #23 is fixed, and this bound is *not* what is left of it: with one articulation
-    // unit per note the round trip is exact, which tier 1 asserts to six decimals. What
-    // remains is the averaging. `InsertArticulation` writes one ratio per unit — the mean of
-    // its notes — and the fitted dynamics curve here is a descending ramp (the fitter sees
-    // the alternation as a diminuendo), so the notes in one unit sit at different points on
-    // it and their `recorded/prescribed` ratios differ. One average cannot satisfy all of
-    // them. That is an ordering problem, not an arithmetic one: dynamics is fitted before
-    // articulation is known.
+    // One articulation ratio per unit cannot fit notes at different points of the descending
+    // dynamics ramp: dynamics is fitted before articulation is known.
     bounds: { onset: { max: 0.5 }, duration: { max: 0.5 }, velocity: { mean: 26, max: 55 } },
   },
   {
@@ -151,14 +126,7 @@ export const tierTwoCases: Case[] = [
       tempo: STEADY_TEMPO,
       rubato: [{ date: 0, frameLength: 4 * QUARTER, intensity: 0.7, loop: true }],
     },
-    // **Exact, and it was not.** This case used to admit mean 105 / max 260 ms of onset error
-    // with nothing but rubato in the truth, and its note said why: the tempo fitter ran first,
-    // over onsets the rubato had already warped, and explained them as an accelerando — over a
-    // window 1.75 frames long a steady 120 came back as 54 → 128. Take the tempo fitter out of
-    // the chain and the whole of that error goes with it. It was never the rubato fitter's.
-    //
-    // That is the clearest thing this suite says about the move: fitting tempo and rubato in
-    // sequence was the defect, and this row is what it cost.
+    // Exact: no tempo is fitted over the onsets the rubato warped
     bounds: { onset: { max: 0.5 }, duration: { max: 0.5 }, velocity: { max: 0.5 } },
   },
   {
@@ -209,18 +177,8 @@ export const tierTwoCases: Case[] = [
         ],
       },
     },
-    // Both rolls survive now, and the fitted frame is exact: -360 ticks over 720, which is
-    // -250 ms over 500 at this tempo. What is left is the renderer's, not mpmify's.
-    //
-    // espressivo performs any ornament frame that *begins* before the first <tempo> at its
-    // no-tempo default of 100 bpm, ignoring the tempo map for that frame entirely — measured
-    // by rendering one frame at 60, 100 and 120 bpm and getting 600 ms every time, while the
-    // identical frame one bar later gives 1000, 600 and 500. So the roll on beat 1 comes out
-    // 20% wide here and the roll at 1440 comes out exact.
-    //
-    // mpmify could match that by converting pre-piece frames at 100 bpm, and should not: it
-    // would bake one renderer's fallback into the document and mean something else anywhere
-    // else. The 50 ms is recorded rather than fitted away.
+    // The fitted frame is exact. espressivo renders a frame that begins before the first
+    // <tempo> at 100 bpm, so the roll on beat 1 comes out 20% wide: recorded, not fitted away.
     note:
       'espressivo renders a frame beginning before the first <tempo> at its 100 bpm ' +
       'default, whatever the tempo map says',
@@ -243,17 +201,14 @@ export const tierTwoCases: Case[] = [
             dynamicsGradient: { 'transition.from': -1, 'transition.to': 0 },
           },
         ],
-        // @scale gates the gradient entirely — without it the def performs nothing and
-        // this case would round-trip a plain chord. See the note on the field.
+        // @scale gates the gradient: without it the def performs nothing
         instructions: [
           { date: 0, 'name.ref': 'ramp', scale: 25 },
           { date: 2 * QUARTER, 'name.ref': 'ramp', scale: 25 },
         ],
       },
     },
-    // Exact. This case used to lose the gradient entirely — an ornament with a ramp and no
-    // roll was given a NaN frame by the tick translation, then discarded by the clustering,
-    // which keys on the frame. It now keeps its ramp and gets a definition of its own.
+    // Exact: a ramp-only ornament keeps its ramp and gets a definition of its own
     bounds: { onset: { max: 0.5 }, duration: { max: 0.5 }, velocity: { max: 0.5 } },
   },
   {
@@ -280,14 +235,7 @@ export const tierTwoCases: Case[] = [
         ],
       },
     },
-    // Exact in velocity. This case came back mirrored — 64/51.5/39 against a truth of
-    // 39/51.5/64 — for two reasons that had to be fixed together, and each of which hid the
-    // other. The registry ran the spread before the gradient, so the gradient read its
-    // direction off onsets the spread had just collapsed (#32); and the clustering's merge
-    // read the two `transition.*` one index short of where they sit, so a correctly fitted
-    // ramp was reversed again on its way into the definition.
-    //
-    // The onset bound is the renderer behaviour described on the rolled-chords case above.
+    // Exact in velocity; the onset bound is the renderer behaviour of the rolled-chords case
     bounds: {
       onset: { mean: 11, max: 60 },
       duration: { mean: 11, max: 60 },
@@ -296,11 +244,7 @@ export const tierTwoCases: Case[] = [
   },
 ];
 
-/**
- * The truth both "all five aspects" cases below share. They differ in exactly one thing —
- * whether the chain is handed the segmentation — so the gap between their bounds is what
- * knowing the boundaries is worth.
- */
+/** The truth of the "all five aspects" case. */
 const EVERYTHING = {
   tempo: [
     { date: 0, bpm: 105, 'transition.to': 78, meanTempoAt: 0.5 },
@@ -371,8 +315,7 @@ export const tierThreeCases: Case[] = [
         pattern: ['loud', 'soft'],
       },
     },
-    // A moving dynamics curve under a per-note articulation: the same averaging limit as
-    // the tier-2 case above, now with a curve that moves for a second reason.
+    // A moving dynamics curve under per-note articulation: the averaging limit of the tier-2 case
     bounds: { onset: { max: 0.5 }, duration: { max: 0.5 }, velocity: { mean: 17, max: 35 } },
   },
   {
@@ -385,17 +328,6 @@ export const tierThreeCases: Case[] = [
       ],
       rubato: [{ date: 0, frameLength: 4 * QUARTER, intensity: 0.65, loop: true }],
     },
-    // Re-recorded after the tempo fitter left the chain: onset was mean 145 / max 410 and is
-    // now 15.6 / 54.6, duration 165 / 290 and now 13.7 / 54.6. Same story as the rubato-only
-    // case above — most of what this row measured was a tempo curve absorbing a rubato warp —
-    // except that here a tenth of it survives, because the truth's tempo moves *through* the
-    // frame and `InsertRubato` fits one intensity for the whole of it.
-    //
-    // What the row never measured is issue #27, and cannot, by construction. Every performance
-    // in this suite is rendered from its own truth MPM, so a note lands exactly where the tempo
-    // predicts and no note sounds ahead of its predecessor. Both #26 and #27 need a recording
-    // that disagrees with its notation, which is what an alignment is and what a render is not.
-    // They are covered in tests/fitting/tempo instead.
     note: 'one rubato intensity is fitted across a frame the tempo moves through',
     bounds: {
       onset: { mean: 22, max: 80 },
@@ -435,12 +367,7 @@ export const tierThreeCases: Case[] = [
     name: 'all five aspects at once',
     score: { beats: 17 },
     truth: EVERYTHING,
-    // The tightest statement in the suite of where the remaining work is.
-    //
-    // With a stated tempo, onset is exact and velocity 6.2 / 15.1, so nothing is left in the
-    // duration error that a tempo curve could be blamed for. What 477 / 790 measures is the
-    // articulation fit alone, over notes whose sounding lengths a rubato has stretched, and it
-    // is off by most of a note.
+    // With a stated tempo, onset is exact: the duration error is the articulation fit alone
     note: 'articulation is fitted over durations the rubato has already stretched',
     bounds: {
       onset: { max: 0.5 },
@@ -448,11 +375,7 @@ export const tierThreeCases: Case[] = [
       velocity: { mean: 8, max: 20 },
     },
   },
-  // There is no end-to-end case with the segmentation withheld. It would need two things this
-  // application does not have: `ApproximateLogarithmicTempo`, to fit one tempo window over the
-  // whole piece and place its own turning points, and `StylizeArticulation`, to cluster a single
-  // averaged articulation call back apart. Faking it with the answer handed in would measure
-  // nothing.
+  // No end-to-end case withholds the segmentation: that needs transformers this app lacks
 ];
 
 export const allCases = [...tierTwoCases, ...tierThreeCases];

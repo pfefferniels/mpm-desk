@@ -1,10 +1,4 @@
-/**
- * The espressivo facade: MSM + MPM ⇒ expressive MIDI, in the browser.
- *
- * Pure and synchronous, and called as such: rendering this piece takes ~36 ms, so playback pays
- * a few frames at the click rather than a worker boundary. It used to run in
- * `espressivo.worker.ts`, back when the same render took ~170 ms.
- */
+/** The espressivo facade: MSM + MPM ⇒ expressive MIDI, rendered synchronously in the browser. */
 import { read, type MidiFile } from 'midifile-ts';
 import { addAbsoluteTime, type AbsoluteEvent } from 'react-pianosound';
 import { renderExpressiveMidi, exaggerateMpm, weightedFactors } from 'espressivo';
@@ -21,20 +15,9 @@ export interface RenderRequest {
     sketchiness?: number;
 }
 
-/**
- * The ceiling on the expression scalar.
- *
- * espressivo's default is no weighting — every dimension takes the scalar as it comes — and
- * that is what this uses. It needs one number on top: a ceiling. `ornamentSpread` carries
- * espressivo's `p5r: 'cliff'` verdict on every row, and because tick-framed ornaments resolve
- * symbolically (PARITY.md D5) a widened spread lands on notes that tempo then stretches. On
- * this pipeline's MPM the scalar sweep is smooth to within 1% per step up to 1.90, jumps 51%
- * at 1.95, and reaches 980 s at 2.15. `scripts/verifyEspressivo.ts` re-measures it.
- *
- * (espressivo also ships `PROTOTYPE_WEIGHTS`, the Java prototype's profile, but its own
- * documentation calls it a heuristic rather than a recommendation — and it weights
- * `ornamentSpread` 1.5, which puts a slider maximum of 2 well past the cliff.)
- */
+/** The ceiling on the expression scalar. */
+// [knowledge] Keep this at or below 1.9: just past it, widened ornament spreads land on notes that
+// tempo then stretches, and the rendering jumps.
 export const EXPRESSION_MAX = 1.9;
 
 /** The exaggeration slider's own range. `1` is neutral. */
@@ -43,12 +26,8 @@ export const EXAGGERATION_MAX = 2.0;
 /**
  * Slider and zoom, combined into the one scalar `exaggerateMpm` takes.
  *
- * Zoom sets the floor and the slider spends whatever headroom is left, so the result is monotone
- * in both and never clamped. Multiplying the two and clamping the product instead spends the
- * slider's travel on the zoom: at `sketchiness` 1.5 the product reaches the ceiling at
- * `exaggerate` 1.27, and the top two thirds of the slider then render identically.
- *
- * `t` is the slider's own normalised travel.
+ * Zoom sets the floor and the slider spends the headroom up to {@link EXPRESSION_MAX}, so the
+ * result is monotone in both and never clamped.
  */
 export const effectiveScalar = (exaggerate = 1, sketchiness = 1): number => {
     const floor = Math.min(sketchiness, EXPRESSION_MAX);
@@ -57,17 +36,14 @@ export const effectiveScalar = (exaggerate = 1, sketchiness = 1): number => {
 };
 
 /**
- * MSM + MPM ⇒ expressive MIDI. Replaces the backend's `/perform`.
- *
- * The MIDI carries one text meta event per note-on holding the note's `xml:id`, on a grid
- * where one tick is one millisecond — the two properties playback depends on.
+ * MSM + MPM ⇒ expressive MIDI, one tick per millisecond, with a text meta event holding each
+ * note-on's `xml:id`.
  */
 const renderAtScalar = (msm: string, performanceMpm: string, scalar: number): Uint8Array => {
     let mpm = performanceMpm;
 
-    // One scalar, one call. Two `exaggerateMpm` calls would not compose: each scales the level
-    // dimensions around a center it computes from the document it is given, so the second
-    // recomputes that center from the already transformed one and the effects compound.
+    // [knowledge] One `exaggerateMpm` call: each scales around a centre computed from its
+    // input, so a second call compounds the first.
     if (scalar !== 1) {
         mpm = exaggerateMpm(mpm, { factors: weightedFactors(scalar, {}) }).mpm;
     }
@@ -92,26 +68,13 @@ export interface Rendered {
 }
 
 /**
- * A slider drag revisits values constantly, and rendering is deterministic — this MPM carries no
- * imprecision map and espressivo uses no RNG — so the same scalar always yields the same bytes.
- *
- * Quantizing the key matters as much as the cache: `computeSketchiness` is continuous in the zoom,
- * so an unrounded scalar would mint a fresh entry per pixel of zoom and never hit. A hundredth of
- * a scalar is far below audible.
+ * How many renderings are cached, keyed by scalar to the hundredth: rendering is deterministic,
+ * and an unrounded scalar from the continuous zoom would never hit.
  */
 const CACHE_LIMIT = 16;
 const renderCache = new Map<string, Rendered>();
 
-/**
- * The documents every cached rendering was made from. Any other pair drops the cache wholesale.
- *
- * The documents themselves, compared whole, where this used to keep only their lengths. In the
- * editor they change with every edit, and an edit that keeps the length — a curve redrawn, one
- * number replaced by another as wide — then played the document from before it. Comparing is
- * cheap where it is frequent: the same string handed back again is equal at the pointer, and two
- * of different lengths differ at once. Only an edit that kept the length is read through, and
- * that is a memcmp, far below a render.
- */
+/** The documents every cached rendering was made from; any other pair clears the cache. */
 let cacheSource: { msm: string; mpm: string } | null = null;
 
 const quantize = (scalar: number) => Math.round(scalar * 100) / 100;

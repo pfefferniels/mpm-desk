@@ -1,36 +1,12 @@
 /**
- * The accidental a note takes from the notation around it, which verovio does
- * not apply.
+ * The accidentals a note takes from its key signature and measure, which verovio does not apply.
  *
- * Verovio reads a note's sounding pitch from the note alone: `Note::GetPitchClass`
- * adds `Note::GetChromaticAlteration`, and that returns the alteration of the
- * note's own `<accid>` — the child element the MEI importer makes out of `@accid`
- * and `@accid.ges` — or zero. Nothing in verovio consults the key signature or an
- * accidental written earlier in the same measure. A score that leaves its flats to
- * the key signature, which is ordinary and correct MEI, therefore sounds wrong: in
- * B flat minor every unmarked b, e, a, d and g comes back a semitone too high.
- *
- * The failure is silent, and narrow. The engraving is right, the key signature
- * drawn and the notes where they belong, and verovio's own comparisons are right
- * because they compare its pitch against its pitch. It goes wrong only where the
- * pitch meets a number from outside, which is a MIDI recording. Aligning
- * `scores/chopin-op9` against its recording matches 711 of 1728 notes without
- * this and 1682 with it: the aligner pairs the pitch classes the key signature
- * does not touch and throws the other 62% away as unplayed.
- *
- * So this supplies the one thing verovio is missing and nothing else. It returns
- * the alteration that is *implied*, never one the note states for itself, so a
- * document that spells every alteration out gets an empty map back.
+ * Verovio's `Note::GetChromaticAlteration` reads only the note's own `<accid>`, so a score that
+ * leaves alterations to the key signature sounds a semitone off wherever it meets a MIDI
+ * recording.
  */
 
-/**
- * Semitones per accidental, as `TransPitch::GetChromaticAlteration` reads them.
- *
- * The union of verovio's two tables, gestural and written. Where both define a
- * value they agree; `nf`, `ns`, `x`, `xs` and `sx` are written-only spellings.
- * The quarter-tone values are commented out in verovio and fall through to zero,
- * so they are left out here for the same answer.
- */
+/** Semitones per accidental, as verovio reads them; it reads quarter tones as zero. */
 export const ALTERATION: Record<string, number> = {
     tf: -3,
     ff: -2,
@@ -53,19 +29,12 @@ const SHARP_ORDER = ["f", "c", "g", "d", "a", "e", "b"];
 /**
  * The alteration each note is missing, in semitones, by `@xml:id`.
  *
- * Only notes that need one are in the map, so `alterations.get(id) ?? 0` is the
- * correction to add to the pitch verovio reports. A note that says what it sounds
- * as — through `@accid`, `@accid.ges`, a child `<accid>`, `@pnum` or `@pname.ges`
- * — is never in it.
+ * Holds only notes that need one, so `alterations.get(id) ?? 0` corrects verovio's pitch. A
+ * note that states what it sounds as (`@accid`, `@accid.ges`, `<accid>`, `@pnum`, `@pname.ges`)
+ * is never in it.
  *
- * `onsets` is where each note falls, by `@xml:id`, as verovio's timemap has it.
- * An accidental holds for the rest of its measure, and *the rest* is in sounding
- * time, not in the order the file is written: the layers of a staff are written
- * one after the other, so without the onsets an accidental in the second layer
- * reaches back over the whole of the first. On the app's own transcription that
- * is not hypothetical — an f sharp on the last beat of m. 24 would otherwise
- * sharpen the note the other voice holds from the first. Passing nothing falls
- * back on the written order, which is the same order for a staff of one layer.
+ * `onsets`, from verovio's timemap by `@xml:id`, orders each measure by sounding time, so an
+ * accidental in one layer does not reach back over another. Without it, written order is used.
  */
 export function impliedAlterations(
     meiDoc: Document,
@@ -83,9 +52,8 @@ export function impliedAlterations(
             case "scoreDef": {
                 const key = keySignatureOf(element);
                 if (key) {
-                    // A key stated for the whole score replaces what the staves
-                    // were doing. The staffDefs of this same scoreDef are visited
-                    // next, so a staff that states its own puts it straight back.
+                    // A score key resets the staves'. This scoreDef's staffDefs are
+                    // visited next and may restate their own.
                     scoreKey = key;
                     staffKeys.clear();
                 }
@@ -106,20 +74,10 @@ export function impliedAlterations(
     };
 
     /**
-     * One measure, which is as far as an accidental reaches: the state below is
-     * made here and thrown away at the barline.
+     * Resolves one measure, which is as far as an accidental reaches.
      *
-     * The notes are gathered first and resolved after, because they have to be
-     * resolved in the order they sound and a measure is not written in that
-     * order — every layer of a staff starts again at the downbeat. They are
-     * gathered per staff, not per `<staff>` element or per layer, because an
-     * accidental holds for the staff it stands on and for every voice on it.
-     *
-     * A key change written inside a measure rather than between two is taken to
-     * hold for the whole of that measure. Ordering it against the notes would
-     * need a time for it, which the timemap does not give; a key changes at a
-     * barline in any case, and a converter that writes one puts a `<scoreDef>`
-     * between the measures.
+     * Notes are resolved per staff in sounding order, and a key change inside a measure holds
+     * for all of it.
      */
     const visitMeasure = (measure: Element): void => {
         const perStaff = new Map<string, Element[]>();
@@ -158,10 +116,7 @@ export function impliedAlterations(
         const id = note.getAttribute("xml:id");
         if (!pname || !id) return;
 
-        // `Note::GetMIDIPitch` returns @pnum as it stands, without looking at any
-        // accidental at all, and a note carrying @pname.ges has already been told
-        // what it sounds as. Neither is something the notation around it can
-        // correct, so both are left alone.
+        // `@pnum` and `@pname.ges` already say what the note sounds as.
         if (note.hasAttribute("pnum") || note.hasAttribute("pname.ges")) return;
 
         // An accidental applies to the pitch it stands on, in that octave only
@@ -181,19 +136,14 @@ export function impliedAlterations(
         if (alteration !== 0) alterations.set(id, alteration);
     };
 
-    // From <music> rather than from the root, so that a <score> quoted in the
-    // header - an <incip> holds one - cannot change the key of the piece
+    // From <music>, so a <score> quoted in the header (an <incip>) cannot change the key
     const music = meiDoc.querySelector("music") ?? meiDoc.documentElement;
     if (music) visit(music);
 
     return alterations;
 }
 
-/**
- * The notes in the order they sound, and in the order they are written wherever
- * the timemap says nothing — which is every note of a document nothing was read
- * for, so that the walk still works without one.
- */
+/** The notes in sounding order, keeping written order where the timemap says nothing. */
 function inSoundingOrder(notes: Element[], onsets: Map<string, number>): Element[] {
     if (onsets.size === 0) return notes;
 
@@ -204,9 +154,7 @@ function inSoundingOrder(notes: Element[], onsets: Map<string, number>): Element
             onset: onsets.get(note.getAttribute("xml:id") ?? ""),
         }))
         .sort((a, b) => {
-            // A note the timemap has nothing for goes last, where it cannot alter
-            // anything that sounds before it. Two of them keep their written order,
-            // which `Infinity - Infinity` would otherwise decide with a NaN.
+            // Untimed notes go last, in written order; `Infinity - Infinity` is NaN.
             const byOnset = (a.onset ?? Infinity) - (b.onset ?? Infinity);
             return Number.isNaN(byOnset) || byOnset === 0 ? a.index - b.index : byOnset;
         })
@@ -216,15 +164,8 @@ function inSoundingOrder(notes: Element[], onsets: Map<string, number>): Element
 /**
  * The accidental the note states for itself, or nothing.
  *
- * `@accid.ges` before `@accid`, which is the order
- * `TransPitch::GetChromaticAlteration` tries them in, and a descendant `<accid>`
- * last — that is what `Note::GetDrawingAccid` finds, and the MEI importer turns
- * both attributes into one of those anyway.
- *
- * An `<accid>` carrying neither attribute answers `n` rather than nothing. It says
- * as little as an element can, but verovio has an accidental for the note either
- * way and gets zero out of it, so the note is altered by nothing rather than by
- * the key signature.
+ * Tries `@accid.ges`, `@accid`, then a descendant `<accid>`, as verovio does. An `<accid>`
+ * with neither attribute answers `n`, since verovio then alters the note by nothing.
  */
 export function ownAccidental(note: Element): string | undefined {
     const stated = note.getAttribute("accid.ges") ?? note.getAttribute("accid");
@@ -239,16 +180,14 @@ export function ownAccidental(note: Element): string | undefined {
 /**
  * The signature this scoreDef or staffDef states, or nothing if it states none.
  *
- * Nothing and an empty map are different answers: a `<keySig sig="0"/>` cancels
- * whatever was in force, while a staffDef that carries no key at all — the mid-score
- * one that only changes a clef, say — leaves it alone.
+ * An empty map, as from `<keySig sig="0"/>`, cancels the signature in force; nothing leaves it.
  */
 export function keySignatureOf(element: Element): Map<string, string> | undefined {
     for (const child of element.children) {
         if (child.localName === "keySig") return accidentalsOf(child);
     }
 
-    // The attribute form, from before <keySig> became an element
+    // The older attribute form
     const attribute = element.getAttribute("key.sig") ?? element.getAttribute("keysig");
     return attribute === null ? undefined : signatureAccidentals(attribute);
 }
@@ -281,15 +220,10 @@ function signatureAccidentals(sig: string): Map<string, string> {
 }
 
 /**
- * The children verovio reads, which is one branch only of an `<app>` or a
- * `<choice>`.
+ * The children verovio reads: of an `<app>` or `<choice>`, only the branch it plays.
  *
- * `MEIInput::ReadAppChildren` shows the branch: the first of the configured
- * `appXPathQuery` expressions that matches, and the first child otherwise. The
- * toolkit asks for `./rdg[contains(@source, 'performance')]`, so that is the rule
- * mirrored here. Reading the unchosen branch as well would be wrong in one way
- * that matters: an accidental in a reading nobody plays would carry to the notes
- * after it.
+ * That is the first `<rdg>` whose `@source` contains `performance`, as the toolkit's
+ * `appXPathQuery` asks, else the first child.
  */
 export function readableChildren(element: Element): Element[] {
     if (element.localName !== "app" && element.localName !== "choice") {

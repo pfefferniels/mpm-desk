@@ -4,12 +4,8 @@ import type { Signature } from './staff';
 
 /**
  * What the rolls of the Desk draw of their rows: a line under every C, the name of each C beside
- * the roll, the key signature there too, and on a note that departs from it, its accidental.
- *
- * No staff is drawn. The lines under the Cs are what the octaves are counted by, where a roll
- * draws them, and a note on a row shared by two keys, C and C sharp, is told from the other by
- * the accidental it carries.
- * Each takes its colours from the roll it is drawn on.
+ * the roll, the key signature there too, and the accidental of a note that departs from it. No
+ * staff is drawn; each mark takes its colours from the roll it is drawn on.
  */
 
 /** A line under every C, across the roll. */
@@ -34,7 +30,7 @@ interface OctaveNamesProps {
     fontFamily?: string;
 }
 
-/** The name of every C, on its row: in the gutter beside the roll, where it stays when the roll is scrolled. */
+/** The name of every C on its row, in the gutter beside the roll. */
 export const OctaveNames = ({ rows, x = 7, fill, fontFamily }: OctaveNamesProps) => (
     <g data-layer="octave-names" fontFamily={fontFamily} fontSize={10.5} fill={fill} pointerEvents="none">
         {octavesOf(rows).map(({ row, name }) => (
@@ -71,7 +67,7 @@ export const KeySignature = ({ signature, y, size, fill }: KeySignatureProps) =>
 interface AccidentalProps {
     id: string;
     alter: number;
-    /** Where it ends, which is a little before the note it is on, and the middle of the note's row. */
+    /** Where it ends, a little before its note; `y` is the middle of the note's row. */
     right: number;
     y: number;
     size: number;

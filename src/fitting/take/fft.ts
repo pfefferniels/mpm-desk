@@ -1,6 +1,6 @@
 /**
  * The spectrum of a windowed stretch of real sound, only as far up as it is wanted: a spectrogram
- * column reads the lowest bins alone (280 of 4097 in the melodic range).
+ * column reads the lowest bins alone.
  */
 
 interface Spectrum {
@@ -9,7 +9,10 @@ interface Spectrum {
     readonly im: Float64Array;
 }
 
-/** e^(-2 pi i j m / length) for j below `count` and m from 1 to `powers`, real and imaginary parts in turn. */
+/**
+ * e^(-2 pi i j m / length) for j below `count` and m from 1 to `powers`, real and imaginary parts
+ * in turn.
+ */
 function twiddlesOf(length: number, count: number, powers: number): Float64Array {
     const twiddles = new Float64Array(2 * powers * count);
     for (let j = 0, t = 0; j < count; j++) {
@@ -26,11 +29,7 @@ function twiddlesOf(length: number, count: number, powers: number): Float64Array
   * `window` and the rest count as zero, giving the bins below `bins` (at most size/2 + 1). It reads
   * `size` samples from `start` on, all of which must be there.
   *
-  * The samples go in pairs, as real and imaginary parts, through a complex FFT of half the size, and
-  * the spectrum is untangled from its bins k and −k. The FFT (decimation in time, radix 4; windowing,
-  * bit reversal and the first three stages in one pass) stops at blocks about as long as the bins
-  * wanted, and each bin wanted is summed from the blocks directly. Its bins differ from a plain FFT's
-  * in the last bits, as any two orders of the same sums do.
+  * Its bins differ from a plain FFT's in the last bits, as any two orders of the same sums do.
   */
 export function makeSpectrum(
     size: number,

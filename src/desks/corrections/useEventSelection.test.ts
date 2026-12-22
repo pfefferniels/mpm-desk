@@ -1,33 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment } from '../../fitting/alignment';
+import { alignedNote } from '../../test/desk';
 import { useEventSelection } from './useEventSelection';
 
-/**
- * The three clicks, and the three selector shapes a `Modify` can be built from.
- *
- * Two things this model can get wrong are invisible from the plot, so they are pinned here: a
- * plain click on an existing selection falling through and doing nothing, and "is this note in
- * the range?" being answered by walking every note in the piece, once per drawn note.
- */
-
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-});
-
-const msm = () => new Alignment([note('a', 0), note('b', 720), note('c', 1440)]);
+const msm = () => new Alignment([alignedNote('a', 0), alignedNote('b', 720), alignedNote('c', 1440)]);
 
 const plain = { metaKey: false, shiftKey: false };
 const meta = { metaKey: true, shiftKey: false };
@@ -46,8 +23,6 @@ describe('a plain click', () => {
     });
 
     it('leaves a selection it lands inside alone, so the group can be dragged by any member', () => {
-        // The press that begins a drag is a plain one. Replacing on it would throw away
-        // everything but the event under the cursor at the very moment the drag starts.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'note', ids: ['a'], date: 0 }, plain); });
@@ -71,8 +46,6 @@ describe('a plain click', () => {
     });
 
     it('replaces a selection it lands outside', () => {
-        // The behaviour the dynamics desk did not have: with a selection standing, a plain click
-        // there fell through every branch, so there was no way to start a new selection.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'note', ids: ['a'], date: 0 }, plain); });
@@ -103,8 +76,6 @@ describe('a cmd click', () => {
     });
 
     it('builds a new array rather than pushing into the old one', () => {
-        // A shallow spread over a pushed-into array carries the same reference into the "new"
-        // selection, and a consumer comparing references sees no change.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'note', ids: ['a'], date: 0 }, plain); });
@@ -128,8 +99,6 @@ describe('a shift click', () => {
     });
 
     it('reaches backwards as readily as forwards', () => {
-        // `from` is the earlier of the two dates, not the one that was clicked first — reaching
-        // left produced `from` > `to` before, which is a range that covers nothing.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'note', ids: ['c'], date: 1440 }, plain); });
@@ -150,8 +119,6 @@ describe('a shift click', () => {
     });
 
     it('extends an open stretch backwards as readily', () => {
-        // Issue #26's shape, in the branch the earlier fix left alone: writing `to` onto the
-        // stretch inverted it as soon as the click landed before `from`.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'note', ids: ['b'], date: 720 }, plain); });
@@ -165,7 +132,7 @@ describe('a shift click', () => {
 
 describe('pedals', () => {
     it('form a list of their own, never a stretch', () => {
-        // `from`/`to` is a stretch of the score, and a recorded pedal has no place on the score.
+        // A recorded pedal has no place on the score, so no `from`/`to`.
         const { result } = setup();
 
         act(() => { result.current.select({ kind: 'pedal', id: 'p1' }, plain); });
@@ -204,8 +171,7 @@ it('clears', () => {
 });
 
 describe('a mark that stands for several notes', () => {
-    // A dot on the velocity plot is every note of a chord struck at its velocity. Pressing it
-    // selected the first of them only, so a drag moved the dot and corrected one note under it.
+    // A dot on the velocity plot stands for every note of a chord struck at its velocity.
     it('selects every one of them', () => {
         const { result } = setup();
 

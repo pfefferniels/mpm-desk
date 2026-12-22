@@ -1,16 +1,8 @@
 /**
  * The ornament signs a score already writes, keyed by the note each one decorates.
  *
- * `GenerateTimemapFunctor` adds one timemap entry per notated note and never
- * realises an ornament: the only expansion in verovio's MIDI code is
- * `m_expandedNotes`, which only `VisitBTrem` fills, so a `<trill>`, `<mordent>`
- * or `<turn>` contributes nothing.
- *
- * So a notated trill reaches the aligner as a single score note while the
- * recording holds the eight the performer played, and seven come back as
- * insertions. Without this they would all be reported as notes the performer
- * added, which in romantic piano music is the commonest such report and the
- * wrongest: the score does write them, once, as a sign.
+ * Verovio's timemap never realises an ornament, so a trill reaches the aligner as one note and
+ * its other played notes as insertions; these signs explain them.
  */
 
 const MEI_NS = "http://www.music-encoding.org/ns/mei";
@@ -28,17 +20,7 @@ export interface OrnamentSign {
     form: string | null;
 }
 
-/**
- * Every note a sign points at.
- *
- * A sign reaches its note in one of two ways, and both are in use: `@startid`
- * names the note outright, while `@staff` plus `@tstamp` names a beat and leaves
- * the note to be found. The second form is what most MusicXML conversions
- * produce, so resolving only `@startid` would miss a large part of the corpus.
- *
- * A note may carry more than one sign (a trill with a turned ending, say), so the
- * map holds every one of them.
- */
+/** Every sign, by each note it points at through `@startid`, `@plist` or `@staff`/`@tstamp`. */
 function ornamentSigns(doc: Document): Map<string, OrnamentSign[]> {
     const signs = new Map<string, OrnamentSign[]>();
 
@@ -63,18 +45,12 @@ function ornamentSigns(doc: Document): Map<string, OrnamentSign[]> {
     return signs;
 }
 
-/** Read the signs straight out of an MEI string. */
+/** Reads the signs straight out of an MEI string. */
 export function ornamentSignsOf(mei: string): Map<string, OrnamentSign[]> {
     return ornamentSigns(new DOMParser().parseFromString(mei, "application/xml"));
 }
 
-/**
- * The notes one sign decorates.
- *
- * `@startid` may name a chord rather than a note, in which case every note of the
- * chord is decorated - an arpeggio always does this, and a trill on a chord is
- * written the same way.
- */
+/** The notes one sign decorates, every note of a chord it names included. */
 function targetsOf(sign: Element, doc: Document): string[] {
     const startid = sign.getAttribute("startid")?.replace(/^#/, "");
     if (startid) {
@@ -83,8 +59,7 @@ function targetsOf(sign: Element, doc: Document): string[] {
         return target.localName === "note" ? [startid] : noteIdsUnder(target);
     }
 
-    // An <arpeg> names what it spreads with @plist rather than @startid, and it
-    // may name several chords at once
+    // An <arpeg> names one or more chords in @plist
     const plist = sign.getAttribute("plist");
     if (plist) {
         return plist
@@ -119,14 +94,8 @@ function noteIdsUnder(element: Element): string[] {
 }
 
 /**
- * The notes a `@staff`/`@tstamp` sign lands on.
- *
- * The timestamp is a beat within the sign's own measure, counting from 1. Rather
- * than reimplement verovio's duration arithmetic, the beat is compared against
- * the onsets the notation itself gives - the same walk `notatedOnsets` does - and
- * a note is taken when it falls within half a beat. That tolerance is what makes
- * the common case work without pretending to the precision of a real timemap:
- * signs sit on beats, and beats are far more than half a beat apart.
+ * The notes a `@staff`/`@tstamp` sign lands on: those within half a beat of the timestamp, by
+ * the onsets the notation gives.
  */
 function notesAtTimestamp(sign: Element, tstamp: number, staves: string[]): string[] {
     const measure = sign.closest("measure");
@@ -159,11 +128,9 @@ function notesAtTimestamp(sign: Element, tstamp: number, staves: string[]): stri
 }
 
 /**
- * How many beats an event occupies, from `@dur` and `@dots`.
+ * How many quarter-note beats an event occupies, from `@dur` and `@dots`.
  *
- * A beat is a quarter here, which is what `@tstamp` counts in a simple metre. In
- * a compound one the two drift apart; a sign whose note is missed for that reason
- * simply goes unrecognised, which costs a proposed reading and nothing else.
+ * In a compound metre this drifts from `@tstamp`, and a sign is then not recognised.
  */
 function beatsOf(event: Element): number {
     if (event.localName === "beam" || event.localName === "tuplet") {

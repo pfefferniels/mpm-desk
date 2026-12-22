@@ -74,7 +74,7 @@ describe('signatureOf', () => {
     it('is always a signature a score could have', () => {
         // A minor's raised seventh is no key: it is marked, and nothing is put in the signature.
         expect(signatureOf([...notes('g', [1, 1, 1, 0]), ...notes('a', [0, 0, 0]), ...notes('f', [0, 0])]).size).toBe(0);
-        // E flat without B flat is none either: the signature that writes the E flats takes the B flat as well.
+        // E flat without B flat is none: a signature with E flat has B flat too.
         expect([...signatureOf([...notes('e', [-1, -1, -1]), ...notes('b', [-1])])]).toEqual([
             ['b', -1],
             ['e', -1],
@@ -102,7 +102,7 @@ describe('signatureOf', () => {
     });
 
     it('reads one flat off Schumann\'s Träumerei, as its score spells it', () => {
-        // The published reconstruction's 476 notes: B flat throughout, and E flat, A flat, C sharp and F sharp now and then.
+        // The published reconstruction's 476 notes: B flat throughout, and some others.
         const traumerei = [
             ...notes('a', [...Array<number>(2).fill(-1), ...Array<number>(81).fill(0)]),
             ...notes('b', [...Array<number>(35).fill(-1), ...Array<number>(6).fill(0)]),

@@ -1,26 +1,12 @@
-/**
- * Onset-cluster DTW primitives, shared by the decode and by the coarse
- * windowing that feeds the model.
- *
- * Both callers group each table into onset clusters, score every pair, then walk
- * a monotone path through that cost matrix, differing only in how a cell is
- * scored and in the gap penalty. So the caller builds the cost matrix and the
- * path is found here.
- *
- * Every routine below reproduces NumPy semantics rather than idiomatic JS. The
- * accumulated DTW table is float32 in Python and the backtrack decides steps by
- * exact float equality against it, so the arithmetic has to be float32 in the
- * same places or a tie breaks the other way and the path forks.
- */
+/** Onset-cluster DTW primitives shared by the decode and the coarse windowing. */
 
+// [knowledge] Reproduce NumPy exactly, float32 where the Python is: the backtrack decides steps
+// by exact float equality, so a different rounding breaks a tie the other way.
+
+// [knowledge] Must match `np.split(np.arange(len), np.flatnonzero(np.diff(onsets) > eps) + 1)`.
 /**
- * Start index of each onset cluster: a new cluster begins wherever the onset
- * gap exceeds `eps`. Cluster `k` covers `[starts[k], starts[k + 1])`, the last
- * one running to the end of the table.
- *
- * Mirrors `np.split(np.arange(len), np.flatnonzero(np.diff(onsets) > eps) + 1)`,
- * including its one oddity: an empty table yields a single empty cluster rather
- * than no clusters at all.
+ * Returns the start index of each onset cluster, one beginning wherever the onset gap exceeds
+ * `eps`. An empty table yields one empty cluster.
  */
 export function clusterStarts(onsets: ArrayLike<number>, eps: number): Int32Array {
     const starts: number[] = [0];
@@ -47,13 +33,10 @@ export function clusterPitchSets(
     return sets;
 }
 
+// [knowledge] Stays float64: each caller makes its own cost and rounds to float32 only at the end.
 /**
- * Jaccard overlap of every score cluster against every perf cluster, row-major
- * `(sSets.length, pSets.length)`.
- *
- * Kept as raw float64 overlap rather than a cost, because the two callers turn
- * it into a cost differently and each rounds to float32 only at the end. Two
- * empty sets score 0, matching the Python's `if union else 0.0`.
+ * Returns the Jaccard overlap of every score cluster with every perf cluster, row-major
+ * `(sSets.length, pSets.length)`. Two empty sets score 0.
  */
 export function jaccardMatrix(sSets: Set<number>[], pSets: Set<number>[]): Float64Array {
     const ns = sSets.length;
@@ -63,7 +46,6 @@ export function jaccardMatrix(sSets: Set<number>[], pSets: Set<number>[]): Float
         const ss = sSets[i];
         for (let j = 0; j < mp; j++) {
             const ps = pSets[j];
-            // Iterate the smaller set; membership is O(1) either way.
             const [small, large] = ss.size <= ps.size ? [ss, ps] : [ps, ss];
             let inter = 0;
             for (const p of small) if (large.has(p)) inter++;
@@ -75,31 +57,16 @@ export function jaccardMatrix(sSets: Set<number>[], pSets: Set<number>[]): Float
 }
 
 /**
- * A monotone path through `cost` (row-major `(ns, mp)`), with diagonal, vertical
- * and horizontal steps and a flat `gap` penalty for the two skips.
- *
- * Returns the diagonal steps only, the matched cluster pairs, flattened as
- * `[i0, j0, i1, j1, ...]` in increasing order.
- *
- * Two NumPy details are load-bearing:
- *
- * The accumulated table is float32 and the gap is added as a float32, but the
- * first row and column are seeded by `np.cumsum` over a *float64* array and only
- * rounded on assignment. So the seed uses the float64 gap while every later step
- * uses the float32 one. At gap 0.6 those differ, and the difference survives
- * into the accumulated sums.
- *
- * The backtrack compares by exact equality (`best == d`, then `best == v`), so
- * diagonal wins a tie over vertical and vertical over horizontal. Ties do arise:
- * a gap step and a diagonal step through a zero-cost cell reach the same sum,
- * and which is taken changes the anchor map.
+ * Returns the matched cluster pairs of a monotone path through `cost` (row-major `(ns, mp)`)
+ * with a flat `gap` per skip, flattened as `[i0, j0, i1, j1, ...]` in increasing order.
  */
 export function dtwPath(cost: Float32Array, ns: number, mp: number, gap: number): Int32Array {
     const w = mp + 1;
     const acc = new Float32Array((ns + 1) * w).fill(Infinity);
     acc[0] = 0.0;
 
-    // Seeds: float64 running sum, rounded to float32 only by the store.
+    // [knowledge] Seed with a float64 running sum, rounded only by the store, as `np.cumsum`
+    // does; at gap 0.6 it differs from the float32 steps below.
     let run = 0.0;
     for (let j = 1; j <= mp; j++) {
         run += gap;
@@ -125,6 +92,8 @@ export function dtwPath(cost: Float32Array, ns: number, mp: number, gap: number)
         }
     }
 
+    // [knowledge] Break ties by exact equality, diagonal before vertical before horizontal, as
+    // the Python does: ties occur and change the anchor map.
     const rev: number[] = [];
     let i = ns;
     let j = mp;

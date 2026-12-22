@@ -1,12 +1,8 @@
 import type { DynamicsSegment } from './segments';
 
 /**
- * A date a dynamics curve can depart from or arrive at, and the velocity it holds there.
- *
- * Two things are anchors: a chord onset, where the velocity is the recording's, and a guide,
- * where it is the one pencilled in. The insert gesture does not tell them apart — it hands
- * `InsertDynamics` two dates, and the transformer reads a guide in place of the
- * chord's mean at every date it covers, chord or no chord.
+ * A date a dynamics curve can depart from or arrive at, and the velocity it holds there: a chord
+ * onset with the recording's velocity, or a guide with the one pencilled in.
  */
 export interface DynamicsAnchor {
     date: number;
@@ -19,9 +15,7 @@ const meanOf = (velocities: number[]) =>
 /**
  * Every anchor in the plot, in date order.
  *
- * A guide replaces the chord at its own date rather than joining it, which is what pencilling
- * one in over a dot means. A chord anchor takes the mean of the dots plotted at its date; a chord
- * struck at one velocity — nearly every one — has a single dot and so its own velocity.
+ * A guide replaces the chord at its date. A chord anchor holds the mean of the dots at its date.
  */
 export const anchorsOf = (
     segments: readonly DynamicsSegment[],

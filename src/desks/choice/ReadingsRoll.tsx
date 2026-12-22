@@ -1,5 +1,5 @@
 import { NavigateBefore, NavigateNext } from "@mui/icons-material"
-import { Fragment, useCallback, useMemo, useRef, useState, type MouseEvent } from "react"
+import { Fragment, useMemo, useRef, useState, type MouseEvent } from "react"
 import { rowId, type AlignedNote, type AlignedPedal } from "../../fitting/alignment"
 import { onsetSeconds, pedalHeldSeconds, pedalOnsetSeconds, soundedSeconds, wasSounded } from "../noteTiming"
 import { usePhysicalZoom } from "../../hooks/ZoomProvider"
@@ -33,17 +33,10 @@ import { accidentalSize } from "../pitch/smufl"
 import { accidentalOf } from "../pitch/staff"
 import { useStepKeys } from "../../hooks/useStepKeys"
 
-/**
- * The tallest a row is drawn: past it, a narrow piece would be a few fat rows. The bars of a note
- * the readings differ on reach past their row, so the row need only be as tall as the eye needs
- * to tell one from the next.
- */
+/** The tallest a row is drawn, in pixels. */
 const ROW_MOST = 24
 
-/**
- * How tall a bar is at the recording's level, of its row, and at least and at most: louder, it is
- * taller, and softer, shorter, by `tallness`, as on the describe desk's roll.
- */
+/** A bar's height at the recording's level, as a share of its row, and its least and most. */
 const LEVEL_SHARE = 0.85
 const LEVEL_LEAST = 5
 const LEVEL_MOST = 14
@@ -55,9 +48,8 @@ const CLEAR_STEPS = 8
 const FAINTEST = 0.15
 
 /**
- * How strongly a difference of velocity is written beside a bar: in proportion to how many steps
- * it is, from faint at a step to full at {@link CLEAR_STEPS} and past, so that the eye goes to the
- * differences that can be heard and a run of small ones still shows as a run.
+ * How strongly a velocity difference of `steps` is written, from {@link FAINTEST} at a step to
+ * full at {@link CLEAR_STEPS} and past.
  */
 const significance = (steps: number): number => Math.min(1, Math.max(FAINTEST, Math.abs(steps) / CLEAR_STEPS))
 
@@ -67,13 +59,10 @@ const signedSteps = (steps: number): string => `${steps > 0 ? '+' : steps < 0 ? 
 /** From the bars to what is written after them. */
 const FIGURE_GAP = 3
 
-/** Above the rows, the room the key signature stands in beside them: just over the top row, wherever that is. */
+/** The room above the rows for the key signature beside them. */
 const HEAD = 30
 
-/**
- * Whether the readings of a note are drawn as one bar for all: within `AGREE_MS` of each other at
- * the onset and in the length, and from the same symbol of the roll — see `NoteReadings`.
- */
+/** Whether a note's readings are drawn as one bar: alike in time and from one roll symbol. */
 const isMerged = (notes: readonly AlignedNote[], difference: NoteDifference): boolean =>
     !difference.differs && new Set(notes.map(note => note.symbol)).size === 1
 
@@ -82,17 +71,9 @@ interface NoteReadingsProps {
     notes: AlignedNote[]
     /** How its readings differ, and from which of them that is measured. */
     difference: NoteDifference
-    /**
-     * Whether its readings are drawn as one bar for all: alike in time and from one symbol of the
-     * roll — see {@link isMerged}.
-     */
+    /** Whether its readings are drawn as one bar (see {@link isMerged}). */
     merged: boolean
-    /**
-     * What of the note to draw: the white its bars stand on, the bars and all that goes with them,
-     * or the differences of velocity written after them. Drawn apart so that every stack's white
-     * goes under every stack's marks, and the white of one does not hide the end of the bar or the
-     * bracket of the one before it, and so that what is written is over every bar — see `Layered`.
-     */
+    /** Which layer of the note to draw: its white, its bars and marks, or its velocity figures. */
     layer: StackLayer
     stretchX: number
     /** The row the note stands on: where its upper edge is, and how tall it is. */
@@ -101,85 +82,34 @@ interface NoteReadingsProps {
     heightOf: (velocity: number) => number
     /** How large the differences of velocity are written. */
     figureSize: number
-    /** By spelling, the accidental the note is written with and how large, where it departs from the key signature. */
+    /** The note's accidental and its size, where its spelling departs from the key signature. */
     accidental: { alter: number; size: number } | null
     /** Scopes the choice to the note. Absent in the viewer, where a choice is not made. */
     onClick?: ReadingsPlotProps['onNote']
     colorFor: (source: string) => string
     nameFor: (source: string) => string
-    /** One of the selected calls chose for this note — see `../evidence.ts`. */
+    /** One of the selected calls chose for this note. */
     evidence: boolean
-    /** The reader followed this note here from another desk — see `useFollowBack`. */
+    /** The reader followed this note here from another desk (see `useFollowBack`). */
     followed: boolean
     /** The choice being made covers this note. */
     selected: boolean
     /**
-     * The reading the chain took this note's timing from, `null` where it took none of them, and
-     * undefined while the readings of it still stand side by side — see `takenNotes`.
+     * The reading the chain took this note's timing from, `null` where it took none, and undefined
+     * while the readings still stand side by side (see `takenNotes`).
      */
     taken: string | null | undefined
-    /** The same of its velocity — see `takenVelocities`. */
+    /** The same of its velocity (see `takenVelocities`). */
     velocityTaken: string | null | undefined
 }
 
 /**
- * One score note as each reading plays it: one grey bar where they time it alike, and a bar per
- * reading, braced together, where they do not; each bar as tall as it is loud, and beside it, by
- * how many steps of velocity a reading strikes the note louder or softer than the others.
+ * One score note as each reading plays it: one grey bar where the readings are alike, else a bar
+ * per reading, braced; each bar as tall as it is loud, with each reading's velocity difference in
+ * steps written after it.
  *
- * Alike is within `AGREE_MS` at the onset and in the length, and from the same symbol of the roll:
- * takes of one roll agree on all but a handful of notes, and two bars and a brace for each of the
- * rest said four hundred times over that there was nothing to choose. The one bar stands for every
- * reading, in no reading's colour, so it does not read as one take with the others missing. In
- * the viewer it opens the symbol they share.
- *
- * The one bar for all is grey without an edge: it is the background the differences stand out
- * from. Where they differ, the bars are one under the other in the order the readings are
- * coloured, about the middle of the row and past its edges, cleared of what they stand over and
- * held by a black brace as tall as they are, a little clear of the earliest of them: those few
- * notes are what the roll is for. Each of those bars has a line at its onset and its release that
- * reaches past it into the gap to the next, so that the eye runs down the readings' onsets and
- * releases and sees which is first, and two that strike together meet in one line. Where the
- * note departs from the key signature, its accidental stands before the brace, or before the one
- * bar where there is none.
- *
- * Where they differ, every reading gets its bar in its colour, including one that agrees with
- * another to the millisecond: a reading drawn only where it differs looks like a take with holes in
- * it, and leaves the one the chain took undrawn wherever it was the one that agreed. So a reading's
- * colour on the roll means that it differs there. The readings of a note that agree in time but
- * not in the symbol that sounds it are braced as well, their bars grey, and in colour while hovered
- * or where the note was followed here.
- *
- * ## How loud
- *
- * A bar is as tall as its reading strikes the note loud, logarithmically, as on the describe desk's
- * roll (`tallness`); the one bar for all as the reading whose velocity was taken, or else the one
- * its timing is measured from. That shows a loud note from a soft one, not one step from the next,
- * and the takes of one roll mostly differ by a step or three. So where a reading strikes the note
- * at another velocity than that one, by how many steps is written after the bars, in the reading's
- * colour, and the fainter the fewer the steps — see {@link significance}: a difference worth hearing
- * stands out, and a take a little louder over a passage is a row of faint figures. Where they
- * differ in time as well, the figure stands level with its reading's bar.
- *
- * ## What was taken
- *
- * Once the chain has taken a reading's timing of the note, that bar is drawn solid and the others
- * stand in round brackets, and pale — see `SET_ASIDE_OPACITY` — those one under the other in one
- * pair about them all, and the brace clearing the bracket before the earliest of them; the
- * differences the tooltip states are counted from the one taken. One bar for all stands in
- * brackets where the chain took none of them.
- * Before then every bar in colour is edged in dashes until the note is hovered. Once it has taken
- * a reading's velocity, the differences are counted from that reading, so that each figure is of
- * a reading set aside, and says so without brackets: every figure would carry them, the whole
- * roll over once a velocity has been chosen for the piece. A tooltip strikes the velocity of a
- * reading set aside, as it does its timing.
- *
- * Where a selected call made its choice for this note, the brace is drawn in the evidence colour,
- * or the edge of the one bar where there is no brace. A note the choice being made covers stands on
- * a band in the selection's colour, and one followed here from another desk on an amber one.
- *
- * In the viewer a reading's bar is a link to the symbol of the roll that sounds it, opened beside
- * the reconstruction rather than in its place. In the editor a click scopes the choice instead.
+ * Once the chain has taken a reading, the others are bracketed and pale. A click scopes the choice
+ * to the note; in the viewer a bar links to the symbol of the roll that sounds it.
  */
 const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightOf, figureSize, accidental, onClick, colorFor, nameFor, evidence, followed, selected, taken, velocityTaken }: NoteReadingsProps) => {
     const [hovered, setHovered] = useState(false)
@@ -191,15 +121,13 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
     const drawn = merged ? [reference] : notes
     const vivid = !merged && (difference.differs || hovered || followed)
 
-    // What the other readings' velocities are counted from: the one taken, or else the reference
-    // of the timing. The one bar for all is as tall as it.
+    // What the others' velocities are counted from: the one taken, or else the timing's reference.
     const measuredFrom = notes.find(note => velocityTaken && note.source === velocityTaken) ?? reference
     const stepsOf = (note: AlignedNote) => note.velocity - measuredFrom.velocity
     const velocityStateOf = (note: AlignedNote) =>
         velocityTaken === undefined ? 'open' : note.source === velocityTaken ? 'taken' : 'set aside'
     const alikeInVelocity = notes.every(note => note.velocity === measuredFrom.velocity)
 
-    // Each bar as tall as it is loud, one under the other about the middle of the row.
     const middle = row.top + row.height / 2
     const heights = drawn.map(note => heightOf((merged ? measuredFrom : note).velocity))
     const whole = heights.reduce((sum, height) => sum + height, 0) + (drawn.length - 1) * READING_GAP
@@ -211,9 +139,6 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
     const stateOf = (note: AlignedNote) =>
         taken === undefined ? 'open' : note.source === taken ? 'taken' : 'set aside'
 
-    // The bars set aside one under the other, each run in one pair of brackets: from the top of
-    // its first bar to the foot of its last, before the earliest onset among them and after the
-    // latest release.
     const runs = runsOf(drawn.map((note, i) => ({ note, i })), ({ note }) => stateOf(note) === 'set aside')
         .map(run => {
             const top = topOf(run[0]!.i)
@@ -231,8 +156,7 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
             }
         })
 
-    // Where each bar and each pair of brackets is drawn, as the loop below draws them, for a band
-    // to cover them all and the brace to clear them.
+    // Where each bar and pair of brackets is drawn, for the band to cover and the brace to clear.
     const placed = [
         ...drawn.map((note, i) => {
             const onset = onsetSeconds(note)
@@ -248,8 +172,7 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
     }
     // Past the lines at the ends of the bars, where there are any.
     const pad = merged ? 3 : ENDS + 2
-    // The brace stands clear of the earliest onset of its bars, which is not always the reference's,
-    // and of the bracket before it.
+    // The brace clears the earliest onset of its bars and the bracket before it.
     const braceAt = span.left - BRACE_GAP
     const band = (colour: string, opacity: number) => (
         <rect
@@ -266,8 +189,7 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
         />
     )
 
-    // A reading's velocity in words, struck through where the chain set it aside, counted from the
-    // one the others are: with its name where one bar stands for several.
+    // A reading's velocity in words, struck where set aside, named where one bar stands for all.
     const velocityWords = (note: AlignedNote, named: boolean) => {
         const words = `${named ? '' : 'velocity '}${String(note.velocity)}${named ? ` in ${nameFor(note.source || 'unknown')}` : ''}`
             + (note === measuredFrom ? '' : ` (${signedSteps(stepsOf(note))})`)
@@ -288,14 +210,11 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
     )
 
     if (layer === 'figures') {
-        // After the bars and their brackets, level with the bar of the reading where each reading
-        // has one, and one after the other where one bar stands for them all.
+        // After the bars and brackets: level with each reading's bar, or in a row after one bar.
         const differing = notes.filter(note => stepsOf(note) !== 0)
         if (differing.length === 0) return null
         const start = span.right + (runs.length > 0 ? 0 : FIGURE_GAP)
         const written = differing.map(note => signedSteps(stepsOf(note)))
-        // Where one bar stands for them all, each figure after the one before, as wide as it is
-        // guessed to be; where each reading has its bar, every figure in one column.
         const lefts = written.map((_, i) => merged
             ? start + written.slice(0, i).reduce((sum, text) => sum + text.length * figureSize * 0.6 + FIGURE_GAP, 0)
             : start)
@@ -349,23 +268,18 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
                 const source = note.source || 'unknown'
                 const state = stateOf(note)
 
-                // Grey is a fill alone, a shade darker while hovered: an edge made every note the
-                // readings agree on look like a box, and the roll a grid of them.
+                // Grey is a fill alone, a shade darker while hovered.
                 const color = vivid ? colorFor(source) : merged && hovered ? AGREED_EDGE : AGREED
-                // The symbol of the roll the reading performs, where its take names one, followed
-                // by a click where a click scopes no choice: in the viewer.
+                // The symbol of the roll the reading performs, linked where clicks scope no choice.
                 const symbol = onClick ? undefined : note.symbol
                 const apart = note === reference
                     ? ''
                     : `onset ${signedMs(onset - refOnset)}, length ${signedMs(duration - refLength)}`
-                // Who the bar is: one reading, or every reading of the note where it is one bar for
-                // all, which are alike in time and may not be in velocity.
                 const who = merged
                     ? `${notes.map(row => nameFor(row.source || 'unknown')).join(' and ')}${notes.length > 1 ? alikeInVelocity ? ', alike' : ', alike in time' : ''}`
                     : nameFor(source)
-                // What the reading has of the note, struck through where the chain set it aside, as
-                // its bar is: its name with it where it is the reference, and so has nothing else to
-                // strike, as one is wherever the chain took none. The one taken is the one not struck.
+                // The reading's timing, struck through where set aside; the reference, having
+                // nothing else to strike, strikes its name.
                 const timed = state === 'set aside'
                     ? apart ? [who, struck(apart)] : [struck(who)]
                     : [who, apart]
@@ -416,8 +330,7 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
                     />
                 )
 
-                // Keyed by the row, not the note: every reading of a note shares its `xml:id`, so
-                // the id alone is the same key once per reading.
+                // Keyed by row: every reading of a note shares its `xml:id`.
                 return (
                     <Fragment key={rowId(note)}>
                         {symbol
@@ -478,9 +391,9 @@ const NoteReadings = ({ notes, difference, merged, layer, stretchX, row, heightO
 
 interface ReadingsRollProps extends ReadingsPlotProps {
     readings: Readings
-    /** By `xml:id`, the reading the chain took the velocity of each note from — see `takenVelocities`. */
+    /** By `xml:id`, the reading each note's velocity was taken from (see `takenVelocities`). */
     velocityTaken: ReadonlyMap<string, string | null>
-    /** What the chain did with each recorded press — see `pressStates`. */
+    /** What the chain did with each recorded press (see `pressStates`). */
     pressStates: ReadonlyMap<string, PressState>
     /** The presses the choice being made covers, by `rowId`. */
     selectedPresses: ReadonlySet<string>
@@ -497,45 +410,16 @@ const PLACE_AT = '#e5e7eb'
 /** How far a place's band reaches either side of what differs there, so a lone note is in it. */
 const PLACE_BLEED = 6
 
-/**
- * Past the last thing that sounds, the room for what is drawn beyond its end — the bracket after a
- * bar set aside, a band about it — which the end of the roll cut through.
- */
+/** Room past the last thing that sounds, for what is drawn beyond its end (brackets, bands). */
 const TAIL = 10
 
 /**
- * Every reading on one roll, in the recording's own time: a bar per reading of each note, braced
- * together, each as tall as it is loud, and each reading's pedalling in the lanes beneath.
+ * Every reading on one roll, in the recording's own time: a bar per reading of each note, each as
+ * tall as it is loud, and each reading's pedalling in the lanes beneath.
  *
- * The plot every choice is made on, of the velocity, the timing or the pedalling: a click on a
- * note scopes a choice to it, and a click on a press to the stretch of the score the press is held
- * over. The choices made are marked over the roll, each a handle on its call (`ChoiceLane`), and
- * the legend stands over its top left, under them.
- *
- * It was two plots, as the corrections desk has: the velocity on the score's time, a dot per
- * reading, and the timing on this roll. But the takes of one roll differ in time on a handful of
- * notes and in velocity on most, mostly by a step or three, so that the one plot was given over to
- * what could not be heard, and a note's velocity and timing were two plots apart. Here the height says
- * how loud, as on the describe desk's roll, and a figure by how much the readings differ — see
- * `NoteReadings`.
- *
- * ## What differs
- *
- * The roll is drawn to show where the readings differ rather than what each of them plays, since
- * the takes of one roll agree to the millisecond almost everywhere. A note every reading times
- * alike is one grey bar, and so is a press in the lanes beneath that every reading makes alike;
- * where they do not, each reading is drawn in its colour, the bars braced together, and their
- * tooltips say by how much a reading strikes or holds the note, or puts down and holds the pedal,
- * apart from the reference (`PedalLanes`). Each place where they differ in time has a faint band
- * behind it from top to bottom, and the toolbar goes from one to the next. A difference of
- * velocity is written beside the note instead, faint where it is small, since most notes have one.
- *
- * ## Down the roll
- *
- * The notes stand on the Desk's rows, as on the describe desk's roll (`../pitch/rows.ts`): by
- * their spelling, a row to each staff position from the lowest note to the highest, the name of
- * every C beside them and a line under it. The rows share out what the window
- * leaves under the choices, down to the pedals.
+ * A click on a note scopes a choice to it, and on a press to the stretch the press is held over.
+ * Each place where the readings differ in time has a band behind it, which the toolbar steps
+ * through.
  */
 export const ReadingsRoll = ({
     readings,
@@ -558,18 +442,16 @@ export const ReadingsRoll = ({
     const stretchX = usePhysicalZoom()
     const editable = useEditable()
 
-    // This plot's vertical scale is whatever height the scroller ends up with, so it is measured,
-    // and kept, too, for the toolbar to scroll to a place where the readings differ.
+    // The scroller is measured for the vertical scale, and kept for stepping to a place.
     const scroller = useRef<HTMLDivElement | null>(null)
     const registerScroll = useScrollRegistration('choice-desk', 'physical')
-    const joinScroll = useCallback((element: HTMLDivElement) => {
+    const joinScroll = (element: HTMLDivElement) => {
         scroller.current = element
         return registerScroll(element)
-    }, [registerScroll])
+    }
     const [scrollContainerRef, containerHeight] = useHeightOf<HTMLDivElement>(600, joinScroll)
 
-    // Far enough for the last thing that sounds, which is not always a note: a pedal held over the
-    // final chord ends after every release.
+    // Far enough for the last thing that sounds, which may be a pedal held past every release.
     const lastRelease = readings.notes.reduce(
         (acc, note) => Math.max(acc, onsetSeconds(note) + soundedSeconds(note)),
         0,
@@ -580,7 +462,6 @@ export const ReadingsRoll = ({
     )
     const width = Math.max(lastRelease, lastLift) * stretchX + TAIL
 
-    // Every choice, over the stretch of the roll its notes span.
     const lane = layChoices(
         choices.map(preference => ({
             preference,
@@ -592,15 +473,11 @@ export const ReadingsRoll = ({
         editable,
     )
 
-    // The lane of the choices and the band of the pedals come out of the height before the rows
-    // are laid out, so they sit above and under the roll instead of across its outer octaves. The
-    // legend stands over the roll.
+    // The choices' lane and the pedal band come out of the height before the rows are laid out.
     const rollTop = lane.height
     const head = HEAD
     const rollHeight = Math.max(0, containerHeight - rollTop - PEDAL_GUTTER - PEDAL_AREA)
 
-    // Every reading of a note is written alike, as the score writes it: the key signature is read
-    // off all of them, and the rows reach the lowest and the highest.
     const notation = useMemo(() => notationOf(readings.notes.map(pitchedOf)), [readings.notes])
     const rows = rowsOf({
         top: rollTop + head,
@@ -610,12 +487,8 @@ export const ReadingsRoll = ({
     })
     const signSize = accidentalSize(rows.rowHeight)
 
-    // How tall a bar is, by its velocity, about the level of the whole recording, every reading
-    // of it taken together, so that a bar is as tall in one reading as in another at one velocity.
-    const loudness = useMemo(
-        () => scaleOf(readings.notes.filter(wasSounded).map(note => note.velocity)),
-        [readings.notes],
-    )
+    // Bar height by velocity, scaled over every reading together so one velocity is one height.
+    const loudness = scaleOf(readings.notes.filter(wasSounded).map(note => note.velocity))
     const level = Math.min(LEVEL_MOST, Math.max(LEVEL_LEAST, rows.rowHeight * LEVEL_SHARE))
     const heightOf = (velocity: number) => level * tallness(loudness, 1, velocity)
     const figureSize = Math.min(11, Math.max(8, rows.rowHeight))
@@ -627,8 +500,7 @@ export const ReadingsRoll = ({
     )
     const { places } = differences
 
-    // The place last gone to, by its index; one past the end, as after a choice has made places
-    // fewer, is no place.
+    // The place last gone to, by index; one past the end (after a choice) is no place.
     const [goneTo, setGoneTo] = useState<number>()
     const at = goneTo !== undefined && goneTo < places.length ? goneTo : undefined
     const step = (direction: -1 | 1) => {
@@ -648,8 +520,7 @@ export const ReadingsRoll = ({
 
     const groups = Object.entries(Object.groupBy(readings.notes, note => note['xml:id'])).flatMap(([xmlId, notes]) => {
         const difference = differences.notes.get(xmlId)
-        // `Object.groupBy` makes no empty group, so this is for its type; and a note no reading
-        // sounds has nowhere to be drawn.
+        // Narrows the type (`Object.groupBy` makes no empty group), and skips an unsounded note.
         if (!notes || notes.length === 0 || !difference) return []
         const written = writtenOf(notation, pitchedOf(difference.reference))
         const middle = yOf(rows, written.step)
@@ -663,8 +534,7 @@ export const ReadingsRoll = ({
                     key={`${layer}_${xmlId}`}
                     layer={layer}
                     merged={merged}
-                    // A reading keeps its place within every note, so the eye can follow one take
-                    // along a line of the roll.
+                    // A reading keeps its place within every note, so a take can be followed.
                     notes={sorted}
                     difference={difference}
                     stretchX={stretchX}
@@ -718,10 +588,8 @@ export const ReadingsRoll = ({
                 </ToolGroup>
             </DeskToolbar>
 
-            {/* The lane names have a column of their own beside the scroller, so `sustain` still
-                says which rail it belongs to after the plot has been scrolled past the opening
-                bars, and the name of each C its row. Both halves are `containerHeight` tall with the same viewBox extent, so one
-                pixel is one unit in both and a name meets its own line. */}
+            {/* The labels have a column of their own, so they stay put as the plot scrolls.
+                Both halves share height and viewBox extent, so a label meets its line. */}
             <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', width: '100%', height: '100%' }}>
                 <svg
                     style={{ flex: '0 0 auto' }}
@@ -735,9 +603,7 @@ export const ReadingsRoll = ({
                 </svg>
 
                 <div ref={scrollContainerRef} style={{ flex: 1, minWidth: 0, height: '100%', overflowX: 'scroll', overflowY: 'hidden', position: 'relative' }}>
-                    {/* Not selectable: a shift-click reaches the choice to a note, and the browser
-                        took the same click to stretch a text selection over every figure between,
-                        painting them in a blue that reads as the evidence colour. */}
+                    {/* Not selectable: a shift-click would stretch a text selection. */}
                     <svg data-plot='roll' width={width} height={containerHeight} style={{ userSelect: 'none', display: 'block' }}>
                         {places.map((place, i) => (
                             <rect
@@ -753,8 +619,6 @@ export const ReadingsRoll = ({
                             />
                         ))}
                         <Octaves rows={rows} width={width} stroke='#e5e7eb' />
-                        {/* The notes the readings differ on last, so their bars stand over the grey
-                            of their neighbours'. */}
                         <Layered stacks={groups} />
                         <PedalLanes
                             pedals={readings.pedals}

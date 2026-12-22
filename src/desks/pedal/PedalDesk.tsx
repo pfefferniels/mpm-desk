@@ -1,21 +1,19 @@
 import { useState, type MouseEvent } from "react"
 import { useHotkeys } from "react-hotkeys-hook"
-import { ToggleButton, ToggleButtonGroup } from "@mui/material"
 import { Check, Clear } from "@mui/icons-material"
 import type { Normalized } from "espressivo"
-import { InsertPedal, type InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
+import { isGuided, type InsertPedalOptions } from "../../fitting/transformers/pedal/InsertPedal"
+import { call } from "../../fitting/calls"
 import { guidedMovements } from "../../fitting/transformers/pedal/approximateMovement"
 import { rowId, type AlignedPedal } from "../../fitting/alignment"
 import { getInstructions } from "../../fitting/instructions/index"
-import { ScopedTransformerViewProps } from "../TransformerViewProps"
+import { DeskProps } from "../DeskProps"
 import { MovementSegment } from "./MovementSegment"
 import { useSymbolicZoom } from "../../hooks/ZoomProvider"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useCallMenu } from "../../components/CallMenu"
 import { useEditable } from "../../hooks/Editing"
 import { PressBox } from "./PressBox"
-import { usePiano } from "../../performance/piano"
-import { asMIDI } from "../../utils/utils"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { filterMap } from "espressivo"
 import { PedalGutter, TickScale } from "./PedalAxes"
@@ -24,17 +22,20 @@ import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
 import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { svgPoint } from "../../utils/svgPoint"
-import {
-    guideAt,
-    guidesOfCall,
-    guidesOfMovements,
-    pressOfCall,
-    withGuideMoved,
-    type PedalGuides,
-} from "./guides"
+import { guideAt, guidesOfMovements, withGuideMoved, type PedalGuides } from "./guides"
+import { useAudition } from "../kit/audition"
+import { callsOf } from "../kit/calls"
+import { ToolChoice } from "../kit/ToolChoice"
 
 /** The guides' colour, as the dynamics desk draws its own. */
 const GUIDE = 'darkred'
+
+type Mode = 'trace' | 'guide'
+
+const MODES = [
+    { value: 'trace', label: 'Trace' },
+    { value: 'guide', label: 'Guide' },
+] as const satisfies readonly { value: Mode, label: string }[]
 
 /** A press being guided, and the guides drawn for it so far. */
 interface Draft {
@@ -46,35 +47,23 @@ interface Draft {
  * The pedal desk: each recorded press as the line it drew, on the tick grid, with the movements
  * the document holds below, one lane per controller.
  *
- * Two ways to write a press, as the dynamics desk has two to write a curve. In Trace mode a click
- * on a press writes its recorded line as movements. In Guide mode a click picks the press, and a
- * click in its lane pencils in a guide, a point its curve is to pass through: a press with a ramp
- * each way is four of them. A guide drags where it is to go, and Alt+Shift+click takes it away.
- * The press starts from the guides its call has, or else from where its movements turn, so a curve
- * already drawn is a draft to work on. Apply writes the curve through the guides.
+ * In Trace mode a click on a press writes its recorded line as movements. In Guide mode a click
+ * picks the press and a click in its lane pencils in a guide, a point its curve passes through;
+ * a guide drags, and Alt+Shift+click removes it. Apply writes the curve through the guides.
  *
- * A press has one call: writing it again replaces the one it had, whose movements would otherwise
- * stand beside the new ones under the same ids.
- *
- * The guides a call states stay drawn on its lane, a cross at each, so a reader sees what a
- * curve was drawn through; those of a selected call are drawn in its colour.
- *
- * In the viewer a press is not a target, so it neither lights on hover nor answers a click, and
- * there is no toolbar. Hovering a chord line still sounds the chord, and clicking a movement still
- * selects the call that wrote it. With a call selected, in either mode, the press it was fitted to
- * is marked in the evidence colour (`../evidence.ts`).
+ * A press has one call: writing it again replaces the one it had.
  */
-export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransformerViewProps<InsertPedal>) => {
-    const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls, removeCall } = useCallSelection();
+export const PedalDesk = ({ msm, mpm, residual, addCall }: DeskProps) => {
+    const { activeElements, setActiveElement, activeEvidence, activeCallIds, calls } = useCallSelection();
     const { forElement } = useCallMenu();
     const editable = useEditable()
 
     const stretchX = useSymbolicZoom()
-    const { play, stop } = usePiano()
+    const { hear } = useAudition()
 
     const scrollContainerRef = useScrollRegistration('pedal-desk', 'symbolic')
 
-    const [mode, setMode] = useState<'trace' | 'guide'>('trace')
+    const [mode, setMode] = useState<Mode>('trace')
     const [draft, setDraft] = useState<Draft>()
     /** The date of the guide being dragged. */
     const [dragging, setDragging] = useState<number>()
@@ -85,21 +74,16 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
         setDraft(undefined)
     }, { enabled: editable }, [mode])
 
-    // `needsChoice` holds this desk shut until a base text has been chosen, and choosing one is
-    // what leaves a residual to place the pedals by: the type system catching up with that, not a
-    // case being handled. Below the hooks, so the desk keeps calling the same ones either way.
+    // `needsChoice` keeps the desk shut until a residual exists. Below the hooks, so that the
+    // hooks called stay the same.
     if (!residual) return null
 
-    // `@controller` is optional on a `<movement>`. Every one this desk draws was written by
-    // `InsertPedal`, which always states it, so the fallback lane exists only so that a
-    // movement from somewhere else is still drawn rather than dropped.
+    // `@controller` is optional on a `<movement>`; one without it gets the fallback lane.
     const allMovements = getInstructions(mpm, 'movement')
     const movementsByController = Object.groupBy(allMovements, m => m.controller ?? 'unknown')
 
-    // A recorded pedal carries no symbolic date of its own, so where it falls on the tick grid
-    // is the residual's answer and nothing else's. A press with no line placed means the MPM
-    // cannot place it yet — no `<tempo>` covers it — and an unplaceable pedal is neither drawn
-    // nor named.
+    // Only the residual places a recorded pedal on the tick grid; one it cannot place yet (no
+    // `<tempo>` covers it) is neither drawn nor named.
     const presses = filterMap(msm.pedals, pedal => {
         const line = residual.ofPedal(pedal)?.tickTravel
         if (!line || line.length < 2) return null
@@ -114,27 +98,29 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
     )
     const width = msm.end * stretchX
 
+    const pedalCalls = callsOf(calls, 'InsertPedal')
+    /** The calls that state guides, with their presses. */
+    const guided = pedalCalls.flatMap(({ id, options }) =>
+        isGuided(options) ? [{ call: id, pedal: options.pedal, guides: options.guides }] : [])
+
     const typeOf = new Map(msm.pedals.map(pedal => [pedal['xml:id'], pedal.type]))
-    // Every call's guides, on the lane of the press it names; the press being guided shows its draft.
-    const stated = calls.flatMap(call => {
-        const pedal = pressOfCall(call)
-        const guides = guidesOfCall(call)
-        const type = pedal === undefined ? undefined : typeOf.get(pedal)
-        if (!guides || type === undefined || pedal === draft?.pedal['xml:id']) return []
-        return [{ call: call.id, type, guides }]
+    // Every call's guides, on its press's lane; the press being guided shows its draft.
+    const stated = guided.flatMap(({ call, pedal, guides }) => {
+        const type = typeOf.get(pedal)
+        return type === undefined || pedal === draft?.pedal['xml:id'] ? [] : [{ call, type, guides }]
     })
 
-    /** Write a press's call, in place of the one it had. */
-    const write = (options: InsertPedalOptions & { pedal: string }) => {
-        for (const call of calls) if (pressOfCall(call) === options.pedal) removeCall(call.id)
-        addTransformer(new InsertPedal(options))
-    }
+    /** Writes a press's call, in place of the ones it had. */
+    const write = (options: InsertPedalOptions & { pedal: string }) =>
+        addCall(
+            call('InsertPedal', options),
+            pedalCalls.filter(had => had.options.pedal === options.pedal).map(had => had.id),
+        )
 
-    /** Guide a press, from the guides it has or the movements it was given. */
+    /** Guides a press, from the guides it has or the movements it was given. */
     const guide = (pedal: AlignedPedal) => {
         const id = pedal['xml:id']
-        const call = calls.find(candidate => pressOfCall(candidate) === id && guidesOfCall(candidate))
-        const guides = (call && guidesOfCall(call))
+        const guides = guided.find(had => had.pedal === id)?.guides
             ?? guidesOfMovements(allMovements.filter(movement => movement.id?.startsWith(`${id}_`)))
         setDraft({ pedal, guides: new Map(guides) })
     }
@@ -159,21 +145,14 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
         <div>
             {editable && <DeskToolbar>
                 <ToolGroup label='Mode'>
-                    <ToggleButtonGroup
+                    <ToolChoice
                         value={mode}
-                        exclusive
-                        // An exclusive group answers a click on the pressed button with `null`;
-                        // this desk has no "no mode", so that click leaves the mode where it was.
-                        onChange={(_, next: 'trace' | 'guide' | null) => {
-                            if (next === null) return
+                        choices={MODES}
+                        onChange={next => {
                             setMode(next)
                             setDraft(undefined)
                         }}
-                        size='small'
-                    >
-                        <ToggleButton value='trace'>Trace</ToggleButton>
-                        <ToggleButton value='guide'>Guide</ToggleButton>
-                    </ToggleButtonGroup>
+                    />
                 </ToolGroup>
 
                 <ToolGroup>
@@ -198,12 +177,8 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                 </ToolGroup>
             </DeskToolbar>}
 
-            {/*
-                The names have a column of their own beside the scroller, as on the choice and
-                corrections desks, so `sustain` still says which row it belongs to once the plot
-                has been scrolled on. Both halves are `plot.height` tall over the same viewBox
-                extent, so a name meets its own row.
-            */}
+            {/* The names have a column of their own beside the scroller; both halves are
+                `plot.height` tall over the same viewBox extent, so a name meets its row. */}
             <div style={{ display: 'flex', alignItems: 'flex-start', width: '100vw' }}>
                 <svg
                     style={{ flex: '0 0 auto' }}
@@ -230,15 +205,9 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                         onMouseUp={dragging === undefined ? undefined : () => setDragging(undefined)}
                         onMouseLeave={dragging === undefined ? undefined : () => setDragging(undefined)}
                     >
-                        {/*
-                            `'global'` on purpose, unlike the arpeggiation desks: a pedal is a
-                            property of the instrument, `InsertPedal` writes to `movement`/`global`
-                            whatever the picker says, and these lines are the texture under a press.
-
-                            Under the presses, so that a press is one solid target. Over them, a
-                            line crossing one is three pixels that sound a chord where a click is
-                            asking for the pedal.
-                        */}
+                        {/* `'global'`, unlike the arpeggiation desks: `InsertPedal` writes to
+                            `movement`/`global` whatever the scope. Under the presses, so that a
+                            press stays one target. */}
                         {Array.from(msm.in('global').chords().entries()).map(([date, chord]) => {
                             return (
                                 <g key={`chord_${date}`}>
@@ -250,13 +219,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                                         stroke='black'
                                         strokeOpacity={0.2}
                                         strokeWidth={3}
-                                        onMouseOver={() => {
-                                            const midi = asMIDI(chord)
-                                            if (!midi) return
-
-                                            stop()
-                                            play(midi)
-                                        }}
+                                        onMouseOver={() => hear(chord)}
                                     />
                                 </g>
                             )
@@ -289,8 +252,7 @@ export const PedalDesk = ({ msm, mpm, residual, addTransformer }: ScopedTransfor
                                     className={`controller_${lane.controller}`}
                                     transform={`translate(0, ${lane.y})`}
                                 >
-                                    {/* The rail the lane hangs from, so the depth of a movement has
-                                        something to be read against where none is written. */}
+                                    {/* The rail the lane hangs from, `@position` 0. */}
                                     <line x1={0} y1={0} x2={width} y2={0} stroke='#e5e7eb' />
 
                                     {/* A movement lasts until the next; the last one holds to the

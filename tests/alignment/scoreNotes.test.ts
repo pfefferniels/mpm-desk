@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 const moment = (note: ScoreNote) => `${note.onset}:${note.pitch}`
 
 let collapsed: ScoreNote[]
@@ -67,9 +66,7 @@ describe('the notes a score offers an aligner', () => {
       const tied = quarters(doc.querySelector(`[*|id="${to}"]`))
       if (!Number.isFinite(own) || !Number.isFinite(tied)) continue
 
-      // It sounds for both halves. The exact figure is verovio's, and the note it
-      // reports on may be an editorial reading of the one written here, so what is
-      // pinned is that the row outlasts the first note of its chain
+      // Verovio's exact figure aside, the row outlasts the first note of its chain
       expect(rows.get(from)!.duration).toBeGreaterThan(own + 1e-9)
       checked++
     }

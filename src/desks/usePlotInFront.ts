@@ -3,16 +3,12 @@ import { useCallSelection } from '../hooks/CallSelection';
 import type { Call } from '../model/Work';
 import type { Plot } from './PlotSwitch';
 
+// [knowledge] Adjusted during render: an effect would commit the old plot for a frame first.
 /**
  * The plot in front on a desk that draws the recording on two, and the switch's setter.
  *
- * It moves to the plot the selected call is drawn on, so that a link to a call opens where the
- * call can be seen: a choice of the velocity on the velocity plot, a press's line on the roll.
- * Taken when the selection changes rather than held to it, so the reader can still switch plots
- * with a call selected; compared by the ids, not by the set that holds them.
- *
- * Adjusted during render, React's way of reacting to a changed prop, rather than in an effect,
- * which would commit the old plot for a frame first.
+ * When the selection changes (by ids) to a call `plotOf` places, the plot moves to it; the reader
+ * can still switch plots afterwards.
  *
  * @param plotOf the plot a call is drawn on, or `undefined` for a call the desk did not make.
  * @param initial the plot in front when nothing the desk made is selected.

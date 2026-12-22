@@ -1,51 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
+import { alignedNote, alignedPedal } from '../../support/alignment';
 
-/**
- * An `Alignment` is a score, and a score handed to two callers has to behave as two scores.
- *
- * It did not. `clone()` passed `this.allNotes` to the constructor, which sorted it in place and
- * kept it, and then assigned `this.pedals` across — so the "copy" shared both arrays and every
- * note object with the original, and merely constructing it reordered the original. The scoped
- * queries handed out the interior array as well, so a caller that sorted what a query returned
- * was editing the score.
- *
- * These pin the four places that aliased. They are cheap and they are the kind of thing that
- * quietly comes back, because every one of them reads correct.
- */
+/** An `Alignment` handed to two callers behaves as two scores. */
 
 const note = (id: string, date: number, velocity = 100, part = 1): AlignedNote => {
   // A second to the quarter, so the recording reads as a steady 60bpm.
   const onset = (date / 720) * 1000;
-  return {
-    'xml:id': id,
-    part,
-    staff: String(part),
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': onset,
-    'milliseconds.date.end': onset + 1000,
-    'midi.pitch': 60,
-    velocity,
-  };
+  return alignedNote(id, { part, date, 'milliseconds.date': onset, 'milliseconds.date.end': onset + 1000, velocity });
 };
 
-const pedal = (id: string): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': 0,
-  'milliseconds.date.end': 1000,
-});
+const pedal = (id: string): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': 0, 'milliseconds.date.end': 1000 });
 
 describe('an Alignment copy is independent of its original', () => {
   test('clone shares neither the notes array nor the note objects', () => {
     const original = new Alignment([note('a', 0), note('b', 720)]);
-    const copy = original.clone();
+    const copy = original.deepClone();
 
     expect(copy.allNotes).not.toBe(original.allNotes);
 
@@ -56,7 +28,7 @@ describe('an Alignment copy is independent of its original', () => {
   test('clone shares neither the pedals array nor the pedal objects', () => {
     const original = new Alignment([note('a', 0)]);
     original.pedals = [pedal('ped_0')];
-    const copy = original.clone();
+    const copy = original.deepClone();
 
     expect(copy.pedals).not.toBe(original.pedals);
 

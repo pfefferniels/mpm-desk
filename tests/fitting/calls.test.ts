@@ -1,6 +1,4 @@
-/**
- * Reading a saved call as the transformer it names.
- */
+/** Reading a saved call as the transformer it names. */
 import { describe, expect, expectTypeOf, test } from 'vitest';
 import { isCallOf } from '../../src/fitting/calls';
 import type { CorrectPedalOptions } from '../../src/fitting/transformers/modification/CorrectPedal';

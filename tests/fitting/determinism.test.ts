@@ -1,63 +1,39 @@
 import { describe, test, expect } from 'vitest';
-import { Alignment } from '../../src/fitting/alignment';
 import { createMpm, exportMPM, getInstructions } from '../../src/fitting/instructions/index';
-import { InsertDynamics } from '../../src/fitting/transformers/dynamics/InsertDynamics';
-import type { Transformer } from '../../src/fitting/transformers/Transformer';
+import { runCall } from '../../src/fitting/transformers/Transformer';
+import { transformerOf } from '../../src/fitting/transformers/Order';
+import { call } from '../../src/fitting/calls';
+import type { Call } from '../../src/model/Work';
 import { at } from '../support/at';
+import { G4, alignedNote, inCommonTime } from '../support/alignment';
 
-/**
- * The pipeline re-folds the *entire* chain over a fresh MPM on every edit, so the fold has to be
- * a function: the same chain over the same alignment must produce the same document. A curve
- * fitted by simulated annealing off `Math.random` breaks that, so touching any desk re-fits
- * every curve in the piece to slightly different numbers.
- *
- * These tests fold twice and compare the serialized result, which is what the worker hands back
- * to the UI.
- *
- * `src/fitting/transformers/dynamics/Approximation.ts` is the only module in the tree that draws
- * a random number, which is what makes this one file the whole guard against `Math.random`
- * creeping back into a fit.
- */
+/** The same chain over the same alignment folds to the same document. */
+// [knowledge] `Approximation.ts` is the only module drawing a random number: keep it seeded.
 
 const BEAT = 720;
 
-/** Notes whose onsets accelerate and whose velocities swell — enough to make the fitter work. */
+/** Notes whose onsets accelerate and whose velocities swell, enough to make the fitter work. */
 const buildMsm = () => {
   const notes = Array.from({ length: 17 }, (_, i) => {
     const x = i / 16;
     // accelerando: beats get closer together
     const onset = 750 * i - 180 * x * i;
-    return {
-      'xml:id': `n_1_${i}`,
+    return alignedNote(`n_1_${i}`, {
+      ...G4,
       date: i * BEAT,
-      part: 1,
-      staff: '1',
-      layer: '1',
-      pitchname: 'g' as const,
-      octave: 4,
       duration: BEAT,
-      accidentals: 0,
-      'midi.pitch': 67,
       'milliseconds.date': onset,
       'milliseconds.date.end': onset + 500,
       // a swell, so the dynamics fit is neither flat nor a straight line
       velocity: Math.round(50 + 45 * Math.sin(Math.PI * x)),
-    };
+    });
   });
-  return new Alignment(notes, [{ date: 0, numerator: 4, denominator: 4 }]);
+  return inCommonTime(notes);
 };
 
-/**
- * The fitter, over one span.
- *
- * A call's own `v4()` id stays as minted: it names the call in the work file and never reaches
- * the MPM, so it cannot make two folds differ. What the fitter does mint per run is a working
- * `dynamics_<uuid>`, and `generateId` replaces every one of those with a name derived from the
- * date before it is written — which is why the serialized comparison below can
- * be exact rather than up to a renaming.
- */
-const chain = (): Transformer[] => [
-  new InsertDynamics({
+/** The fitter over one span; `generateId` names minted ids by date, so folds compare exactly. */
+const chain = (): Call[] => [
+  call('InsertDynamics', {
     scope: 'global',
     from: 0,
     to: 16 * BEAT,
@@ -65,11 +41,11 @@ const chain = (): Transformer[] => [
   }),
 ];
 
-/** What the worker does: fresh MPM, cloned alignment, run every transformer, serialize. */
-const fold = (transformers: Transformer[]) => {
+/** What the worker does: fresh MPM, cloned alignment, run every call, serialize. */
+const fold = (calls: Call[]) => {
   const msm = buildMsm().deepClone();
   const mpm = createMpm();
-  for (const transformer of transformers) transformer.run(msm, mpm);
+  for (const each of calls) runCall(transformerOf(each), each, msm, mpm);
   return exportMPM(mpm);
 };
 
@@ -82,7 +58,8 @@ describe('the pipeline fold is a function of its inputs', () => {
     const curves = () => {
       const msm = buildMsm().deepClone();
       const mpm = createMpm();
-      at(chain(), 0, 'transformer').run(msm, mpm);
+      const first = at(chain(), 0, 'call');
+      runCall(transformerOf(first), first, msm, mpm);
       return getInstructions(mpm, 'dynamics', 'global').map((d) => [
         d.volume,
         d.transitionTo,

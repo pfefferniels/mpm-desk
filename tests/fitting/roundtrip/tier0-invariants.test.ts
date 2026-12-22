@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { findViolations } from './invariants';
 
-/**
- * Tests for the structural checks themselves.
- *
- * An assertion that cannot fail is worse than no assertion: it reads as coverage. Each check
- * gets a document that violates it and one that does not, so a check that silently stops
- * working is caught here rather than by quietly passing everything downstream.
- */
+/** Each structural check against a document that violates it and one that does not. */
 
 const wrap = (header: string, dated: string) =>
   '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -79,8 +73,7 @@ describe('the structural checks have teeth', () => {
   });
 
   test('a map that references definitions but never switches style is caught', () => {
-    // Without a <style> nothing puts the styleDef in scope, so every @name.ref in the map
-    // resolves to nothing and the instructions are inert. See old-bugs.md.
+    // Without a <style> no @name.ref in the map resolves
     expect(
       checks(
         wrap(

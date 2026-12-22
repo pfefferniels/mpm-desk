@@ -1,7 +1,3 @@
-/**
- * The app bar's one transport: what it offers, what Play plays, and that two players never both
- * have the piano.
- */
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
@@ -11,10 +7,7 @@ import { TransportProvider, useTransportOptions, type TransportOption } from './
 /** What an offer was asked to do, by its options' keys. */
 type Log = string[];
 
-/**
- * An offer whose options are one player's, as a desk's are: playing one while another sounds
- * turns to it, and stopping stops whichever sounds.
- */
+/** One player's offer, as a desk's: playing one option while another sounds turns to it. */
 const Offer = ({
     keys,
     log,
@@ -187,8 +180,7 @@ describe('Space', () => {
         act(() => {
             item.dispatchEvent(event);
         });
-        // Not toggled by the binding as well, which would start the roll beside the item's pick:
-        // the library leaves a key to a focused menu item, as to any widget of its own.
+        // The library leaves a key to a focused menu item.
         expect(bar.log).not.toContain('play roll');
     });
 });

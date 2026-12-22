@@ -1,7 +1,4 @@
-/**
- * What the piano is handed for each hearing of the roll: which keys, when, how hard, and the
- * sustaining pedal with them.
- */
+// What the piano is handed for each hearing: keys, timing, velocity, and the sustaining pedal.
 import { describe, expect, it } from 'vitest';
 import { aRun } from './fixture';
 import { endOf, heardOf, keyOf, pedalled, pressesOf, struck } from './hearing';

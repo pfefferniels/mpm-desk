@@ -1,6 +1,4 @@
-/**
- * Score positions as a musician names them: a tick by its bar and beat, a stretch by its bars.
- */
+/** Score positions as a musician names them: a tick by its bar and beat, a stretch by its bars. */
 import { timeSignatureAt, type DatedTimeSignature } from '../../../fitting/timeSignature';
 import type { ExpertRequest } from './types';
 

@@ -5,15 +5,12 @@ import {
   type AlignedPedal,
   type SetAsideReading,
 } from '../../alignment';
-import { AbstractTransformer, idsOf, type ScopedTransformationOptions } from '../Transformer';
+import { idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { type Range, rangeOfNotes } from '../range';
 
 /** Which of the two pedals a choice of the pedalling decides; both where it names neither. */
 interface PedalChoice {
-  /**
-   * The pedals whose pedalling the choice decides; every pedal where it names none. A choice of
-   * one pedal's pedalling leaves the other's to another choice.
-   */
+  /** The pedals whose pedalling the choice decides; every pedal where it names none. */
   pedals?: AlignedPedal['type'][];
 }
 
@@ -25,8 +22,6 @@ export interface RangeChoice extends PedalChoice {
 export interface NoteChoice {
   noteIDs: string[];
 }
-
-export type AnyChoice = RangeChoice | NoteChoice;
 
 /**
  * What of a reading a choice takes: the velocities of its notes, where its notes fall and how long
@@ -61,12 +56,8 @@ const aspectOf = (options: MakeChoiceOptions): ChoiceAspect | undefined =>
   'prefer' in options ? options.aspect : undefined;
 
 /**
- * What each of the three is taken from.
- *
- * A choice of the timing of the whole piece also takes the pedalling of its reading, wherever no
- * other choice has taken it: it is the base text, and the pedals of every reading left standing
- * after it would all be played. Of the velocities there is nothing to say, since a note it keeps
- * one row of carries that row's velocity wherever no choice of the velocity has written another.
+ * What each of the three is taken from. A choice of the timing of the whole piece also takes the
+ * pedalling of its reading, wherever no other choice has taken it.
  */
 const takesOf = (options: MakeChoiceOptions): Takes => {
   if (!('prefer' in options)) {
@@ -82,68 +73,47 @@ const takesOf = (options: MakeChoiceOptions): Takes => {
  * Chooses between the readings of the score: which one a note's velocity is taken from, which one
  * its timing is, and which one the pedalling around it.
  *
- * ## One aspect at a time, or the three together
+ * `{prefer, aspect}` takes one aspect from a reading, `{prefer}` all three, and
+ * `{velocity, timing, pedalling}` names a reading for each. Velocity is written onto every row of
+ * a note; timing keeps the reading's row and records the dropped ones on it (`readings`);
+ * pedalling keeps the reading's presses over the stretch and drops the others'.
  *
- * `{prefer, aspect}` takes one of the three from a reading, so they can come from different
- * readings over different stretches: one take's velocities for the whole piece and another's
- * timing for a few bars, or the una corda of one take over a passage the other takes otherwise.
- * `{prefer}` alone takes all three, and `{velocity, timing, pedalling}` names a reading for each.
- *
- * - **Velocity** keeps every row of a note and writes the reading's velocity onto all of them,
- *   marked as taken (`velocitySource`), so the row a choice of timing keeps carries it.
- * - **Timing** keeps the reading's row of each note and drops the others, as the choice has always
- *   done. What the dropped rows had is kept on the one that stays (`readings`), so a choice of the
- *   velocity or of the pedalling that runs after it can still take it from a reading set aside.
- * - **Pedalling** takes the reading's presses over a stretch of the score, or over the whole piece,
- *   and drops another reading's presses there.
- *
- * ## Which decides
- *
- * The first choice to reach a note's velocity, its timing or a press settles it; a later one passes
- * over it. So the calls are ordered (`precedence`): those about a stretch or some notes before those
- * of the whole piece, so that the narrower decides, and of each, a choice of one aspect before one
- * of all three. Of the whole piece, the choice of the timing comes after those of the velocity and
- * the pedalling, since it takes what of the pedalling they left.
+ * The first choice to settle a note's velocity, timing or a press wins, so narrower choices run
+ * first (its `precedence`).
  */
-export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
-  readonly name = 'MakeChoice';
-  requires = [];
+export const MakeChoice = transformer({
+  name: 'MakeChoice',
 
-  constructor(options?: MakeChoiceOptions) {
-    super(
-      options || {
-        prefer: '',
-        scope: 'global',
-      },
-    );
-  }
-
-  /** See "Which decides" on the class. */
-  override precedence(): number {
-    const aspect = aspectOf(this.options);
-    if (isScoped(this.options)) return aspect ? 0 : 1;
+  /**
+   * Narrower choices first, and one aspect before all three. Of the whole piece, timing runs after
+   * velocity and pedalling, since it takes the pedalling they leave.
+   */
+  precedence(options: MakeChoiceOptions): number {
+    const aspect = aspectOf(options);
+    if (isScoped(options)) return aspect ? 0 : 1;
     if (aspect === 'velocity' || aspect === 'pedalling') return 2;
     return aspect === 'timing' ? 3 : 4;
-  }
+  },
 
   /** The default choice, made for the whole piece, is about no one place in it. */
-  range(msm: Alignment): Range | undefined {
-    const options = this.options;
+  range(options: MakeChoiceOptions, msm: Alignment): Range | undefined {
     if ('from' in options) return { from: options.from, to: options.to };
     if ('noteIDs' in options) return rangeOfNotes(options.noteIDs, msm);
     return undefined;
-  }
+  },
 
   /** The notes it names, where it names them; otherwise its scope over its range. */
-  override evidence(msm: Alignment): string[] {
-    const options = this.options;
-    if (!('noteIDs' in options)) return super.evidence(msm);
-    const ids = new Set(options.noteIDs);
-    return idsOf(msm.allNotes.filter((note) => ids.has(note['xml:id'])));
-  }
+  evidence(options: MakeChoiceOptions, msm: Alignment): string[] {
+    if ('noteIDs' in options) {
+      const ids = new Set(options.noteIDs);
+      return idsOf(msm.allNotes.filter((note) => ids.has(note['xml:id'])));
+    }
+    if (!('from' in options)) return [];
+    // [knowledge] A stretch can be saved without `scope` (the union admits it): read it as global.
+    return idsOf(msm.in(options.scope ?? 'global').notesInRange(options.from, options.to));
+  },
 
-  protected transform(msm: Alignment): void {
-    const options = this.options;
+  run(options: MakeChoiceOptions, msm: Alignment): void {
     const takes = takesOf(options);
 
     // The rows of the notes the choice is about: of a stretch or of some notes, those a reading
@@ -169,27 +139,25 @@ export class MakeChoice extends AbstractTransformer<MakeChoiceOptions> {
       else chooseAllPedalling(msm, takes.pedalling, pedals);
     }
 
-    this.chooseGraces(msm, takes);
-  }
+    chooseGraces(options, msm, takes);
+  },
+});
 
-  /**
-   * A grace note is chosen as a score note is, over the stretch the choice covers: a range by its
-   * principal's date, a note list by its principal. Grouped by id rather than by date, duration
-   * and pitch as score notes are, because a grace note has no date or duration of its own.
-   */
-  private chooseGraces(msm: Alignment, takes: Takes): void {
-    const options = this.options;
-    const covers = (grace: AlignedGrace): boolean => {
-      if (!grace.source) return false;
-      if ('from' in options) return grace.date >= options.from && grace.date <= options.to;
-      if ('noteIDs' in options) return options.noteIDs.includes(grace.principal);
-      return true;
-    };
-    const graces = (): AlignedGrace[] => msm.graces.filter(covers);
-    const byId = (grace: AlignedGrace): string => grace['xml:id'];
-    if (takes.velocity) chooseVelocity(groupsOf(graces(), byId), takes.velocity);
-    if (takes.timing) msm.graces = chooseTiming(msm.graces, groupsOf(graces(), byId), takes.timing);
-  }
+/**
+ * Chooses grace notes over the choice's stretch (by principal date, or by principal for a note
+ * list), grouped by id since a grace note has no date or duration of its own.
+ */
+function chooseGraces(options: MakeChoiceOptions, msm: Alignment, takes: Takes): void {
+  const covers = (grace: AlignedGrace): boolean => {
+    if (!grace.source) return false;
+    if ('from' in options) return grace.date >= options.from && grace.date <= options.to;
+    if ('noteIDs' in options) return options.noteIDs.includes(grace.principal);
+    return true;
+  };
+  const graces = (): AlignedGrace[] => msm.graces.filter(covers);
+  const byId = (grace: AlignedGrace): string => grace['xml:id'];
+  if (takes.velocity) chooseVelocity(groupsOf(graces(), byId), takes.velocity);
+  if (takes.timing) msm.graces = chooseTiming(msm.graces, groupsOf(graces(), byId), takes.timing);
 }
 
 /** A note or a grace note: what has a velocity and a reading to take it from. */
@@ -228,12 +196,8 @@ function chooseVelocity(groups: readonly Voiced[][], source: string): void {
 }
 
 /**
- * The reading's row of each note, the others dropped, and what they had kept on it.
- *
- * The removals are collected and applied in one pass. Splicing each variant out individually is
- * an `indexOf` scan plus a shift of the tail per note — quadratic in the score, and every note of
- * every chosen group pays it. Group order is iteration order, so the kept notes land at the end in
- * the order their groups were visited.
+ * The reading's row of each note, the others dropped and what they had kept on it. Kept rows move
+ * to the end, in group order.
  */
 function chooseTiming<T extends Voiced>(all: T[], groups: readonly T[][], source: string): T[] {
   const discarded = new Set<T>();
@@ -245,6 +209,7 @@ function chooseTiming<T extends Voiced>(all: T[], groups: readonly T[][], source
     const readings = setAside(rows, prototype);
     kept.push(readings ? { ...prototype, readings } : { ...prototype });
   }
+  // [knowledge] Remove in one pass: splicing each row out is quadratic in the score.
   if (discarded.size === 0) return all;
   return all.filter((row) => !discarded.has(row)).concat(kept);
 }
@@ -263,7 +228,7 @@ const setAside = (rows: readonly Voiced[], kept: Voiced): Record<string, SetAsid
   return readings;
 };
 
-/** Where a reading has a stretch of the score: from its first onset in it to its last, in its milliseconds. */
+/** Where each reading has a stretch: its first to last onset there, in its own milliseconds. */
 type Windows = ReadonlyMap<string, readonly [number, number]>;
 
 /**
@@ -292,12 +257,9 @@ const overlaps = (pedal: AlignedPedal, [from, to]: readonly [number, number]): b
   pedal['milliseconds.date'] <= to && pedal['milliseconds.date.end'] >= from;
 
 /**
- * The pedalling of a stretch as one reading has it. A press is placed in milliseconds only, each
- * reading on its own clock, so the stretch is where each reading has the notes in it. Of the pedals
- * the choice is about, the preferred reading's presses sounding there are taken, and marked, so
- * that a later choice leaves them; another reading's are dropped where they sound there too, or
- * sound with a press taken: a press read alike by two readings but released apart is one press,
- * which the reading it is taken from decides. A press an earlier choice took is left as it is.
+ * The pedalling of a stretch as one reading has it, each reading's stretch in its own clock. Of
+ * the pedals the choice is about and no earlier choice took, the preferred reading's presses there
+ * are taken and marked; other readings' presses there, or overlapping a taken one, are dropped.
  */
 function choosePedalling(
   msm: Alignment,
@@ -328,9 +290,7 @@ function choosePedalling(
 /**
  * The pedalling of the whole piece as one reading has it, wherever no choice has taken it before:
  * of the pedals the choice is about, the reading's presses are kept and marked, and every other
- * press is dropped. Filtered rather than spliced: splicing out of the array being iterated skips
- * the element after each removal, so two adjacent pedals from the rejected source would leave the
- * second one in.
+ * press is dropped.
  */
 function chooseAllPedalling(
   msm: Alignment,

@@ -1,13 +1,7 @@
 /**
- * A transport and a sampler faithful enough to catch the mistakes that matter.
- *
- * jsdom has no Web Audio graph, so playback cannot be tested against the real thing. The two
- * properties worth reproducing exactly are the ones a hand-waved fake gets wrong:
- *
- *  - a tick, once passed, is never revisited — so a splice that lands too late goes *silent*
- *    rather than glitching, and the test fails instead of the product;
- *  - the sampler is idempotent: `keyDown` on a held note and `keyUp` on an unheld one do nothing,
- *    and pedal-sustained notes are released only by `pedalUp`. Reconciliation leans on all three.
+ * A transport and a sampler for jsdom, which has no Web Audio. Like Tone, the transport never
+ * revisits a passed tick, so a late splice goes silent; the sampler ignores `keyDown` on a held
+ * note and `keyUp` on an unheld one, and releases pedal-sustained notes only on `pedalUp`.
  */
 import { addAbsoluteTime, planSplice, toneRelevant, type AbsoluteEvent, type Schedule } from 'react-pianosound'
 import type { AnyEvent, ControllerEvent, MidiFile, NoteOffEvent, NoteOnEvent } from 'midifile-ts'
@@ -79,7 +73,7 @@ class FakePiano {
     readonly sustained = new Set<number>()
     pedalIsDown = false
     readonly actions: PianoAction[] = []
-    /** Notes the polyphony budget refused — @tonejs/piano drops these silently. */
+    /** Notes the polyphony budget refused, as @tonejs/piano drops them silently. */
     dropped = 0
     maxVoices = 0
 
@@ -138,12 +132,12 @@ const isNoteOff = (e: AnyEvent): e is NoteOffEvent | NoteOnEvent =>
 const isPedal = (e: AnyEvent): e is ControllerEvent =>
     e.type === 'channel' && e.subtype === 'controller' && e.controllerType === 64
 
-/** The whole rig: a transport, a sampler, and a `usePiano` that drives them the way the real one does. */
+/** The whole rig: a transport, a sampler, and a `usePiano` that drives them like the real one. */
 export const createFakePiano = ({ canSplice = true }: { canSplice?: boolean } = {}) => {
     const transport = new FakeTransport()
     const piano = new FakePiano()
     let installed: Schedule | null = null
-    /** Every rendering handed to play(), in order — what the existing contract tests inspect. */
+    /** Every rendering handed to `play()`, in order. */
     const played: MidiFile[] = []
     const splices: { at: number; released: number[]; attacked: number[] }[] = []
     /** Every note id that actually reached the sink, in the order it sounded. */

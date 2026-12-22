@@ -1,9 +1,6 @@
 /**
- * A call as a remark states it, made into the call a desk would have made.
- *
- * A desk never hands over a call without a scope, a name or its tolerances; a reader, or the
- * model reading for one, does. What a desk always writes is filled in here, and what could not
- * run is said, so that the step is reported and not the chain broken.
+ * A call as a remark states it, made into the call a desk would have made: what a desk always
+ * writes is filled in, and what cannot run is said rather than breaking the chain.
  */
 import type { Call } from '../../model/Work';
 

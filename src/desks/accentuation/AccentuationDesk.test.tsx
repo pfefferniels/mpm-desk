@@ -1,147 +1,35 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm } from '../../fitting/instructions/index';
-import { InsertMetricalAccentuation } from '../../fitting/transformers/accentuation/InsertMetricalAccentuation';
-import type { Residual } from '../../fitting/residual';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { act, screen } from '@testing-library/react';
+import { Alignment } from '../../fitting/alignment';
+import {
+    alignedNote,
+    dotAt,
+    identityScreenMatrix,
+    renderDesk,
+    residualOnScore,
+    type DeskOptions,
+} from '../../test/desk';
 import { AccentuationDesk } from './AccentuationDesk';
 
-/**
- * An identity screen matrix, which jsdom has no notion of.
- *
- * Every gesture on the plot goes through `svgPoint`, and `svgPoint` answers `null` where there is
- * no CTM. Under jsdom that is always, so without this stub no click in this file could name a
- * date. Identity means a client coordinate is a user coordinate, which keeps the arithmetic in
- * the assertions readable.
- */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
+beforeAll(identityScreenMatrix);
 
 const STRETCH_X = 0.1;
 
-const note = (id: string, date: number, velocity: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity,
-});
-
-const alignment = () =>
-    new Alignment([
-        note('a', 0, 64),
-        note('b', 720, 74),
-        note('c', 1440, 54),
-        note('d', 2160, 68),
-    ]);
-
 /**
- * A recording that is louder and softer than the MPM renders it, note by note.
- *
- * The plot draws a dot only where the residual has a velocity — an unmeasurable note is not a
- * zero — so a stub answering `undefined` would draw an empty plot with nothing to mark a range
- * between. What the fit made of the loudness is not this file's subject; where a gesture lands is.
+ * Over a recording louder and softer than the MPM renders it, note by note; a residual of
+ * `undefined` would draw no dots.
  */
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: note.velocity - 64,
-        renderedVelocity: 64,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-interface MountOptions {
-    /** False for the viewer. */
-    editable?: boolean;
-    /** What the last fit reported per call, and which calls are selected. */
-    outcomes?: CallOutcome[];
-    active?: Set<string>;
-}
-
-const mount = ({ editable = true, outcomes = [], active = new Set() }: MountOptions = {}) => {
-    const msm = alignment();
-    const addTransformer = vi.fn();
-
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    symbolic: { stretchX: STRETCH_X },
-                    physical: { stretchX: 20 },
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <NotesProvider notes={msm.allNotes}>
-                    <ScrollSyncProvider
-                        symbolicZoom={STRETCH_X}
-                        physicalZoom={20}
-                        tickToSeconds={(tick) => tick / 720}
-                        secondsToTick={(seconds) => seconds * 720}
-                    >
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={outcomes}
-                            activeCallIds={active}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <AccentuationDesk
-                                    part='global'
-                                    msm={msm}
-                                    mpm={createMpm()}
-                                    residual={residual()}
-                                    performanceXml=''
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
-    return { addTransformer };
-};
+const mount = (options: DeskOptions = {}) =>
+    renderDesk(AccentuationDesk, {
+        msm: new Alignment([
+            alignedNote('a', 0, { velocity: 64 }),
+            alignedNote('b', 720, { velocity: 74 }),
+            alignedNote('c', 1440, { velocity: 54 }),
+            alignedNote('d', 2160, { velocity: 68 }),
+        ]),
+        residual: residualOnScore(64),
+        ...options,
+    });
 
 /** The plot's hit surface, which every gesture below is aimed at rather than at a dot on it. */
 const surface = () => {
@@ -150,14 +38,7 @@ const surface = () => {
     return rect;
 };
 
-/** The dot the plot draws for a chord, found by the date it is stamped with. */
-const dotAt = (date: number) => {
-    const dot = document.querySelector(`circle[data-date="${String(date)}"]`);
-    if (!dot) throw new Error(`no dot at date ${String(date)}`);
-    return dot;
-};
-
-/** A client x, which under the identity CTM is a user x — so `date * STRETCH_X`. */
+/** A client x, which under the identity CTM is the user x `date * STRETCH_X`. */
 const at = (date: number) => date * STRETCH_X;
 
 const pointAt = (
@@ -229,7 +110,7 @@ describe('marking a candidate', () => {
     });
 
     it('marks the same stretch drawn backwards', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(2160), 'click');
         pointAt(at(0), 'click');
@@ -237,14 +118,13 @@ describe('marking a candidate', () => {
         act(() => {
             insertButton().click();
         });
-        // The dialog's own Insert. The toolbar's is behind a modal by now, and so out of the
-        // accessible tree — which is what leaves this name unambiguous.
+        // The dialog's own Insert; the toolbar's is hidden behind the modal.
         act(() => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
 
-        const sent = addTransformer.mock.calls[0][0] as InsertMetricalAccentuation;
-        expect(sent).toBeInstanceOf(InsertMetricalAccentuation);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertMetricalAccentuation');
         expect(sent.options).toMatchObject({ scope: 'global', from: 0, to: 2160 });
     });
 
@@ -284,7 +164,7 @@ describe('marking a candidate', () => {
 
 describe('in the viewer', () => {
     it('offers no control that writes, and marks no candidate', () => {
-        const { addTransformer } = mount({ editable: false });
+        const { addCall } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Merge' })).toBeNull();
@@ -295,7 +175,7 @@ describe('in the viewer', () => {
 
         expect(pending()).toBeNull();
         expect(closed()).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 });
 

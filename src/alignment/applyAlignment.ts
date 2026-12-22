@@ -1,15 +1,15 @@
 import type { MidiFile } from "midifile-ts";
-import { asSpans, type PedalSpan } from "../performance/midiSpans";
+import { asSpans } from "../performance/midiSpans";
 import { insertMetadata, parseMetadata } from "../mei/insertMetadata";
-import { insertPedals } from "../mei/insertPedals";
 import {
     insertDeletionWhen,
     insertInsertionWhen,
+    insertPedalWhen,
     insertRecording,
     insertSubstitutionWhen,
     insertWhen,
 } from "../mei/when";
-import type { Match } from "./types";
+import type { MatchedNote } from "./mlign";
 import type { Divergence } from "./divergences";
 
 /** What the reader decided about each divergence, keyed by its id. */
@@ -19,18 +19,11 @@ type Resolutions = ReadonlyMap<
 >;
 
 interface AlignmentExtras {
+    // [knowledge] Never default it from the MIDI: an ordinary `.mid` has no source, and without
+    // one `insertRecording` replaces the document's first recording.
     /**
-     * What this take is called: the `@source` of the `<recording>` written here.
-     *
-     * **Required, and required because a document holds more than one.** It is the name a
-     * `MakeChoice` selects a reading by and the name verovio's `performanceRecording` lays out by,
-     * so two takes that share it are one take and a take without it can be named by nobody.
-     *
-     * Not defaulted from the MIDI's own source, the second text meta event a piano-roll scanner
-     * writes, because an ordinary `.mid` carries none. With none, {@link insertRecording} takes
-     * `<recording>` to mean *the first one*, so aligning a second performance against a score
-     * deletes the first. The caller knows the file it opened and what the document already holds.
-     * `parseMetadata` is still where the roll's own answer comes from.
+     * What this take is called: the `@source` of the `<recording>` written here. It must be unique
+     * in the document, since `MakeChoice` and verovio's `performanceRecording` select takes by it.
      */
     source: string;
     /** The disagreements, so that they survive the document rather than the page */
@@ -40,27 +33,17 @@ interface AlignmentExtras {
 }
 
 /**
- * Write a matching of the score against a MIDI recording into the MEI, as the
- * <recording> of its <performance>.
+ * Writes a matching of the score against a MIDI recording into the MEI, as the `<recording>` of
+ * its `<performance>`, and returns the document.
  *
- * This is what the score is laid out from, so the editor renders the result of
- * this while aligning and only writes the very same document back when the
- * alignment is finalized.
- *
- * Where divergences are given they are written into the same <recording>, as
- * <when>s with no `@data` (a played note with no note in the score) or no
- * `@absolute` (a written note that was never played). The fork ignores both -
- * checked against it before this was written - so the layout is unaffected and
- * the disagreements stop dying with the page.
- *
- * A substitution is the exception, and deliberately so: it carries both, because
- * the written note did sound, only at another pitch. The fork therefore lays it
- * out at the moment it was struck, which is where it belongs.
+ * Divergences go into the same `<recording>` as `<when>`s without `@data` (an added note) or
+ * without `@absolute` (an unplayed note), which the layout ignores; a substitution carries both
+ * and is laid out where it was struck.
  */
 export function applyAlignment(
     mei: string,
     midi: MidiFile,
-    pairs: Match[],
+    pairs: readonly Pick<MatchedNote, "scoreId" | "performanceId">[],
     extras: AlignmentExtras
 ): string {
     const meiDoc = new DOMParser().parseFromString(mei, "application/xml");
@@ -78,19 +61,17 @@ export function applyAlignment(
     const unknown: string[] = [];
 
     for (const pair of pairs) {
-        const span = spanById.get(pair.performance_id);
+        const span = spanById.get(pair.performanceId);
         if (!span) continue;
 
-        // A <when> may only point at an element the document holds. Verovio hands
-        // out ids of its own for material it unfolds - a repeated section is read
-        // from ids like "n1-rend2" that exist nowhere in the source - and writing
-        // those through would leave the MEI referring to nothing
-        if (!meiDoc.querySelector(`[*|id="${pair.score_id}"]`)) {
-            unknown.push(pair.score_id);
+        // [knowledge] Point only at elements the document holds: Verovio's ids for unfolded
+        // material, like "n1-rend2", exist nowhere in the source.
+        if (!meiDoc.querySelector(`[*|id="${pair.scoreId}"]`)) {
+            unknown.push(pair.scoreId);
             continue;
         }
 
-        insertWhen(meiDoc, recording, span, pair.score_id);
+        insertWhen(meiDoc, recording, span, pair.scoreId);
     }
 
     if (unknown.length > 0) {
@@ -136,9 +117,7 @@ export function applyAlignment(
             if (!span || span.type !== "note") continue;
             if (!meiDoc.querySelector(`[*|id="${divergence.scoreId}"]`)) continue;
 
-            // A pair the reader has confirmed the aligner should have made is
-            // written as the plain match it is, so that nothing downstream has
-            // to know a substitution shape to see that the note was played.
+            // A confirmed pair is a plain match, so nothing downstream needs the substitution shape
             if (resolution?.action === "count-as-played") {
                 insertWhen(meiDoc, recording, span, divergence.scoreId);
                 continue;
@@ -152,12 +131,9 @@ export function applyAlignment(
         }
     }
 
-    insertPedals(
-        spans.filter((span): span is PedalSpan => span.type !== "note"),
-        [],
-        meiDoc,
-        source
-    );
+    for (const span of spans) {
+        if (span.type !== "note") insertPedalWhen(meiDoc, recording, span);
+    }
 
     return new XMLSerializer().serializeToString(meiDoc);
 }

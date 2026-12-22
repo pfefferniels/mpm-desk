@@ -68,11 +68,7 @@ describe('MetadataDesk', () => {
         expect(setMetadata).not.toHaveBeenCalled()
     })
 
-    /**
-     * Opening a second project leaves this desk mounted — `useEditorFit` keeps the last fit on
-     * screen, so nothing above it unmounts — and a draft seeded once would still be holding the
-     * previous document's title, ready to write it over the new one.
-     */
+    /** Opening a second project keeps this desk mounted; the draft must follow the new document. */
     it('follows the document when it is replaced from outside', () => {
         const setMetadata = vi.fn()
         const { rerender } = render(
@@ -99,11 +95,7 @@ describe('MetadataDesk', () => {
         expect(setMetadata).not.toHaveBeenCalled()
     })
 
-    /**
-     * A title is a sentence — it arrives as the chain's `<comment>` — so the field wraps rather
-     * than scrolling sideways past its right edge. Enter still ends the edit; it never opens a
-     * second line.
-     */
+    /** A title arrives as the chain's `<comment>`: it wraps, and Enter still commits. */
     it('wraps a long title instead of hiding it, and keeps Enter as commit', () => {
         const setMetadata = vi.fn()
         const long =

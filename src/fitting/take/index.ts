@@ -1,7 +1,6 @@
 /**
  * A take's analysis past its inversion: the body's tracks (`inversion.ts`) read as movements
- * (`movements.ts`), and those against the roll (`reading.ts`). The worker runs it, once after it
- * inverts a take and again whenever the take is read with other settings.
+ * (`movements.ts`), and those against the roll (`reading.ts`).
  */
 import type { Inversion } from './inversion';
 import { movementsOf, type MovementOptions, type Movements } from './movements';

@@ -1,6 +1,3 @@
-/**
- * The history entry the reader is on holds what is on screen, so Back and Forward can return to it.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render } from '@testing-library/react';
@@ -44,7 +41,7 @@ const Viewer = () => {
     }, []);
     return (
         <ZoomContext
-            value={{ symbolic: { stretchX: 20 }, physical: { stretchX: 20 }, setStretchX: () => {} }}
+            value={{ stretchX:20, setStretchX: () => {} }}
         >
             <PlaybackProvider
                 scoreMsm={scoreMsm}

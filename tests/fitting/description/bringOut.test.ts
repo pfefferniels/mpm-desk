@@ -11,7 +11,8 @@ import {
     type DescriptionRun,
 } from '../../../src/fitting/description/index';
 import type { Call } from '../../../src/model/Work';
-import { bar, loadPublished, remark, step, type Published } from './published';
+import { bar, remark, step } from './published';
+import { loadPublished, type Published } from '../../support/published';
 
 // Two bars that press forward and grow louder, described as a tempo and as a loudness.
 const [FROM, TO] = [bar(16), bar(18)];
@@ -69,7 +70,7 @@ describe('the instructions of one remark, brought out', () => {
         expect(dynamics.length).toBeGreaterThan(0);
         expect(plain.spared).toEqual([]);
         expect(plain.pedal).toEqual([]);
-        // The run lays each tempo's notes against the recording; the two clocks part by rounding only.
+        // The run lays each tempo's notes against the recording; the clocks part by rounding only.
         const rendered = new Map(plain.notes.map((note) => [note.id, note]));
         for (const note of result.roll.notes) {
             const { ms, msEnd, velocity } = rendered.get(note.id)!;
@@ -153,8 +154,7 @@ describe('the instructions of one remark, brought out', () => {
             before,
         );
 
-        // A trial's run is a run like any other, and is only brought out where it is the one handed
-        // in: it holds no tempo of the remark, so there is nothing of it to bring out.
+        // A trial's run holds no tempo of the remark, so there is nothing of it to bring out
         expect(tried.mpm).not.toBe(result.mpm);
         const other = bringOut(tried, tempo, 1.8, DAMPED);
         expect(other.spared).toEqual([]);
@@ -171,7 +171,7 @@ describe('the instructions of one remark, brought out', () => {
         ]);
         const [first, second] = two.remarks.map((report) => report.steps[0]!.elements);
         const dates = new Map(two.roll.notes.map((note) => [note.id, note.date]));
-        /** How far the pace varies over a stretch: the slowest ms per tick from chord to chord over the fastest. */
+        /** How far the pace varies: the slowest ms per tick between chords over the fastest. */
         const varies = (rendering: BroughtOut, from: number, to: number) => {
             const onsets = [
                 ...Map.groupBy(

@@ -1,12 +1,3 @@
-/**
- * What sends for the samples, and what happens while they are not there.
- *
- * Both failures this guards against are silent by construction. `@tonejs/piano` drops every note
- * it cannot sound and only warns on the console, so a play that goes through ungated looks to the
- * page like a play that worked. And the download is 16 MB from another host, which a visit that
- * never asks to hear anything pays for without anything on screen saying so.
- */
-
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
@@ -48,11 +39,8 @@ vi.mock('react-pianosound', () => ({
 }));
 
 /**
- * The modules under test, fresh for every test. Whether sound has been asked for belongs to the
- * page and lasts as long as it is open, so one test's asking would otherwise be every later one's.
- *
- * The test timeout rather than a hook's default ten seconds, because the first import of the
- * notice is the first of MUI too, and a hook is held to the clock where collection is not.
+ * The modules under test, fresh for every test, since whether sound was asked for lasts as long
+ * as the page. Imported under the test timeout: the first import of MUI is slow.
  */
 let piano: typeof import('./piano');
 let PianoProvider: typeof import('./PianoProvider').PianoProvider;
@@ -218,8 +206,7 @@ describe('once the samples arrive', () => {
         expect(piano.whenSamplesArrive(vi.fn())).toBeNull();
     });
 
-    // A note that sounds seconds after the pointer has left what it belongs to says nothing about
-    // that. Only a transport asks to be started late; the piano itself keeps nothing.
+    // Only a transport asks to be started late; the piano itself keeps nothing.
     it('does not sound late what was refused while they loaded', () => {
         status = 'loading';
         mount();

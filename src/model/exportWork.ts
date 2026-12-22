@@ -1,16 +1,4 @@
-/**
- * Saving: everything that happens between the button and the bytes.
- *
- * This lived in the app bar, inside the component that draws the Save icon, which meant the code
- * that writes somebody's only copy of a reconstruction could not be run without mounting a
- * toolbar. Nothing about it is a toolbar's business: it is three pure steps and a zip — the score
- * gets the choices folded into it, the chain gets what the run made it answerable for folded onto
- * it, and four files go into a bag.
- *
- * So it sits here, next to {@link serializeWorkFile}, which it calls, and next to the reducer
- * whose document it writes. The one part that genuinely belongs to the browser — handing the blob
- * to the user — stays with the caller; see {@link buildWorkArchive}.
- */
+/** Saving: the pure steps from a document and its run to the archive's bytes. */
 
 import type { AlignedNote, Alignment } from '../fitting/alignment';
 import { exportMPM, type Mpm } from '../fitting/instructions/index';
@@ -23,25 +11,11 @@ import type { WorkMetadata } from './workReducer';
 import JSZip from 'jszip';
 
 /**
- * Fold every `MakeChoice` in the chain into the MEI, as `@corresp` on the notes it chose for.
+ * Folds every timing `MakeChoice` in the chain into the MEI, as the chosen `<when>`'s `@corresp`
+ * on each note it covers.
  *
- * An aligned MEI states each reading as a `<recording>` of `<when>` elements, one per sounded
- * note, pointing at the `<note>` it realises through `@data` and at the symbol it was transcribed
- * from through `@corresp`. Which reading a passage was taken from is otherwise only in the chain,
- * as a `MakeChoice` option, so reading it back means running the transformers again. Writing the
- * chosen `@corresp` onto the `<note>` puts the answer in the score itself.
- *
- * **The first choice that covers a note decides it.** A note already carrying `@corresp` is left
- * alone, so a later call cannot overwrite an earlier one's answer, which makes a whole-piece
- * choice a fallback rather than a reset when a ranged one ran before it.
- *
- * A choice naming a source no `<recording>` has is skipped rather than raised: the chain may name
- * a take this MEI does not carry, and refusing to save is a worse answer than saving a score that
- * stays silent about which reading it holds.
- *
- * `removeRecordings` strips the alternative readings out afterwards. The archive keeps every
- * take, dropping them leaving the export unable to state what the choice was between, but an
- * export meant for a reader rather than for reopening would want it.
+ * The first choice covering a note decides it. A choice naming a source no `<recording>` has is
+ * skipped. With `removeRecordings`, the readings are stripped afterwards.
  */
 export const injectChoices = (
     mei: string,
@@ -52,8 +26,7 @@ export const injectChoices = (
     const meiDoc = new DOMParser().parseFromString(mei, 'application/xml');
 
     for (const choice of choices) {
-        // A choice of the velocity or the pedalling alone keeps every reading's row of a note, so
-        // it says nothing about which symbol of the roll the note was read from.
+        // A velocity or pedalling choice says nothing about which symbol a note was read from.
         if ('aspect' in choice && choice.aspect !== undefined && choice.aspect !== 'timing') continue;
 
         const notesAffectedByChoice: AlignedNote[] = [];
@@ -102,19 +75,11 @@ export const injectChoices = (
 };
 
 /**
- * The provenance as the file records it: each call, plus what the run made it answerable for.
+ * The provenance as the file records it: each call with the `elements` and `range` its outcome
+ * reports.
  *
- * Two of a {@link Call}'s fields cannot be derived from its options, so whoever ran the chain
- * writes them down: the `elements` it wrote or reshaped, and the `range` of score it acted on.
- * Only a run knows either, a call's elements being a before-and-after difference and a recorded
- * pedal having no symbolic date. `Call` documents both at length.
- *
- * **Folded in only where the run has something to say.** An outcome with no elements and a null
- * range leaves the call as the document held it, so a call that wrote nothing this time keeps
- * what a previous save recorded. A call the chain could not run is better left saying what it
- * last did than silently emptied, which is why the two fields are spread conditionally.
- *
- * A call no outcome mentions is passed through by reference, untouched.
+ * An outcome with no elements or a null range leaves that field as the call held it, and a call
+ * with no outcome is passed through by reference.
  */
 export const provenanceOf = (
     calls: readonly Call[],
@@ -136,10 +101,7 @@ export const provenanceOf = (
 
 /** One performance the score was aligned against, as it was opened. */
 export interface ArchivedRecording {
-    /**
-     * The file's own name, which is what an `AlignSource` call records in `midi` — that is the link
-     * between a take in here and the decisions made about it.
-     */
+    /** The file's own name, which an `AlignSource` call records in `midi`. */
     name: string;
     bytes: Uint8Array;
 }
@@ -154,42 +116,25 @@ export interface WorkArchiveInput {
     outcomes: readonly CallOutcome[];
     metadata: WorkMetadata;
     secondary?: WorkFile['secondary'];
-    /**
-     * The MIDI performances, so that a reopened project can be aligned again.
-     *
-     * The alignment itself is in `transcription.mei` and needs none of this to be read back — but
-     * re-running the model does, and so does anything that wants to hear the recording rather than
-     * a rendering of what was made of it. They are the evidence; a few tens of kilobytes each.
-     */
+    /** The MIDI performances, so that a reopened project can be aligned again. */
     recordings?: readonly ArchivedRecording[];
-    /**
-     * The voices of the take desk's takes, as WAV files: those the document's `Take` calls name,
-     * so that a take can be heard and read again once the project is reopened.
-     */
+    /** The take desk's voices, as WAV files, for the takes the document's `Take` calls name. */
     takes?: readonly ArchivedRecording[];
 }
 
 /**
- * Build the archive Save writes, and Open reads back.
+ * Builds the archive Save writes and Open reads back, without downloading it.
  *
- *   transcription.mei   the score, with the recording aligned into it, as the as-played-by
- *                       format has it (`../alignment/transcription/strictRecordings`)
+ *   transcription.mei   the score, with the recording aligned into it, in as-played-by form
  *   work.json           the chain, and what each call wrote and where
  *   performance.mpm     the MPM this run produced
  *   score.msm           the MEI converted, so a reader need not convert
  *   recordings/*.mid    the performances the score was aligned against, where there are any
  *   takes/*.wav         the voices hummed along with them on the take desk, where there are any
- *
- * The first four are what welte225.org publishes, unzipped; its landing page reads the MPM and the
- * score from there.
- *
- * **It does not download.** Handing a blob to the user is a DOM act, the one part of saving that
- * needs a browser and has nothing worth checking. Everything above it can silently write the
- * wrong file, so it returns a value and the caller passes that to `downloadAsFile`.
  */
+// [knowledge] welte225.org publishes the first four files unzipped: keep their names stable.
 export const buildWorkArchive = async (input: WorkArchiveInput): Promise<Blob> => {
-    // What leaves the desk is an as-played-by document. The recording's working form, which
-    // also holds what the aligner could not pair, stays behind: by now that is in the score
+    // The as-played-by form; the unpaired notes are in the score by now.
     const newMEI = strictRecordings(
         injectChoices(
             input.mei,
@@ -201,9 +146,7 @@ export const buildWorkArchive = async (input: WorkArchiveInput): Promise<Blob> =
     );
 
     const work: WorkFile = {
-        // The title is what the metadata desk wrote, which a reconstruction nobody has named yet
-        // does not have. `Reconstruction` is the placeholder rather than an empty string, because
-        // this is the name the file states about itself.
+        // The name the file states about itself, so never empty.
         name: input.metadata.title || 'Reconstruction',
         mei: 'transcription.mei',
         mpm: 'performance.mpm',

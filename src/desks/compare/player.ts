@@ -1,22 +1,12 @@
 /**
  * Comparative listening: a passage played in one version, and the version changed while it plays.
  *
- * Changing it does not start the passage again. The other version is glued in at the next note
- * both have, as the app bar's transport glues in another rendering when the exaggeration moves, so
- * what is sounding is neither damped nor struck again and the passage carries on from where it was
- * in the score. That holds across two clocks: the versions are joined at a note, never at a time.
+ * A change of version is glued in at the next note both versions have, so the passage carries on
+ * where it was in the score; versions are joined at a note, never at a time. The passage playing
+ * is held while it plays: a selection changed meanwhile plays from the next press of play.
  *
- * What plays is held while it plays: a passage selected or given up meanwhile is played from the
- * next press of play, so that applying a correction, which gives up the selection, does not send
- * what plays off to the whole piece.
- *
- * Where the version heard changes under it — a correction drafted by a drag, a fit that comes back —
- * its new notes are glued in the same way, so a drag is heard as it is made.
- *
- * No part of React: the hook hands it what the desk has after every render and shows what it shows.
- * The Desk has one piano, which the app bar's transport plays as well. Whoever plays last has it:
- * this one sees by the schedule the piano holds that it is no longer its own, and lets go without
- * stopping what the other started.
+ * The Desk's piano is shared with the app bar's transport: whoever plays last has it, and this
+ * player lets go without stopping what the other started.
  */
 import type { AnyEvent } from 'midifile-ts';
 import { addAbsoluteTime, type Schedule } from 'react-pianosound';
@@ -31,7 +21,7 @@ const TAIL_MS = 600;
  * which Tone keeps a tenth of a second ahead of the sound.
  */
 const AHEAD_MS = 100;
-/** How far past what is dispatched another version is glued in: anything later has not been sent. */
+/** How far past what is dispatched another version is glued in; later has not been sent. */
 const SEAM_S = 0.02;
 /** How often a version that keeps changing, as under a drag, is glued in again at most. */
 const REGLUE_MS = 120;
@@ -66,7 +56,7 @@ export interface CompareControls {
     /** Plays the passage selected from its start, or stops. */
     toggle: () => void;
     stop: () => void;
-    /** Hears this version from now on: at once, where it plays; from the next press of play else. */
+    /** Hears this version from now on: at once where it plays, else from the next play. */
     hear: (key: string) => void;
 }
 
@@ -117,7 +107,7 @@ export const createComparePlayer = (): ComparePlayer => {
     const usable = (key: string | null): Version | undefined =>
         key === null ? undefined : input.versions.find((version) => version.key === key && !version.unavailable);
 
-    /** The version to hear in place of `key`: itself, or the nearest before it that can be heard. */
+    /** The version to hear in place of `key`: itself, or the nearest audible one before it. */
     const settle = (key: string | null): string | null => {
         const { versions } = input;
         const index = versions.findIndex((version) => version.key === key);

@@ -47,25 +47,15 @@ interface ExpandDialogProps {
     recorded: (aspect: Aspect) => [number, number];
     onClose: () => void;
     onApply: (aspect: Aspect, points: ExpansionPoint[]) => void;
-    /**
-     * An expansion the document holds, to open on and edit rather than to start one from the
-     * identity. Its aspect is then the only one offered.
-     */
+    /** An expansion the document holds, to edit; its aspect is then the only one offered. */
     initial?: { aspect: Aspect; points: readonly ExpansionPoint[] };
 }
 
 /**
  * The points of an expansion, typed in: the `Modify` that moves its events along a scale.
  *
- * Not a gesture on the plot, unlike everything else on this desk: an expansion is a statement
- * about a scale — this recorded value becomes that one — and two numbers say it more exactly than
- * a drag could. It opens on the identity over the values the call would reach, so the first
- * thing to do is to change a "New" value; a third point goes between where the scale should bend.
- *
- * Opened on an expansion the document holds, it shows that one's points, and Apply says the new
- * ones in its place.
- *
- * Mounted only while open, so it starts afresh each time.
+ * Opens on `initial`, or else on the identity over the values the call would reach. Mount it
+ * only while open: it reads its props into state once.
  */
 export const ExpandDialog = ({ about, aspects, recorded, onClose, onApply, initial }: ExpandDialogProps) => {
     const [aspect, setAspect] = useState<Aspect>(initial?.aspect ?? aspects[0]);

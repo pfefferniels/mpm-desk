@@ -15,10 +15,7 @@ const ScrollSyncContext = createContext<ScrollSyncContextValue | undefined>(unde
 interface ScrollSyncProviderProps {
     children: React.ReactNode;
     symbolicZoom: number;
-    /**
-     * Only needed once something physical is registered. A shell that shows the
-     * tree alone never supplies these, and the three below default to inert.
-     */
+    /** Needed only once a physical scroller registers; the three default to inert. */
     physicalZoom?: number;
     tickToSeconds?: ((tick: number) => number) | null;
     secondsToTick?: ((seconds: number) => number) | null;
@@ -30,23 +27,10 @@ interface RegistryEntry {
 }
 
 /**
- * Horizontal scroll position, synchronized across registered elements over two domains
- * (symbolic and physical) with a non-linear conversion between them.
+ * Horizontal scroll position, synchronized across registered elements over two domains: symbolic
+ * (`tick * zoom`) and physical (`seconds * zoom`), converted only where the two meet.
  *
- * Within one domain nothing is converted: `scrollLeft` is `tick * zoom` everywhere symbolic and
- * `seconds * zoom` everywhere physical, so syncing is a copy and `scrollToDate` a
- * multiplication. The conversion appears only where the two meet.
- *
- * **Why both domains.** Every desk that reads the score lives in ticks. The tempo
- * desk does not: its x-axis is the *recording's* elapsed seconds, the skyline being one box per
- * inter-onset interval (`60 / (secs(end) - secs(start))`), which is a fact about the recording
- * rather than the score. `utils/timeMapping.ts` holds the `[tick, seconds]` table they are
- * reconciled through, built from the recorded onsets plus the hand-marked silent ones and
- * distinct from the tempo-derived mapping espressivo could give. Choice, temporal-spread and
- * dynamics-gradient are physical for the same reason.
- *
- * No React state holds scroll position: synchronization is direct DOM manipulation, so scrolling
- * does not re-render the heavy SVG components.
+ * Scrolling writes the DOM directly and re-renders nothing.
  */
 export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
     children,
@@ -55,17 +39,13 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
     tickToSeconds = null,
     secondsToTick = null,
 }) => {
-    // Registry of scrollable elements - Map<id, { element, domain }>
     const registryRef = useRef<Map<string, RegistryEntry>>(new Map());
 
-    // Records the scrollLeft value we programmatically set on each element.
-    // When an echo scroll event fires, we match against this to suppress it.
+    // The scrollLeft each element was set to, to recognise and suppress its echo scroll event
     const expectedScrollRef = useRef<Map<string, number>>(new Map());
 
-    // Stores requestAnimationFrame ID for cleanup
     const rafIdRef = useRef<number | null>(null);
 
-    // Store converter props in refs so syncScroll always reads latest values
     const symbolicZoomRef = useLatest(symbolicZoom);
     const physicalZoomRef = useLatest(physicalZoom);
     const tickToSecondsRef = useLatest(tickToSeconds);
@@ -75,7 +55,6 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
     const SCROLL_TOLERANCE = 2;
 
     const syncScroll = useCallback((sourceId: string, scrollLeft: number) => {
-        // Cancel any pending sync
         if (rafIdRef.current !== null) {
             cancelAnimationFrame(rafIdRef.current);
         }
@@ -92,24 +71,19 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
                 let targetScrollLeft: number;
 
                 if (entry.domain === sourceDomain) {
-                    // Same domain: 1:1 copy
                     targetScrollLeft = scrollLeft;
                 } else if (sourceDomain === 'symbolic' && tickToSecondsRef.current) {
-                    // Symbolic → Physical
                     const tick = scrollLeft / symbolicZoomRef.current;
                     const seconds = tickToSecondsRef.current(tick);
                     targetScrollLeft = seconds * physicalZoomRef.current;
                 } else if (sourceDomain === 'physical' && secondsToTickRef.current) {
-                    // Physical → Symbolic
                     const seconds = scrollLeft / physicalZoomRef.current;
                     const tick = secondsToTickRef.current(seconds);
                     targetScrollLeft = tick * symbolicZoomRef.current;
                 } else {
-                    // No converter available: skip cross-domain sync
                     return;
                 }
 
-                // Only update if difference exceeds tolerance
                 if (Math.abs(entry.element.scrollLeft - targetScrollLeft) > SCROLL_TOLERANCE) {
                     expectedScrollRef.current.set(id, targetScrollLeft);
                     entry.element.scrollLeft = targetScrollLeft;
@@ -123,12 +97,12 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
     const handleScroll = useCallback((sourceId: string, element: HTMLElement) => {
         const expected = expectedScrollRef.current.get(sourceId);
         if (expected !== undefined) {
-            // This scroll event matches what we programmatically set — it's an echo
+            // An echo of our own write
             if (Math.abs(element.scrollLeft - expected) <= SCROLL_TOLERANCE) {
                 expectedScrollRef.current.delete(sourceId);
                 return;
             }
-            // Position differs from expected — real user scroll, clear and proceed
+            // A real scroll
             expectedScrollRef.current.delete(sourceId);
         }
 
@@ -175,10 +149,9 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
         });
     }, []);
 
-    // Defaulted, so a scroller that lives in ticks — every desk that reads the
-    // score — registers by naming itself and nothing else.
+    // Defaults to ticks, the domain of every desk that reads the score.
     const register = useCallback((id: string, element: HTMLElement, domain: ScrollDomain = 'symbolic') => {
-        // If other elements in the same domain are registered, sync to their scroll position
+        // Start where the domain's other scrollers are
         for (const entry of registryRef.current.values()) {
             if (entry.domain === domain) {
                 element.scrollLeft = entry.element.scrollLeft;
@@ -188,11 +161,9 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
 
         registryRef.current.set(id, { element, domain });
 
-        // Attach passive scroll listener
         const scrollHandler = () => handleScroll(id, element);
         element.addEventListener('scroll', scrollHandler, { passive: true });
 
-        // Store the handler on the element for cleanup
         (element as HTMLElement & { __scrollSyncHandler?: () => void }).__scrollSyncHandler = scrollHandler;
     }, [handleScroll]);
 
@@ -208,7 +179,7 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
         registryRef.current.delete(id);
     }, []);
 
-    // Context value is stable - never changes after initial render
+    // Stable after the first render
     const contextValue = useMemo(() => ({
         register,
         unregister,
@@ -223,10 +194,7 @@ export const ScrollSyncProvider: React.FC<ScrollSyncProviderProps> = ({
     );
 };
 
-/**
- * Hook to participate in scroll synchronization.
- * Returns stable register/unregister functions that don't change between renders.
- */
+/** The scroll sync, whose functions are stable across renders. */
 export const useScrollSync = (): ScrollSyncContextValue => {
     const context = useContext(ScrollSyncContext);
     if (!context) {

@@ -124,8 +124,7 @@ describe('an accidental written in the music', () => {
   })
 
   it('carries forwards in sounding time, not in the order the layers are written', () => {
-    // The shape of m. 24 of the app's own transcription: the upper voice sharpens
-    // an f on the last beat, the lower voice holds an f from the first
+    // The upper voice sharpens an f on the last beat; the lower voice holds an f from the first
     const mei = score(
       '',
       measure(
@@ -186,7 +185,6 @@ describe('the key signature in force', () => {
   })
 
   it('is left alone by a scoreDef that changes only a clef', () => {
-    // What the op. 9 sources do at m. 83, where the left hand takes a treble clef
     const mei = score(
       '<keySig sig="5f"/>',
       measure(staff(note('before', 'b', 4))) +
@@ -248,12 +246,7 @@ describe('a passage with more than one reading', () => {
   })
 })
 
-/**
- * Humdrum states pitch outright - `bb-` is B flat 5 whatever the key signature
- * says - and verovio's converter numbers every note it makes `note-L{line}F{field}`
- * after the token it came from. So the kern the fixture was cut from can be read
- * back token by token and joined to the MEI note for note.
- */
+/** Kern pitch is absolute and verovio ids notes `note-L{line}F{field}`, so notes join by id. */
 const PITCH_CLASS: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
 
 interface KernNote {
@@ -299,8 +292,7 @@ function readKern(kern: string): Map<string, KernNote> {
 }
 
 describe('a score that leaves its accidentals to the key signature', () => {
-  // Chopin, Nocturne op. 9 no. 1, in B flat minor: five flats in the signature and
-  // not one @accid.ges in the file. See test/fixtures/README.md.
+  // Chopin op. 9 no. 1: five flats in the signature and no @accid.ges in the file
   const mei = load('fixtures/chopin-op9-mm1-6.mei')
   const kern = readKern(load('fixtures/chopin-op9-mm1-6.krn'))
 
@@ -313,8 +305,7 @@ describe('a score that leaves its accidentals to the key signature', () => {
     const doc = parse(mei)
     expect(doc.querySelector('keySig')?.getAttribute('sig')).toBe('5f')
     expect(doc.querySelectorAll('[accid\\.ges]')).toHaveLength(0)
-    // Half the notes of the excerpt take their accidental from the signature and
-    // from nowhere else, which is the whole of what verovio does not read
+    // The notes that take their accidental from the signature alone
     expect(impliedAlterations(doc).size).toBe(70)
     expect(doc.querySelectorAll('note')).toHaveLength(141)
   })
@@ -358,13 +349,7 @@ describe('a score that leaves its accidentals to the key signature', () => {
   })
 })
 
-/**
- * The other side of the same coin: a document that spells every alteration out has
- * nothing implied left over, so nothing here may move. MusicXML states pitch
- * absolutely - `<step>B</step>` with no `<alter>` is B natural, whatever the key
- * signature - which makes the source of each fixture the authority on what it
- * should sound.
- */
+/** MusicXML pitch is absolute, so a fully spelled document has nothing implied left over. */
 const MUSICXML_STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
 
 function readMusicXml(xml: string): Map<string, number> {

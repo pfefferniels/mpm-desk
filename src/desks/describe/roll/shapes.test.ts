@@ -49,7 +49,6 @@ describe('bracePath', () => {
     it('has its tip over the middle, as far up as a brace is tall', () => {
         const points = pointsOf(bracePath(100, 300, 50));
         expect(points).toContainEqual({ x: 200, y: 50 - BRACE });
-        // Nothing of it is higher than the tip or lower than the feet.
         expect(Math.min(...points.map((point) => point.y))).toBe(50 - BRACE);
         expect(Math.max(...points.map((point) => point.y))).toBe(50);
     });
@@ -261,8 +260,6 @@ describe('softLine', () => {
         expect(softLine(square.slice(0, 2))).toBe('');
     });
 });
-
-// ---------------------------------------------------------------------------------------------
 
 const box = (x: number, y: number, w = 20, h = 10): NoteRect => ({ x, y, w, h, ink: 0.7 });
 
@@ -524,7 +521,6 @@ describe('seatAll', () => {
             spot: { xa: pin.x, xb: pin.x + 80, y: pin.y, point: pin.y, words: { x: pin.x, y: pin.y } },
             path: '',
         });
-        // The brace goes over them rather than under them.
         expect(seated[2].spot.words!.y).toBeLessThanOrEqual(pin.y - LANE);
     });
 });

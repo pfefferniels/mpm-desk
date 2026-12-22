@@ -1,10 +1,4 @@
-/**
- * The transport over the published transcription, the engine itself answering in the worker's
- * place: what reaches the piano for the whole roll, and for a remark on two of its bars.
- *
- * Nobody hears a test. What is measured instead is what there is to measure: that every note is
- * struck, once, when and as loud as the roll shows it, and that nothing is left sounding.
- */
+// The transport over the published transcription, with the engine in the worker's place.
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MidiFile } from 'midifile-ts';
@@ -17,7 +11,8 @@ import {
 } from '../../../fitting/description/index';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { createFakePiano } from '../../../test/fakePiano';
-import { bar, loadPublished, remark, step } from '../../../../tests/fitting/description/published';
+import { bar, remark, step } from '../../../../tests/fitting/description/published';
+import { loadPublished } from '../../../../tests/support/published';
 import { endOf } from './hearing';
 import { useDescribePlayback } from './index';
 

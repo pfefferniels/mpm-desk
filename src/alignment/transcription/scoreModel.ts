@@ -1,16 +1,10 @@
 /**
  * The score as the transcriber needs it: where every written event stands, in which voice, and
- * what the notation around it says about metre and key.
- *
- * Read off the document rather than off verovio's timemap, for two reasons. The timemap knows
- * when a note sounds and nothing about the layer it is written in, the rest beside it or the
- * tuplet around it, which is everything a new note has to be fitted into. And reading the
- * document is synchronous, so the whole transcription can be derived while rendering instead of
- * awaited.
- *
- * Only one reading of an `<app>` is read, the one verovio engraves: the performance reading where
- * there is one. A document that has been transcribed once is therefore read as transcribed.
+ * what the notation around it says about metre and key. Only the `<app>` reading verovio
+ * engraves is read, so a transcribed document reads as transcribed.
  */
+// [knowledge] Read the document, not verovio's timemap: the timemap has no layers, rests or
+// tuplets, and reading the document keeps the transcription synchronous.
 
 import {
     ALTERATION,
@@ -115,11 +109,8 @@ const NATURAL: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b:
 const DEFAULT_METER: Meter = { count: 4, unit: 4 };
 
 /**
- * How long an element lasts, in quarter notes; undefined where it states nothing.
- *
- * `@dur.ges` before `@dur`, as verovio times it. The two differ where the page draws one value
- * and means another: a half-note head inside a beam of eighths, which Chopin writes for a note
- * that is both part of the figure and held through it.
+ * How long an element lasts in quarter notes, `@dur.ges` before `@dur` as verovio times it;
+ * undefined where it states neither.
  */
 const writtenLength = (element: Element): number | undefined => {
     const gestural = element.getAttribute("dur.ges");
@@ -158,12 +149,7 @@ const meterOf = (element: Element): Meter | undefined => {
 /** How long a measure of this metre is, in quarter notes. */
 const meterLength = (meter: Meter): number => (meter.count * 4) / meter.unit;
 
-/**
- * The beat of a metre, in quarter notes.
- *
- * A dotted value where the count groups in threes, 6/8 and its relations, which is what decides
- * whether three notes to the beat are the ordinary division or a triplet.
- */
+/** The beat of a metre in quarter notes: dotted where the count groups in threes, as in 6/8. */
 export const beatLength = (meter: Meter): number => {
     const unit = 4 / meter.unit;
     const compound = meter.count % 3 === 0 && meter.count > 3 && meter.unit >= 8;
@@ -174,11 +160,8 @@ export const isCompound = (meter: Meter): boolean =>
     meter.count % 3 === 0 && meter.count > 3 && meter.unit >= 8;
 
 /**
- * Read the document.
- *
- * The onsets are the written ones, each layer counted through from the barline, and a measure
- * is as long as its longest layer. That is how verovio counts too, and the corpus check in
- * `scripts/transcription` holds the two against each other.
+ * Reads the document. Onsets are the written ones, each layer counted from the barline, and a
+ * measure is as long as its longest layer, as verovio counts (checked by `scripts/transcription`).
  */
 export function readScore(doc: Document): ScoreModel {
     const measures: MeasureModel[] = [];
@@ -406,8 +389,7 @@ export function readScore(doc: Document): ScoreModel {
     const music = doc.querySelector("music") ?? doc.documentElement;
     visit(music);
 
-    // What each note sounds as. Its own accidental where it states one, and otherwise what the
-    // key signature and the accidentals before it in the measure imply.
+    // Each note's alteration: its own accidental, else what the key and the measure so far imply.
     const onsets = new Map<string, number>();
     for (const note of notes.values()) onsets.set(note.id, note.event.onset);
     const implied = impliedAlterations(doc, onsets);

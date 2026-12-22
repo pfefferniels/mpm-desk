@@ -5,12 +5,7 @@ import { bars } from '../../fitting/timeSignature';
 import type { DescribeRollProps } from './roll/DescribeRoll';
 import type { RollGrace, RollNote, RollPedals } from './roll/types';
 
-/**
- * A run, as the roll is handed it.
- *
- * The run knows every note as the base text has it and as the MPM renders it; how a note is written, its
- * spelling, is the score's to say, and is read off the alignment.
- */
+/** A run as the roll is handed it; note spellings are read off the score's alignment. */
 
 /** How each note of the score is written: its letter, and its alteration in semitones. */
 type Spelling = ReadonlyMap<string, { letter: string; alter: number }>;
@@ -18,11 +13,7 @@ type Spelling = ReadonlyMap<string, { letter: string; alter: number }>;
 export const spellingOf = ({ allNotes }: Pick<AlignmentData, 'allNotes'>): Spelling =>
     new Map(allNotes.map((note) => [note['xml:id'], { letter: note.pitchname, alter: note.accidentals }]));
 
-/**
- * The notes of a run for the roll: each as the base text has it, and as the MPM renders it.
- *
- * @param moved where a remark brought out has each note, in place of where the MPM has it.
- */
+/** The notes of a run for the roll: as the base text has them, and as rendered or `moved`. */
 export const notesOf = (
     roll: Pick<Roll, 'notes'>,
     spelling: Spelling,

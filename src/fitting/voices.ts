@@ -1,12 +1,8 @@
 /**
  * The voices of a score, as the alignment can see them.
  *
- * A voice is one `<layer>` of one `<staff>`. It is not a part: the conversion gives one MSM part
- * per staff, so every layer of a staff arrives sharing one part, one MIDI channel and one MPM
- * scope. Deciding otherwise is what `ProcessVoices` is for; this is the vocabulary it and its desk
- * both speak.
- *
- * Plain data and no DOM, so the worker and the desk can both read it.
+ * A voice is one `<layer>` of one `<staff>`, not a part: every layer of a staff arrives in one MSM
+ * part.
  */
 import { elementAt } from 'espressivo';
 import type { AlignedNote, Alignment } from './alignment';
@@ -16,34 +12,17 @@ export interface Voice {
   staff: string;
   /** `layer@def` else `layer@n` else `''`. */
   layer: string;
-  /** {@link voiceKey} of the two above — what a layout names. */
+  /** {@link voiceKey} of the two above: what a layout names. */
   key: string;
-  /**
-   * How many notes are in it, so a desk can show a nearly empty voice as nearly empty.
-   *
-   * Distinct `xml:id`s, not rows of the alignment. Until a `MakeChoice` has collapsed the readings
-   * the alignment holds every note once per `<recording>` — twice, in the shipped transcription —
-   * and a legend reporting 520 notes beside a staff showing 260 is reporting the file's shape
-   * rather than the music's.
-   */
+  /** How many distinct notes (`xml:id`s, not alignment rows) are in it. */
   notes: number;
-  /**
-   * The part it is in as the alignment stands, 1-based.
-   *
-   * Where *most* of it is, rather than where its first note is. A move takes notes out of a voice
-   * without taking the voice, so the two answers differ the moment anything has been moved, and
-   * the first note is the one a `Modify` is most likely to have moved on its own.
-   */
+  /** The part holding most of its notes as the alignment stands, 1-based. */
   part: number;
 }
 
-/**
- * The name a layout knows a voice by.
- *
- * Joined with a separator rather than concatenated. espressivo's own `layersToStaffs` concatenates,
- * and that is ambiguous by its own documentation: staff 1 / layer 11 and staff 11 / layer 1 both
- * spell `111`. Two-digit `@n` is not exotic in a keyboard score.
- */
+/** The name a layout knows a voice by. */
+// [knowledge] Keep the separator: concatenating would spell staff 1 / layer 11 and staff 11 /
+// layer 1 both `111`.
 export const voiceKey = (of: Pick<AlignedNote, 'staff' | 'layer'>): string =>
   `${of.staff}/${of.layer}`;
 
@@ -51,12 +30,7 @@ export const voiceKey = (of: Pick<AlignedNote, 'staff' | 'layer'>): string =>
 export const voiceLabel = (voice: Voice): string =>
   voice.layer ? `Staff ${voice.staff}, voice ${voice.layer}` : `Staff ${voice.staff}`;
 
-/**
- * Compare two `@n` values as a reader would.
- *
- * Numerically where both parse, lexically where they do not. MEI types `staff/@n` as an integer,
- * but a document out of schema should sort oddly rather than throw.
- */
+/** Compares two `@n` values numerically where both parse, lexically where they do not. */
 const compareN = (a: string, b: string): number => {
   const x = Number(a);
   const y = Number(b);
@@ -102,13 +76,7 @@ export const voicesOf = (msm: Alignment): Voice[] => {
     .sort((a, b) => compareN(a.staff, b.staff) || compareN(a.layer, b.layer));
 };
 
-/**
- * The part holding most of a voice, the lowest-numbered where two hold as much.
- *
- * Counted over rows rather than over distinct ids, which is the same answer: the alignment holds
- * every note once per `<recording>` until a `MakeChoice` collapses the readings, and a note's
- * copies are all in one part.
- */
+/** The part holding most of a voice, the lowest-numbered where two hold as much. */
 const homePart = (perPart: ReadonlyMap<number, number>): number =>
   elementAt(
     [...perPart].sort(([aPart, a], [bPart, b]) => b - a || aPart - bPart),

@@ -1,6 +1,3 @@
-/**
- * Where in the recording an alteration is, which is what "Hear it" plays around.
- */
 import { describe, expect, it } from 'vitest';
 import type { Divergence } from '../../alignment/divergences';
 import { momentOf } from './momentOf';

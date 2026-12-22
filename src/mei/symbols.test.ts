@@ -1,6 +1,3 @@
-/**
- * Which symbol of the roll a reading performs, as the transcription records it.
- */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { convertMeiToMsm } from 'espressivo';
@@ -27,10 +24,7 @@ describe('the symbol a <when> performs', () => {
         );
     });
 
-    /**
-     * Read against the transcription's address, `symbol_1` would be
-     * `https://welte225.org/mpm/symbol_1`, which is where the calls are.
-     */
+    // Read against the transcription's address, `symbol_1` would name a call, not a symbol.
     it('is none where the take names it by its bare id, by a note asSpans minted, or not at all', () => {
         expect(symbolOf(when('symbol_1'))).toBeUndefined();
         expect(symbolOf(when('0-1200-note-0-60'))).toBeUndefined();
@@ -38,11 +32,7 @@ describe('the symbol a <when> performs', () => {
     });
 });
 
-/**
- * Against the transcription as published, where every note a take played was imported from Roll
- * Desk: each row names its symbol, those of the unison notes `asMSM` merges among them, whose
- * `<when>` names the note it dropped rather than the one it kept.
- */
+// The published transcription, every take of which was imported from Roll Desk.
 describe('the symbols of the shipped transcription', () => {
     const mei = readFileSync(publishedPath('mei'), 'utf-8');
     const rows = asMSM(mei, convertMeiToMsm(mei)[0]!.msm).allNotes;

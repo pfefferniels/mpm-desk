@@ -23,15 +23,7 @@ function readTempoMap(file: MidiFile): Tempo[] {
     return tempos.sort((a, b) => a.atTick - b.atTick);
 }
 
-/**
- * The time a tick falls at, integrated over the tempo map.
- *
- * A tempo change only affects what comes after it, so the elapsed time is the sum
- * of each stretch at the tempo in force over that stretch. Scaling the whole tick
- * count by the tempo in force at the end instead would rewrite the history of the
- * performance every time the tempo moves - on a Welte roll, which accelerates
- * throughout, by several seconds.
- */
+/** The time a tick falls at, in milliseconds, integrated over the tempo map. */
 function midiTickToMilliseconds(ticks: number, tempos: Tempo[], ppq: number): number {
     let milliseconds = 0;
     let from = 0;
@@ -67,12 +59,8 @@ export interface NoteSpan extends Span<'note'> {
 }
 
 /**
- * One press of a pedal: from the first controller value off rest to the value's return there,
- * with every step between as the line the pedal drew.
- *
- * A switch, 0 and 127 and nothing between, reads as a two-vertex travel and the same bounds it
- * always had. A continuous controller, such as the modelled bellows of a reproducing piano,
- * reads as the whole traversal rather than its crossing of the middle.
+ * One press of a pedal: from the first controller value off rest to its return there, with every
+ * step between as the line the pedal drew. A switch reads as two vertices.
  */
 export interface PedalSpan extends Span<'sustain' | 'soft'> {
     travel: Travel;
@@ -91,10 +79,8 @@ const pedalTypeOf = (controller: number): PedalSpan['type'] | undefined =>
             : undefined;
 
 /**
- * Follows one pedal on one channel. A press begins at the first value off rest and ends when the
- * value returns there; every step between is a vertex, and every label seen on the way, which
- * is how a roll's "on" and "off" perforations both reach the press however many steps lie
- * between them.
+ * Follows one pedal on one channel: a press runs from the first value off rest to its return,
+ * collecting every step as a vertex and every label seen on the way.
  */
 class PressTracker {
     private open?: { span: PedalSpan; travel: TravelVertex[]; labels: string[] };
@@ -129,17 +115,15 @@ type NoteOpen = Record<string, NoteSpan | undefined>;    // key = `${channel}:${
 export const asSpans = (file: MidiFile, readLinks = false) => {
   const resultingSpans: AnySpan[] = [];
 
-  // Read in full before anything is timed: the tempo map is usually a track of
-  // its own, and the notes in later tracks are timed against all of it
+  // Read in full first: notes in later tracks are timed against the whole tempo map
   const tempoMap = readTempoMap(file);
   let bufferedMetaText: string | undefined;
 
-  // per-track iteration is fine, but don't confuse track index with MIDI channel
+  // A track index is not a MIDI channel
   for (let i = 0; i < file.tracks.length; i++) {
     const track = file.tracks[i];
     let currentTime = 0;
 
-    // per-track open maps (you could hoist to overall file scope if preferred)
     const presses = new Map<string, PressTracker>();
     const noteOpen: NoteOpen = {};
 
@@ -156,14 +140,13 @@ export const asSpans = (file: MidiFile, readLinks = false) => {
       const onsetMs  = (ticks: number) => midiTickToMilliseconds(ticks, tempoMap, file.header.ticksPerBeat);
       const offsetMs = onsetMs;
 
-      if (event.type !== 'channel') continue; // we only handle channel events below
+      if (event.type !== 'channel') continue;
 
       const ch = event.channel
 
-      // ========= NOTES =========
       if (isNoteOn(event)) {
         const key = `${ch}:${event.noteNumber}`;
-        // if a duplicate note-on arrives without off, close-and-emit or ignore; here we ignore duplicates
+        // A duplicate note-on before its note-off is ignored
         if (!noteOpen[key]) {
           noteOpen[key] = {
             type: 'note',
@@ -196,7 +179,6 @@ export const asSpans = (file: MidiFile, readLinks = false) => {
         continue;
       }
 
-      // ========= PEDALS (CC64, CC67) =========
       if (event.subtype === 'controller') {
         const type = pedalTypeOf(event.controllerType);
         if (type) {

@@ -29,11 +29,7 @@ interface PressRamp {
 
 /**
  * The span of a recorded press, or of a ramp hung on it. Without a `pedal`, the span of every
- * press the residual can place.
- *
- * A press is measured in ticks off the score grid, so it has no place until the residual gives it
- * one. Without a residual, while the readings still stand side by side, a press has no range, as
- * a press no tempo covers does.
+ * press the residual can place. Without a `residual`, `undefined`.
  */
 export const rangeOfPress = (
   pedal: string | undefined,

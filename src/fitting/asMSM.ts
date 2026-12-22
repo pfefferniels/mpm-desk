@@ -1,7 +1,6 @@
 import { Alignment, AlignedGrace, AlignedNote, AlignedPedal, ScoreNote } from "./alignment"
 import { parseTravel } from "../performance/pedalTravel"
 import { readTimeSignatures } from "../utils/score"
-import { v4 } from "uuid";
 import type { GraceGroup } from "espressivo";
 import { symbolOf } from "../mei/symbols";
 
@@ -22,23 +21,20 @@ const performedOf = (when: Element) => {
 }
 
 /**
- * Enrich a converted MSM with the performance data encoded in the MEI.
+ * Enriches a converted MSM with the performance data encoded in the MEI.
  *
- * @param mei the source MEI, whose `<performance>` holds the onsets, durations and velocities
- * @param msmXml the same MEI converted to MSM — see `utils/espressivo.convertMei`
- * @param graces what that conversion left out (`MovementDocuments.graces`): the grace notes,
- * which the MSM has no place for and which come back as {@link AlignedGrace} rows. Omitted, the
- * alignment has none, and a chain that asks for them fits none.
+ * Of two notes at one date and pitch, the longer is kept and takes the other's performance data.
+ *
+ * @param msmXml the same MEI converted to MSM.
+ * @param graces the grace notes the conversion left out; omitted, the alignment has none.
  */
 export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[] = []) => {
     const msmDoc = new DOMParser().parseFromString(msmXml, 'application/xml')
 
-    // Enrich the official MSM with performance information
     const meiDoc = new DOMParser().parseFromString(mei, 'application/xml')
 
     const discardedNoteMap = new Map<string, string>()
 
-    // O(N) duplicate detection using a Map keyed by "date-midiPitch"
     const notesByKey = new Map<string, Element>()
     const originalNotes: Element[] = []
     for (const note of msmDoc.querySelectorAll('note')) {
@@ -63,17 +59,10 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         }
     }
 
-    // Which voice each note is written in, by `xml:id`.
-    //
-    // Read off the MEI, because the MSM has already thrown it away: espressivo makes one `<part>`
-    // per `<staffDef>` and merges every layer of a staff into it, so the staff survives as the
-    // part number and the layer survives nowhere.
-    //
-    // `Mei.layersToStaffs()` answers the same question by rewriting the score into one staff per
-    // layer, and is deliberately not used: measured against this transcription it breaks the one
-    // tie that crosses two layers (`niduwx5`, 1800 ⇒ 360 ticks, plus a 477th orphan note), drops
-    // the `@staff`-borne hairpins and dynamics, and numbers the parts 11/12/13/21/22/23 — three
-    // changes to the score for a fact that is one `closest()` away.
+    // Which voice each note is written in, by `xml:id`, read off the MEI: the MSM merges every
+    // layer of a staff into one part.
+    // [knowledge] Not `Mei.layersToStaffs()`: it rewrites the score, breaking cross-layer ties
+    // and dropping `@staff`-borne hairpins and dynamics.
     const voiceByNoteId = new Map<string, { staff: string; layer: string }>()
     for (const note of meiDoc.querySelectorAll('note')) {
         const id = note.getAttribute('xml:id')
@@ -86,7 +75,6 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         })
     }
 
-    // Pre-index all when[data] elements by referenced ID for O(1) lookup
     const whensByRefId = new Map<string, Element[]>()
     for (const when of meiDoc.querySelectorAll('when[data]')) {
         const data = when.getAttribute('data') || ''
@@ -103,7 +91,6 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         }
     }
 
-    // Reassign performance data from discarded duplicate notes to the longer note
     for (const [discardedId, keptId] of discardedNoteMap) {
         const whens = whensByRefId.get(discardedId) || []
         for (const when of whens) {
@@ -111,7 +98,6 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
             const currentData = when.getAttribute('data') || ''
             when.setAttribute('data', currentData.replace(`#${discardedId}`, `#${keptId}`))
         }
-        // Update index: move entries from discardedId to keptId
         if (whens.length) {
             const existing = whensByRefId.get(keptId) || []
             whensByRefId.set(keptId, existing.concat(whens))
@@ -125,12 +111,10 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         const voice = voiceByNoteId.get(note.getAttribute('xml:id') ?? '')
         return {
             part,
-            // A note the MEI does not place falls back to the part it is in, so `staff` is
-            // total and always agrees with `part`. It does not arise in practice — 476 of 476
-            // notes resolve — but a partial `staff` is a layout that half-applies.
+            // A note the MEI does not place falls back to its part, so `staff` agrees with `part`.
             staff: voice?.staff || String(part),
             layer: voice?.layer ?? '',
-            'xml:id': note.getAttribute('xml:id') || v4(),
+            'xml:id': note.getAttribute('xml:id') || crypto.randomUUID(),
             'date': Number(note.getAttribute('date')),
             'duration': Number(note.getAttribute('duration')),
             'pitchname': note.getAttribute('pitchname') || '',
@@ -140,18 +124,14 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         }
     }
 
-    // Collect notes with performance data
     const msmNotes: AlignedNote[] = []
     for (const note of originalNotes) {
         const noteId = note.getAttribute('xml:id')
         const whens = noteId ? (whensByRefId.get(noteId) || []) : []
         if (whens.length === 0) continue
 
-        // Several records of one take on one note, each with the pitch that sounded, are that
-        // note played as an ornament (as-played-by). The score has one note there, so the
-        // fitting has one too: it begins where the figure begins, which is where the format
-        // says the written note falls, and it sounds until the figure ends. The notes in
-        // between are the ornament's and no row of their own.
+        // Several records of one take on one note, each with the pitch that sounded, are the note
+        // played as an ornament: one row, timed and struck as the figure's first note.
         const figures = new Map<string | undefined, Element[]>()
         for (const when of whens) {
             if (!when.querySelector('extData[type="pitch"]')) continue
@@ -179,7 +159,6 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
                     'milliseconds.date.end': Math.max(...played.map((entry) => entry['milliseconds.date.end'])),
                     velocity: played[0].velocity,
                     source,
-                    // The symbol struck first, as the onset and the velocity are.
                     ...(played[0].symbol && { symbol: played[0].symbol }),
                 })
                 continue
@@ -191,15 +170,12 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
 
             if (!absolute || !duration || !velocity) continue
 
-            // Off the `<when>`, so that it follows the timing to the longer of two unison notes,
-            // which the `<when>` itself does not name.
+            // Off the `<when>`, so that it follows the timing to the longer of two unison notes.
             const symbol = symbolOf(when)
 
             msmNotes.push({
                 ...scoreOf(note),
 
-                // performance stuff. the MEI states both in milliseconds already, and MSM wants
-                // an absolute release rather than a length
                 'milliseconds.date': +absolute,
                 'milliseconds.date.end': +absolute + (+duration),
                 velocity: +velocity,
@@ -219,7 +195,6 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
             const source = when.closest('recording')?.getAttribute('source') || undefined
             const travel = when.querySelector('extData[type="travel"]')?.textContent
 
-            // find the closest following MSM note by onset (>= pedalOnset)
             const pedalOnset = +absolute
             const followingNotes = msmNotes.filter(n => typeof n['milliseconds.date'] === 'number' && n['milliseconds.date'] >= pedalOnset)
             const closest = followingNotes.sort((a, b) => (a['milliseconds.date'] - b['milliseconds.date']))[0]
@@ -237,8 +212,7 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         })
         .filter((pedal) => pedal !== null) as AlignedPedal[]
 
-    // One row per grace note and `<when>`, as for a score note. A group the conversion could
-    // not tie to a score note is no ornament anyone could write, so it brings no rows.
+    // One row per grace note and `<when>`. A group tied to no score note brings no rows.
     const msmGraces: AlignedGrace[] = graces.flatMap((group, index) => {
         if (group.principal === null) return []
         const principal = group.principal
@@ -275,11 +249,8 @@ export const asMSM = (mei: string, msmXml: string, graces: readonly GraceGroup[]
         })
     })
 
-    // A principal its last grace note is tied into has no `<when>` of its own: the roll struck it
-    // as that grace note, early, and held it, so the `<when>` names the grace note and the loop
-    // above passed the principal by. It stays out of the notes, where a fitter would read it as
-    // struck on its date, but not out of the score, where the figure written on it has to find
-    // it. See `Alignment.tiedPrincipals`.
+    // A principal its last grace note is tied into has no `<when>` of its own: it stays out of the
+    // notes, where a fitter would read it as struck, but not out of the score.
     const timed = new Set(msmNotes.map((note) => note['xml:id']))
     const tiedInto = new Set(msmGraces.filter((grace) => grace.tied).map((grace) => grace.principal))
     const tiedPrincipals = originalNotes

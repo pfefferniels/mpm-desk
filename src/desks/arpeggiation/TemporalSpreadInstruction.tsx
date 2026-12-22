@@ -1,20 +1,17 @@
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import type { AlignedNote } from "../../fitting/alignment";
+import type { OrnamentSpread } from "espressivo";
 import type { Instruction } from "../../fitting/instructions/index";
-import type { TemporalSpread } from "espressivo";
 import type { SpreadFrame } from "./spreadFrame";
-import { usePiano } from "../../performance/piano";
-import { asMIDI, type PartialBy } from "../../utils/utils";
+import { useAudition, type Playable } from "../kit/audition";
 import { soundingAt } from "../noteTiming";
 import { sequenceOf } from "../../fitting/transformers/ornamentation/noteOrder";
-// Two named imports rather than `import * as Tone`. The namespace import defeats tree
-// shaking, and the whole of Tone — 345 KB — was landing in this desk's chunk *as well as*
-// in the entry, where `react-pianosound` already pulls it. All this file wants is a click.
+// [knowledge] Named imports, not `import * as Tone`: the namespace import defeats tree shaking.
 import { NoiseSynth, now as toneNow } from "tone";
 
 interface TemporalSpreadInstructionProps {
     ornament: Instruction<'ornament'>;
-    spread: TemporalSpread;
+    spread: OrnamentSpread;
     /** The spread's frame in ticks. */
     frame: SpreadFrame;
     notes: AlignedNote[];
@@ -25,7 +22,7 @@ interface TemporalSpreadInstructionProps {
     onClick: () => void;
     beatLength: number;
     refBPM?: number;
-    /** What the frame is filled with while it is not selected. A written spread's grey by default. */
+    /** The frame's fill while not selected; a written spread's grey by default. */
     colour?: string;
 }
 
@@ -58,56 +55,36 @@ export const TemporalSpreadInstruction = ({
     colour = "gray",
 }: TemporalSpreadInstructionProps) => {
     const [hovered, setHovered] = useState(false);
-    const { play, stop } = usePiano();
+    const { hear, stop } = useAudition();
 
-    const ticksToSeconds = useCallback(
-        (ticks: number) => ticks * 60 / (refBPM * beatLength),
-        [refBPM, beatLength]
-    );
+    const ticksToSeconds = (ticks: number) => ticks * 60 / (refBPM * beatLength);
 
-    // The order the ornament states, not the order pitch happens to give. A roll that turns —
-    // struck low, high, then in between — is named note by note rather than by a keyword, and
-    // reading only the two keywords auditioned those chords in an order they were never played
-    // in. `sequenceOf` reads the attribute the way the renderer reads it, so the preview and
-    // the performance roll alike. See issue #20.
-    const sortedNotes = useMemo(
-        () => sequenceOf(ornament.noteOrder, notes),
-        [notes, ornament],
-    );
+    // The order the ornament states, read by `sequenceOf` as the renderer reads it, not pitch
+    // order: a roll can turn. See issue #20.
+    const sortedNotes = sequenceOf(ornament.noteOrder, notes);
 
-    const handlePlay = useCallback(() => {
+    const handlePlay = () => {
         const n = sortedNotes.length;
         if (n === 0) return;
 
-        const intensity = spread.intensity ?? 1;
+        const intensity = spread.intensity;
         const { start: frameStart, length: frameLength } = frame;
 
-        // The one place a desk states `milliseconds.*` rather than asking `noteTiming` for it.
-        // These notes are not recorded — they are a preview, synthesized at computed offsets —
-        // and `asMIDI` reads a preview exactly as it reads a recording: an absolute onset and an
-        // absolute release, in milliseconds. `soundingAt` states both from seconds, which is
-        // what everything here computes in — the 0.3 s sounding length included.
-        const reconstructed: PartialBy<AlignedNote, 'milliseconds.date' | 'milliseconds.date.end'>[] = sortedNotes.map((note, i) => {
+        // A synthesized preview, so it states `milliseconds.*` itself: `asMIDI` reads absolute
+        // onsets and releases in ms.
+        const reconstructed: Playable[] = sortedNotes.map((note, i) => {
             const t = n === 1 ? 0 : Math.pow(i / (n - 1), intensity);
             const offsetTicks = frameStart + t * frameLength;
             const onsetSeconds = ticksToSeconds(offsetTicks);
             return { ...note, ...soundingAt(onsetSeconds, PREVIEW_SOUNDING_SECONDS) };
         });
 
-        const midi = asMIDI(reconstructed);
-        if (midi) {
-            stop();
-            play(midi);
-        }
+        hear(reconstructed);
 
         const beatOffsetSeconds = ticksToSeconds(-frameStart);
         const now = toneNow();
         getClickSynth().triggerAttackRelease("32n", now + beatOffsetSeconds);
-    }, [sortedNotes, spread, frame, ticksToSeconds, play, stop]);
-
-    const handleStop = useCallback(() => {
-        stop();
-    }, [stop]);
+    };
 
     const xStart = tickToSeconds(ornament.date + frame.start) * stretch;
     const xEnd = tickToSeconds(ornament.date + frame.start + frame.length) * stretch;
@@ -130,7 +107,7 @@ export const TemporalSpreadInstruction = ({
                 }}
                 onMouseLeave={() => {
                     setHovered(false);
-                    handleStop();
+                    stop();
                 }}
                 onClick={onClick}
                 style={{ cursor: "pointer" }}

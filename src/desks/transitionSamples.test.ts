@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { areaPath, sampleTransition } from './transitionSamples'
 
-/**
- * A transition must not be walked in steps of one tick, which makes a segment's cost a property
- * of the score's grid rather than of how many pixels it covers. See issue #31.
- */
+// A transition's cost must follow the pixels it covers, not the score's tick grid.
 
 const span = { date: 0, endDate: 46_000 }
 
@@ -19,7 +16,6 @@ describe('sampleTransition', () => {
 
         expect(zoomedOut.length).toBe(Math.ceil(46_000 * 0.005) + 1)
         expect(zoomedIn.length).toBe(Math.ceil(46_000 * 0.3) + 1)
-        // The whole of the bug, stated as the thing that must no longer be true.
         expect(zoomedIn.length).toBeLessThan(46_000)
     })
 

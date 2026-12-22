@@ -1,38 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment } from '../../fitting/alignment';
+import { alignedNote } from '../../test/desk';
 import type { Call } from '../../model/Work';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { useCorrectionDeltas } from './useCorrectionDeltas';
 
-/**
- * The ghosts: which events the chain has already corrected, and by how much — by hand or by an
- * expansion of the scale.
- *
- * Two desks read it: the corrections desk while it has a call in flight, the dynamics desk with
- * nothing in flight ever. What it must not do is count a call twice. A correction sent but not
- * yet answered by a fit is in the chain *and* drawn optimistically on the plot, which would put
- * the ghost on the wrong side of the dot until the fit came back.
- */
+// The ghosts: which events the chain has already corrected, and by how much.
 
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-});
-
-const msm = new Alignment([note('a', 0), note('b', 720), note('c', 1440)]);
+const msm = new Alignment([alignedNote('a', 0), alignedNote('b', 720), alignedNote('c', 1440)]);
 
 const call = (options: Record<string, unknown>, name = 'Modify'): Call => ({
     id: `call_${JSON.stringify(options)}`,
@@ -129,8 +106,7 @@ describe('what does not count', () => {
 });
 
 it('holds a sent correction out until the fit answers it', () => {
-    // In the chain and drawn on the plot at once. Counting both would put the ghost above the dot
-    // when the correction moved it down.
+    // Counting it in the chain and on the plot would put the ghost on the wrong side of the dot.
     const pending = { scope: 'global' as const, aspect: 'velocity' as const, change: -3, noteIDs: ['a'] };
     const result = deltas(
         [call({ scope: 'global', aspect: 'velocity', change: -3, noteIDs: ['a'] })],
@@ -161,9 +137,9 @@ describe('an expansion', () => {
     // at 20 - 6.
     const expanded = () =>
         new Alignment([
-            { ...note('a', 0), velocity: 20 },
-            { ...note('b', 720), velocity: 46 },
-            { ...note('c', 1440), velocity: 14 },
+            { ...alignedNote('a', 0), velocity: 20 },
+            { ...alignedNote('b', 720), velocity: 46 },
+            { ...alignedNote('c', 1440), velocity: 14 },
         ]);
     const roll = { scope: 'global', aspect: 'velocity', points: [[35, 20], [54, 46]] };
 
@@ -210,8 +186,8 @@ describe('an expansion', () => {
     it('of onsets is undone from the first note, as it was made', () => {
         // Twice as slow from the first note on: 'b' was at 720, 'c' at 1440, and 'a', the first,
         // stayed where it was.
-        const slower = new Alignment([note('a', 0), { ...note('b', 720), 'milliseconds.date': 1440 }, {
-            ...note('c', 1440),
+        const slower = new Alignment([alignedNote('a', 0), { ...alignedNote('b', 720), 'milliseconds.date': 1440 }, {
+            ...alignedNote('c', 1440),
             'milliseconds.date': 2880,
         }]);
         const result = deltas(

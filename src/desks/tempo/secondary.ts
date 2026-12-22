@@ -1,20 +1,10 @@
-/**
- * What the tempo desk keeps in the work file, divided by scope.
- *
- * The boxes, the split onsets and the drawn curves are measurements of one part's playing, so
- * they belong to the scope they were measured in. Undivided, they make the picker look broken:
- * stored boxes are preferred over the seed a scope would produce, so the desk draws one skyline
- * whichever part is selected.
- */
+/** What the tempo desk keeps in the work file, divided by the scope it was measured in. */
 import type { Scope } from '../../fitting/instructions/index';
 import type { DrawnLine, TempoSegment } from './Tempo';
 
 /**
- * The onset of a date the recording does not sound — the second half of a segment the user
- * split, in seconds, as `work.json` stores it.
- *
- * Stated here rather than imported: it is this desk's own editorial input, it never reaches the
- * chain, and nothing else reads it.
+ * The onset, in seconds, of a date the recording does not sound: the second half of a segment
+ * the user split.
  */
 export interface SilentOnset {
     date: number;
@@ -31,11 +21,8 @@ export interface TempoScopeData {
 /**
  * The desk's whole bag.
  *
- * A file written before the desk was scope-aware carries one `TempoScopeData` here directly, with
- * no `byScope`. {@link scopeData} reads that as the global scope's, which is what it was: the
- * picker offers no way to draw a curve or split a box under a part without the scope being on it,
- * and until now nothing under a part was ever stored. The first write through
- * {@link withScopeData} rewrites the bag in the divided shape.
+ * A bag without `byScope` holds one `TempoScopeData` directly, which {@link scopeData} reads as
+ * the global scope's; {@link withScopeData} writes the divided shape.
  */
 export interface TempoSecondaryData extends TempoScopeData {
     byScope?: Record<string, TempoScopeData>;

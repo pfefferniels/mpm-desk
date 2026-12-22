@@ -6,10 +6,7 @@ import { isFlat, type Drag } from './strokes';
 import { DESCRIBED, WORDS_FAMILY, WORDS_SIZE, type Tones } from './tones';
 import type { RollRemark } from './types';
 
-/**
- * What is written on the roll and over it: the remarks with their marks and their words, the
- * stroke while it is being drawn, and what the desk hangs on them.
- */
+/** The remarks' marks and words on the roll, the stroke being drawn, and held desk items. */
 
 interface WordsProps {
     remark: RollRemark;
@@ -24,12 +21,7 @@ interface WordsProps {
     tones: Tones;
 }
 
-/**
- * A remark's words, and how it stands: pulsing while it waits to be read, a badge where the
- * expert asks back or something went wrong, struck through when it is set aside, underlined when
- * it is the one in hand. Words about the whole piece end in an arrow in the pencil's colour: they
- * are written somewhere, and go on past it.
- */
+/** A remark's words, styled by its state; whole-piece words end in an arrow. */
 const Words = ({ remark, x, y, width, ground, lit, tones }: WordsProps) => {
     const badge = badgeOf(remark);
     const muted = remark.state === 'muted';
@@ -106,10 +98,7 @@ interface RemarksProps {
     tones: Tones;
 }
 
-/**
- * The marks of what is said of passages, of sets of notes and of where the playing goes; and,
- * with no mark, of what is said of the whole piece where it was written.
- */
+/** The marks of the seated remarks; whole-piece remarks have none. */
 export const Remarks = ({ seated, lit, tones }: RemarksProps) => (
     <g data-layer="remarks">
         {seated.map((seat) => {
@@ -118,7 +107,7 @@ export const Remarks = ({ seated, lit, tones }: RemarksProps) => (
             return (
                 <g key={remark.id} data-remark={remark.id} data-kind={remark.about.kind} data-state={remark.state} data-lit={active || undefined}>
                     {mark.kind !== 'pin' && <Pencil seat={seat} alpha={remark.state === 'muted' ? 0.35 : active ? 1 : 0.7} tones={tones} />}
-                    {/* A brace can be pointed at along all its length; a hull and an arrow only by their words, or no note under them could be reached. */}
+                    {/* Only a brace is hit along its length: a hull or arrow would cover notes. */}
                     {mark.kind === 'brace' && (
                         <rect x={spot.xa} y={spot.point - 1} width={spot.xb - spot.xa} height={spot.y - spot.point + 3} fill="transparent" style={{ cursor: 'pointer' }} />
                     )}
@@ -130,7 +119,6 @@ export const Remarks = ({ seated, lit, tones }: RemarksProps) => (
 
 interface SaidProps {
     seat: Seated<RollRemark>;
-    /** How wide its words are, badge included. */
     width: number;
     lit: boolean;
     tones: Tones;
@@ -138,18 +126,7 @@ interface SaidProps {
     onRemark: (id: string) => void;
 }
 
-/**
- * The words of a remark in the roll, over its mark.
- *
- * They are laid over the roll rather than drawn in it, for one reason: a passage can be longer
- * than the window, and what is said of it has to be readable from any part of it. So the words
- * are `sticky` inside the stretch their mark takes, as what the desk hangs on a mark is (see
- * `Held`): in the middle of the brace while that is in view, at the edge of the window while
- * only part of the brace is, and gone with it. Marks whose stretches overlap are seated at
- * different heights, so words that slide along their own stretch still never meet.
- *
- * Words about the whole piece have no stretch but their own, and stay where they were written.
- */
+/** A remark's words over its mark, sticky within its stretch; whole-piece words stay put. */
 export const Said = ({ seat, width, lit, tones, onHover, onRemark }: SaidProps) => {
     const { item: remark, spot } = seat;
     if (!spot.words) return null;
@@ -180,13 +157,12 @@ export const Said = ({ seat, width, lit, tones, onHover, onRemark }: SaidProps) 
 
 interface PreviewProps {
     drag: Drag;
-    /** The arrow the stroke has become, as path data. */
     arrow: string | null;
     frame: Frame;
     tones: Tones;
 }
 
-/** The stroke while it is being drawn: the stretch it would bracket, the box it would draw, or the arrow. */
+/** The stroke being drawn: the span it would bracket, the box it would draw, or the arrow. */
 export const Preview = ({ drag, arrow, frame, tones }: PreviewProps) => {
     const x = Math.min(drag.x0, drag.x1);
     const width = Math.abs(drag.x1 - drag.x0);
@@ -226,7 +202,7 @@ export const Preview = ({ drag, arrow, frame, tones }: PreviewProps) => {
 
 interface HeldProps {
     name: 'pen' | 'popover';
-    /** The stretch of the roll it may be anywhere in, and where in it it would be with all of it in view. */
+    /** The stretch it may move within, and its place there when the whole stretch is in view. */
     from: number;
     to: number;
     at: number;
@@ -239,21 +215,7 @@ interface HeldProps {
     children: ReactNode;
 }
 
-/**
- * Something of the desk's, held at a place on the roll.
- *
- * It scrolls with the roll, but is kept in view for as long as any of its stretch is: it is
- * `sticky` to both edges of the scroller, inside a box no wider than the mark it belongs to with
- * its own width either side. So a pen stays whole while the passage it writes about is on screen,
- * and leaves with it. That is the browser's doing, and takes no knowledge of where the roll is
- * scrolled to.
- *
- * What stands before it in its box is a spacer and not a margin: a margin is part of what has to
- * stay inside the box, and would keep it from ever being moved to the left.
- *
- * Standing on its place it grows upwards; where it is taller than the room over it, it is let
- * down from the top instead of running out of the roll.
- */
+/** A desk item held at a place on the roll, sticky to both scroller edges within its stretch. */
 export const Held = ({ name, from, to, at, top, bottom, grows, through = false, children }: HeldProps) => (
     <Box
         data-held={name}
@@ -270,6 +232,7 @@ export const Held = ({ name, from, to, at, top, bottom, grows, through = false, 
             zIndex: 2,
         }}
     >
+        {/* [knowledge] A spacer, not a margin, which would stop the sticky box moving left. */}
         <Box sx={{ flex: `0 0 ${String(Math.max(0, at - from))}px` }} />
         <Box
             data-through={through || undefined}

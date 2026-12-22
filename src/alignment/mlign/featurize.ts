@@ -1,22 +1,9 @@
-/**
- * Note tables → the four tensors the model is fed.
- *
- * Mirrors `MLign/src/mlign/dataset.py:featurize` for the B = 1, unpadded case,
- * and `infer.py:tables_to_row` for the step before it. The authoritative
- * statement of the layout is the `featurize` block of `models/mlign-v2.onnx.json`;
- * this file is that block turned into code, with the Python consulted only where
- * the sidecar leaves a detail implicit.
- *
- * One window of the two tables becomes one sequence of `T = 2 + n + m` tokens:
- *
- *     [MARKER] s_1 … s_n [MARKER] p_1 … p_m
- *
- * Everything is computed in float64 and rounded to float32 exactly once, by the
- * store into `cont`, as NumPy does by building the block in float64 and calling
- * `.astype(np.float32)` at the end. Rounding earlier, say by accumulating onsets
- * in a Float32Array, moves values by more than the 1e-6 the golden fixtures are
- * checked against.
- */
+/** Note tables to the four tensors the model is fed. */
+
+// [knowledge] Mirrors `MLign/src/mlign/dataset.py:featurize` (B = 1, unpadded); the `featurize`
+// block of `models/mlign-v2.onnx.json` is authoritative for the layout.
+// [knowledge] Compute in float64 and round to float32 only on the store into `cont`, as NumPy's
+// final `.astype(np.float32)` does: earlier rounding exceeds the golden fixtures' 1e-6.
 
 import {
     MARKER_PITCH,
@@ -58,28 +45,16 @@ interface Featurized {
     position: BigInt64Array;
 }
 
-/**
- * Both note tables in the units the model was trained on.
- *
- * The multiplication by 720 / 1000 here and the division by the same constants
- * in `featurizeWindow` do NOT cancel in general float64: for ~14% of random
- * doubles `(x * 720) / 720 !== x`, and for ~2% `(x * 1000) / 1000 !== x`. They
- * do cancel for every onset this code will see, since a value carrying at most
- * 24 mantissa bits (anything through a float32, which is where MIDI onsets come
- * from) needs at most 30 once multiplied by 720 = 45 · 2^4, so both steps are
- * exact. The round trip is the model's contract rather than an accident: the
- * windowing recovers seconds from the row the same way, and dropping it here
- * would diverge from the Python for any input not through a float32.
- */
+// [knowledge] Keep the round trip through ticks and ms: the windowing divides back as the
+// Python does, and skipping it diverges for onsets not from a float32.
+/** Both note tables in the units the model was trained on. */
 export function tablesToRow(score: readonly ScoreNote[], perf: readonly PerfNote[]): MlignRow {
     return {
         score: score.map((note) => [
             note.onset * PPQ,
             note.duration * PPQ,
             Math.trunc(note.pitch),
-            // Python's `%` on a negative left operand returns a non-negative
-            // result; JavaScript's returns a negative one. Voices are positive in
-            // practice, but the two disagree if one ever is not.
+            // [knowledge] Python's `%` is non-negative for a negative operand; JavaScript's is not.
             ((Math.trunc(note.voice) % 5) + 5) % 5,
         ]),
         perf: perf.map((note) => [
@@ -106,20 +81,17 @@ export function featurizeWindow(row: MlignRow, window: Window): Featurized {
     const marker = BigInt(MARKER_PITCH);
     pitch[0] = marker;
     pitch[1 + n] = marker;
-    // Both marker rows of `cont` stay at the zeros they were allocated with.
 
     let prev = 0.0;
     for (let i = 0; i < n; i++) {
         const note = row.score[s0 + i];
         const onset = note[0] / PPQ;
-        // `np.diff(onset, prepend=onset[0])` subtracts the first onset from
-        // itself, so the first delta is exactly 0 — not the onset, and not a
-        // gap inherited from the note before the window.
+        // The first delta is exactly 0, as `np.diff(onset, prepend=onset[0])` gives, not a gap
+        // from before the window.
         const delta = i === 0 ? 0.0 : onset - prev;
         prev = onset;
         writeCont(cont, 1 + i, delta, note[1] / PPQ, note[2], note[3] / VOICE_SCALE, 0.0);
-        // `.astype(np.int64)` truncates towards zero; `BigInt` of a non-integer
-        // would throw, so truncate rather than trust the caller.
+        // Truncate as `.astype(np.int64)` does; `BigInt` throws on a non-integer.
         pitch[1 + i] = BigInt(Math.trunc(note[2]));
     }
 
@@ -144,12 +116,8 @@ export function featurizeWindow(row: MlignRow, window: Window): Featurized {
 }
 
 /**
- * One token's six continuous channels.
- *
- * `delta` and `duration` are clamped at zero before the log, so an unsorted table
- * or a negative duration gives 0 rather than a NaN. `extra` differs between the
- * halves and is passed in already computed; `segFlag` duplicates `segment` as a
- * float the encoder can see alongside the rest.
+ * Writes one token's six continuous channels. `delta` and `duration` are clamped at zero, so an
+ * unsorted table or a negative duration gives 0 rather than NaN.
  */
 function writeCont(
     cont: Float32Array,

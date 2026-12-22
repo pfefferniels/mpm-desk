@@ -1,34 +1,10 @@
-/**
- * The MLign decode: model similarity logits → alignment triples.
- *
- * A port of `decode()` in `MLign/src/mlign/infer.py`, reproducing it to the
- * triple. The pipeline is:
- *
- *   1. dual softmax over `sim` with the null columns appended → confidence;
- *   2. mutual-argmax, pitch-equal, high-confidence anchors, thinned to a
- *      monotone chain;
- *   3. onset-cluster DTW over a blended pitch/confidence cost, unioned with
- *      those anchors → a score-time → perf-time map;
- *   4. per-pitch monotone assignment under that map, twice: round two
- *      re-interpolates the map from round one's matches;
- *   5. a greedy same-pitch rescue for leftovers, then labelling.
- *
- * Bit-exact against NumPy, not merely the same algorithm: NumPy's defaults flip
- * discrete outcomes (an argmax tie, a DTW backtrack step, a longest-chain pick),
- * and one flipped decision inside a repeated-pitch run mis-aligns a passage
- * silently. Hence `Math.fround` wherever NumPy stores or reduces in float32 and
- * not where it has widened (the two mix within single expressions; see
- * `clusterDtwMap`), NumPy's pairwise float32 reduction rather than a running
- * total, and NumPy's own argmax, `np.unique`, `np.interp` and DTW tie order.
- *
- * Against the fixtures a naive float32 sum gets 3 of 328 softmax row sums wrong
- * and a float64 sum 6, while pairwise reproduces all 328.
- *
- * One difference is not removable in pure JS: `np.exp` on a float32 array uses
- * NumPy's single-precision kernel and JS offers only a float64 `Math.exp`, so
- * rounding disagrees on ~0.3% of cells by one ULP. Far below every threshold the
- * decode tests, and the golden fixtures confirm it changes no stage output.
- */
+/** The MLign decode, model similarity logits to alignment triples: `decode()` of `infer.py`. */
+
+// [knowledge] Match NumPy bit for bit, since its defaults decide discrete outcomes (argmax ties,
+// DTW backtrack steps, chain picks): `Math.fround` exactly where NumPy stores or reduces in
+// float32, its pairwise float32 sum, and its argmax, `np.unique`, `np.interp` and tie orders.
+// [knowledge] `np.exp` on float32 uses a single-precision kernel, so `Math.exp` differs by one ULP
+// on a few cells; the golden fixtures show this changes no stage output.
 
 import { clusterStarts, clusterPitchSets, jaccardMatrix, dtwPath } from "./dtw";
 import type { IndexTriple, MlignRow, SimBundle } from "./types";
@@ -49,14 +25,7 @@ import {
 
 const fr = Math.fround;
 
-/**
- * NumPy's pairwise float32 reduction (`FLOAT_pairwise_sum`): eight interleaved
- * accumulators up to a 128-element block, recursive halving above it, and the
- * halving point rounded down to a multiple of eight.
- *
- * The summation order is part of the result, not an implementation detail — the
- * softmax denominators it feeds decide anchor thresholds and argmax ties.
- */
+/** Sums `a[off, off + len)` in float32 in NumPy's pairwise order (`FLOAT_pairwise_sum`). */
 export function sumF32(a: Float32Array, off: number, len: number): number {
     if (len < 8) {
         let res = 0;
@@ -80,14 +49,8 @@ export function sumF32(a: Float32Array, off: number, len: number): number {
     return fr(sumF32(a, off, n2) + sumF32(a, off + n2, len - n2));
 }
 
-/**
- * `argmax` over one strided run, returning the index of the FIRST maximum.
- *
- * NumPy's rule, and not what a `reduce` that keeps the latest best would give.
- * It decides real cases here: a score note no window covered has an all-zero
- * confidence row, so every column ties and only this rule says which one the
- * mutual-argmax anchor test then rejects.
- */
+// [knowledge] First, not last, as NumPy: an uncovered score note's all-zero row ties every column.
+/** Returns the index of the first maximum in one strided run, as `np.argmax` does. */
 export function firstArgmax(
     values: Float32Array,
     off: number,
@@ -119,23 +82,17 @@ function softmaxRow(buf: Float32Array, off: number, len: number): void {
 interface Confidence {
     /** `sm_s * sm_p.T`, row-major `(n, m)`. */
     conf: Float32Array;
-    /** Null share of each score note's softmax mass — a deletion's confidence. */
+    /** Null share of each score note's softmax mass: a deletion's confidence. */
     nullShareS: Float64Array;
-    /** Null share of each perf note's softmax mass — an insertion's confidence. */
+    /** Null share of each perf note's softmax mass: an insertion's confidence. */
     nullShareP: Float64Array;
 }
 
+// [knowledge] The null shares come from these softmaxes; that is bit-identical to the Python's
+// separate 1-D softmax over the same contiguous values.
 /**
- * The decode's working matrix: softmax each score row over `[sim_i | null_s_i]`
- * and each perf row over `[sim_j | null_p_j]`, then multiply the two directions.
- *
- * The per-note null shares the Python recomputes at labelling time are taken
- * from these same two softmaxes. Not a shortcut: a 1-D softmax over
- * `concatenate([sim[i], [null_s[i]]])` reduces over the same contiguous values
- * in the same order as row `i` of the 2-D one, so the results are bit-identical.
- *
- * Exported so the dual-softmax stage can be checked against `conf.f32.bin`
- * before the rest of the decode is trusted.
+ * Returns the decode's working matrix, each score row softmaxed over `[sim_i | null_s_i]` times
+ * each perf row softmaxed over `[sim_j | null_p_j]`, with both null shares.
  */
 export function dualSoftmax(bundle: SimBundle): Confidence {
     const { n, m, sim, nullS, nullP } = bundle;
@@ -172,22 +129,12 @@ export function dualSoftmax(bundle: SimBundle): Confidence {
     return { conf, nullShareS, nullShareP };
 }
 
+// [knowledge] Follows NumPy's `arr_interp`, single-point and exact-knot cases included. Interior
+// results may be one ULP off where NumPy's build fuses a multiply-add; do not emulate FMA, which
+// depends on the machine that built NumPy.
 /**
- * `np.interp` for one query point: piecewise linear over `(xp, fp)`, clamped to
- * the endpoint *values* outside the range rather than extrapolated.
- *
- * Follows NumPy's `arr_interp`, including the single-point case (every query
- * returns `fp[0]`) and the exact-hit shortcut that returns `fp[j]` without
- * touching the slope.
- *
- * The interior interpolation can land one ULP from NumPy's. On arm64 the C
- * compiler contracts `slope * (x - dx[j]) + dy[j]` into a fused multiply-add,
- * rounding once where this rounds twice, and JS has no FMA. Emulating one would
- * be the wrong target: whether NumPy fuses depends on the machine that built it,
- * so matching this one would break against fixtures generated on another.
- * Everything the decode branches on (the clamps, the exact-knot hits, the
- * single-point case) is bit-exact, and a ULP of a time in seconds is ~1e-15 s
- * against a tolerance of 1 s.
+ * `np.interp` for one query point: piecewise linear over `(xp, fp)`, clamped to the end values
+ * outside the range.
  */
 export function interp(x: number, xp: Float64Array, fp: Float64Array): number {
     const len = xp.length;
@@ -217,12 +164,8 @@ export function interp(x: number, xp: Float64Array, fp: Float64Array): number {
 }
 
 /**
- * `np.unique(values, return_index=True)`: the distinct values ascending, and
- * for each the index of its *first* occurrence in the input.
- *
- * Implemented as NumPy does it — a stable argsort, then the head of each run —
- * so that when several entries share a value the earliest input position wins.
- * That tie-break decides which perf time a duplicated score onset maps to.
+ * `np.unique(values, return_index=True)`: the distinct values ascending, each with the index of
+ * its first occurrence.
  */
 export function uniqueWithIndex(values: Float64Array): { values: Float64Array; index: Int32Array } {
     const k = values.length;
@@ -244,14 +187,10 @@ export function uniqueWithIndex(values: Float64Array): { values: Float64Array; i
     return { values: Float64Array.from(outV), index: Int32Array.from(outI) };
 }
 
+// [knowledge] `bisect_right`, not `bisect_left`: simultaneous perf notes must coexist in the chain.
 /**
- * The longest chain of anchors increasing in both score and perf time
- * (`_monotone_subset`): patience sorting with `bisect_right`, then a
- * back-link walk to recover the chain itself.
- *
- * `bisect_right` rather than `bisect_left` is what makes the chain
- * non-decreasing in perf time — simultaneous perf notes may share an onset and
- * must be allowed to coexist in the chain.
+ * Returns the longest chain of anchors increasing in score time and non-decreasing in perf time
+ * (`_monotone_subset`).
  */
 export function monotoneSubset(
     anchors: readonly (readonly [number, number])[],
@@ -303,15 +242,11 @@ export function monotoneSubset(
     return out;
 }
 
+// [knowledge] Mixed widths, as in NumPy: the cluster mean is a float32 reduction, the blend is
+// float64 (the Python calls `float()` on it), and the store into `cost` narrows once.
 /**
- * `_cluster_dtw_map`: a dense monotone time map from an onset-cluster DTW whose
- * cost blends pitch-set overlap with mean model confidence.
- *
- * The float widths here are mixed and the mix is load-bearing. The cluster mean
- * is a float32 reduction (NumPy's `.mean()` over a float32 block sums and
- * divides in float32), the blend around it is float64 because the Python calls
- * `float()` on that mean, and the result narrows to float32 once, on the store
- * into the cost matrix.
+ * `_cluster_dtw_map`: a dense monotone time map from an onset-cluster DTW whose cost blends
+ * pitch-set overlap with mean model confidence.
  */
 function clusterDtwMap(
     sOnset: Float64Array,
@@ -331,8 +266,7 @@ function clusterDtwMap(
     const jac = jaccardMatrix(sSets, pSets);
 
     const cost = new Float32Array(ns * mp);
-    // Scratch for the largest cluster pair — a chord against one 50 ms window,
-    // so a few dozen cells, not the whole matrix.
+    // Scratch for the largest cluster pair.
     const widest = (starts: Int32Array, total: number) => {
         let w = 0;
         for (let k = 0; k < starts.length; k++) {
@@ -349,8 +283,8 @@ function clusterDtwMap(
             const pLo = pStarts[j];
             const pHi = j + 1 < mp ? pStarts[j + 1] : m;
 
-            // Gather the block contiguously: NumPy's fancy indexing materialises
-            // it before reducing, and the pairwise sum depends on that layout.
+            // [knowledge] Gather the block contiguously: NumPy reduces the materialised block,
+            // and the pairwise sum depends on that layout.
             let k = 0;
             for (let si = sLo; si < sHi; si++) {
                 const off = si * m;
@@ -374,16 +308,11 @@ function clusterDtwMap(
     return { ax, ay };
 }
 
+// [knowledge] float64 throughout, as the Python's untyped DP, except the confidence bonus, which
+// NumPy 2's scalar promotion keeps float32.
 /**
- * `_assign_monotone`: a small edit-distance DP pairing expected times against
- * actual ones, monotonically, with skips allowed on both sides.
- *
- * This DP is float64 throughout — the Python allocates it without a dtype — so
- * no rounding happens here except on the confidence bonus, which is float32
- * because it comes off a float32 slice and NumPy 2's scalar promotion keeps the
- * weak Python float on the narrower type.
- *
- * Ties resolve to a match first, then a score skip, then a perf skip.
+ * `_assign_monotone`: pairs expected times with actual ones monotonically, skips allowed on both
+ * sides; ties prefer a match, then a score skip, then a perf skip.
  */
 function assignMonotone(
     expected: Float64Array,
@@ -498,10 +427,8 @@ export function decodeTraced(
 
     const { ax: dtwAx, ay: dtwAy } = clusterDtwMap(sOnset, sPitch, pOnset, pPitch, conf, n, m);
 
-    // Union, not choice: the DTW path densifies the gaps between sparse anchors,
-    // and the anchors sharpen the path where the model is confident. The
-    // concatenation order matters — where an anchor lands on an onset the DTW
-    // already covers, `uniqueWithIndex` keeps the first, so the DTW value wins.
+    // [knowledge] DTW points first: where an anchor lands on an onset the DTW covers,
+    // `uniqueWithIndex` keeps the first, so the DTW value wins.
     const total = dtwAx.length + anchors.length;
     const catX = new Float64Array(total);
     const catY = new Float64Array(total);
@@ -521,10 +448,8 @@ export function decodeTraced(
         sortedY[k] = catY[order[k]];
     }
 
-    // Fewer than two points is not a degenerate map but no map at all: the
-    // Python falls back to `np.zeros_like`, sending every score note to time 0
-    // and letting the tolerance gate reject nearly everything. The trace records
-    // an empty map to say so, rather than the lone unusable point.
+    // Fewer than two points is no map: as with the Python's `np.zeros_like`, every note maps to
+    // time 0, and the trace records an empty map.
     let map1Ax: Float64Array = new Float64Array(0);
     let map1Ay: Float64Array = new Float64Array(0);
     let s2pTime: (x: number) => number;
@@ -544,10 +469,7 @@ export function decodeTraced(
     const matchedS = new Int32Array(n).fill(-1);
     const matchedP = new Int32Array(m).fill(-1);
 
-    // Rarest pitch first, as the Python does. The order cannot change the
-    // result — each pitch draws from its own disjoint pool of score and perf
-    // notes — so `np.argsort`'s unstable tie-break among equal counts is not
-    // something this port has to reproduce. Kept for readability, not effect.
+    // Rarest pitch first, as in the Python; pitch pools are disjoint, so ties cannot matter.
     const counts = new Map<number, number>();
     for (let i = 0; i < n; i++) counts.set(sPitch[i], (counts.get(sPitch[i]) ?? 0) + 1);
     const pitchOrder = [...counts.keys()].sort((p, q) => p - q);
@@ -615,9 +537,7 @@ export function decodeTraced(
         }
     }
 
-    // Residual rescue: an unmatched score note and an unmatched perf note of the
-    // same pitch, close together under the map, are almost always a pair the DP
-    // dropped on a local order violation. Greedy nearest-first.
+    // Rescue: pair leftover same-pitch notes close under the map, nearest first.
     const byPitchP = new Map<number, number[]>();
     for (let j = 0; j < m; j++) {
         if (matchedP[j] < 0) {
@@ -635,8 +555,8 @@ export function decodeTraced(
             if (d <= RESCUE_SEC) cands.push([d, i, j]);
         }
     }
-    // Python sorts the (d, i, j) tuples, so equal distances break on i then j.
-    // Sorting on distance alone would pick a different pair among ties.
+    // [knowledge] Sort on (d, i, j) as the Python sorts tuples: distance alone breaks ties
+    // differently.
     cands.sort((p, q) => (p[0] !== q[0] ? p[0] - q[0] : p[1] !== q[1] ? p[1] - q[1] : p[2] - q[2]));
     const rescued: [number, number][] = [];
     for (const [, i, j] of cands) {

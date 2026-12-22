@@ -8,7 +8,7 @@ function usePinchZoom() {
 
     const pendingAdjustment = useRef<{ clientX: number; ratio: number } | null>(null);
 
-    // Apply scroll adjustment after React updates DOM with new zoom, before browser paints
+    // Adjust the scroll after the DOM takes the new zoom, before the browser paints.
     useLayoutEffect(() => {
         const adj = pendingAdjustment.current;
         if (!adj) return;
@@ -16,7 +16,6 @@ function usePinchZoom() {
         adjustScrollForZoom(adj.clientX, adj.ratio);
     }, [stretchX, adjustScrollForZoom]);
 
-    // useEffectEvent: always reads latest stretchX without re-attaching listeners
     const applyZoom = useEffectEvent((zoomFactor: number, clientX: number) => {
         const newStretch = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, stretchX * zoomFactor));
         if (newStretch === stretchX) return;

@@ -1,8 +1,4 @@
-/**
- * Calls made by hand on the other desks, told in brief: how many of which transformer, and over
- * which stretch of the score. A document may hold hundreds, and the expert has to know of them
- * without reading them.
- */
+/** Hand-made calls in brief, so the expert knows of hundreds without reading them. */
 import type { Call } from '../../../model/Work';
 
 /** The calls of one transformer among some calls made by hand. */
@@ -29,9 +25,8 @@ const ticksOf = (
 };
 
 /**
- * @param place a tick by its bar and beat.
- * @param dateOf where a note stands, for the calls that name notes and no ticks.
- * @returns the transformers in the order their first call stands in.
+ * The calls by transformer, in the order their first call stands in; `place` names a tick by bar
+ * and beat, and `dateOf` places the calls that name notes and no ticks.
  */
 export const byTransformer = (
     calls: readonly Call[],

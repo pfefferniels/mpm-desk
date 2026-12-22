@@ -1,10 +1,6 @@
 /**
- * What the roll is handed, and what it hands back.
- *
- * Everything is stated on the two clocks the desk has: **ticks** for the score (`date`,
- * `duration`, a remark's `from` and `to`) and **milliseconds of the recording** for everything
- * that sounded (`ms`, `msEnd`). The roll never converts one into the other except through
- * `beats`, which is the tempo so far saying where each beat of the score falls.
+ * What the roll is handed and hands back. Score positions are in ticks (`date`, `duration`,
+ * `from`, `to`), sounds in ms of the recording (`ms`, `msEnd`); only `beats` converts between them.
  */
 
 /** One sounding of a note: when it began, when it ended, how hard it was struck. */
@@ -17,7 +13,7 @@ export interface Sounded {
 export interface RollNote {
     id: string;
     part: number;
-    /** MIDI pitch; and how the score spells it, where it does: its letter, and its alteration in semitones. */
+    /** MIDI pitch, and the score's spelling where given: letter and alteration in semitones. */
     pitch: number;
     letter?: string;
     alter?: number;
@@ -42,7 +38,6 @@ export interface RollGrace {
 export type PedalKind = 'sustain' | 'soft';
 
 export interface RollPedals {
-    /** The presses as they were recorded. */
     played: readonly { kind: PedalKind; ms: number; msEnd: number }[];
     /** The moves the MPM's rendering makes; `value` is 0–127 and holds until the next move. */
     rendered: readonly { kind: PedalKind; ms: number; value: number }[];
@@ -57,10 +52,7 @@ export interface About {
     notes: string[];
 }
 
-/**
- * Where words about the whole piece are written on the roll: the score date they begin at, in
- * ticks, and the staff position they stand on, as the rows count them (middle C is 28).
- */
+/** Where whole-piece words are written: a date in ticks, and a staff position (middle C is 28). */
 export interface WrittenAt {
     date: number;
     step: number;
@@ -73,11 +65,10 @@ export interface RollRemark {
     text: string;
     about: About;
     state: RemarkState;
-    /** Where a remark about the whole piece was written; one written at no place is written at the start. */
+    /** Where a whole-piece remark was written; one without a place is written at the start. */
     at?: WrittenAt | null;
 }
 
 export interface RollView {
-    /** How much taller a louder note is drawn; 1 is the prototype's own. */
     loudnessGain: number;
 }

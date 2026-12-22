@@ -1,10 +1,6 @@
 import type { PedalLane } from './pedalGeometry'
 
-/**
- * The rails the pedal lines rest on, so a lane reads as a lane before anything is drawn in it.
- *
- * @param width how wide the plot is, so a rail reaches the end of the piece
- */
+/** The rails the pedal lines rest on. */
 export const PedalRails = ({
     lanes,
     width,
@@ -28,11 +24,8 @@ export const PedalRails = ({
 )
 
 /**
- * Which lane is which, for the gutter beside the plot.
- *
- * Drawn to the left of x = 0 in the plot's own vertical coordinates, so a desk can put it beside
- * the scroller and a name still meets its own rail — and stays put when the plot is scrolled,
- * which a name drawn at the head of the music does not.
+ * Which lane is which, drawn left of x = 0 in the plot's vertical coordinates, for the gutter
+ * beside the plot.
  *
  * @param at the height a lane's name stands at: its rail, unless the desk draws the lane about
  *   another

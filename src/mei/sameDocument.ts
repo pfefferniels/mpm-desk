@@ -1,13 +1,6 @@
 /**
- * Whether two MEI texts are the same document.
- *
- * Asked of what they say rather than of how they are spelled: the same score serialises with
- * its attributes in another order after a round trip through a DOM, and with other white space
- * between its elements, and neither is a difference anybody made.
- *
- * Everything else is one. A note on another staff, a note value, where in its layer an element
- * stands: a comparison that only counts the notes cannot see any of these, and a document that
- * is taken to hold what it does not hold is never written.
+ * Whether two MEI texts are the same document, ignoring attribute order and white space between
+ * elements; any other difference counts.
  */
 
 const describe = (element: Element): string => {
@@ -23,7 +16,6 @@ const describe = (element: Element): string => {
 };
 
 export function sameDocument(one: string, other: string): boolean {
-    // The usual case, and the cheap one: nothing has been round-tripped at all
     if (one === other) return true;
 
     const parser = new DOMParser();

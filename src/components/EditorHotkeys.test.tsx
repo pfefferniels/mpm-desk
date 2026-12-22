@@ -1,11 +1,3 @@
-/**
- * The editor's keyboard, and the one shortcut that can fight the buttons.
- *
- * `space` toggles playback, and `space` is also how a focused button is activated. The library's
- * skip-list covers form tags and widget roles but not `button`, so without the guard in
- * `EditorHotkeys` a click on Insert followed by the space bar starts playback, and
- * `preventDefault: true` swallows the button's own activation on the way past.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
@@ -76,8 +68,7 @@ const mount = ({
         <EditingContext value={editable}>
             <ZoomContext
                 value={{
-                    symbolic: { stretchX: 20 },
-                    physical: { stretchX: 20 },
+                    stretchX: 20,
                     setStretchX: () => {},
                 }}
             >
@@ -119,17 +110,13 @@ describe('EditorHotkeys', () => {
 
         const event = press(button, { key: ' ', code: 'Space' });
 
-        // Not merely "playback did not start": the event must reach the browser uncancelled, or
-        // the button never fires either and the key does nothing at all.
+        // Uncancelled, or the button's own activation never fires.
         expect(event.defaultPrevented).toBe(false);
         expect(rig.played).toHaveLength(0);
     });
 
     it('leaves the space bar to the scope picker', () => {
-        // MUI renders a `Select`'s display node as a `<div role="combobox">`, which is neither a
-        // button nor on the library's skip-list — and MUI opens its menu on Space. Without the
-        // guard the dropdown opens *and* playback starts, which is what happens if you pick a
-        // part and then press the shortcut the Play tooltip advertises.
+        // MUI renders a `Select` as a `<div role="combobox">` and opens its menu on Space.
         mount();
         const combobox = document.createElement('div');
         combobox.setAttribute('role', 'combobox');
@@ -156,8 +143,7 @@ describe('EditorHotkeys', () => {
         const onSave = vi.fn();
         mount({ onSave });
 
-        // jsdom is not a Mac, so `mod+s` resolves to Ctrl here — which is the point: the two
-        // shortcuts this replaced were bound `meta+`, and did nothing off a Mac.
+        // jsdom is not a Mac, so `mod+s` resolves to Ctrl here.
         press(document, { key: 's', code: 'KeyS', ctrlKey: true });
 
         expect(onSave).toHaveBeenCalledTimes(1);
@@ -186,8 +172,6 @@ describe('removing the selected calls', () => {
     });
 
     it('leaves Backspace to a text field', () => {
-        // The metadata desk's title and author take Backspace as text, with a call selected or
-        // not.
         const onRemoveCalls = vi.fn();
         mount({ selected: new Set(['a']), onRemoveCalls });
         const field = document.createElement('input');

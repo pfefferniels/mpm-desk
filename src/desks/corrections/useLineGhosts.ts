@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { filterMap } from 'espressivo';
 import { rowId, travelOf, type AlignedPedal, type Alignment } from '../../fitting/alignment';
 import { isCallOf } from '../../fitting/calls';
@@ -14,11 +13,8 @@ export interface LineGhost {
 }
 
 /**
- * How far the chain has moved the recording's zero.
- *
- * `InsertTempo` shifts every event to the first onset, so a pristine time has to move by the same
- * amount to be drawn against the fitted recording. Measured on one note present in both, less
- * what the corrections moved that note by, which the pristine copy knows nothing of.
+ * How far the chain (`InsertTempo`) has moved the recording's zero: measured on one note present
+ * in both, less what the corrections moved that note by.
  */
 const chainShiftMs = (
     pristine: Alignment,
@@ -35,12 +31,8 @@ const chainShiftMs = (
 };
 
 /**
- * The line each press had before the chain redrew it, keyed by pedal id.
- *
- * Read off the pristine alignment, since the fitted one shows the corrected line and has no
- * memory of what it was; the calls say which presses to look up. Cumulative, as the other ghosts
- * are: a press redrawn twice shows the recording's own line, not the first redraw's. A press a
- * call added had no line before it, and gets no ghost.
+ * The line each press had before the chain redrew it, keyed by pedal id, read off the pristine
+ * alignment. A press redrawn twice shows the recording's own line; one a call added has no ghost.
  */
 export const useLineGhosts = (
     msm: Alignment,
@@ -49,32 +41,30 @@ export const useLineGhosts = (
     const { calls } = useCallSelection();
     const { pristine, recording } = useScoreDocument();
 
-    return useMemo(() => {
-        if (!pristine) return new Map<string, LineGhost>();
-        const shift = chainShiftMs(pristine, msm, onsetGhosts);
-        const corrected = new Set(
-            calls
-                .filter(isCallOf('CorrectPedal'))
-                .map((call) => call.options.pedal),
-        );
-        const rowOf = (id: string): AlignedPedal | undefined => {
-            const rows = pristine.pedals.filter((pedal) => pedal['xml:id'] === id);
-            return rows.find((pedal) => pedal.source === recording) ?? rows[0];
-        };
+    if (!pristine) return new Map<string, LineGhost>();
+    const shift = chainShiftMs(pristine, msm, onsetGhosts);
+    const corrected = new Set(
+        calls
+            .filter(isCallOf('CorrectPedal'))
+            .map((call) => call.options.pedal),
+    );
+    const rowOf = (id: string): AlignedPedal | undefined => {
+        const rows = pristine.pedals.filter((pedal) => pedal['xml:id'] === id);
+        return rows.find((pedal) => pedal.source === recording) ?? rows[0];
+    };
 
-        return new Map(
-            filterMap([...corrected], (id): readonly [string, LineGhost] | null => {
-                const row = rowOf(id);
-                if (!row) return null;
-                return [
-                    id,
-                    {
-                        type: row.type,
-                        dateMs: Math.max(0, row['milliseconds.date'] - shift),
-                        travel: travelOf(row),
-                    },
-                ];
-            }),
-        );
-    }, [calls, msm, onsetGhosts, pristine, recording]);
+    return new Map(
+        filterMap([...corrected], (id): readonly [string, LineGhost] | null => {
+            const row = rowOf(id);
+            if (!row) return null;
+            return [
+                id,
+                {
+                    type: row.type,
+                    dateMs: Math.max(0, row['milliseconds.date'] - shift),
+                    travel: travelOf(row),
+                },
+            ];
+        }),
+    );
 };

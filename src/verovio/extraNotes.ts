@@ -1,18 +1,7 @@
 /**
- * The played notes with no note in the score, drawn where they were played.
+ * The played notes with no note in the score, drawn as crosses where they were played.
  *
- * There is no note in the document for verovio to draw, so the alternative is a
- * table of times and pitches. But the fork lays the score out along performed
- * time, so an extra note has a place on the axis every other note is on: reading
- * a trill as "seven rows at 0:14.2" is guesswork, seeing seven crosses on the
- * note they decorate is not.
- *
- * The geometry follows ./extenders, which draws release lines the same way: take
- * a note verovio has placed and measure from it. Its notehead gives a point
- * whose performed time is known from `data-perf-onset`, so seconds convert
- * through `unitsPerSecond`, and its `data-pname` and `data-oct` give a diatonic
- * step, so steps convert through half a staff space. Nothing has to be assumed
- * about where verovio put its origin.
+ * Each is measured from a nearby note verovio placed, by performed onset and diatonic step.
  */
 
 import { staffSpace, unitsPerSecond, type ScoreOptions } from "./toolkit";
@@ -49,12 +38,7 @@ export function clearExtraNotes(root: Element): void {
     root.querySelectorAll(`.${EXTRA_CLASS}`).forEach((note) => note.remove());
 }
 
-/**
- * A note verovio has placed, with everything needed to measure from it.
- *
- * Only notes carrying a performed time are usable: an unmatched one is placed by
- * interpolation and would put the whole system's measurements out.
- */
+/** A note verovio placed at a performed time, to measure from. */
 interface Reference {
     x: number;
     y: number;
@@ -93,13 +77,7 @@ function referencesIn(system: Element): Reference[] {
     return references;
 }
 
-/**
- * Draw each extra note as a cross on the staff it would have been written on.
- *
- * A cross rather than a notehead on purpose: these notes are not in the score,
- * and drawing them as though they were would be a claim the alignment has not
- * earned. The reader decides that, and only then does the note get written.
- */
+/** Draws each extra note as a cross on the staff it would have been written on. */
 export function drawExtraNotes(
     root: Element,
     notes: readonly ExtraNote[],
@@ -113,10 +91,7 @@ export function drawExtraNotes(
     const tonic = options?.tonic ?? "C";
     const colour = options?.colour ?? EXTRA_COLOUR;
 
-    // Each system's notes, read once. A note is drawn on exactly one of them:
-    // the spans overlap by design, so that a note played just after the last
-    // written note of a system still has somewhere to go, and iterating systems
-    // outermost would draw such a note twice.
+    // Spans overlap, so each note picks one system rather than each system drawing its notes.
     const systems = [...root.querySelectorAll(".system")]
         .map((system) => referencesIn(system))
         .filter((references) => references.length > 0)
@@ -131,8 +106,6 @@ export function drawExtraNotes(
         const system = systemFor(systems, note.onsetMs);
         if (!system) continue;
 
-        // Measure from the reference nearest in pitch on the staff that note
-        // would belong to, which keeps the extrapolation short
         const reference = nearestReference(system.references, note.onsetMs, step);
         if (!reference) continue;
 
@@ -150,10 +123,7 @@ interface System {
     span: { from: number; to: number };
 }
 
-/**
- * The one system a played note belongs on: the one whose own notes it falls
- * among, and where two overlap, whichever holds the moment more squarely.
- */
+/** The system whose span holds the onset most centrally. */
 function systemFor(systems: System[], onsetMs: number): System | undefined {
     let best: System | undefined;
     let bestCost = Infinity;
@@ -172,14 +142,7 @@ function systemFor(systems: System[], onsetMs: number): System | undefined {
     return best;
 }
 
-/**
- * Where a played pitch stands on the staff, counted in diatonic steps from C0.
- *
- * The pitch has to be spelled first: whether an F sharp is drawn on the F line
- * or the G space is a matter of the key, not of the MIDI number, and `spellMidi`
- * is what the rest of the project already asks. Its `name` is letter, accidental
- * and octave run together, which is what is taken apart here.
- */
+/** Where a played pitch stands on the staff, in diatonic steps from C0, spelled in `tonic`. */
 function diatonicStep(pitch: number, tonic: string): number | undefined {
     const parsed = spellMidi(pitch, tonic).name.match(/^([A-G])([#b]*)(-?\d+)$/);
     if (!parsed) return undefined;
@@ -197,16 +160,11 @@ function performedSpanOf(references: Reference[]): { from: number; to: number } 
         if (reference.onsetMs > to) to = reference.onsetMs;
     }
 
-    // A note played after the last written note of a system, but before the first
-    // of the next, still belongs here
+    // Reaches notes played between this system's last written note and the next one's first
     return { from: from - 2000, to: to + 2000 };
 }
 
-/**
- * The note to measure from: the one nearest in pitch, and among those the
- * nearest in time. Pitch decides the staff, and a cross measured from a note on
- * the wrong staff of a grand staff would be an octave or more out.
- */
+/** The note to measure from: the nearest in pitch, which decides the staff, then in time. */
 function nearestReference(
     references: Reference[],
     onsetMs: number,
@@ -250,11 +208,7 @@ function cross(
         `M${x - arm} ${y - arm} L${x + arm} ${y + arm} M${x - arm} ${y + arm} L${x + arm} ${y - arm}`
     );
     mark.setAttribute("fill", "none");
-    // As a style rather than an attribute, because verovio puts a rule of its own
-    // into every SVG it renders - `#<id> path { stroke: currentColor }` - and an
-    // id selector outranks any presentation attribute. An inline style outranks
-    // the rule in turn, while still giving way to the `!important` a view paints
-    // a selected mark with.
+    // [knowledge] Inline style: verovio's `#<id> path` rule outranks a presentation attribute.
     mark.setAttribute("stroke", colour);
     (mark as SVGElement).style.setProperty("stroke", colour);
     mark.setAttribute("stroke-width", String(space / 5));

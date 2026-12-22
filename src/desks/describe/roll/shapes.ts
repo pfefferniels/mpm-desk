@@ -2,13 +2,7 @@ import { clamp } from '../../pitch/rows';
 import type { PlacedNote, Rect } from './geometry';
 import type { About, RollRemark } from './types';
 
-/**
- * What a remark draws on the roll: a brace over a stretch, a hull round a set of notes, an arrow
- * from one note to another, and its words over each, kept off the words of the others.
- *
- * Everything here is pure and answers SVG path data or plain numbers; the component only puts
- * them in elements.
- */
+/** The marks remarks draw on the roll, and their words kept clear of one another. */
 
 export interface Point {
     x: number;
@@ -20,12 +14,8 @@ export const BRACE = 9;
 /** How far a hull stands off the notes it holds. */
 export const HULL = 14;
 
-/** Two decimals are below what a screen shows, and keep a path a tenth as long. */
+/** Formats a coordinate to two decimals, below screen precision, to keep paths short. */
 const n = (value: number): string => String(Math.round(value * 100) / 100);
-
-// ---------------------------------------------------------------------------------------------
-// Paths
-// ---------------------------------------------------------------------------------------------
 
 /** A brace over the stretch from `x0` to `x1`: its feet at `y`, its tip `BRACE` above the middle. */
 export const bracePath = (x0: number, x1: number, y: number): string => {
@@ -59,12 +49,8 @@ export const arrowPath = (from: Point, to: Point, apex: number): string => {
 };
 
 /**
- * Outline around note rectangles: smoothed upper and lower envelopes, sampled every `STEP` px
- * between `from` and `to`. Returns its points in order around it: along the top from the left,
- * and back along the bottom.
- *
- * It stands `HULL` off the notes where it runs straight, never nearer than `NEAR` to any of them,
- * and reaches `HULL` past the first and the last.
+ * The smoothed outline around note rectangles between `from` and `to`: points along the top from
+ * the left, then back along the bottom, `HULL` off the notes and never nearer than `NEAR`.
  */
 export const hullOf = (rects: readonly Rect[], from = -Infinity, to = Infinity): Point[] => {
     if (rects.length === 0) return [];
@@ -89,7 +75,6 @@ export const hullOf = (rects: readonly Rect[], from = -Infinity, to = Infinity):
             bottomMost[i] = Math.max(bottomMost[i] ?? -Infinity, r.y + r.h + NEAR);
         }
     }
-    // Interpolate across columns without a note.
     const bridge = (values: readonly (number | null)[]): number[] => {
         const bridged = new Array<number>(count).fill(0);
         let before = -1;
@@ -154,12 +139,7 @@ export const softLine = (points: readonly Point[]): string => {
     return `M${n(start.x)} ${n(start.y)}${curves.join('')}Z`;
 };
 
-/** The rounded hull round a set of note rectangles, as one closed path. */
 export const hullPath = (rects: readonly Rect[], from = -Infinity, to = Infinity): string => softLine(hullOf(rects, from, to));
-
-// ---------------------------------------------------------------------------------------------
-// The mark a remark makes
-// ---------------------------------------------------------------------------------------------
 
 interface Extent {
     /** From where to where it reaches along the roll. */
@@ -179,7 +159,6 @@ export type Mark =
 interface MarkOptions {
     notes: readonly PlacedNote[];
     byId: ReadonlyMap<string, PlacedNote>;
-    /** Where a score date is drawn. */
     xAt: (date: number) => number;
 }
 
@@ -194,7 +173,6 @@ const stretchOver = (about: About, { notes, xAt }: MarkOptions): Mark | null => 
     return { kind: 'brace', xa, xb, y: top - 5 };
 };
 
-/** A hull round the notes named. */
 const setRound = (about: About, { byId }: MarkOptions): Mark | null => {
     const rects = about.notes.flatMap((id) => byId.get(id)?.now ?? []);
     if (rects.length === 0) return null;
@@ -207,7 +185,7 @@ const setRound = (about: About, { byId }: MarkOptions): Mark | null => {
     };
 };
 
-/** An arrow from the first note named to the second, bowed over whatever its hand plays between them. */
+/** An arrow from the first named note to the second, bowed over its part's notes between. */
 const arrowBetween = (about: About, { notes, byId }: MarkOptions): Mark | null => {
     const [first, last] = about.notes.map((id) => byId.get(id));
     if (!first || !last) return null;
@@ -221,7 +199,7 @@ const arrowBetween = (about: About, { notes, byId }: MarkOptions): Mark | null =
     return { kind: 'arrow', from, to, apex, xa: from.x, xb: to.x, y: apex - 2 };
 };
 
-/** The mark of what a remark is about, or none where it is about the whole piece or about nothing on the roll. */
+/** The mark for what a remark is about; null for the whole piece or nothing on the roll. */
 export const markOf = (about: About, options: MarkOptions): Mark | null =>
     about.kind === 'piece'
         ? null
@@ -230,10 +208,6 @@ export const markOf = (about: About, options: MarkOptions): Mark | null =>
           : about.kind === 'arrow'
             ? arrowBetween(about, options)
             : setRound(about, options);
-
-// ---------------------------------------------------------------------------------------------
-// Words, and keeping them off one another
-// ---------------------------------------------------------------------------------------------
 
 /** How tall a row of words is, in the roll and over it. */
 export const LANE = 22;
@@ -250,11 +224,10 @@ export const ONWARD = ' →';
 export const badgeOf = (remark: Pick<RollRemark, 'state'>): '?' | '!' | null =>
     remark.state === 'question' ? '?' : remark.state === 'trouble' ? '!' : null;
 
-/** How wide a remark is written, the arrow after one about the whole piece and the badge included. */
+/** The width of a remark's words, including a whole-piece arrow and the badge. */
 export const widthOfWords = (measure: (text: string) => number, remark: Pick<RollRemark, 'text' | 'state' | 'about'>): number =>
     measure(shown(remark.text) + (remark.about.kind === 'piece' ? ONWARD : '')) + (badgeOf(remark) ? BADGE : 0);
 
-/** What has been put over the notes so far: a mark with its words. */
 interface Taken {
     xa: number;
     xb: number;
@@ -275,7 +248,6 @@ export interface Spot {
 }
 
 interface Bounds {
-    /** Where the roll begins under the ruler. */
     top: number;
     /** The roll's left and right edge, which words are kept inside. */
     left: number;
@@ -297,12 +269,8 @@ const clearOf = (taken: readonly Taken[], xa: number, xb: number, y: number, roo
 };
 
 /**
- * Seats each mark, with its words over it, clear of those before it: a later one that would run
- * into an earlier one's words goes above them. So the order is the order of precedence, and the
- * caller puts the shortest stretches first, whose marks belong nearest the notes.
- *
- * @param marks `width` is how wide its words are; a mark without words is seated and takes no room
- * @param held what stands where it stands before any of them is seated, and is kept clear of
+ * Seats each mark with its words (null width for none) above it, clear of `held` and of earlier
+ * marks' words; a later mark that would collide goes above, so order is precedence.
  */
 export const placeOver = (
     marks: readonly { mark: Mark; width: number | null }[],
@@ -331,13 +299,7 @@ export const markPath = (mark: Mark, spot: Pick<Spot, 'y'>): string =>
             ? hullPath(mark.rects)
             : '';
 
-/**
- * Lays out remarks about the whole piece that were written at no place one after another, in
- * rows, in the order they were made.
- *
- * @param widths of each remark's words, badge included
- * @returns where each begins and in which row, and how many rows that takes
- */
+/** Lays out whole-piece remarks written at no place in rows, in the order of `widths`. */
 export const lanesOf = (widths: readonly number[], left: number, right: number): { places: { x: number; row: number }[]; rows: number } => {
     let x = left;
     let row = 0;
@@ -353,14 +315,7 @@ export const lanesOf = (widths: readonly number[], left: number, right: number):
     return { places, rows: places.length ? row + 1 : 0 };
 };
 
-/**
- * Measures words as the browser will set them, for placing them before they are drawn.
- *
- * Where nothing can measure, in a test or on a server, a width is estimated from the number of
- * letters: near enough to keep words apart, which is all it is used for.
- *
- * @param font as CSS states one, size first: `13px Inter, sans-serif`
- */
+/** Measures text as the browser sets it in `font`, or estimates it where no canvas exists. */
 export const measurer = (font: string): ((text: string) => number) => {
     const size = Number(/([\d.]+)px/.exec(font)?.[1] ?? 16);
     const estimate = (text: string) => text.length * size * 0.45;
@@ -372,10 +327,6 @@ export const measurer = (font: string): ((text: string) => number) => {
         return context.measureText(text).width;
     };
 };
-
-// ---------------------------------------------------------------------------------------------
-// All of it together
-// ---------------------------------------------------------------------------------------------
 
 /** Something written about a part of the roll: a remark, or the selection being described. */
 interface Written<T> {
@@ -389,11 +340,10 @@ export interface Seated<T> {
     item: T;
     mark: Mark;
     spot: Spot;
-    /** The mark where it came to sit, as path data. */
     path: string;
 }
 
-/** Words about the whole piece where they were written: their left end and their middle, and how wide they are. */
+/** Whole-piece words where they were written: left end, vertical middle, and width. */
 export interface Pinned<T> {
     item: T;
     x: number;
@@ -401,7 +351,6 @@ export interface Pinned<T> {
     width: number;
 }
 
-/** Words written at a place, seated where they were written: they are not moved for anything. */
 const pinnedAt = <T>({ item, x, y, width }: Pinned<T>): Seated<T> => ({
     item,
     mark: { kind: 'pin', xa: x, xb: x + width, y },
@@ -409,14 +358,7 @@ const pinnedAt = <T>({ item, x, y, width }: Pinned<T>): Seated<T> => ({
     path: '',
 });
 
-/**
- * Every mark in the roll with its place.
- *
- * What was written about the whole piece stands where it was written, and comes first. Of the
- * rest, the shortest stretches are seated first, so their marks go nearest the notes, and all of
- * them keep clear of those words; whatever has no words, the selection being described, goes last
- * and takes the place the others leave.
- */
+/** Every mark with its place: pinned words, then marks with words by span, then the rest. */
 export const seatAll = <T>(
     written: readonly Written<T>[],
     options: MarkOptions,

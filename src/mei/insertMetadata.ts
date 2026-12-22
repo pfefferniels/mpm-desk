@@ -46,7 +46,7 @@ export const insertMetadata = (metadata: RecordingMetadata, meiDoc: Document) =>
         meiHeader.appendChild(manifestationList);
     }
 
-    // The take's own: the one its recording's `@source` points at (see ./take)
+    // The take's own: the one its recording's `@source` points at.
     const id = manifestationIdOf(metadata.source || 'unknown-source');
     let manifestation = manifestationList.querySelector(`manifestation[*|id="${id}"]`);
     if (!manifestation) {

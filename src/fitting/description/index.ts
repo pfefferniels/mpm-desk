@@ -1,9 +1,6 @@
-/**
- * A description resolved against a recording: the engine of the describe desk.
- *
- * Loading this module makes the fitted steps known to the registry. It is loaded by the desk's
- * worker and by tests; the page itself takes `client.ts`, which loads none of it.
- */
+/** A description resolved against a recording: the engine of the describe desk. */
+// [knowledge] This loads the engine, which runs in `description.worker.ts`; the page takes
+// `client.ts` instead.
 export { describe } from './run';
 export type { DescribeRunOptions, DescriptionRun, RemarkReport, StepReport } from './run';
 export type { Roll, RollNote } from './roll';

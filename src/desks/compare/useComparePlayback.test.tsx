@@ -1,9 +1,6 @@
 /**
- * Comparative listening: a passage played in one version, another taken up where it is,
- * and what plays while the desk changes under it.
- *
- * Against the rig of `test/fakePiano`, whose transport only moves when it is told to. Nothing here
- * is heard: what is checked is what was scheduled, and which version each note sounded in.
+ * Comparative listening against the rig of `test/fakePiano`, whose transport moves only when told
+ * to: what is checked is what was scheduled, and which version each note sounded in.
  */
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +15,7 @@ import type { HeardNote, Version } from './versions';
 let rig = createFakePiano();
 type RigPiano = ReturnType<typeof rig.usePiano>;
 
-/** Whether the samples are still coming, and the presses waiting for them; see `performance/piano`. */
+/** Whether the samples are still coming, and the presses waiting for them. */
 const samples = { loading: false, waiting: new Set<(piano: RigPiano) => void>() };
 
 vi.mock('../../performance/piano', async (importOriginal) => ({

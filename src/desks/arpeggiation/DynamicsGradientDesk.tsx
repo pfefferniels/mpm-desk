@@ -1,37 +1,31 @@
-import { gradientThrough, InsertDynamicsGradient, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
+import { gradientThrough, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
 import type { AlignedNote, ScopedScore } from "../../fitting/alignment"
-import { performedInstructions, ornamentDraftOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
+import { performedInstructions, ornamentFitOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
 import { onsetSeconds, releaseSeconds } from "../noteTiming"
-import type { ScopedTransformerViewProps } from "../TransformerViewProps"
+import type { DeskProps } from "../DeskProps"
 import { useRef, useState, type MouseEvent } from "react"
 import { usePhysicalZoom } from "../../hooks/ZoomProvider"
 import { useScrollRegistration } from "../../hooks/useScrollRegistration"
 import { DeskToolbar } from "../../components/DeskToolbar"
 import { ToolGroup } from "../../components/toolbar/ToolGroup"
-import { ToolbarButton } from "../../components/toolbar/ToolbarButton"
 import { ToolCheckbox } from "../../components/toolbar/ToolCheckbox"
-import { Add, DeleteOutline } from "@mui/icons-material"
-import { usePiano } from "../../performance/piano"
+import { Add } from "@mui/icons-material"
 import { useNotes } from "../../hooks/NotesProvider"
-import { asMIDI } from "../../utils/utils"
 import { useCallSelection } from "../../hooks/CallSelection"
 import { useCallMenu } from "../../components/CallMenu"
-import { isCallOf } from "../../fitting/calls"
+import { call } from "../../fitting/calls"
 import { SilentOrnaments } from "../SilentOrnaments"
 import { useEditable } from "../../hooks/Editing"
 import { EVIDENCE_COLOUR } from "../evidence"
 import { velocityAxis, type VelocityAxis } from "../velocityAxis"
+import { useAudition } from "../kit/audition"
+import { useOwnCall } from "../kit/calls"
+import { SingleCall } from "../kit/SingleCall"
 
 /** Labelled every ten steps, which at this desk's font size is as close as the labels go. */
 const SCALE_STEP = 10
 
-/**
- * The velocity axis, over the whole range the plot shows.
- *
- * It labelled 30 to 70 whatever the plot held, while the corrections in WM 225 take its softest
- * notes down to 8, and the hull ran on below the last label. The range is read off what is drawn
- * instead (`../velocityAxis.ts`), so the axis runs past every chord.
- */
+/** The velocity axis, over the whole range the plot shows. */
 const VelocityScale = ({ axis, height }: { axis: VelocityAxis, height: number }) => {
     const ticks = []
     for (let v = Math.ceil(axis.min / SCALE_STEP) * SCALE_STEP; v <= axis.max; v += SCALE_STEP) {
@@ -72,16 +66,13 @@ const VelocityScale = ({ axis, height }: { axis: VelocityAxis, height: number })
 
 type RawGradientProps = {
     notes: AlignedNote[]
-    /**
-     * The velocity the user put the chord's standard at, off either handle. Absent in the viewer,
-     * which offers no handle: the chord is heard as the pointer passes and nothing more.
-     */
+    /** Commits the chosen velocity as the chord's standard; absent in the viewer. */
     onChoose?: (standard: number) => void
     getY: (velocity: number) => number
 }
 
 const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
-    const { play, stop } = usePiano();
+    const { hear } = useAudition()
     const { slice } = useNotes()
 
     const [hovered, setHovered] = useState<number>()
@@ -101,8 +92,7 @@ const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
         return softest.vel + ratio * (loudest.vel - softest.vel)
     }
 
-    // Both handles commit the same thing, the standard the pointer is on. What that means for
-    // the `<dynamicsGradient>` is the transformer's to say, see `gradientThrough`.
+    // Both handles commit the standard under the pointer; `gradientThrough` makes it a ramp.
     const choose = (e: MouseEvent) => {
         const standard = velocityAt(e.clientY)
         if (standard !== undefined) onChoose?.(standard)
@@ -111,16 +101,7 @@ const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
     return (
         <g
             data-date={notes[0].date}
-            onMouseEnter={() => {
-                if (notes.length === 0) return;
-
-                const sliced = slice(notes[0].date, notes[0].date + 1);
-                const midi = asMIDI(sliced);
-                if (midi) {
-                    stop();
-                    play(midi);
-                }
-            }}
+            onMouseEnter={() => hear(slice(notes[0].date, notes[0].date + 1))}
             onMouseMove={onChoose && ((e) => setHovered(velocityAt(e.clientY)))}
             onMouseLeave={() => setHovered(undefined)}
         >
@@ -171,9 +152,8 @@ const getDynamicsExtremes = (notes: AlignedNote[]) => {
 
 
 /**
- * The notes of the chords the selected calls were fitted to, one dot each at the velocity it
- * sounded at — see `../evidence.ts`. Over the hull and the ramps, and taking no pointer, so a
- * marked chord can still be heard and its gradient still selected.
+ * One dot per note of the chords the selected calls were fitted to, at its sounded velocity.
+ * Takes no pointer, so a marked chord stays audible and selectable.
  */
 const Evidence = ({ chords, evidence, getY }: {
     chords: Iterable<AlignedNote[]>
@@ -186,8 +166,7 @@ const Evidence = ({ chords, evidence, getY }: {
     return [...chords]
         .filter(notes => notes.some(note => evidence.has(note['xml:id'])))
         .map(notes => (
-            // The date is carried by `data-evidence` itself rather than by `data-date`, which
-            // names the chords the handles are on.
+            // [knowledge] Not `data-date`: that attribute names the chords the handles are on.
             <g key={`evidence_${notes[0].date}`} data-evidence={notes[0].date} pointerEvents='none'>
                 {notes.map(note => (
                     <circle
@@ -204,7 +183,7 @@ const Evidence = ({ chords, evidence, getY }: {
         ))
 }
 
-const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) => number }) => {
+const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) => void }) => {
     const stretchX = usePhysicalZoom()
 
     return Array
@@ -235,10 +214,9 @@ const Hull =({ scoped, getY }: { scoped: ScopedScore, getY: (velocity: number) =
 }
 
 /**
- * A chord's softest and loudest note as the call found them, under the ramp written for it. Once
- * the ramp is written the chain leaves every note of the chord at one standard velocity, and this
- * is where the velocities it was fitted to are still to be seen. Takes no pointer, so the ramp
- * over it can still be selected.
+ * A chord's softest and loudest note as the call found them, drawn under its ramp: once the ramp
+ * is written the chain leaves every note at one standard velocity. Takes no pointer, so the ramp
+ * over it stays selectable.
  */
 const Recorded = ({ date, notes, getY }: { date: number, notes: AlignedNote[], getY: (velocity: number) => number }) => {
     const stretchX = usePhysicalZoom()
@@ -259,43 +237,39 @@ const Recorded = ({ date, notes, getY }: { date: number, notes: AlignedNote[], g
     )
 }
 
+/** An `<ornament>` this desk has drawn a ramp for, and the ramp's two ends. */
+interface WrittenRamp {
+    ornament: Instruction<'ornament'>
+    from: number
+    to: number
+}
+
 type GradientInstructionProps = {
     notes: AlignedNote[]
-    /** The velocity the chain left the chord's notes at, see `rampSpan`. */
+    /** The one velocity the chain left the chord's notes at. */
     standard: number
-    ornament: Instruction<'ornament'>
+    ramp: WrittenRamp
     getY: (velocity: number) => number
     active: boolean
     onClick: () => void
 }
 
-/**
- * The velocities a written ramp is drawn between, around the chord's standard: the one velocity
- * the chain leaves every note of the chord at once the ramp explains the rest.
- */
-const rampSpan = (standard: number, ornament: Instruction<'ornament'>) => {
-    // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on the
-    // `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient` parks
-    // them on the element until `StylizeOrnamentation` moves them into a real def, and that
-    // parked draft is what this desk reads. `getMPMGradient` has checked both ends are there.
-    const draft = ornamentDraftOf(ornament.element)
-    const from = draft.transitionFrom!
-    const to = draft.transitionTo!
+/** The velocities a written ramp is drawn between, around the chord's `standard`. */
+const rampSpan = (standard: number, { ornament, from, to }: WrittenRamp) => {
     // Absent, `@scale` is 0.0 by the spec, and the ramp is as flat as the renderer plays it.
     const scale = ornament.scale ?? 0
 
     return {
-        standard,
         lowVel: standard + Math.min(from, to) * scale,
         highVel: standard + Math.max(from, to) * scale,
     }
 }
 
-const GradientInstruction = ({ notes, standard, ornament, getY, active, onClick }: GradientInstructionProps) => {
+const GradientInstruction = ({ notes, standard, ramp, getY, active, onClick }: GradientInstructionProps) => {
     const [hovered, setHovered] = useState(false)
     const stretchX = usePhysicalZoom()
 
-    const { lowVel, highVel } = rampSpan(standard, ornament)
+    const { lowVel, highVel } = rampSpan(standard, ramp)
     const avgOnset = notes.reduce((sum, n) => sum + onsetSeconds(n), 0) / notes.length
 
     const x = avgOnset * stretchX
@@ -328,50 +302,32 @@ const GradientInstruction = ({ notes, standard, ornament, getY, active, onClick 
 
 /**
  * How loud each note of a rolled chord was against the others, with the ramps written for them.
- *
- * The chords are drawn as the call found them, from `corrected`: over what the chain left, a chord
- * with a ramp shows its notes at one velocity, and the spread the ramp was fitted to is gone. Only
- * a ramp's standard is read off what the chain left, that being where it puts it.
- *
- * In the viewer the plot is only read: a chord sounds as the pointer passes, a written ramp
- * selects the call that wrote it, and the notes of the chord that call was fitted to are marked.
- * The handles a ramp is chosen with and the whole bar — the defaults, the sorting the next call
- * would be written with, the count of ramps still waiting for a style — are the editor's.
+ * Chords are drawn from `corrected`, as the calls found them; only a ramp's standard is read off
+ * what the chain left (`msm`).
  */
-export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer }: ScopedTransformerViewProps<InsertDynamicsGradient>) => {
+export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addCall }: DeskProps) => {
     const editable = useEditable()
     const [sortVelocities, setSortVelocities] = useState(true)
     const stretchX = usePhysicalZoom()
     // The axis spans the whole recording, so the plot keeps its width across the picker.
     const recording = corrected ?? msm
     const physicalEnd = Math.max(...recording.allNotes.map(releaseSeconds))
-    const { calls, activeElements, activeEvidence, setActiveElement, removeCall } = useCallSelection()
+    const { activeElements, activeEvidence, setActiveElement } = useCallSelection()
     const { forElement } = useCallMenu()
 
-    // What every chord is drawn from, and what a click hands the transformer: the recording as
-    // `InsertDynamicsGradient` itself measures it, `in(scope).chords()` before it has run.
     const scoped = recording.in(part)
-    // What the chain left, read only for the standard a written ramp puts its chord at.
     const fitted = msm.in(part).chords()
     const standardAt = (date: number, notes: AlignedNote[]) => (fitted.get(date) ?? notes)[0].velocity
 
-    // Scoped, and it has to be: `transformDefault` writes one default per part, so a lookup by
-    // name alone reports part 1's default while part 2 is on screen — which left `Insert Default`
-    // permanently dead in every part but the one that happened to hold the call.
-    const defaultCall = calls
-        .filter(isCallOf('InsertDynamicsGradient'))
-        .find(t => t.options.scope === part && !('date' in t.options))
+    // [knowledge] Look up by scope: `transformDefault` writes one default per part.
+    const defaultCall = useOwnCall('InsertDynamicsGradient', options => options.scope === part && !('date' in options))
 
     const scrollContainerRef = useScrollRegistration('dynamics-gradient-desk', 'physical');
 
     const height = 400
 
-    // Chords the user has clicked whose gradient the chain has not written back yet — drawn
-    // orange, between the raw data and a real instruction. The MPM they were recorded against is
-    // kept beside them, and that is what retires them: the moment `mpm` is a different document
-    // the refit has answered, and a mark it did not turn into an instruction is stale. Clearing
-    // them from an effect on `mpm` instead took one extra render to do the same thing, and the
-    // stale marks were on screen for it.
+    // Chords clicked whose gradient the chain has not written back yet, drawn orange. They are
+    // stale once `mpm` is a different document, the refit having answered.
     const [pending, setPending] = useState<{ mpm: Mpm, dates: Set<number> }>({ mpm, dates: new Set() })
     const pendingDates = pending.mpm === mpm ? pending.dates : new Set<number>()
 
@@ -380,19 +336,18 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
             mpm,
             dates: prev.mpm === mpm ? new Set(prev.dates).add(date) : new Set([date])
         }))
-        addTransformer(new InsertDynamicsGradient({
+        addCall(call('InsertDynamicsGradient', {
             scope: part,
             date,
-            // Where the chosen standard sits on the ramp the transformer will fit, from the
-            // first note struck to the last. That ramp runs the way the chord does, so on a
-            // chord rolled from loud to soft it is the plot's band upside down.
+            // Where the standard sits on the ramp the transformer will fit, from the first note
+            // struck to the last; on a chord rolled loud to soft that is the band upside down.
             gradient: gradientThrough(standard, rampVelocities(chord, sortVelocities)),
             sortVelocities
         }))
     }
 
     const transformDefault = () => {
-        addTransformer(new InsertDynamicsGradient({
+        addCall(call('InsertDynamicsGradient', {
             scope: part,
             crescendo: { from: -1, to: 0 },
             decrescendo: { from: 0, to: -1 },
@@ -400,22 +355,21 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
         }))
     }
 
-    const getMPMGradient = (date: number): Instruction<'ornament'> | undefined => {
+    const getMPMGradient = (date: number): WrittenRamp | undefined => {
         const instruction = performedInstructions(mpm, 'ornament', part)
             .find(i => i.date === date);
         if (!instruction) return
 
-        // Only an ornament that already carries both ends of the ramp is a gradient this desk
-        // has drawn; one with a temporal spread and nothing else is not.
-        const draft = ornamentDraftOf(instruction.element)
-        if (draft.transitionFrom !== undefined && draft.transitionTo !== undefined) {
-            return instruction
+        // MPM keeps a ramp's ends on the `<dynamicsGradient>` of the def the ornament names; this
+        // reads the provisional def `InsertDynamicsGradient` writes. Only both ends make a ramp.
+        const { transitionFrom, transitionTo } = ornamentFitOf(mpm, instruction)
+        if (transitionFrom !== undefined && transitionTo !== undefined) {
+            return { ornament: instruction, from: transitionFrom, to: transitionTo }
         }
     }
 
-    // Every velocity the plot draws: the notes of each chord, which the hull, the handles and the
-    // evidence are drawn through, and both ends of each written ramp, which a large `@scale` can
-    // take past the chord's own.
+    // Every velocity drawn: each chord's notes, and both ends of each written ramp, which a
+    // large `@scale` can take past the chord's own.
     const axis = velocityAxis([
         ...scoped.notes().map(note => note.velocity),
         ...Array.from(scoped.chords()).flatMap(([date, notes]) => {
@@ -431,45 +385,16 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
         <div>
             {editable && (
                 <DeskToolbar>
-                    {/*
-                        `Default` is the first group and still carries its caption, which is the one
-                        place in the bar where that is right rather than an oversight. Every other desk
-                        leads with an unlabelled group holding the action it exists to perform; this
-                        desk's per-chord gradients are committed by dragging on the plot below —
-                        `transform(date, chord, standard)`, off `RawGradient`'s own handles — and
-                        never from the bar. So there is no unlabelled group to lead with, and the caption is what
-                        says that the two buttons under it are about the *default* rather than about
-                        the chord the user was just dragging.
-
-                        The two of them were one button that flipped between `Insert Default` and
-                        `Remove Default`; see the note in `TemporalSpreadDesk` for why that is now two.
-                    */}
                     <ToolGroup label='Default'>
-                        <ToolbarButton
+                        <SingleCall
+                            held={defaultCall}
+                            insert={{ label: 'Insert Default', held: 'Already inserted' }}
+                            remove={{ label: 'Remove Default', absent: 'No default here' }}
+                            onInsert={transformDefault}
                             primary
                             icon={<Add />}
-                            label='Insert Default'
-                            tooltip={defaultCall ? 'Already inserted' : ''}
-                            disabled={defaultCall !== undefined}
-                            onClick={transformDefault}
-                        >
-                            Insert Default
-                        </ToolbarButton>
-                        <ToolbarButton
-                            icon={<DeleteOutline />}
-                            label='Remove Default'
-                            tooltip={defaultCall ? '' : 'No default here'}
-                            disabled={!defaultCall}
-                            onClick={() => { if (defaultCall) removeCall(defaultCall.id) }}
-                        >
-                            Remove Default
-                        </ToolbarButton>
+                        />
                     </ToolGroup>
-                    {/*
-                        `Settings` and not `View`: both `transform` and `transformDefault` pass
-                        `sortVelocities` into the call they write, so this changes the performance and
-                        not the drawing of it.
-                    */}
                     <ToolGroup label='Settings'>
                         <ToolCheckbox
                             checked={sortVelocities}
@@ -477,8 +402,6 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
                             label='Sort Velocities'
                         />
                     </ToolGroup>
-                    {/* A ramp drawn here is inaudible until the Styles desk has made a definition of
-                        it; see `SilentOrnaments`. */}
                     <ToolGroup>
                         <SilentOrnaments mpm={mpm} scope={part} />
                     </ToolGroup>
@@ -492,27 +415,23 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
                 <div ref={scrollContainerRef} style={{ overflow: 'scroll' }}>
                     <svg width={physicalEnd * stretchX} height={height}>
                         <Hull scoped={scoped} getY={getY} />
-                        {/*
-                            The hull above and the ramps below read the same chords, which is what
-                            the shared `scoped` is for: `InsertDynamicsGradient` measures the chord
-                            again as `in(scope).chords()`, so the two ends the user drags out have
-                            to come off the chord that transformer will see.
-                        */}
+                        {/* [knowledge] Draw from the shared `scoped` chords: the dragged ends must
+                            match the `in(scope).chords()` that `InsertDynamicsGradient` measures. */}
                         {Array
                             .from(scoped.chords())
                             .map(([date, notes]) => {
                                 const mpmGradient = getMPMGradient(date);
                                 if (mpmGradient) {
                                     return (
-                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.id)}>
+                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.ornament.id)}>
                                             <Recorded date={date} notes={notes} getY={getY} />
                                             <GradientInstruction
                                                 notes={notes}
                                                 standard={standardAt(date, notes)}
-                                                ornament={mpmGradient}
+                                                ramp={mpmGradient}
                                                 getY={getY}
-                                                active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
-                                                onClick={() => mpmGradient.id && setActiveElement(mpmGradient.id)}
+                                                active={mpmGradient.ornament.id !== undefined && activeElements.includes(mpmGradient.ornament.id)}
+                                                onClick={() => mpmGradient.ornament.id && setActiveElement(mpmGradient.ornament.id)}
                                             />
                                         </g>
                                     )

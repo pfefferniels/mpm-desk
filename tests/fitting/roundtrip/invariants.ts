@@ -1,12 +1,4 @@
-/**
- * Tier 0: what a fitted MPM must be true of regardless of how well it fits.
- *
- * These are asserted on **every** MPM every case produces, which is what makes them worth
- * having: they cost one parse, they need no ground truth, and between them they cover a
- * surprising share of the 2026-08 audit — #24 (open transitions), #28 (`@name.ref` pointing at
- * a definition that was never written), #30 (duplicate ids), #44/#45 (`NaN` written into an
- * attribute). A document that violates one of these is wrong before anyone measures it.
- */
+/** Tier 0: what every fitted MPM must satisfy regardless of how well it fits. */
 import { Builder, type Element } from 'espressivo';
 import { allChildElements, descendantElements } from 'espressivo';
 
@@ -37,11 +29,8 @@ const parse = (xml: string): Element[] => {
 };
 
 /**
- * Every attribute of `element`, in document order, namespace declarations included.
- *
- * espressivo's `Element` looks attributes up by name and never lists them, so this reads the
- * parsed node underneath. Sound only because the tree came straight out of the parser: an
- * element espressivo *built* wraps a placeholder node that carries none of its attributes.
+ * Every attribute of `element`, in document order, namespace declarations included. Only for an
+ * element read by the parser: one espressivo built carries none on its node.
  */
 const attributesOf = (element: Element) => {
   const parsed = element.getDomNode() as unknown as {
@@ -107,8 +96,7 @@ export const findViolations = (xml: string): Violation[] => {
       const children = allChildElements(map);
       const styles = children.filter((child) => child.getLocalName() === 'style');
 
-      // Without a <style> switch nothing puts the styleDef in scope, so every @name.ref
-      // in the map resolves to nothing and the instruction is inert. See old-bugs.md.
+      // Without a <style> switch no @name.ref in the map resolves
       const referencing = children.filter(
         (child) => child.getLocalName() !== 'style' && child.getAttributeValue('name.ref') !== null,
       );

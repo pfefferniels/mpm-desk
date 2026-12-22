@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 
 /** The least a plot is given, so that a short window scrolls the page rather than squash it. */
 const LEAST = 320
@@ -6,14 +6,11 @@ const LEAST = 320
 /** Where nothing can be measured, as in the tests, which have no layout. */
 const UNMEASURED = 600
 
+// [knowledge] Measured, not a `calc` of the bars' heights: they wrap in a narrow window, and a
+// pixel off puts a scrollbar down the whole page.
 /**
  * How much of the window is left from where an element begins to its foot: what a plot fills
- * under the bars.
- *
- * Measured rather than written as a `calc` of the bars' heights: the bar wraps to more rows in a
- * narrow window, so a constant is right only sometimes, and wrong by a pixel it is a scrollbar
- * down the whole page. Measured again when the window is resized, and when anything on the page
- * changes size.
+ * under the bars. Measured again on resize and whenever anything on the page changes size.
  */
 export const useRestOfWindow = <T extends HTMLElement>() => {
     const ref = useRef<T>(null)
@@ -29,8 +26,7 @@ export const useRestOfWindow = <T extends HTMLElement>() => {
         }
         measure()
         window.addEventListener('resize', measure)
-        // The page's own height follows this one, and measuring again then finds the same top and
-        // sets the same height, which React lets pass.
+        // [knowledge] Observing the body cannot loop: measuring again sets the same height.
         const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
         observer?.observe(document.body)
         return () => {
@@ -49,7 +45,7 @@ export const useRestOfWindow = <T extends HTMLElement>() => {
  */
 export const useHeightOf = <T extends HTMLElement>(fallback: number, also?: (element: T) => (() => void) | undefined) => {
     const [height, setHeight] = useState(fallback)
-    const ref = useCallback((element: T | null) => {
+    const ref = (element: T | null) => {
         if (!element) return
         const measure = () => {
             if (element.clientHeight > 0) setHeight(element.clientHeight)
@@ -62,6 +58,6 @@ export const useHeightOf = <T extends HTMLElement>(fallback: number, also?: (ele
             observer?.disconnect()
             quit?.()
         }
-    }, [also])
+    }
     return [ref, height] as const
 }

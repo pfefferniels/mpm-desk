@@ -1,12 +1,4 @@
-/**
- * Where the recording was at each moment of the score: the matched notes, read as a tempo curve.
- *
- * This is what makes the transcription a small problem rather than the open one of transcribing
- * a performance blind. A blind transcriber has to find the beat before it can say where a note
- * falls in it. Here every matched note is a point where score time and played time are both
- * known, they lie a fraction of a second apart, and a played note the score does not write has
- * only to be placed between the two nearest of them.
- */
+/** The matched notes read as a tempo curve: where the recording was at each score moment. */
 
 /** One written moment and when it was played. */
 export interface Anchor {
@@ -33,18 +25,14 @@ const median = (values: number[]): number => {
 };
 
 /**
- * Build the map from matched notes.
- *
- * Notes written at one moment are one anchor. An anchor the recording reaches before the one
- * written ahead of it cannot be read as a tempo at all, a mismatch or a hand far ahead of the
- * other, so the longest run of anchors that does go forwards is kept and the rest are dropped.
+ * Builds the map from matched notes, one anchor per written moment. Only the longest run of
+ * anchors that goes forwards in the recording is kept.
  */
 export function buildTimeMap(
     pairs: Iterable<{ onset: number; ms: number; pitch: number }>,
     /**
-     * Where the score begins and ends, in quarter notes. Given, the map is carried on at the
-     * pace of its first and last stretches to those two places, so that a note played before
-     * the first matched moment or after the last has somewhere to be read against.
+     * Where the score begins and ends, in quarter notes. Given, the map extends to both at the
+     * pace of its first and last stretches.
      */
     extent?: { from: number; to: number },
 ): TimeMap {
@@ -74,7 +62,6 @@ export function buildTimeMap(
     const anchors = longestForward(all);
     if (!extent || anchors.length < 2) return { anchors };
 
-    // A moment with no note of its own: nothing can be struck with it, only before or after
     const map = { anchors };
     const first = anchors[0];
     const last = anchors[anchors.length - 1];
@@ -172,12 +159,8 @@ const paceOf = (map: TimeMap, index: number): number => {
 };
 
 /**
- * Whether the recording spends time between two anchors that the score does not account for.
- *
- * A repeat the engraving shows once, a cadenza, a passage played from another edition: the
- * recording goes on for seconds while the score stands still, and the interval's pace comes out
- * many times that of everything around it. A note played in there has no place in this score,
- * and interpolating one for it would write a whole repeat into a single bar.
+ * Whether the recording spends time between two anchors that the score does not account for,
+ * such as a repeat shown once or a cadenza: an interval far slower than its neighbours.
  */
 export function isUnaccounted(map: TimeMap, index: number): boolean {
     const { anchors } = map;

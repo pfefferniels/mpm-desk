@@ -5,8 +5,7 @@ import { describe as describeErrors, roundTrip } from './harness';
 import { findViolations } from './invariants';
 
 /**
- * Prints what every case currently measures, so bounds can be re-recorded from evidence rather
- * than guessed at. Skipped unless asked for, because it is a report and not an assertion:
+ * Prints what every case currently measures, for re-recording bounds; skipped unless asked for:
  *
  *     ROUNDTRIP_REPORT=1 npx vitest run tests/fitting/roundtrip/report.test.ts
  */
@@ -34,7 +33,7 @@ test.skipIf(!process.env.ROUNDTRIP_REPORT)(
   120_000,
 );
 
-/** The same, for the aligned fixture — whose bounds are recorded in `aligned.test.ts`. */
+/** The same for the aligned fixture, whose bounds are in `aligned.test.ts`. */
 test.skipIf(!process.env.ROUNDTRIP_REPORT)(
   'aligned report',
   () => {

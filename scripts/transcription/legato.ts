@@ -1,16 +1,11 @@
 /**
- * How long a key stays down after the next note is struck, over the rolls of the corpus.
+ * Measures how long a key stays down after the next note is struck, over the corpus rolls.
  *
  *     npx vite-node scripts/transcription/legato.ts <corpus dir>
  *
- * Two questions, asked of the notes the aligner matched. Where a note is followed by another in
- * its own voice: how long after that one is struck is the first let go? And where another voice
- * of the staff is struck while a note is written to go on sounding: is the note still down?
- * The first is what a legato is on these rolls and the second what holding a note against
- * another voice is, and `LEGATO_MS` in `src/alignment/transcription/index.ts` is the line
- * drawn between them: a played note the score does not write is put into the voice of the note
- * it was played during only where that note had been let go.
- *
+ * Asks of matched notes how long after the next note of its voice is struck a note is let go, and
+ * whether a note written to go on sounding is still down when another voice of its staff is
+ * struck. `LEGATO_MS` in `src/alignment/transcription/index.ts` is the line between the two.
  * Needs the alignments `align.ts` leaves in `align/`.
  */
 import './node';

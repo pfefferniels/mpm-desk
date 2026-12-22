@@ -4,21 +4,9 @@ import type { DescribeSession } from './asking';
 import type { Expert } from './expert';
 import type { Left } from './match';
 
-/**
- * What the describe desk does not do itself, and is handed.
- *
- * Two things reach outside the page before a note sounds: the description worker, and the
- * expert, who is a model at the other end of an API. The desk is written against what each of
- * them answers and takes them from here, so that it can be mounted with both scripted: in its
- * tests, and in a browser where there is no key to ask anyone with.
- *
- * `DescribeDesk` provides the real ones. A provider above it puts others in their place.
- *
- * The piano and the key are hooks, and a hook is not handed round: `DescribeDesk` calls the real
- * ones, a test calls its own, and `DescribeSurface` is given what they answered.
- */
+/** What the describe desk is handed, chiefly the description worker and the expert. */
 export interface DescribeServices {
-    /** The line of remarks being asked and the client they are tried on; see `asking.ts`. */
+    /** The expert queue and the description client (`asking.ts`). */
     session: DescribeSession;
     /** The expert a key speaks to. */
     createExpert: (apiKey: string) => Expert;

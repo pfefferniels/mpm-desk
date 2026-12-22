@@ -1,35 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { Alignment, type AlignedGrace, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { Alignment, type AlignedGrace } from '../../fitting/alignment';
 import type { Call } from '../../model/Work';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
-import { NoteOffShift, OrnamentNote } from 'espressivo';
 import {
     createMpm,
     ensureDefaultStyle,
     insertDefinition,
+    insertInstruction,
     type Mpm,
-    OrnamentDef,
-    requireMap,
+    NoteOffShift,
     type Scope,
 } from '../../fitting/instructions/index';
-import { InsertTemporalSpread } from '../../fitting/transformers/ornamentation/InsertTemporalSpread';
+import { alignedNote, renderDesk, residualOnScore, type DeskOptions } from '../../test/desk';
 import { GRACE_COLOUR } from './graceFigures';
-import type { Residual } from '../../fitting/residual';
 import { TemporalSpreadDesk } from './TemporalSpreadDesk';
 
 /**
  * The click track `TemporalSpreadInstruction` auditions a written spread with.
  *
- * Answered here rather than loaded: Tone 14's ESM imports its own files without an extension,
- * which Vite resolves in the browser and Node, resolving an externalised dependency itself, does
- * not. The one written spread this file draws is never auditioned — it is the import that needs
- * an answer.
+ * Mocked because Tone 14's ESM imports its own files without an extension, which Node does not
+ * resolve.
  */
 vi.mock('tone', () => ({
     NoiseSynth: class {
@@ -41,34 +31,11 @@ vi.mock('tone', () => ({
     now: () => 0,
 }));
 
-const note = (
-    id: string,
-    date: number,
-    milliseconds: number,
-    pitch: number,
-    part = 1,
-): AlignedNote => ({
-    'xml:id': id,
-    part,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': milliseconds,
-    'milliseconds.date.end': milliseconds + 500,
-    'midi.pitch': pitch,
-    velocity: 64,
-});
+/** A note struck `ms` into the recording, sounding `pitch`. */
+const note = (id: string, date: number, ms: number, pitch: number, part = 1) =>
+    alignedNote(id, date, { 'milliseconds.date': ms, 'midi.pitch': pitch, part });
 
-/**
- * Rolled chords over two parts: what a default insert is for.
- *
- * The chord at tick 0 spans both, which is the case the scope has to survive — in the shipped
- * transcription 100 of the 215 chords are shared that way.
- */
+/** Rolled chords over two parts; the chord at tick 0 spans both. */
 const alignment = () =>
     new Alignment([
         note('a', 0, 0, 60),
@@ -114,90 +81,16 @@ const withGraces = () => {
     return msm;
 };
 
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: 0,
-        renderedVelocity: note.velocity,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-interface MountOptions {
-    /** False to mount the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
-    /** The document the chain has written so far; an empty one by default. */
-    mpm?: Mpm;
-    /** The score and its recording; `alignment()` by default. */
-    msm?: Alignment;
-    /** The calls of the chain; none by default. */
-    calls?: Call[];
-}
-
-const mount = (
-    part: Scope = 'global',
-    { editable = true, selected, mpm = createMpm(), msm = alignment(), calls = [] }: MountOptions = {},
-) => {
-    const setActiveCallIds = vi.fn();
-    const onRemoveCalls = vi.fn();
-    const addTransformer = vi.fn();
-
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    const { unmount } = render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    symbolic: { stretchX: 0.1 },
-                    physical: { stretchX: 20 },
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <ScrollSyncProvider
-                    symbolicZoom={0.1}
-                    physicalZoom={20}
-                    tickToSeconds={(tick) => tick / 720}
-                    secondsToTick={(seconds) => seconds * 720}
-                >
-                    <CallSelectionProvider
-                        calls={calls}
-                        outcomes={selected?.outcomes ?? []}
-                        activeCallIds={new Set(selected?.ids ?? [])}
-                        setActiveCallIds={setActiveCallIds}
-                        onRemoveCalls={onRemoveCalls}
-                        focusCall={vi.fn()}
-                    >
-                        <DeskToolbarProvider target={bar}>
-                            <TemporalSpreadDesk
-                                part={part}
-                                msm={msm}
-                                mpm={mpm}
-                                residual={residual()}
-                                performanceXml=''
-                                secondary={{}}
-                                setSecondary={vi.fn()}
-                                addTransformer={addTransformer}
-                            />
-                        </DeskToolbarProvider>
-                    </CallSelectionProvider>
-                </ScrollSyncProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
+/** Over `alignment()` unless given, recorded exactly on the score grid. */
+const mount = (part: Scope = 'global', options: DeskOptions = {}) => {
+    const desk = renderDesk(TemporalSpreadDesk, {
+        msm: alignment(),
+        residual: residualOnScore(),
+        part,
+        ...options,
+    });
     return {
-        addTransformer,
-        setActiveCallIds,
-        onRemoveCalls,
+        ...desk,
         /** One group per chord plotted. */
         chords: () => document.querySelectorAll('g.chord'),
         /** One line per note of them, plus the placement line every chord carries. */
@@ -206,10 +99,6 @@ const mount = (
         written: () => document.querySelectorAll('g.temporalSpreadInstruction'),
         /** One group per grace figure plotted. */
         figures: () => document.querySelectorAll<SVGGElement>('g.graceFigure'),
-        dispose: () => {
-            unmount();
-            bar.remove();
-        },
     };
 };
 
@@ -229,10 +118,10 @@ const type = (value: string) => {
     fireEvent.change(thresholdField(), { target: { value } });
 };
 
-const sentOptions = (addTransformer: ReturnType<typeof vi.fn>) => {
-    expect(addTransformer).toHaveBeenCalledTimes(1);
-    const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-    expect(sent).toBeInstanceOf(InsertTemporalSpread);
+const sentOptions = (addCall: Mock<(call: Call) => void>) => {
+    expect(addCall).toHaveBeenCalledTimes(1);
+    const sent = addCall.mock.calls[0][0];
+    expect(sent.name).toBe('InsertTemporalSpread');
     return sent.options;
 };
 
@@ -242,12 +131,11 @@ describe('what the desk plots', () => {
             const desk = mount(part);
             const chords = desk.chords().length;
             const counts = { chords, notes: desk.lines().length - chords };
-            desk.dispose();
+            desk.unmount();
             return counts;
         };
 
-        // The parts together draw one chord more than the whole score does, because the chord at
-        // tick 0 belongs to both. Drawn unscoped they would each draw all three.
+        // The chord at tick 0 belongs to both parts.
         expect(inScope('global')).toEqual({ chords: 3, notes: 7 });
         expect(inScope(0)).toEqual({ chords: 2, notes: 4 });
         expect(inScope(1)).toEqual({ chords: 2, notes: 3 });
@@ -257,16 +145,31 @@ describe('what the desk plots', () => {
 describe('the spreads it draws as written', () => {
     /** A definition holding one frame in ticks, as a stylized ornament's does. */
     const framed = (mpm: Mpm, name: string, offset: number, length: number) => {
-        const built = OrnamentDef.createOrnamentDef(name);
-        if (!built.ok) throw new Error(`no definition can be named ${name}`);
-        built.value.setTemporalSpreadFrame(
-            { value: offset, domain: 'ticks' },
-            { value: length, domain: 'ticks' },
-            1,
-            NoteOffShift.Monophonic,
+        insertDefinition(
+            mpm,
+            'ornamentDef',
+            {
+                name,
+                temporalSpreads: [{
+                    frameOffset: { value: offset, suffix: 'ticks' },
+                    frameLength: { value: length, suffix: 'ticks' },
+                    noteoffShift: NoteOffShift.Monophonic,
+                }],
+            },
+            'global',
         );
-        insertDefinition(mpm, 'ornamentDef', built.value, 'global');
     };
+
+    /** The grace figure before `d`, written as `graceSpread` writes one. */
+    const figure = (mpm: Mpm) =>
+        insertInstruction(mpm, 'ornament', 'global', {
+            id: 'grace_gg',
+            date: 720,
+            nameRef: 'figure',
+            noteid: '#d',
+            noteOrder: '#g1 #d',
+            notes: [{ id: 'g1', midiPitch: 67 }],
+        });
 
     /** The chord at tick 720 with its roll written, and the grace figure before its `d`. */
     const stylized = () => {
@@ -274,47 +177,36 @@ describe('the spreads it draws as written', () => {
         framed(mpm, 'roll', -60, 120);
         framed(mpm, 'figure', -300, 300);
         ensureDefaultStyle(mpm, 'ornament', 'global');
-        const map = requireMap(mpm, 'ornament', 'global');
-        map.addOrnamentV3({ id: 'ornament_720', date: 720, nameRef: 'roll', noteOrder: 'ascending pitch' });
-        map.addOrnamentV3({
-            id: 'grace_gg',
+        insertInstruction(mpm, 'ornament', 'global', {
+            id: 'ornament_720',
             date: 720,
-            nameRef: 'figure',
-            noteid: '#d',
-            noteOrder: '#g1 #d',
-            notes: [new OrnamentNote('g1', { kind: 'midi', value: 67 })],
+            nameRef: 'roll',
+            noteOrder: 'ascending pitch',
         });
+        figure(mpm);
         return mpm;
     };
 
     const fillOf = (group: Element | null) => group?.querySelector('rect')?.getAttribute('fill');
 
-    // Both are ornaments with a frame in ticks once the chain has stylized them, and both are
-    // drawn. What says which is which is the colour.
     it('is a roll in grey and a grace figure in its own colour', () => {
         const desk = mount('global', { mpm: stylized(), msm: withGraces() });
 
         expect(desk.written()).toHaveLength(2);
         expect(fillOf(document.querySelector('[data-ornament="ornament_720"]'))).toBe('gray');
         expect(fillOf(document.querySelector('[data-ornament="grace_gg"]'))).toBe(GRACE_COLOUR);
-        desk.dispose();
     });
 
-    // In the viewer too, where nothing is chosen for an insert: the figure is where a reader
-    // looks, and the call that wrote it is what a click on anything written selects. The default
-    // that wrote it, and not the style pass that gave it a definition afterwards.
+    // The default that wrote it, not the style pass that defined it afterwards.
     it('selects the call that wrote a figure from a click on the figure itself', () => {
-        const { figures, setActiveCallIds, dispose } = mount('global', {
+        const { figures, setActiveCallIds } = mount('global', {
             mpm: stylized(),
             msm: withGraces(),
             editable: false,
-            selected: {
-                ids: [],
-                outcomes: [
-                    { id: 'all figures', elements: ['grace_gg'], range: null, evidence: [] },
-                    { id: 'style', elements: ['ornament_720', 'grace_gg'], range: null, evidence: [] },
-                ],
-            },
+            outcomes: [
+                { id: 'all figures', elements: ['grace_gg'], range: null, evidence: [] },
+                { id: 'style', elements: ['ornament_720', 'grace_gg'], range: null, evidence: [] },
+            ],
         });
 
         // `hh` is written by nothing, and a click on it does nothing here.
@@ -327,24 +219,15 @@ describe('the spreads it draws as written', () => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
         });
         expect(setActiveCallIds).toHaveBeenCalledWith(new Set(['all figures']));
-        dispose();
     });
 
-    // The figure names one note of the chord and is no roll of it: taken for one, the chord
-    // would read as written and lose the line that says where an insert would place it.
+    // Taken for a roll, the chord would read as written and lose its placement line.
     it('does not take a figure on one of its notes for the roll of a chord', () => {
         const mpm = createMpm();
         framed(mpm, 'figure', -300, 300);
         ensureDefaultStyle(mpm, 'ornament', 'global');
-        requireMap(mpm, 'ornament', 'global').addOrnamentV3({
-            id: 'grace_gg',
-            date: 720,
-            nameRef: 'figure',
-            noteid: '#d',
-            noteOrder: '#g1 #d',
-            notes: [new OrnamentNote('g1', { kind: 'midi', value: 67 })],
-        });
-        const desk = mount('global', { mpm, msm: withGraces() });
+        figure(mpm);
+        mount('global', { mpm, msm: withGraces() });
 
         act(() => {
             fireEvent.click(document.querySelector('g.chord[data-date="720"] rect') as Element);
@@ -352,7 +235,6 @@ describe('the spreads it draws as written', () => {
         // Between `c` at 1000 ms and `d` at 1120, where the default placement estimates the beat.
         const placed = document.querySelector('g.chord[data-date="720"] line[stroke="red"]');
         expect(Number(placed?.getAttribute('x1'))).toBeCloseTo(21.2, 6);
-        desk.dispose();
     });
 });
 
@@ -361,7 +243,7 @@ describe('the grace figures it plots', () => {
         const inScope = (part: Scope) => {
             const desk = mount(part, { msm: withGraces() });
             const groups = [...desk.figures()].map((figure) => figure.dataset.group);
-            desk.dispose();
+            desk.unmount();
             return groups;
         };
 
@@ -375,11 +257,10 @@ describe('the grace figures it plots', () => {
         expect(Number(frame?.getAttribute('x'))).toBeCloseTo(16.4, 6);
         expect(Number(frame?.getAttribute('width'))).toBeCloseTo(6, 6);
         expect(frame?.getAttribute('fill')).toBe(GRACE_COLOUR);
-        desk.dispose();
     });
 
     it('writes the selected figure as a spread over its group, with no dialog to pass', () => {
-        const { addTransformer, figures, dispose } = mount(1, { msm: withGraces() });
+        const { addCall, figures } = mount(1, { msm: withGraces() });
 
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
@@ -390,16 +271,14 @@ describe('the grace figures it plots', () => {
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-        expect(sent).toBeInstanceOf(InsertTemporalSpread);
+        expect(addCall).toHaveBeenCalledTimes(1);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, group: 'hh' });
-        dispose();
     });
 
-    // One selection between the two, so that Insert never has to say which it means.
     it('lets go of the figure when a chord is chosen', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces() });
+        const { figures } = mount('global', { msm: withGraces() });
 
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
@@ -412,23 +291,20 @@ describe('the grace figures it plots', () => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
         expect(screen.getByRole('dialog')).toBeInTheDocument();
-        dispose();
     });
 
     it('is only read in the viewer', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces(), editable: false });
+        const { figures } = mount('global', { msm: withGraces(), editable: false });
 
         expect(figures()).toHaveLength(2);
         act(() => {
             fireEvent.click(figures()[0]?.querySelector('rect') as Element);
         });
         expect(figures()[0]?.dataset.selected).toBeUndefined();
-        dispose();
     });
 
-    // What the table of the grace notes desk said in its columns, where the figure is.
     it('names its grace notes and how long it took, under the pointer', () => {
-        const { figures, dispose } = mount('global', { msm: withGraces() });
+        const { figures } = mount('global', { msm: withGraces() });
 
         expect(figures()[0]?.querySelector('text')).toBeNull();
         act(() => {
@@ -436,37 +312,32 @@ describe('the grace figures it plots', () => {
         });
         // `g1` is a G4, 300 ms before the `d` it leads to.
         expect(figures()[0]?.querySelector('text')?.textContent).toBe('G4 over 300ms');
-        dispose();
     });
 
-    // `InsertTemporalSpread` skips such a group, having no strike to measure to. It is drawn all the
-    // same, and as what it is: there, and nothing to be done with it.
+    // `InsertTemporalSpread` skips such a group, having no strike to measure to.
     it('draws a figure whose principal the recording does not strike, and offers nothing for it', () => {
         const msm = withGraces();
         msm.graces = [...msm.graces, grace('g3', 'lost', 'nobody', 2160, 2500)];
-        const { figures, dispose } = mount('global', { msm });
+        const { figures } = mount('global', { msm });
 
         const lost = [...figures()].find((figure) => figure.dataset.group === 'lost');
         expect(lost?.hasAttribute('data-unstruck')).toBe(true);
         expect(lost?.querySelector('rect')).toBeNull();
         expect(lost?.querySelector('line')?.getAttribute('stroke-dasharray')).toBeTruthy();
         expect(lost?.querySelector('title')?.textContent).toMatch(/principal not struck/);
-        dispose();
     });
 
     it('marks the figures the selected call was fitted to, and no others, in either mode', () => {
         for (const editable of [true, false]) {
-            const { figures, dispose } = mount('global', {
+            const { figures, unmount } = mount('global', {
                 msm: withGraces(),
                 editable,
-                selected: {
-                    ids: ['grace call'],
-                    outcomes: [{ id: 'grace call', elements: [], range: null, evidence: ['g2', 'f'] }],
-                },
+                active: ['grace call'],
+                outcomes: [{ id: 'grace call', elements: [], range: null, evidence: ['g2', 'f'] }],
             });
             const marked = [...figures()].filter((figure) => figure.hasAttribute('data-evidence'));
             expect(marked.map((figure) => figure.dataset.group)).toEqual(['hh']);
-            dispose();
+            unmount();
         }
     });
 });
@@ -479,56 +350,52 @@ describe('every grace figure at once', () => {
     });
 
     it('is written by a call that names them all, with no dialog to pass', () => {
-        const { addTransformer, dispose } = mount(1, { msm: withGraces() });
+        const { addCall } = mount(1, { msm: withGraces() });
 
         act(() => {
             screen.getByRole('button', { name: 'Insert All' }).click();
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        const sent = addTransformer.mock.calls[0][0] as InsertTemporalSpread;
-        expect(sent).toBeInstanceOf(InsertTemporalSpread);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertTemporalSpread');
         expect(sent.options).toEqual({ scope: 1, graces: 'all' });
-        dispose();
     });
 
     // Scoped as the rolls' default is, and for its reason: one such call per scope.
     it('is offered once per scope, and taken back by Remove All', () => {
-        const { onRemoveCalls, dispose } = mount(1, { msm: withGraces(), calls: [all()] });
+        const { onRemoveCalls, unmount } = mount(1, { msm: withGraces(), calls: [all()] });
 
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeDisabled();
         act(() => {
             screen.getByRole('button', { name: 'Remove All' }).click();
         });
         expect(onRemoveCalls).toHaveBeenCalledWith(['all figures']);
-        dispose();
+        unmount();
 
-        const other = mount(0, { msm: withGraces(), calls: [all()] });
+        mount(0, { msm: withGraces(), calls: [all()] });
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Remove All' })).toBeDisabled();
-        other.dispose();
     });
 
     // Neither names a date, and only one of the two is a default over the chords.
     it('is not taken for the default of the rolls', () => {
-        const { dispose } = mount(1, { msm: withGraces(), calls: [all()] });
+        mount(1, { msm: withGraces(), calls: [all()] });
 
         expect(screen.getByRole('button', { name: 'Insert Default' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Remove Default' })).toBeDisabled();
-        dispose();
     });
 
     it('is not offered where the scope has no figure to write', () => {
-        const { dispose } = mount('global');
+        mount('global');
 
         expect(screen.getByRole('button', { name: 'Insert All' })).toBeDisabled();
-        dispose();
     });
 });
 
 describe('the default insert', () => {
     it('sends the threshold the dialog collected', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('120');
@@ -536,14 +403,14 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({
+        expect(sentOptions(addCall)).toMatchObject({
             scope: 'global',
             durationThreshold: 120,
         });
     });
 
     it('sends 35 where the field was left alone', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         expect(thresholdField().value).toBe('35');
@@ -551,11 +418,11 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 35 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 35 });
     });
 
     it('spreads every rolled chord at a threshold of zero', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('0');
@@ -563,12 +430,12 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 0 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 0 });
     });
 
-    /** The box has to be emptiable, and an empty box is no threshold at all — see `useNumberField`. */
+    /** An empty box is no threshold at all; see `useNumberField`. */
     it('lets the box be cleared, and falls back while it is', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         openDefaultDialog();
         type('');
@@ -579,13 +446,13 @@ describe('the default insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ durationThreshold: 35 });
+        expect(sentOptions(addCall)).toMatchObject({ durationThreshold: 35 });
     });
 });
 
 describe('the single insert', () => {
     it('offers no threshold, having a date instead', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         const chord = document.querySelector('g.chord rect');
         if (!chord) throw new Error('no chord to select');
@@ -596,8 +463,7 @@ describe('the single insert', () => {
             screen.getByRole('button', { name: 'Insert' }).click();
         });
 
-        // The dialog is open on the chord, and the threshold is absent from it because a single
-        // spread is placed by date.
+        // A single spread is placed by date, so the dialog asks no threshold.
         expect(screen.getByRole('dialog')).toHaveTextContent('Temporal Spread @0');
         expect(screen.queryByLabelText('Duration Threshold (ms)')).toBeNull();
 
@@ -605,7 +471,7 @@ describe('the single insert', () => {
             confirm().click();
         });
 
-        expect(sentOptions(addTransformer)).toMatchObject({ date: 0 });
+        expect(sentOptions(addCall)).toMatchObject({ date: 0 });
     });
 });
 
@@ -626,35 +492,30 @@ describe('in the viewer', () => {
         });
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(desk.addTransformer).not.toHaveBeenCalled();
-        desk.dispose();
+        expect(desk.addCall).not.toHaveBeenCalled();
     });
 });
 
 describe('what a selected call was fitted to', () => {
     it('marks the chord the spread was fitted to, and no other', () => {
         const desk = mount('global', {
-            selected: {
-                ids: ['spread'],
-                outcomes: [
-                    {
-                        id: 'spread',
-                        elements: ['ornament_720'],
-                        range: { from: 720, to: null },
-                        evidence: ['c', 'd'],
-                    },
-                ],
-            },
+            active: ['spread'],
+            outcomes: [
+                {
+                    id: 'spread',
+                    elements: ['ornament_720'],
+                    range: { from: 720, to: null },
+                    evidence: ['c', 'd'],
+                },
+            ],
         });
 
         const marked = [...desk.chords()].filter((chord) => chord.hasAttribute('data-evidence'));
         expect(marked.map((chord) => chord.getAttribute('data-date'))).toEqual(['720']);
-        desk.dispose();
     });
 
     it('marks nothing while nothing is selected', () => {
-        const desk = mount();
+        mount();
         expect(document.querySelectorAll('[data-evidence]')).toHaveLength(0);
-        desk.dispose();
     });
 });

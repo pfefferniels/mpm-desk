@@ -1,8 +1,6 @@
 /**
- * Lighting what sounds, on whichever plot is in front.
- *
- * A class put on the marks of a note while it sounds and taken off again, rather than state: the
- * notes come many to the second, and a render for each would redraw the whole plot as often.
+ * Lighting what sounds, on whichever plot is in front: a class on the marks of a sounding note,
+ * not React state, since notes come many to the second.
  */
 
 /** The class a sounding mark carries; `PLAYING_STYLE` draws it. */

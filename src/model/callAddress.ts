@@ -1,13 +1,9 @@
 /**
- * A call's address: the start of its id, as long as it takes to name it alone.
- *
- * What the URL's hash carries, in the editor and the viewer alike, and what
- * `https://welte225.org/mpm/<address>` is sent on with. A call id is a UUID, too long to cite, and
- * eight characters of one are as good as the whole as long as no other call starts the same way.
- * Where one does, the address grows until it names one call.
+ * A call's address: the shortest start of its id, at least {@link MIN_ADDRESS} long, that no
+ * other call shares. The URL hash carries it, and `https://welte225.org/mpm/<address>` forwards it.
  */
 
-/** Shorter than this, a prefix is not taken for an address: it would match too much by chance. */
+/** The minimum address length; a shorter prefix would match too much by chance. */
 export const MIN_ADDRESS = 8;
 
 /** The shortest start of `id`, at least {@link MIN_ADDRESS} long, that no other of `ids` shares. */
@@ -19,12 +15,17 @@ export const callAddress = (id: string, ids: readonly string[]): string => {
     return id;
 };
 
+/** The hash naming the one call selected, or `''` where none or several are selected. */
+export const selectionHash = (selected: ReadonlySet<string>, calls: readonly { id: string }[]): string => {
+    const [only] = selected;
+    return selected.size === 1 && only !== undefined
+        ? '#' + callAddress(only, calls.map((call) => call.id))
+        : '';
+};
+
 /**
- * The one call an address names, or undefined where it names none or several.
- *
- * Several is not resolved to the first: a link that opened whichever of two calls the file
- * happens to list first would open a different decision when the file is reordered. A whole id
- * names its call even where another id starts with it.
+ * The one call an address names, or undefined where it names none or several. A whole id names
+ * its call even where another id starts with it.
  */
 export const callAt = <T extends { id: string }>(address: string, calls: readonly T[]): T | undefined => {
     if (address.length < MIN_ADDRESS) return undefined;
@@ -35,11 +36,8 @@ export const callAt = <T extends { id: string }>(address: string, calls: readonl
 };
 
 /**
- * Why an address opens no call, for the reader who followed it.
- *
- * Each of the ways {@link callAt} answers none has its own remedy, so the reader is told which:
- * too short to be taken for an address, the start of several ids and so in need of more of one,
- * or the start of none, which no more characters will mend.
+ * Why an address opens no call, for the reader who followed it: too short, the start of several
+ * ids, or the start of none.
  */
 export const missedAddress = (address: string, calls: readonly { id: string }[]): string => {
     if (address.length < MIN_ADDRESS)

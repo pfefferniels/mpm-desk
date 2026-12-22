@@ -12,8 +12,7 @@ const readTies = (meiDoc: Document) => {
         const to = tie.getAttribute("endid")?.replace(/^#/, "");
 
         if (to) tieInto.set(to, tie);
-        // A tie in a reading nobody plays holds nothing: the note it starts from is released
-        // when its own length is up
+        // A tie in an unplayed reading holds nothing
         if (from && to && isRead(tie)) tiedOn.set(from, to);
     }
 
@@ -23,14 +22,12 @@ const readTies = (meiDoc: Document) => {
 /**
  * The ties a score holds, as it is read: from the note each starts on to the note it runs into.
  *
- * A note a tie runs into is not struck, so no recording has a note for it and no alignment a
- * match. Whoever draws an alignment needs this to say of such a note what is true of it, that
- * it sounded with the note it is tied to.
+ * A note a tie runs into is not struck, so no recording or alignment has it.
  */
 export const heldTiesOf = (mei: string): Map<string, string> =>
     readTies(new DOMParser().parseFromString(mei, "application/xml")).tiedOn;
 
-/** Whether verovio reads this element at all: no ancestor of it is a reading that was passed over. */
+/** Whether verovio reads this element: no ancestor is a reading it passed over. */
 const isRead = (element: Element): boolean => {
     for (let child = element, parent = element.parentElement; parent; child = parent, parent = parent.parentElement) {
         if (parent.localName !== "app" && parent.localName !== "choice") continue;
@@ -54,12 +51,8 @@ const lastOfTie = (id: string, tiedOn: Map<string, string>): string => {
 };
 
 /**
- * What has to be added to the pitch verovio reports for this note.
- *
- * Material verovio unfolds for itself - the second pass through a repeat - carries
- * an id the document does not have, `n1-rend2` from `n1` in `ExpansionMap`. The
- * notation it was unfolded from is what says how the note is altered, so the
- * alteration written down for the note it came from is the one it takes.
+ * What to add to verovio's pitch for this note. A note verovio unfolded from a repeat
+ * (`n1-rend2`) takes the alteration of the note it came from (`n1`).
  */
 const alterationOf = (id: string, alterations: Map<string, number>): number =>
     alterations.get(id) ?? alterations.get(id.replace(/-rend\d+$/, "")) ?? 0;
@@ -72,35 +65,23 @@ export type ScoreNote = {
 }
 
 type ScoreNoteOptions = {
-    /**
-     * Whether a pitch sounding twice at the same moment - a unison written in two
-     * voices - is read as one note. An aligner that expects one score note per
-     * performed note wants this; one that decides for itself which of the two was
-     * not played wants both notes.
-     */
+    /** Whether a unison written in two voices is read as one note. */
     collapseUnisons?: boolean;
 
-    /**
-     * Whether notes are given the onset the score writes rather than the one
-     * verovio would play them at. Verovio rolls an arpeggio and lets a grace note
-     * take its time out of the note it leans on, which moves real notes away from
-     * where they stand in the notation; see ./notatedOnsets.
-     */
+    /** Whether notes take their written onset, not verovio's (rolled arpeggios, leaning graces). */
     notatedOnsets?: boolean;
 }
 
 /**
  * The notes of the score in the order they sound, as verovio reads them.
  *
- * Two things are always true of the result: a tied group counts as the single
- * note it sounds as, lasting until the end of the tie, and where the encoding
- * offers editorial readings the performance one is taken.
+ * A tied group is one note lasting to the end of the tie, and the performance reading of an
+ * editorial choice is taken.
  */
 export const getNotesFromMEI = async (
     mei: string,
     { collapseUnisons = true, notatedOnsets = false }: ScoreNoteOptions = {}
 ): Promise<ScoreNote[]> => {
-    // Create symbolic notes
     const meiDoc = new DOMParser().parseFromString(mei, 'text/xml');
     const vrvToolkit = await loadVerovio();
     vrvToolkit.setOptions({
@@ -111,8 +92,7 @@ export const getNotesFromMEI = async (
 
     const timemap = vrvToolkit.renderToTimemap()
 
-    // Asking the document and the timemap about one note at a time is a scan of
-    // each per note; every question they are asked below is prepared here instead
+    // Indexed once, rather than scanning per note
     const { tieInto, tiedOn } = readTies(meiDoc);
     const releasedAt = new Map<string, number>();
     const struckAt = new Map<string, number>();
@@ -125,8 +105,7 @@ export const getNotesFromMEI = async (
         }
     }
 
-    // Needs the onsets: an accidental holds for the rest of its measure, and the
-    // layers of a staff are written one after the other rather than in that order
+    // Needs the onsets: layers are written one after another, not in sounding order
     const alterations = impliedAlterations(meiDoc, struckAt);
 
     const notes = timemap
@@ -150,9 +129,7 @@ export const getNotesFromMEI = async (
             return true;
         })
         .map(entry => {
-            // A tie makes one sounding note out of the chain, and the row that
-            // survives it is the one that starts it: it lasts until the last note
-            // of the chain is released, not until its own written length is up
+            // A tied chain sounds as its first note, lasting until its last is released
             const released = lastOfTie(entry.note, tiedOn);
             const offset = releasedAt.get(released) ?? entry.qstamp;
             const duration = offset - entry.qstamp;
@@ -160,15 +137,13 @@ export const getNotesFromMEI = async (
             return {
                 onset: entry.qstamp,
                 duration,
-                // Verovio never reads the key signature, so what it returns is the
-                // note plus its own accidental and nothing else; see ./accidentals
+                // Verovio never reads the key signature
                 pitch: pitch + alterationOf(entry.note, alterations),
                 note: entry.note
             }
         })
 
-    // Before the unisons are weighed up, so that notes an arpeggio had spread are
-    // compared at the one onset the chord is written at
+    // Before unisons are compared, so a spread chord compares at its written onset
     if (notatedOnsets) applyNotatedOnsets(notes, meiDoc);
 
     if (!collapseUnisons) return notes;

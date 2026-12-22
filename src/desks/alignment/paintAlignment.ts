@@ -2,16 +2,7 @@ import type { Divergence } from '../../alignment/divergences';
 import type { MatchedNote, DeletedNote } from '../../alignment/mlign';
 import type { Outcome } from '../../alignment/transcription';
 
-/**
- * What the score is coloured by, and why it is coloured that way round.
- *
- * A matched note is grey. It is the ordinary case and most of the page, and nothing about it needs
- * looking at — which is exactly what grey says. The colours that carry any weight are what the
- * performer did differently, and there are three of them because there are three things a
- * performer can do to a note: play one the score does not have (green), leave one out (red), or
- * play it as another (violet). The green and violet notes are in the score, written there by the
- * transcriber; the red ones are what the performance reading no longer has.
- */
+/** A matched note: the ordinary case, and most of the page. */
 const MATCHED_COLOUR = '#6b7280';
 /** A note verovio could place nowhere: nothing is known about it, rather than something. */
 const UNALIGNED_COLOUR = '#c9ced6';
@@ -31,19 +22,12 @@ const CLASSES = [
     'alignment-selected',
 ];
 
-/**
- * What each note of the score is, as far as the colouring is concerned.
- *
- * Separated from the painting because it is the part with rules in it and none of it needs a DOM:
- * which notes count as unplayed depends on the confidence floor, on what the reader has hidden and
- * on which of them turned out to be one note played as another, and each of those is a decision
- * that can be got wrong quietly.
- */
+/** What each note of the score is, as far as the colouring is concerned. */
 interface Painting {
     matched: ReadonlySet<string>;
     /** Written, and nothing in the recording answers to it. */
     unplayed: ReadonlySet<string>;
-    /** Beyond where the recording reaches — not something the performer did. */
+    /** Beyond where the recording reaches: not something the performer did. */
     outside: ReadonlySet<string>;
     /**
      * Notes played as another note, each naming the disagreement it belongs to: the played note
@@ -64,7 +48,7 @@ interface PaintingInput {
     divergences: readonly Divergence[];
     /** Matches the model was less sure of than this stand in the score as unplayed. */
     minConfidence: number;
-    /** Matches in a passage the engraving cannot show — a repeat written with signs. */
+    /** Matches in a passage the engraving cannot show, such as a repeat written with signs. */
     hidden: ReadonlySet<string>;
     /** What the transcriber wrote for each divergence; without it nothing counts as written. */
     outcomes?: ReadonlyMap<string, Outcome>;
@@ -81,16 +65,15 @@ export const paintingOf = ({
     outcomes,
     ties,
 }: PaintingInput): Painting => {
-    // A written note played as another note is not unplayed: it sounded, and the score shows it
-    // in its own colour rather than as one of the notes the recording never reached.
+    // A written note played as another sounded; it is drawn in its own colour, not as unplayed.
     const written = new Map(
         divergences
             .filter((divergence) => divergence.kind === 'replaced')
             .map((divergence) => [divergence.scoreId, divergence.id]),
     );
 
-    // Where the played note was written in its place, that is the note on the page, under the
-    // id the transcriber gave it. A pair the aligner merely failed to make is no change at all.
+    // Where the played note was written in its place, that note is the one on the page. A pair
+    // the aligner merely failed to make is no change at all.
     const replaced = new Map<string, string>();
     for (const divergence of divergences) {
         if (divergence.kind !== 'replaced') continue;
@@ -105,8 +88,7 @@ export const paintingOf = ({
         const outcome = outcomes?.get(divergence.id);
         if (!outcome) continue;
         if (divergence.kind === 'added' && outcome.written === 'variant') {
-            // A played note a reader matched to a written one of another pitch: one note
-            // played otherwise, and drawn as one
+            // A played note a reader matched to a written one of another pitch: drawn as one.
             for (const id of outcome.noteIds) replaced.set(id, divergence.id);
         } else if (divergence.kind === 'added') {
             for (const id of outcome.noteIds) added.set(id, divergence.id);
@@ -121,8 +103,7 @@ export const paintingOf = ({
             .map((match) => match.scoreId),
     );
 
-    // A written note a played note turned out to be was played: the aligner had only not paired
-    // the two, and it is drawn like any other note that sounded
+    // A written note a played note turned out to be was played; the aligner had not paired them.
     const found = new Set(
         divergences.flatMap((divergence) =>
             divergence.kind === 'added'
@@ -137,7 +118,7 @@ export const paintingOf = ({
     const unplayed = new Set(
         [
             ...deletions.map((deletion) => deletion.scoreId),
-            // A match the reader asked not to see stands in the score as unplayed
+            // A match below the confidence floor stands in the score as unplayed
             ...matches
                 .filter((match) => match.confidence < minConfidence)
                 .map((match) => match.scoreId),
@@ -152,19 +133,16 @@ export const paintingOf = ({
         ),
     );
 
-    // Which disagreement each note the recording disagreed about belongs to, so that clicking one
-    // asks about it. The crosses carry this already; a notehead is something verovio drew, so it
-    // has to be told.
+    // Which disagreement each note belongs to, so a click asks about it; noteheads are verovio's,
+    // so they are told here, while the crosses carry it already.
     const divergenceOf = new Map(replaced);
     for (const divergence of divergences) {
         if (divergence.kind !== 'missing') continue;
         for (const id of divergence.scoreIds) divergenceOf.set(id, divergence.id);
     }
 
-    // A note a tie runs into is not struck, so nothing was played for it and nothing matched
-    // to it. What is true of the note it is tied to is true of it: it sounded with that one, or
-    // went unplayed with it. Left as verovio drew it, it would be the one black note on the
-    // page. A pass of a repeat verovio unfolded names its notes after the ones they came from.
+    // A note a tie runs into shares what is true of the note it is tied from. A pass of a repeat
+    // verovio unfolded names its notes after the ones they came from.
     const along = (start: string, each: (id: string) => void) => {
         const pass = /-rend\d+$/.exec(start)?.[0] ?? '';
         const seen = new Set<string>();
@@ -172,7 +150,6 @@ export const paintingOf = ({
         for (let into = ties?.get(from); into && !seen.has(into); into = ties?.get(from)) {
             seen.add(into);
             const id = `${into}${pass}`;
-            // Something of its own is already known about it
             if (added.has(id) || replaced.has(id) || matched.has(id) || unplayed.has(id)) return;
             each(id);
             from = into;
@@ -194,15 +171,8 @@ export const paintingOf = ({
 
 const escaped = (id: string) => (typeof CSS?.escape === 'function' ? CSS.escape(id) : id);
 
-/**
- * Colour the engraving, and say what each mark on it would be asked about.
- *
- * Attributes and classes only, which is what lets `Score`'s observer tell this apart from a new
- * render — see the note there. The notes that went unplayed are painted here rather than left to
- * verovio's own `data-perf-unaligned`: that only marks a note it could not place at all, and a
- * note in a chord or under a tie whose neighbours were matched is placed from theirs, so most
- * deletions would go unmarked.
- */
+// [knowledge] Attributes and classes only, so that `Score`'s observer can tell this from a render.
+/** Colours the engraving, and marks what each note would be asked about. */
 export const paintAlignment = (
     root: HTMLElement,
     painting: Painting,
@@ -253,8 +223,7 @@ export const paintAlignment = (
 
     if (!selected) return;
 
-    // What the reader has open, so the popover and the music agree about which notes are being
-    // talked about. The crosses and brackets carry the id themselves; the noteheads are told above.
+    // What the reader has open; the crosses and brackets carry the id themselves.
     for (const element of root.querySelectorAll(
         `[data-divergence="${escaped(selected)}"]`,
     )) {
@@ -269,20 +238,11 @@ export const alignmentStyles = (extra: string, omitted: string) => {
         stroke: `${colour} !important`,
     });
 
-    /**
-     * Ink that is not thinned by how softly the note was played.
-     *
-     * The performed layout draws a quiet note faint, which is right for the notes that were
-     * played as written and wrong for the ones this desk exists to show: an added note struck
-     * pianissimo would be a pale green smudge on a page of pale grey. What the performer did
-     * differently is drawn at full strength however it was played.
-     */
+    /** Ink at full strength, not thinned by how softly the note was played. */
     const marked = (colour: string) => ({ ...ink(colour), opacity: '1 !important' });
 
-    // All of these have the same specificity, so their order is what decides a note that is more
-    // than one of them: a judgement over what verovio could not place, what the reader has open
-    // over the judgement, and what is sounding over everything, because that lasts half a second
-    // and has to be seen.
+    // [knowledge] Same specificity throughout, so order decides a note in several: what the reader
+    // has open over the judgement, and what is sounding over everything.
     return {
         '.alignment-score [data-perf-unaligned], .alignment-score [data-perf-unaligned] *':
             ink(UNALIGNED_COLOUR),
@@ -290,7 +250,6 @@ export const alignmentStyles = (extra: string, omitted: string) => {
             ink(MATCHED_COLOUR),
         '.alignment-score .alignment-unplayed, .alignment-score .alignment-unplayed *':
             marked(omitted),
-        // Not something the performer did: the recording simply does not reach here
         '.alignment-score .alignment-outside, .alignment-score .alignment-outside *':
             ink(UNALIGNED_COLOUR),
         '.alignment-score .alignment-replaced, .alignment-score .alignment-replaced *':
@@ -299,12 +258,10 @@ export const alignmentStyles = (extra: string, omitted: string) => {
         '.alignment-score .alignment-selected, .alignment-score .alignment-selected *':
             marked(SELECTED_COLOUR),
         '.alignment-score .note-playing, .alignment-score .note-playing *': ink(PLAYING_COLOUR),
-        // The bar in the editor is about where notes stand and what they are. Pedal marks,
-        // dynamics, slurs and words are true of the bar and nothing to do with that.
+        // The bar in the editor shows where notes stand and what they are, and nothing else.
         '.alignment-bar .pedal, .alignment-bar .dir, .alignment-bar .dynam, .alignment-bar .hairpin, .alignment-bar .tempo, .alignment-bar .slur, .alignment-bar .harm, .alignment-bar .fing, .alignment-bar .label, .alignment-bar .labelAbbr':
             { display: 'none' },
-        // A note that may be picked while another is being matched to it: ringed and breathing,
-        // so that the eye finds what the click is for
+        // A note that may be picked while another is being matched to it
         '.alignment-bar .alignment-pickable': {
             cursor: 'pointer',
             filter: `drop-shadow(0 0 2px ${SELECTED_COLOUR}) drop-shadow(0 0 5px ${SELECTED_COLOUR})`,
@@ -314,8 +271,7 @@ export const alignmentStyles = (extra: string, omitted: string) => {
             '0%, 100%': { opacity: 1 },
             '50%': { opacity: 0.45 },
         },
-        // The note the editor's hands are on, ringed rather than recoloured: its colour is what
-        // says what it is
+        // The note the editor's hands are on, ringed rather than recoloured
         '.alignment-bar .alignment-editing': {
             filter: `drop-shadow(0 0 3px ${SELECTED_COLOUR}) drop-shadow(0 0 1px ${SELECTED_COLOUR})`,
         },

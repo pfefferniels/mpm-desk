@@ -3,10 +3,7 @@ import type { DescribedPlace } from '../../fitting/transformers/description/Desc
 import type { Call } from '../../model/Work';
 import { edited, pointed, released, remarkCall, remarksOf, saidOf } from './document';
 
-/**
- * Remarks made by hand from any desk: they point to calls made by hand, own none, and hold no
- * place, being where those calls are.
- */
+// Remarks made by hand point to hand-made calls, own none, and are where those calls are.
 
 const span = (from: number, to: number): DescribedPlace => ({ kind: 'span', from, to, notes: [] });
 

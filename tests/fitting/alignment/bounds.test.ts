@@ -1,41 +1,23 @@
 import { describe, expect, test } from 'vitest';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
+import { alignedPedal, scoreNote } from '../../support/alignment';
 
-/**
- * The three places an `Alignment` reports a bound: `lastDate`, `end` and the minimum
- * `shiftToFirstOnset` shifts by. None may be a `Math.max`/`Math.min` over a spread.
- *
- * Spreading has two costs. Past roughly 100k arguments it is a `RangeError` rather than a
- * slowdown, which the 450-note corpus does not reach, and `Math.min()` of *nothing* is
- * `Infinity`, which `shiftToFirstOnset` does reach. These pin the degenerate ends of all three.
- *
- * See issue #49.
- */
+/** The degenerate ends of `lastDate`, `end` and `shiftToFirstOnset`. */
+// [knowledge] None may spread into `Math.max`/`Math.min`: `Math.min()` of nothing is `Infinity`.
 
 /** Onsets are in milliseconds; a note left without one is one the recording never reached. */
 const note = (id: string, date: number, duration = 720, onset?: number): AlignedNote =>
   ({
-    'xml:id': id,
-    part: 1,
-    date,
-    duration,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
+    ...scoreNote(id, { date, duration }),
     velocity: 100,
     ...(onset === undefined
       ? {}
       : { 'milliseconds.date': onset, 'milliseconds.date.end': onset + 1000 }),
   }) as AlignedNote;
 
-const pedal = (id: string, onset: number, duration = 1000): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': onset,
-  'milliseconds.date.end': onset + duration,
-});
+const pedal = (id: string, onset: number, duration = 1000): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': onset, 'milliseconds.date.end': onset + duration });
 
 describe('the bounds of a score', () => {
   test('an empty score ends where it begins', () => {
@@ -82,8 +64,7 @@ describe('shifting a score to its first onset', () => {
   });
 
   test('a pedal pressed before the first note keeps its line where it was', () => {
-    // A line is counted from the press's start; moved to zero, the start would take every vertex
-    // with it, the clamped stretch later.
+    // A line is counted from the press's start, so moving the start would move every vertex
     const msm = new Alignment([note('a', 0, 720, 2000)]);
     msm.pedals = [
       {
@@ -102,7 +83,7 @@ describe('shifting a score to its first onset', () => {
     const shifted = at(msm.pedals, 0, 'pedal');
     expect(shifted['milliseconds.date']).toBe(0);
     expect(shifted['milliseconds.date.end']).toBe(1500);
-    // the vertices at 2500, 3000 and 3500 ms of the recording, 500, 1000 and 1500 after the shift
+    // The vertices at 2500, 3000 and 3500 ms of the recording, shifted by 2000
     expect(shifted.travel).toEqual([
       { ms: 0, position: 1 },
       { ms: 500, position: 1 },
@@ -112,7 +93,7 @@ describe('shifting a score to its first onset', () => {
   });
 
   test('a score with no recorded onset is left alone', () => {
-    // `Math.min()` of nothing is `Infinity`, and the pedal loop subtracted it unguarded.
+    // `Math.min()` of nothing is `Infinity`
     const msm = new Alignment([note('a', 0), note('b', 720)]);
     msm.pedals = [pedal('p', 4000)];
 

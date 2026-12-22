@@ -40,8 +40,7 @@ describe('paintParts', () => {
         paintParts(root, new Map([['a1', 1]]), new Set(), undefined);
         expect(partAttrs(root)).toEqual({ a1: '1', a2: null, b1: null });
 
-        // A tie continuation or a grace note is in no part at all. Repainting has to take the
-        // attribute away again, or it keeps whichever colour it was last given.
+        // Repainting must take the attribute away again from a note in no part.
         paintParts(root, new Map(), new Set(), undefined);
         expect(partAttrs(root)).toEqual({ a1: null, a2: null, b1: null });
     });
@@ -72,9 +71,8 @@ describe('paintParts', () => {
     });
 
     test('adds and removes no nodes, so the observer that re-runs it cannot hear itself', () => {
-        // `Score` re-runs this from a `MutationObserver` on `childList`, because React replaces
-        // the SVG whole when the document changes. A pass that touched the child list would
-        // trigger its own observer for ever.
+        // `Score` re-runs this from a `MutationObserver` on `childList`, so it must not touch
+        // the child list.
         const root = rendered();
         const before = root.innerHTML;
         const nodes = () => root.querySelectorAll('*').length;
@@ -83,7 +81,7 @@ describe('paintParts', () => {
         paintParts(root, new Map([['a1', 1]]), new Set(['a1']), 1);
 
         expect(nodes()).toBe(count);
-        // Attributes changed, so the markup is not identical — but the structure is.
+        // Attributes changed, so the markup is not identical, but the structure is.
         expect(root.innerHTML).not.toBe(before);
         expect([...root.querySelectorAll('g.note')]).toHaveLength(3);
     });

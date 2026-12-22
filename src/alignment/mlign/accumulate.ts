@@ -1,40 +1,15 @@
 /**
- * The match head, and the accumulation of it over windows.
- *
- * The exported graph stops at the encoder, so the bilinear match, the null
- * logits and the overlap bookkeeping all live here. Reference implementation:
- * `MLign/src/mlign/infer.py::accumulate_logits`; the head itself is the `head`
- * block of the model's `.onnx.json` sidecar.
- *
- * Only *types* are imported from `session.ts`, and `featurize.ts` is pure, so
- * this module pulls in no onnxruntime code: the one thing here that needs a
- * WASM runtime is the session the caller hands in.
+ * The match head, and its accumulation over windows. The graph stops at the encoder; the head
+ * follows the sidecar's `head` block and `MLign/src/mlign/infer.py::accumulate_logits`.
  */
+// [knowledge] Import only types from `session.ts`, so this module pulls in no onnxruntime code.
 
 import { featurizeWindow } from "./featurize";
 import type { MlignRow, SimBundle, Window } from "./types";
 import { UNCOVERED_NULL, UNCOVERED_SIM } from "./types";
 import type { EncoderOutput, MlignSession } from "./session";
 
-/**
- * `sim`, `null_col` and `null_row` for a single window, read out of one forward
- * pass.
- *
- * Three things are easy to get wrong:
- *
- * The graph emits every token, markers included, so score note `i` lives at
- * token `1 + i` and performed note `j` at token `2 + n + j`.
- *
- * The null logits come from `match_s` / `match_p`, which the graph derives from
- * the encoder output *before* the `out_s` / `out_p` projections. They are not
- * recoverable from `s` and `p`, so they must be read out, never re-derived.
- *
- * `sim` is rounded to float32 because the reference's is a float32 torch tensor
- * and everything downstream happens at that width. The dot accumulates in
- * float64, which is if anything more accurate than the float32 matmul it
- * mirrors: with fp32 weights the pipeline lands 2.3e-4 from the Python on
- * `schubert-d783-15`, which is accumulation-order noise and nothing else.
- */
+/** Returns `sim`, `null_col` and `null_row` for one window, read out of one forward pass. */
 function windowHead(out: EncoderOutput): {
     sim: Float32Array;
     nullCol: Float32Array;
@@ -43,6 +18,7 @@ function windowHead(out: EncoderOutput): {
     const { n, m, T, s, p, matchS, matchP, scale } = out;
     const d = s.length / T;
 
+    // [knowledge] Round `sim` to float32, as the reference's torch tensor is.
     const sim = new Float32Array(n * m);
     for (let i = 0; i < n; i++) {
         const sOff = (1 + i) * d;
@@ -55,6 +31,8 @@ function windowHead(out: EncoderOutput): {
         }
     }
 
+    // [knowledge] Read the null logits out of `match_s` / `match_p`: they precede the `out_s` /
+    // `out_p` projections, so `s` and `p` cannot reproduce them.
     const nullCol = new Float32Array(n);
     for (let i = 0; i < n; i++) nullCol[i] = matchS[1 + i];
 
@@ -65,20 +43,9 @@ function windowHead(out: EncoderOutput): {
 }
 
 /**
- * The attribution head for one window: which written note each played note
- * decorates, before any decision is made about it.
- *
- * The same shape of dot product as `windowHead`, which is why the head is
- * exported as vectors, but built the other way round, `(m, n)` rather than
- * `(n, m)`, being a distribution over *score* notes for each played note.
- *
- * Its scale is `attr_scale`, not `scale`: the head has a temperature of its own
- * so that attribution gradients cannot retune the match head's.
- *
- * `gate` comes back only from a `"factored"` graph and is read rather than
- * computed, being a per-token output. Everything on this side stays *raw*: the
- * factoring is nonlinear in a whole accumulated row and belongs after the
- * averaging, in `attribution.ts`.
+ * Returns the raw attribution head for one window, row-major `(m, n)`: a distribution over score
+ * notes for each played note, with its "not an ornament" logit and, from a `"factored"` graph,
+ * its gate. `undefined` when the graph has no attribution head.
  */
 function windowAttribution(
     out: EncoderOutput
@@ -115,22 +82,9 @@ function windowAttribution(
 }
 
 /**
- * Run every window through the model and accumulate the head into one
- * `(n, m)` similarity matrix plus the two null vectors.
- *
- * The reference adds `logits_s2p[:n, :m] + logits_p2s[:m, :n].T` per window, and
- * both are the *same* `sim` tensor, the model building `logits_p2s` from
- * `sim.transpose(1, 2)`. So every covered cell holds exactly twice the raw
- * similarity before the division by the window count. That factor of two is part
- * of the contract, reproduced here as an explicit double rather than folded
- * away: a softmax is not scale-invariant, so losing it would silently change
- * every confidence downstream.
- *
- * Cells and notes no window covered keep their sentinels, which pushes those
- * notes to a deletion or an insertion in the decode.
- *
- * `windows` normally comes from `planWindows(row)`, which already collapses a
- * short enough piece to a single whole-piece window.
+ * Runs every window through the model and averages the head into one `(n, m)` similarity matrix
+ * plus the two null vectors, and the attribution head when asked for and present. Cells and
+ * notes no window covered keep their sentinels.
  */
 export async function accumulateLogits(
     session: MlignSession,
@@ -150,15 +104,11 @@ export async function accumulateLogits(
     const nullP = new Float32Array(m);
     const nullPCnt = new Float32Array(m);
 
-    // Row-major (m, n), the transpose of `sim`, plus the "not an ornament"
-    // column kept apart from it. Both ride on the counts above rather than
-    // keeping their own: a window covers exactly the same cells for both heads,
-    // so `cnt` and `nullPCnt` already say how many times each was written to.
+    // Row-major (m, n). Averaged by `cnt` and `nullPCnt`: a window covers the same cells for both
+    // heads.
     const attr = wantAttribution ? new Float32Array(m * n) : undefined;
     const attrNone = wantAttribution ? new Float32Array(m) : undefined;
-    // v3's gate, one number per played note, averaged over windows exactly as
-    // `nullP` is. Its presence is what tells `attribution.ts` which mode to read
-    // the row in, so it is allocated only for a graph that really emits it.
+    // [knowledge] Allocate only for a factored graph: its presence tells `attribution.ts` the mode.
     const attrGate =
         wantAttribution && session.attrConditioned === "factored"
             ? new Float32Array(m)
@@ -186,8 +136,8 @@ export async function accumulateLogits(
             const simOff = (s0 + i) * m + p0;
             for (let j = 0; j < mp; j++) {
                 const k = simOff + j;
-                // First window to reach this cell replaces the sentinel; the
-                // rest add to what is already there.
+                // [knowledge] Add the raw similarity twice, as the reference sums `logits_s2p` and
+                // its transpose: softmax is not scale-invariant.
                 if (cnt[k] === 0) sim[k] = 0;
                 const raw = block[blockOff + j];
                 sim[k] += raw + raw;
@@ -206,9 +156,7 @@ export async function accumulateLogits(
 
         const attribution = attr && attrNone ? windowAttribution(out) : undefined;
         if (attribution && attr && attrNone) {
-            // No doubling here, and that is not an oversight: `sim` is doubled
-            // because the reference adds the two directions of the match head,
-            // and attribution has only the one.
+            // [knowledge] No doubling: unlike the match head, attribution has one direction.
             for (let j = 0; j < mp; j++) {
                 const blockOff = j * ns;
                 const attrOff = (p0 + j) * n + s0;
@@ -238,9 +186,7 @@ export async function accumulateLogits(
             const attrOff = j * n;
             for (let i = 0; i < n; i++) {
                 const times = cnt[i * m + j];
-                // A cell no window reached is not evidence of anything, least of
-                // all of "no ornament here": it is left as the sentinel and the
-                // decode drops the note from attribution altogether.
+                // An uncovered cell stays the sentinel, which drops the note from attribution.
                 attr[attrOff + i] = times === 0 ? UNCOVERED_SIM : attr[attrOff + i] / times;
             }
             attrNone[j] = nullPCnt[j] === 0 ? UNCOVERED_SIM : attrNone[j] / nullPCnt[j];

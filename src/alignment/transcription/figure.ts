@@ -1,23 +1,10 @@
-/**
- * Which ornament sign a played figure would be written as, were it written as a sign.
- *
- * Only ever an offer. A sign says less than the notes do: it names the kind of figure and
- * leaves the playing of it to the recording, which is why the transcriber writes the notes out
- * and leaves the sign for a reader who knows the figure is conventional.
- */
-
+/** An ornament sign a played figure could be written as. */
 export type FigureSign =
     | { name: "trill" }
     | { name: "mordent"; form: "upper" | "lower" }
     | { name: "turn" };
 
-/**
- * Read a figure against the note it decorates.
- *
- * Both neighbours touched is a turn; one neighbour, struck more than once, a trill; one
- * neighbour once, a mordent, upper or lower by which it was. A figure that touches neither is
- * called a trill for want of anything better, which is what the desk has always offered.
- */
+/** Returns the sign the figure `pitches` around `anchorPitch` reads as; a trill if none fits. */
 export function signFor(pitches: readonly number[], anchorPitch: number): FigureSign {
     const upper = pitches.filter((pitch) => pitch - anchorPitch >= 1 && pitch - anchorPitch <= 2).length;
     const lower = pitches.filter((pitch) => anchorPitch - pitch >= 1 && anchorPitch - pitch <= 2).length;
@@ -29,12 +16,7 @@ export function signFor(pitches: readonly number[], anchorPitch: number): Figure
     return { name: "trill" };
 }
 
-/**
- * The signs a reader may pick between, by the name the decision is kept under.
- *
- * What {@link signFor} reads off a figure is a guess at which of these it is, and a reader who
- * knows the figure knows better: a turn played with a slip in it is still a turn.
- */
+/** The signs a reader may choose between, by the name the choice is stored under. */
 export const SIGN_KINDS = ["trill", "mordent-upper", "mordent-lower", "turn"] as const;
 export type SignKind = (typeof SIGN_KINDS)[number];
 

@@ -1,13 +1,7 @@
 import type { PlacedNote } from './geometry';
 import type { About, RollNote } from './types';
 
-/**
- * What a gesture on the roll says, and which notes a remark is about.
- *
- * A reader writes on the roll as on paper: a stroke along it brackets a passage, a stroke down
- * it boxes some of its notes, a stroke from one note to another is an arrow. This is the reading
- * of those strokes, apart from the component that follows the pointer.
- */
+/** Reads gestures on the roll, and finds the notes a remark is about. */
 
 /** A stroke of the pointer across the roll, from where it went down to where it is now. */
 export interface Stroke {
@@ -19,13 +13,13 @@ export interface Stroke {
     ruler: boolean;
 }
 
-/** A stroke as the roll follows it: what it began on, and what it would be if the pointer were lifted now. */
+/** A stroke in progress: what it began on, and what it would be if released now. */
 export interface Drag extends Stroke {
     /** The note and the remark the pointer went down on. */
     note: string | null;
     mark: string | null;
     additive: boolean;
-    /** A press that can only become a click: a finger, which scrolls the roll, or a reader who may not write. */
+    /** A press that can only become a click: a touch (which scrolls), or any when not editable. */
     tap: boolean;
     moved: boolean;
     /** The note a stroke begun on a note has reached: the two make an arrow. */
@@ -36,17 +30,15 @@ export interface Drag extends Stroke {
 export const remarkAt = (target: EventTarget | null): string | null =>
     target instanceof Element ? (target.closest('[data-remark]')?.getAttribute('data-remark') ?? null) : null;
 
-/** Further than a hand trembles on a click. */
+/** Whether the stroke moved further than a click's tremble. */
 export const hasMoved = ({ x0, y0, x1, y1 }: Stroke): boolean => Math.abs(x1 - x0) > 4 || Math.abs(y1 - y0) > 4;
 
 /** A stroke that stays level is a passage; one that goes up or down is a box of notes. */
 export const isFlat = ({ y0, y1, ruler }: Stroke): boolean => ruler || Math.abs(y1 - y0) < 16;
 
 /**
- * The notes a stroke takes: every note beginning under a flat one, and of those the ones a tall
- * one reaches down to.
- *
- * A box that holds every note of its stretch is a passage all the same.
+ * The notes a stroke takes: those beginning under a flat one, or inside a tall one's box; a box
+ * holding every note of its stretch is a span. Null if none.
  */
 export const caughtBy = (stroke: Stroke, placed: readonly PlacedNote[]): { kind: 'span' | 'box'; notes: RollNote[] } | null => {
     const [x0, x1] = [Math.min(stroke.x0, stroke.x1), Math.max(stroke.x0, stroke.x1)];
@@ -69,15 +61,8 @@ export const endOf = (notes: readonly RollNote[], bars: readonly { to: number }[
 };
 
 /**
- * What a handful of notes says a remark is about.
- *
- * The stretch runs from the first of them to the next date of the score after the last, so that
- * `to` is exclusive and the last chord is inside. An arrow wants two notes, one after the other;
- * anything else called an arrow is a set of notes.
- *
- * @param picked the notes in hand
- * @param notes every note of the piece
- * @param end where the piece ends, in ticks
+ * What the picked notes say a remark is about: from the first to the next score date after the
+ * last (`to` exclusive). An arrow needs two notes in order; otherwise it is a set of notes.
  */
 export const aboutOf = (kind: Exclude<About['kind'], 'piece'>, picked: readonly RollNote[], notes: readonly RollNote[], end: number): About => {
     if (picked.length === 0) return wholePiece(end);
@@ -95,10 +80,7 @@ export const aboutOf = (kind: Exclude<About['kind'], 'piece'>, picked: readonly 
     };
 };
 
-/**
- * The notes a remark is about: those in its stretch for a passage or an arrow, those it names
- * for a set or a box, and none for the whole piece, which singles nothing out.
- */
+/** The notes a remark is about: those in its stretch or those it names; none for the piece. */
 export const notesOf = (about: About, notes: readonly RollNote[]): string[] =>
     about.kind === 'piece'
         ? []

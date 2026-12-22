@@ -22,12 +22,10 @@ export interface PedalLane {
 }
 
 /**
- * One lane per pedal the recordings actually use, so a performance that never touches the soft
- * pedal shows no soft lane.
+ * One lane per pedal the recordings use, sustain above soft.
  *
  * @param top where the band begins, below the roll
- * @param area how tall the band is: a desk that drags positions asks for more than one that
- *   compares readings
+ * @param area how tall the band is
  */
 export const pedalLanes = (
     pedals: readonly AlignedPedal[],
@@ -44,7 +42,7 @@ export const pedalLanes = (
     }))
 }
 
-/** Halfway between where a lane's line rides up and down: where a desk that draws presses as bars lays them. */
+/** Halfway between a lane's up and down lines, where presses drawn as bars are laid. */
 export const laneMiddle = (lane: PedalLane): number => (lane.rest + lane.pressed) / 2
 
 /** Where a position between up (0) and down (1) is drawn in a lane. */
@@ -82,11 +80,7 @@ const asPoints = (corners: readonly Corner[]): string =>
 const withoutRepeats = (corners: readonly Corner[]): Corner[] =>
     corners.filter(([x, y], i) => i === 0 || x !== corners[i - 1][0] || y !== corners[i - 1][1])
 
-/**
- * The corners of a line that holds each position until the next vertex: the flat run at a
- * vertex's height to the next vertex's time, then the vertical to the next height. It opens at
- * rest, where the pedal stands before its first vertex.
- */
+/** The corners of a line holding each position until the next vertex, opening at rest. */
 const stepCorners = (vertices: readonly PlacedVertex[], rest: number): Corner[] => {
     const first = vertices[0]
     if (!first) return []

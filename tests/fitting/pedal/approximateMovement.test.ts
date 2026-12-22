@@ -107,9 +107,7 @@ describe('what a line comes to', () => {
   });
 
   test('a line drawn along a ramp of the default bend is fitted with that bend', () => {
-    // Down over 200 ms and up over 300 ms, each sampled at its quarters along the bend a
-    // `<movement>` takes when it states none, to the hundredth the desk writes. A bend of 0.5
-    // passes as close, and is where the search used to start.
+    // Down over 200 ms, up over 300 ms, along the default bend to the hundredth the desk writes
     const [x1, x2] = innerControlPointsXPositions(0.4, 0);
     const along = (from: number, to: number, startMs: number, endMs: number) => (ms: number) => ({
       ms,

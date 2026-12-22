@@ -8,7 +8,7 @@ import {
 import { withDraft, type LineDraft } from './lineDraft';
 
 /** The recording's events, as a correction that has not reached the fit yet leaves them. */
-interface Events {
+export interface Events {
     notes: readonly AlignedNote[];
     pedals: readonly AlignedPedal[];
 }

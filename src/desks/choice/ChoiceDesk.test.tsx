@@ -1,49 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { TransportProvider } from '../../hooks/Transport';
-import { TestTransport } from '../../test/transport';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import type { CallOutcome } from '../../fitting/fit';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
 import { createMpm } from '../../fitting/instructions/index';
 import { MakeChoice, type MakeChoiceOptions } from '../../fitting/transformers/choice/MakeChoice';
 import type { Call } from '../../model/Work';
+import { alignedNote, renderDesk, type DeskOptions } from '../../test/desk';
 import { ChoiceDesk } from './ChoiceDesk';
-import { FollowBackProvider, type Followed } from '../../hooks/FollowBack';
 import { AGREED, AGREED_EDGE, struck } from './plot';
 
 /** The fills of a note's bars on the timing roll: one per reading, or one for all of them. */
 const fills = (container: HTMLElement, id: string) =>
     [...container.querySelectorAll(`svg[data-plot="roll"] rect[data-id="${id}"]`)].map((bar) => bar.getAttribute('fill'));
-
-/**
- * What the desk holds after a click, read off the Make Choice dialog.
- *
- * The selection is component state and the dialog is the only place it is said out loud, which
- * makes it the honest thing to assert: it is what the user is told the choice will cover, and it
- * is built from the same `from`/`to` the call carries.
- */
-
-const note = (id: string, date: number, source: string, velocity: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity,
-    source,
-});
 
 const onsets = [
     ['a', 0],
@@ -55,29 +22,14 @@ const onsets = [
 /** How loud each reading strikes every note. */
 const VELOCITIES: Record<string, number> = { rec1: 64, rec2: 80, rec3: 72 };
 
-/** Four notes, each read by every reading: by default twice, the two takes Base Text exists to choose between. */
+/** Four notes, each read by every reading (by default two). */
 const alignment = (readings: readonly string[]) =>
     new Alignment(
-        onsets.flatMap(([id, date]) => readings.map((source) => note(id, date, source, VELOCITIES[source] ?? 64))),
+        onsets.flatMap(([id, date]) => readings.map((source) => alignedNote(id, date, { source, velocity: VELOCITIES[source] ?? 64 }))),
     );
 
-/**
- * The desk under its own subject: the alignment as loaded, with every reading standing, and what
- * the chain made of it.
- *
- * `residual={null}` is what the editor hands it while the readings stand, and the only thing it
- * could hand: a residual over two readings would measure one take against another, so
- * `deriveResidual` refuses one. This desk is where the choice that lifts that is made, and it reads
- * the recorded values off the rows.
- *
- * The choices are run as the chain runs them, so `msm` is what the desk is handed after a fit:
- * the rows they took and no others, on the axis `shift` moved them to.
- */
-interface MountOptions {
-    /** False to mount the desk as the viewer has it. */
-    editable?: boolean;
-    /** The calls selected, and what the run reported for them. */
-    selected?: { ids: string[]; outcomes: CallOutcome[] };
+/** How to mount the desk; `msm` is the alignment with the choices run as the chain runs them. */
+interface MountOptions extends DeskOptions {
     /** The `MakeChoice` calls of the chain, in order; the first is `choice`, the next `choice2`. */
     choices?: MakeChoiceOptions[];
     /** Take the leader before the first note off the fitted recording, as `InsertTempo` does. */
@@ -86,21 +38,19 @@ interface MountOptions {
     leader?: number;
     /** The symbol of the roll each reading performs, by `note/reading`. */
     symbols?: Record<string, string>;
-    /** Notes the reader followed here from another desk. */
-    followed?: Followed;
     /** The presses each reading recorded. */
     pedals?: AlignedPedal[];
     /** Rows struck later or held longer than the rest, in milliseconds, by `note/reading`. */
     moved?: Record<string, { onset?: number; length?: number }>;
     /** Rows struck at another velocity than the rest of their reading, by `note/reading`. */
     velocities?: Record<string, number>;
-    /** How a note is written and what it sounds, by note, where the middle C of every note will not do. */
+    /** How a note is written and what it sounds, by note, where middle C will not do. */
     pitches?: Record<string, Pick<AlignedNote, 'pitchname' | 'accidentals' | 'midi.pitch'>>;
     /** The readings of every note, where two will not do. */
     readings?: readonly string[];
 }
 
-const mount = ({ editable = true, selected, choices = [], shift = false, leader = 0, symbols = {}, followed = undefined, pedals = [], moved = {}, velocities = {}, pitches = {}, readings = ['rec1', 'rec2'] }: MountOptions = {}) => {
+const mount = ({ choices = [], shift = false, leader = 0, symbols = {}, pedals = [], moved = {}, velocities = {}, pitches = {}, readings = ['rec1', 'rec2'], ...given }: MountOptions = {}) => {
     const pristine = alignment(readings);
     pristine.pedals = pedals;
     pristine.allNotes.forEach((row) => Object.assign(row, pitches[row['xml:id']] ?? {}));
@@ -127,58 +77,21 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         options: options as unknown as Record<string, unknown>,
     }));
     const msm = pristine.deepClone();
-    for (const options of choices) new MakeChoice(options).run(msm, createMpm());
+    for (const options of choices) MakeChoice.run(options, msm, createMpm());
     if (shift) msm.shiftToFirstOnset();
 
-    const addTransformer = vi.fn();
-    const setActiveCallIds = vi.fn();
-    const onRemoveCalls = vi.fn();
+    const desk = renderDesk(ChoiceDesk, {
+        msm,
+        // With no correction in the chain, the recording the choices made.
+        chosen: msm,
+        calls,
+        pristine,
+        transport: 'base text',
+        ...given,
+    });
+    const { container, bar, addCall } = desk;
 
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-    // And the app bar's Play, which the desk offers the base text and each reading.
-    const transport = document.createElement('div');
-    document.body.appendChild(transport);
-
-    const { container } = render(
-        <EditingContext value={editable}>
-          <FollowBackProvider followed={followed ?? null}>
-            <ScoreDocumentProvider mei={undefined} setMei={vi.fn()} recording="" pristine={pristine}>
-                <ScrollSyncProvider symbolicZoom={20} physicalZoom={20}>
-                    <CallSelectionProvider
-                        calls={calls}
-                        outcomes={selected?.outcomes ?? []}
-                        activeCallIds={new Set(selected?.ids ?? [])}
-                        setActiveCallIds={setActiveCallIds}
-                        onRemoveCalls={onRemoveCalls}
-                        focusCall={vi.fn()}
-                    >
-                        <TransportProvider>
-                        <TestTransport target={transport} deskName="base text" />
-                        <DeskToolbarProvider target={bar}>
-                            <ChoiceDesk
-                                part="global"
-                                msm={msm}
-                                // What the fit keeps as the choice left it: here, with no correction
-                                // in the chain, the recording the choices made.
-                                chosen={msm}
-                                mpm={createMpm()}
-                                residual={null}
-                                performanceXml=""
-                                secondary={{}}
-                                setSecondary={vi.fn()}
-                                addTransformer={addTransformer as (transformer: MakeChoice) => void}
-                            />
-                        </DeskToolbarProvider>
-                        </TransportProvider>
-                    </CallSelectionProvider>
-                </ScrollSyncProvider>
-            </ScoreDocumentProvider>
-          </FollowBackProvider>
-        </EditingContext>,
-    );
-
-    /** A note is drawn once per reading, or once for all of them, so the first bar carrying the id is as good as any. */
+    /** Clicks the first bar carrying the note's id. */
     const click = (id: string, modifiers: { shiftKey?: boolean; metaKey?: boolean } = {}) => {
         const mark = container.querySelector(`rect[data-id="${id}"]`);
         if (!mark) throw new Error(`no note ${id} on the plot`);
@@ -192,10 +105,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         fireEvent.click(hit, modifiers);
     };
 
-    /**
-     * What Make Choice is for, as its dialog names it: `1 note`, or `sustain, ticks 720–1440`
-     * where it is a stretch of the pedalling. The roll marks it; the dialog is where it is said.
-     */
+    /** What Make Choice is for, as its dialog names it: `1 note`, or `sustain, ticks 720–1440`. */
     const scope = () => {
         fireEvent.click(within(bar).getByRole('button', { name: 'Make Choice' }));
         const dialog = screen.getByRole('dialog');
@@ -220,8 +130,9 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
         fireEvent.mouseDown(dialog.getByRole('combobox', { name: 'Reading' }));
         fireEvent.click(screen.getByRole('option', { name: reading }));
         fireEvent.click(dialog.getByRole('button', { name: 'Make Choice' }));
-        const [[call]] = addTransformer.mock.calls as [[MakeChoice]];
-        return call.options;
+        const [[sent]] = addCall.mock.calls;
+        expect(sent.name).toBe('MakeChoice');
+        return sent.options;
     };
 
     /** The score notes whose group is marked as evidence. */
@@ -230,17 +141,14 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
             group.getAttribute('data-note'),
         );
 
-    /**
-     * The readings drawn, as `note/reading`: a bar of its own for each where the readings of a note
-     * differ, and one bar for all of them where they are alike.
-     */
+    /** The readings drawn, as `note/reading`; one bar for all counts for each of its readings. */
     const bars = (selector = 'rect[data-source], rect[data-readings]') =>
         [...container.querySelectorAll(selector)].flatMap((rect) => {
             const id = rect.getAttribute('data-id') ?? '';
             const readings = rect.getAttribute('data-readings')?.split(' ') ?? [rect.getAttribute('data-source') ?? ''];
             return readings.map((reading) => `${id}/${reading}`);
         });
-    /** The notes whose timing the chain took, as `note/reading`, whether or not the readings differ. */
+    /** The notes whose timing the chain took, as `note/reading`. */
     const taken = () =>
         [...container.querySelectorAll('rect[data-taken]')].map(
             (rect) => `${rect.getAttribute('data-id') ?? ''}/${rect.getAttribute('data-taken') ?? ''}`,
@@ -264,17 +172,12 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 
     return {
-        container,
-        bar,
-        transport,
+        ...desk,
         click,
         press,
         scope,
         scoped,
         makeChoice,
-        addTransformer,
-        setActiveCallIds,
-        onRemoveCalls,
         marked,
         bars,
         taken,
@@ -284,10 +187,7 @@ const mount = ({ editable = true, selected, choices = [], shift = false, leader 
     };
 };
 
-/**
- * First in the file, because React says a key is missing once per component and then never again:
- * after any other mount the warning would already be spent and this would pass on broken keys.
- */
+// [knowledge] Keep first: React warns of a missing key only once per component.
 describe('drawing the readings', () => {
     it('keys every reading of a note apart', () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -300,11 +200,6 @@ describe('drawing the readings', () => {
     });
 });
 
-/**
- * The roll gave each of a hundred keys a row, whatever the piece reached, and the readings of a
- * note a row each, so that the second reading of a note stood on the row of the key above it. Now
- * a note's readings share its row, and the rows are the staff positions the notes reach.
- */
 describe('where a note is drawn down the roll', () => {
     const pitches = {
         a: { pitchname: 'c', accidentals: 0, 'midi.pitch': 60 },
@@ -313,7 +208,7 @@ describe('where a note is drawn down the roll', () => {
         d: { pitchname: 'c', accidentals: 0, 'midi.pitch': 72 },
     };
 
-    /** Where the bars of a note begin and end down the roll: one for each reading, or one for all of them. */
+    /** Where each bar of a note begins and ends down the roll. */
     const spans = (container: HTMLElement, id: string) =>
         [...container.querySelectorAll(`rect[data-id="${id}"]`)].map((bar) => {
             const top = Number(bar.getAttribute('y'));
@@ -322,26 +217,24 @@ describe('where a note is drawn down the roll', () => {
     const middle = (bars: { top: number; bottom: number }[]) => (Math.min(...bars.map((bar) => bar.top)) + Math.max(...bars.map((bar) => bar.bottom))) / 2;
 
     it('stands the readings of a note one under the other on the row of its spelling, and one bar for all across it', () => {
-        // The roll is as tall as the box it is drawn in, which a page lays out and jsdom does not.
+        // jsdom lays out no box, so the roll's height is mocked.
         const tall = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
         try {
             const { container } = mount({ pitches, moved: { 'a/rec2': { onset: 100 } } });
 
-            // The readings of the C differ: a bar each, one under the other.
             const [first, second] = spans(container, 'a');
             expect(first!.bottom).toBeLessThanOrEqual(second!.top);
             expect(first!.bottom - first!.top).toBeGreaterThan(4);
 
-            // Those of the C sharp agree in time: one bar, through the middle of the row the C's two
-            // stand about, with its sharp, and as tall as the first reading's C, struck as loud.
+            // The C sharp's readings agree: one bar, on the C's row, as tall as the same velocity.
             const [sharp, ...more] = spans(container, 'b');
             expect(more).toEqual([]);
             expect(middle([sharp!])).toBeCloseTo(middle([first!, second!]), 6);
             expect(sharp!.bottom - sharp!.top).toBeCloseTo(first!.bottom - first!.top, 6);
-            // E a third, two rows, over the C.
+            // E is a third, two rows, over the C.
             expect(container.querySelector('[data-accidental="b"]')?.textContent).toBe('\ue262');
             expect(container.querySelector('[data-accidental="a"]')).toBeNull();
-            // Each C under the name of its octave, in the column beside the roll, seven rows apart.
+            // Each C level with its octave's name, seven rows apart.
             const octave = (name: string) => Number(container.querySelector(`[data-octave="${name}"]`)!.getAttribute('y'));
             const row = (octave('C4') - octave('C5')) / 7;
             expect(middle(spans(container, 'a')) - middle(spans(container, 'c'))).toBeCloseTo(2 * row, 6);
@@ -363,12 +256,6 @@ describe('marking out what a choice covers', () => {
         expect(scope()).toBe('1 note');
     });
 
-    /**
-     * Issue #26. `from` was the earliest date already picked and `to` the date just clicked, so a
-     * shift-click before the selection left `from` > `to`. Nothing downstream reorders them:
-     * `MakeChoice` selects on `date >= from && date <= to`, which an inverted pair never satisfies,
-     * so the call went through and chose between no readings at all.
-     */
     it('reaches backwards over a note as readily as forwards', () => {
         const { click, scope } = mount();
 
@@ -412,7 +299,7 @@ describe('marking out what a choice covers', () => {
 
 describe('in the viewer', () => {
     it('makes no choice, and a click on a note scopes nothing', () => {
-        const { click, scoped, addTransformer } = mount({ editable: false });
+        const { click, scoped, addCall } = mount({ editable: false });
 
         expect(screen.queryByRole('button', { name: 'Make Choice' })).toBeNull();
         expect(scoped()).toBe(false);
@@ -420,7 +307,7 @@ describe('in the viewer', () => {
         click('b');
 
         expect(screen.queryByRole('dialog')).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     /** Note `b` read in both takes, each by the symbol of the roll that sounds it there. */
@@ -459,7 +346,7 @@ describe('in the viewer', () => {
             group.getAttribute('data-note'),
         );
         expect(marked).toEqual(['c']);
-        // A band behind the note, here the one bar its two readings, being alike, are drawn as.
+        // A band behind the note's one bar.
         const group = container.querySelector('g[data-followed]')!;
         expect(group.firstElementChild?.tagName).toBe('rect');
         expect(group.firstElementChild).not.toHaveAttribute('data-id');
@@ -470,21 +357,14 @@ describe('in the viewer', () => {
 describe('what a selected choice was made for', () => {
     it('marks the notes the choice names, and no others', () => {
         const { marked } = mount({
-            selected: {
-                ids: ['choice'],
-                outcomes: [{ id: 'choice', elements: [], range: { from: 720, to: 1440 }, evidence: ['b', 'c'] }],
-            },
+            active: ['choice'],
+            outcomes: [{ id: 'choice', elements: [], range: { from: 720, to: 1440 }, evidence: ['b', 'c'] }],
         });
 
         expect(marked()).toEqual(['b', 'c']);
     });
 });
 
-/**
- * The published reconstruction makes one choice, for the whole piece, and the desk was handed the
- * chain's output: a row per note, all of the preferred take. Every bar on the roll was that take's,
- * and nothing on the desk said there had been another, which one was chosen or over what.
- */
 describe('every reading, and what the chain took of each', () => {
     it('draws the reading a choice set aside as well as the one it took', () => {
         const { bars, taken } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
@@ -500,7 +380,6 @@ describe('every reading, and what the chain took of each', () => {
         expect(bars()).toHaveLength(8);
         expect(taken()).toEqual([]);
         expect(choiceMarks()).toEqual([]);
-        // In the editor the empty lane says there is none.
         expect(container.querySelector('[data-choices]')?.textContent).toBe('No choice yet');
     });
 
@@ -513,8 +392,6 @@ describe('every reading, and what the chain took of each', () => {
     it('names each reading in the legend, and marks the choice for the piece over the roll', () => {
         const { legendOf, choiceMarks, choiceMark } = mount({ editable: false, choices: [{ prefer: 'rec1' }] });
 
-        // The legend names the readings, and leaves what each choice prefers to its mark and
-        // what was taken to the notes.
         expect(legendOf('rec1')).toBe('rec1');
         expect(legendOf('rec2')).toBe('rec2');
         expect(choiceMarks()).toEqual(['choice/rec1']);
@@ -522,7 +399,6 @@ describe('every reading, and what the chain took of each', () => {
             'aria-label',
             'rec1, preferred for velocity, timing and pedalling over the whole piece',
         );
-        // The label over the roll names what of the reading it takes.
         expect(choiceMark('choice', 'rec1').parentElement?.textContent).toContain('rec1: velocity, timing and pedalling');
     });
 
@@ -556,10 +432,7 @@ describe('every reading, and what the chain took of each', () => {
         expect(taken()).toEqual(['a/rec1', 'b/rec1', 'c/rec1', 'd/rec1']);
     });
 
-    /**
-     * What was asked and what happened can differ, and the notes say what happened: the first
-     * choice to reach a note settles it, and a later one finds its reading already set aside there.
-     */
+    // The first choice to reach a note settles it.
     it('marks what was taken, not what was preferred', () => {
         const { taken, choiceMarks } = mount({
             choices: [{ prefer: 'rec1' }, { scope: 'global', noteIDs: ['a'], prefer: 'rec2' }],
@@ -575,16 +448,14 @@ describe('every reading, and what the chain took of each', () => {
         expect(choiceMark('choice', 'rec1')).toHaveAttribute('aria-pressed', 'false');
         fireEvent.click(choiceMark('choice', 'rec1'));
         expect(setActiveCallIds).toHaveBeenCalledWith(new Set(['choice']));
-        // The viewer selects and nothing else.
         expect(container.querySelector('[aria-label^="Remove the choice"]')).toBeNull();
 
         const selected = mount({
             editable: false,
             choices: [{ prefer: 'rec1' }],
-            selected: { ids: ['choice'], outcomes: [] },
+            active: ['choice'],
         });
         expect(selected.choiceMark('choice', 'rec1')).toHaveAttribute('aria-pressed', 'true');
-        // A second click lets it go.
         fireEvent.click(selected.choiceMark('choice', 'rec1'));
         expect(selected.setActiveCallIds).toHaveBeenCalledWith(new Set());
     });
@@ -592,7 +463,7 @@ describe('every reading, and what the chain took of each', () => {
     it('adds a choice to the selection on a ⌘-click, and takes a selected one back from its mark', () => {
         const { choiceMark, setActiveCallIds, onRemoveCalls, container } = mount({
             choices: [{ prefer: 'rec1' }, { scope: 'global', noteIDs: ['a'], prefer: 'rec2' }],
-            selected: { ids: ['choice'], outcomes: [] },
+            active: ['choice'],
         });
 
         fireEvent.click(choiceMark('choice2', 'rec2'), { metaKey: true });
@@ -604,25 +475,16 @@ describe('every reading, and what the chain took of each', () => {
         expect(onRemoveCalls).toHaveBeenCalledWith(['choice']);
     });
 
-    /**
-     * `InsertTempo` takes the leader before the first note off every event, and every other desk,
-     * the scroll they share and a call revealed by its range count from there. The recorded rows
-     * still start at the roll's, so drawn as they are they sat a leader's width to the right.
-     */
+    // `shift` takes the leader off as `InsertTempo` does, so the first note stands at 0.
     it('draws the recorded readings on the axis the chain left the recording on', () => {
         const { container } = mount({ editable: false, choices: [{ prefer: 'rec1' }], shift: true, leader: 28618 });
 
-        // One bar, the two readings striking the note alike.
+        // One bar: the two readings strike the note alike.
         const xs = [...container.querySelectorAll('rect[data-id="a"]')].map((rect) => rect.getAttribute('x'));
         expect(xs).toEqual(['0']);
     });
 });
 
-/**
- * One roll for the velocity, the timing and the pedalling: each bar as tall as its reading strikes
- * the note loud, and beside the bars, by how many steps a reading strikes it louder or softer than
- * the others, the fainter the fewer.
- */
 describe('how loud each reading strikes a note', () => {
     /** What is written beside a note's bars, as `reading figure`, and how strongly. */
     const figures = (container: HTMLElement, id: string) =>
@@ -636,7 +498,6 @@ describe('how loud each reading strikes a note', () => {
     it('draws each bar as tall as its reading strikes the note loud', () => {
         const { container } = mount({ moved: { 'a/rec2': { onset: 100 } }, velocities: { 'b/rec2': 64 } });
 
-        // rec2 strikes the A louder than rec1 does.
         const [soft, loud] = heights(container, 'a');
         expect(loud).toBeGreaterThan(soft!);
         // The one bar of B as tall as either reading's, which strike it alike.
@@ -648,9 +509,8 @@ describe('how loud each reading strikes a note', () => {
 
         expect(figures(container, 'a')).toEqual([{ written: 'rec2 +16', opacity: 1 }]);
         expect(figures(container, 'b')).toEqual([{ written: 'rec2 +1', opacity: 0.15 }]);
-        // Nothing where they strike it alike.
         expect(figures(container, 'c')).toEqual([]);
-        // In the reading's colour, on the one grey bar.
+        // In rec2's colour.
         expect(container.querySelector('text[data-figure="b"]')).toHaveAttribute('fill', '#3cb44b');
     });
 
@@ -674,7 +534,6 @@ describe('how loud each reading strikes a note', () => {
         expect(container.querySelector('rect[data-id="d"][data-source="rec2"] title')?.textContent).toBe(
             'rec2, onset +100 ms, length ±0 ms, velocity 80',
         );
-        // And leaves every reading's timing standing.
         expect(taken()).toEqual([]);
     });
 
@@ -768,7 +627,7 @@ describe('the pedalling, press by press', () => {
             (bar) => `${bar.getAttribute('data-press') ?? ''}/${bar.getAttribute('data-source') ?? ''}`,
         );
         expect(taken.sort()).toEqual(['p1/rec2', 'p2/rec1']);
-        // Solid, where a press no choice has decided yet is edged in dashes.
+        // Solid once taken.
         expect(container.querySelector('rect[data-press="p1"][data-source="rec2"]')).toHaveAttribute('stroke-dasharray', 'none');
     });
 
@@ -788,18 +647,13 @@ describe('the pedalling, press by press', () => {
     });
 });
 
-/**
- * Round brackets are how the plots say a reading was set aside, on either plot and in the lanes,
- * and a stroke how the words of a tooltip say it, rather than in so many words.
- */
 describe('what a choice set aside, in brackets', () => {
     /** The tooltip of the mark drawn for one reading of a note. */
     const tooltip = (container: HTMLElement, mark: string, id: string, source: string) =>
         container.querySelector(`${mark}[data-id="${id}"][data-source="${source}"] title`)?.textContent;
 
     it('brackets the bars of a reading whose timing was set aside, and strikes its tooltip', () => {
-        // Note b struck later in rec2, and a struck alike from a different symbol of the roll in
-        // each, so that both are drawn a bar per reading; c and d are one bar for both.
+        // b is later in rec2 and a sounds from another symbol in each: a bar per reading for both.
         const { container, bars } = mount({
             choices: [{ prefer: 'rec1', aspect: 'timing' }],
             moved: { 'b/rec2': { onset: 30 } },
@@ -815,15 +669,14 @@ describe('what a choice set aside, in brackets', () => {
         const strokeOf = (id: string) =>
             container.querySelector(`g[data-note="${id}"] [data-bracketed]`)?.getAttribute('stroke');
         expect([strokeOf('a'), strokeOf('b')]).toEqual([AGREED_EDGE, 'black']);
-        // The velocity with it, since a choice for the piece takes the velocity of the reading too.
+        // The velocity too: a choice for the piece takes the reading's velocity as well.
         expect(tooltip(container, 'rect', 'b', 'rec2')).toBe(`rec2, ${struck('onset +30 ms, length ±0 ms')}, ${struck('velocity 80 (+16)')}`);
-        // The reading taken is the one not struck, and says nothing more than how loud it is.
+        // The reading taken is not struck.
         expect(tooltip(container, 'rect', 'b', 'rec1')).toBe('rec1, velocity 64');
     });
 
     it('sets the brace clear of the bracket before the earliest bar', () => {
-        // Both readings strike note a together, from different symbols, and rec2's is set aside:
-        // its bracket stands before the onset the brace would otherwise stand at.
+        // a sounds from a different symbol in each, and rec2's is set aside, so it is bracketed.
         const { container } = mount({
             choices: [{ prefer: 'rec1', aspect: 'timing' }],
             symbols: { 'a/rec1': 'https://example.org/symbol_a1', 'a/rec2': 'https://example.org/symbol_a2' },
@@ -928,14 +781,11 @@ describe('hearing the readings against each other', () => {
         expect(screen.getByRole('menuitem', { name: /^Rec2, the whole piece/ })).not.toHaveAttribute('aria-disabled');
         fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
 
-        // Pressed, a reading plays, or waits for the samples to: its button stops it, and so does
-        // the transport's, which now names it.
         fireEvent.click(reading(/^Hear rec2$/));
         expect(reading(/^Stop rec2$/)).toHaveAttribute('aria-pressed', 'true');
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
         expect(plays(transport)).toHaveAccessibleName('What plays: Rec2, the whole piece');
         expect(play(transport)).toHaveAccessibleName('Stop');
-        // Another reading is turned to where the music is.
         fireEvent.click(reading(/^Hear rec1$/));
         expect(reading(/^Stop rec1$/)).toBeInTheDocument();
         expect(reading(/^Hear rec2$/)).toBeInTheDocument();
@@ -952,7 +802,6 @@ describe('hearing the readings against each other', () => {
         expect(play(transport)).toBeEnabled();
         fireEvent.click(play(transport));
         expect(play(transport)).toHaveAccessibleName('Stop');
-        // No reading sounds, so none of their buttons stops.
         expect(reading(/^Hear rec1$/)).toHaveAttribute('aria-pressed', 'false');
         expect(reading(/^Hear rec2$/)).toHaveAttribute('aria-pressed', 'false');
     });
@@ -964,11 +813,6 @@ describe('hearing the readings against each other', () => {
     });
 });
 
-/**
- * Takes of one roll agree to the millisecond on nearly every note, so the roll is drawn to show
- * where they do not: thin and grey where the readings agree, tall, braced and in colour where they
- * differ, with how far apart in their tooltips and a way through the places in the toolbar.
- */
 describe('what differs between the readings', () => {
     /** Note `d` struck 100 ms later in rec2, and `a` held 60 ms longer: the rest agree. */
     const moved = { 'd/rec2': { onset: 100 }, 'a/rec2': { length: 60 } };
@@ -1028,7 +872,6 @@ describe('what differs between the readings', () => {
         const { container } = mount({ moved });
 
         expect(container.querySelectorAll('svg[data-plot="roll"] rect[data-id="d"]')).toHaveLength(2);
-        // The brace is as tall as the bars it holds.
         const brace = container.querySelector('g[data-note="d"] path[data-brace]')?.getAttribute('d') ?? '';
         const ys = [...brace.matchAll(/M [\d.-]+ ([\d.-]+)/g)].map((match) => Number(match[1]));
         const bars = [...container.querySelectorAll('rect[data-id="d"]')].map((bar) => Number(bar.getAttribute('y')));
@@ -1057,8 +900,7 @@ describe('what differs between the readings', () => {
         expect(bars('p0')).toEqual([AGREED]);
         expect(container.querySelector('rect[data-press="p0"]')).toHaveAttribute('data-readings', 'rec1 rec2');
         expect(braced('p0')).toBe(false);
-        // The sustain is pressed 10 ms and lifted 100 ms later in rec2, the soft pedal pressed in
-        // rec1 alone, which has a bar to itself and rec2 none.
+        // rec2 presses the sustain 10 ms and lifts it 100 ms later; only rec1 presses the soft.
         expect(bars('p1')).toEqual(['#e6194B', '#3cb44b']);
         expect(braced('p1')).toBe(true);
         expect([...container.querySelectorAll('g[data-press-group="p2"] rect[data-source]')].map((bar) => bar.getAttribute('data-source'))).toEqual(['rec1']);
@@ -1078,8 +920,7 @@ describe('what differs between the readings', () => {
     });
 
     it('lays the white of every stack under the marks of all, so that one does not hide the end of the one before', () => {
-        // Notes a and b and the two presses each differ, the second press put down as the first
-        // comes up in rec2, a brace's width after it.
+        // a, b and both presses differ; rec2's second press goes down as the first comes up.
         const { container } = mount({
             moved: { 'a/rec2': { length: 60 }, 'b/rec2': { onset: 30 } },
             pedals: [

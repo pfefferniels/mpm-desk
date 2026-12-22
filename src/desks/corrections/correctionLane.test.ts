@@ -1,25 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment } from '../../fitting/alignment';
+import { alignedNote } from '../../test/desk';
 import type { Call } from '../../model/Work';
 import { reachOf, stack } from './correctionLane';
 
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-});
-
-const msm = new Alignment([note('a', 0), note('b', 720), note('c', 1440)]);
+const msm = new Alignment([alignedNote('a', 0), alignedNote('b', 720), alignedNote('c', 1440)]);
 
 const modify = (options: Record<string, unknown>): Call => ({
     id: 'call',

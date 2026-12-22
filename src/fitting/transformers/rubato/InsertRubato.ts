@@ -1,34 +1,20 @@
-import type { AddRubatoOptions } from 'espressivo';
-import { Mpm, requireMap } from '../../instructions/index';
+import { insertInstruction, type Mpm, type Fields } from '../../instructions/index';
 import { Alignment, type AlignedNote } from '../../alignment';
-import {
-  AbstractTransformer,
-  generateId,
-  idsOf,
-  type ScopedTransformationOptions,
-} from '../Transformer';
+import { generateId, idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { clamp } from '../../utils';
-import { PULSES_PER_QUARTER } from '../../ppq';
 import { determineIntensity } from '../ornamentation/index';
 import { deriveResidual, type Residual } from '../../residual';
 import { head, isNonEmpty, numberAt } from 'espressivo';
 import { type Range, rangeAt } from '../range';
 
-// Re-exported: `calculateRubatoOnDate` is part of this module's public surface, and the rubato
-// desk imports it from here.
-export { calculateRubatoOnDate } from './rubatoMath';
-
 /**
- * Where a chord fell under the tempo, averaged over its notes — or `undefined` when the
- * residual has no position for one of them. A note no `<tempo>` covers has no tick date at all
- * (see `residual/index.ts`), and one of those summed into the mean turns it, every scaled date
- * derived from it and the fitted @intensity into NaN.
+ * Where a chord fell under the tempo, averaged over its notes, or `undefined` when the residual
+ * cannot place one of them.
  */
 const avarageTickDate = (notes: AlignedNote[], residual: Residual) => {
   let sum = 0;
   for (const note of notes) {
     const time = residual.of(note);
-    // Both are the tempo interpolation's output, and this transformer needs it to have run.
     if (time?.tickDate === undefined || time.tickDuration === undefined) return undefined;
     sum += time.tickDate;
   }
@@ -40,58 +26,29 @@ export interface InsertRubatoOptions extends ScopedTransformationOptions {
   length: number;
 }
 
-/**
- * Interpolates <rubato> elements.
- */
-export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
-  readonly name = 'InsertRubato';
+/** Interpolates <rubato> elements. */
+// [knowledge] Must not require `TranslatePhysicalTimeToTicks`, which runs after this.
+export const InsertRubato = transformer({
+  name: 'InsertRubato',
 
-  /**
-   * Nothing. It named `TranslatePhysicalTimeToTicks` while that ran before it, for the tick
-   * positions the hinge once wrote onto the notes. Those are derived on demand now
-   * (`deriveResidual`), from the tempo map and the recording, and the hinge runs *after* this:
-   * it converts the ornaments' frames, and has to see the rubato to do it (`Order.ts`).
-   */
-  requires = [];
-
-  constructor(options?: InsertRubatoOptions) {
-    super(
-      options || {
-        scope: 'global',
-        date: 0,
-        length: PULSES_PER_QUARTER,
-      },
-    );
-  }
-
-  range(): Range {
-    return rangeAt(this.options.date, this.options.length);
-  }
+  range: (options: InsertRubatoOptions): Range => rangeAt(options.date, options.length),
 
   /** The chords the frame is fitted to: from its date up to its end, and not the one at it. */
-  override evidence(msm: Alignment): string[] {
-    const { scope, date, length } = this.options;
-    return idsOf(
-      msm.in(scope).notes().filter((note) => note.date >= date && note.date < date + length),
-    );
-  }
+  evidence: ({ scope, date, length }: InsertRubatoOptions, msm: Alignment): string[] =>
+    idsOf(msm.in(scope).notes().filter((note) => note.date >= date && note.date < date + length)),
 
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    // Where the notes fell under the tempo, with rubato held out — this is what fits it.
-    // Holding it out also means a second call over a looping frame reads the same raw
-    // positions the first one did, rather than positions the first call has compensated.
+  run(options: InsertRubatoOptions, msm: Alignment, mpm: Mpm): void {
+    // [knowledge] Hold rubato out, so a second call over a looping frame reads the raw positions
+    // rather than ones the first call compensated.
     const residual = deriveResidual(msm, mpm, { without: ['rubato'] });
 
-    const frame = { date: this.options.date, length: this.options.length };
-    const chords = [...msm.in(this.options.scope).chords().entries()].filter(
+    const frame = { date: options.date, length: options.length };
+    const chords = [...msm.in(options.scope).chords().entries()].filter(
       ([date]) => date >= frame.date && date < frame.date + frame.length,
     );
 
     if (!isNonEmpty(chords)) return;
 
-    // The rubato transformation can only be placed
-    // after a tempo interpolation. Make sure that
-    // all notes have a tick date and a tick duration.
     const meanTickDates: number[] = [];
     for (const [, notes] of chords) {
       const mean = avarageTickDate(notes, residual);
@@ -104,22 +61,17 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
       meanTickDates.push(mean);
     }
 
-    // if there are notes on the first date, we can use their
-    // average tick date to determine a late start. Otherwise,
-    // there is no late start.
-    // one mean per chord, and the loop above returns rather than skipping, so a first chord
-    // means a first mean.
+    // A chord on the frame's first date gives a late start; otherwise there is none.
     const [firstChordDate] = head(chords);
     const startDate =
-      firstChordDate === this.options.date
+      firstChordDate === options.date
         ? numberAt(meanTickDates, 0, 'the chord mean tick dates')
-        : this.options.date;
-    // A @lateStart of 0 is the renderer's default (espressivo `resolveRubato`), so the
-    // frame that starts on time says nothing rather than saying nothing new.
+        : options.date;
+    // 0 is the renderer's default @lateStart, so it is omitted.
     let lateStart: number | undefined = clamp((startDate - frame.date) / frame.length, 0, 0.9);
     if (lateStart === 0) lateStart = undefined;
 
-    const endDate = this.options.date + this.options.length;
+    const endDate = options.date + options.length;
 
     const scaledDates = meanTickDates.map(
       (realDate) => (realDate - startDate) / (endDate - startDate),
@@ -134,7 +86,7 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
 
     const intensity = determineIntensity(scaledDates);
 
-    const rubato: AddRubatoOptions = {
+    const rubato: Fields<'rubato'> = {
       id: generateId('rubato', frame.date, mpm),
       date: frame.date,
       frameLength: frame.length,
@@ -143,6 +95,6 @@ export class InsertRubato extends AbstractTransformer<InsertRubatoOptions> {
       lateStart,
     };
 
-    requireMap(mpm, 'rubato', this.options.scope).addRubato(rubato);
-  }
-}
+    insertInstruction(mpm, 'rubato', options.scope, rubato);
+  },
+});

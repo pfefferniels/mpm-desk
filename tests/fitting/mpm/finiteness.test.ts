@@ -1,123 +1,106 @@
 import { describe, expect, test } from 'vitest';
+import { isMalformed } from 'espressivo';
 import {
-  auditInstructions,
   createMpm,
   exportMPM,
   getInstructions,
-  Mpm,
-  requireMap,
+  insertInstruction,
+  mapOf,
+  type Mpm,
+  parseMPM,
+  updateInstruction,
 } from '../../../src/fitting/instructions/index';
-import { Alignment } from '../../../src/fitting/alignment';
+import type { Alignment } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
-import {
-  AbstractTransformer,
-  type TransformationOptions,
-} from '../../../src/fitting/transformers/Transformer';
+import { inCommonTime } from '../../support/alignment';
+import { runCall, transformer } from '../../../src/fitting/transformers/Transformer';
 
-/**
- * mpmify never authors a non-finite attribute; it still reads one.
- *
- * `String(NaN)` is `'NaN'`, and `'NaN'` is a perfectly well-formed attribute value — the
- * document stays schema-valid while saying something no renderer can act on, and the fit that
- * produced it is several steps away by the time anyone notices.
- *
- * The guard is a **sweep**, not a check on the way in. A check on the way in sees only values
- * passed to one generic write method, and so requires one to exist. `auditInstructions` walks
- * the document and `AbstractTransformer.run` refuses afterwards, which costs one pass per
- * transformer and covers every path in, including a write made straight through an espressivo
- * map.
- *
- * It is mpmify's and not espressivo's because espressivo's interior is frozen at
- * logs-and-returns by its own RULE E1: throwing there would be a divergence from the library it
- * is held byte-equivalent to.
- *
- * Reading is deliberately not symmetrical: files written before the guard existed contain such
- * values, and refusing to parse them would make old work unopenable rather than diagnosable.
- */
+/** mpmify never authors a non-finite attribute, but still reads one so old files open. */
+
+type WritesTempoOptions = { bpm: number; id?: string };
 
 /** A transformer that writes exactly what it is told, so the guard is what is under test. */
-class WritesTempo extends AbstractTransformer<TransformationOptions> {
-  readonly name = 'WritesTempo';
-  readonly requires = [];
-  constructor(
-    private readonly bpm: number,
-    // Not `id` — the base class has a public one. No default: a default fires on an
-    // explicit `undefined`, which is exactly the case one of these tests is about.
-    private readonly elementId?: string,
-  ) {
-    super({});
-  }
-  range() {
-    return undefined;
-  }
-  protected transform(_msm: Alignment, mpm: Mpm) {
-    requireMap(mpm, 'tempo', 'global').addTempo({
-      id: this.elementId,
-      date: 0,
-      bpm: this.bpm,
-      beatLength: 0.25,
-    });
-  }
-}
+const WritesTempo = transformer({
+  name: 'WritesTempo',
+  range: (): undefined => undefined,
+  run({ bpm, id }: WritesTempoOptions, _msm: Alignment, mpm: Mpm): void {
+    insertInstruction(mpm, 'tempo', 'global', { id, date: 0, bpm, beatLength: 0.25 });
+  },
+});
 
-const run = (transformer: AbstractTransformer<TransformationOptions>, mpm: Mpm) =>
-  transformer.run(new Alignment([], [{ date: 0, numerator: 4, denominator: 4 }]), mpm);
+const run = (options: WritesTempoOptions, mpm: Mpm) =>
+  runCall(WritesTempo, { options }, inCommonTime(), mpm);
+
+/** A document an earlier version wrote, with `attributes` on its one `<tempo>`. */
+const read = (attributes: string) =>
+  parseMPM(
+    '<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0"><performance name="p" pulsesPerQuarter="720">' +
+      '<global><dated><tempoMap>' +
+      `<tempo xml:id="t1" date="0" ${attributes} beatLength="0.25"/>` +
+      '</tempoMap></dated></global></performance></mpm>',
+  );
 
 describe('a non-finite number never survives a transformer', () => {
-  test('NaN is refused, and the message names the attribute', () => {
-    expect(() => run(new WritesTempo(NaN, 't1'), createMpm())).toThrow(/<tempo @bpm>="NaN"/);
+  test('NaN is refused, and the message names the transformer and the attribute', () => {
+    const mpm = createMpm();
+
+    expect(() => run({ bpm: NaN, id: 't1' }, mpm)).toThrow(
+      /^WritesTempo wrote <tempo @bpm>="NaN"/,
+    );
+    // Refused, not written: the document is as it was before the write.
+    expect(getInstructions(mpm, 'tempo', 'global')).toEqual([]);
   });
 
   test('an infinity is refused too', () => {
-    expect(() => run(new WritesTempo(Infinity, 't1'), createMpm())).toThrow(
+    expect(() => run({ bpm: Infinity, id: 't1' }, createMpm())).toThrow(
       /must be a finite number/,
     );
   });
 
   test('finite numbers are untouched, including zero and negatives', () => {
     const mpm = createMpm();
-    const map = requireMap(mpm, 'tempo', 'global');
-    map.addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
-    map.updateTempoAt(0, { transitionTo: 0, meanTempoAt: -0.5 });
+    const tempo = insertInstruction(mpm, 'tempo', 'global', {
+      id: 't1',
+      date: 0,
+      bpm: 60,
+      beatLength: 0.25,
+    });
 
-    expect(auditInstructions(mpm).nonFinite).toEqual([]);
+    expect(() =>
+      updateInstruction(mpm, tempo, { transitionTo: 0, meanTempoAt: -0.5 }),
+    ).not.toThrow();
     expect(exportMPM(mpm)).toContain('transition.to="0"');
     expect(exportMPM(mpm)).toContain('meanTempoAt="-0.5"');
   });
 
   test('an instruction with no xml:id is refused for the same reason', () => {
-    // Not about finiteness, but the same sweep and the same moment: one without an id
-    // cannot be named in a call's `elements`, so the call that wrote it goes unattributed and
-    // the editor cannot select it from the plot.
-    expect(() => run(new WritesTempo(60), createMpm())).toThrow(/no xml:id/);
+    // One without an id cannot be named in a call's `elements`
+    expect(() => run({ bpm: 60 }, createMpm())).toThrow(/^WritesTempo wrote <tempo> has no @xml:id/);
   });
 });
 
 describe('a non-finite number already in a document', () => {
-  test('still reads back as NaN', () => {
-    const mpm = createMpm();
-    const map = requireMap(mpm, 'tempo', 'global');
-    map.addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25, meanTempoAt: 0.5 });
+  test('a number attribute reads as absent, and is written back as it was found', () => {
+    const mpm = read('bpm="60" meanTempoAt="NaN"');
 
-    // What a file written by an earlier version looks like once parsed.
-    map.getElement(0)?.getAttribute('meanTempoAt')?.setValue('NaN');
-
-    expect(at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo').meanTempoAt).toBeNaN();
-    expect(auditInstructions(mpm).nonFinite).toEqual(['<tempo @meanTempoAt>="NaN"']);
+    // `@meanTempoAt` is a number only, so "NaN" is kept as malformed and read as unstated
+    const tempo = at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo');
+    expect(tempo.meanTempoAt).toBeUndefined();
+    const node = at(mapOf(mpm, 'tempo', 'global')!.entries, 0, 'tempo node');
+    expect(isMalformed((node as { meanTempoAt: unknown }).meanTempoAt)).toBe(true);
+    // Not lost: what the file said is still there to be diagnosed.
+    expect(exportMPM(mpm)).toContain('meanTempoAt="NaN"');
   });
 
-  test('@bpm is number-or-name, so a NaN there comes back as the string "NaN"', () => {
-    const mpm = createMpm();
-    const map = requireMap(mpm, 'tempo', 'global');
-    map.addTempo({ id: 't1', date: 0, bpm: 60, beatLength: 0.25 });
+  test('@bpm is number-or-name, so a NaN there reads back as NaN, and an edit is refused', () => {
+    const mpm = read('bpm="NaN"');
 
-    // `@bpm` may name a tempo ("Allegro"), so espressivo's reader keeps anything that is
-    // not a round-tripping number as text: read back, this NaN is a tempo *named* "NaN".
-    // That is why the sweep looks at the serialized attribute and not at the parsed value —
-    // a test on the value sees an ordinary string and passes.
-    map.getElement(0)?.getAttribute('bpm')?.setValue('NaN');
-
-    expect(at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo').bpm).toBe('NaN');
-    expect(auditInstructions(mpm).nonFinite).toEqual(['<tempo @bpm>="NaN"']);
+    // `@bpm` may name a tempo, but "NaN" reads as the number it spells
+    const tempo = at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo');
+    expect(tempo.bpm).toBeNaN();
+    // Any write of the instruction is a write of its `@bpm` as well, and is refused for it.
+    expect(() => updateInstruction(mpm, tempo, { beatLength: 0.5 })).toThrow(
+      '<tempo @bpm>="NaN"',
+    );
   });
 });

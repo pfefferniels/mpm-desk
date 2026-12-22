@@ -1,16 +1,16 @@
 import {
-  AccentuationPatternDef,
+  accentuationTuplesOf,
+  type DefOf,
+  DEFAULT_PATTERN_LENGTH,
   getDefinitions,
   getInstructions,
   insertDefinition,
-  mapOf,
-  Mpm,
+  type Mpm,
   removeDefinition,
-  unwrap,
+  updateInstruction,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import { AbstractTransformer, type ScopedTransformationOptions } from '../Transformer';
-import { InsertMetricalAccentuation } from './InsertMetricalAccentuation';
+import { transformer, type ScopedTransformationOptions } from '../Transformer';
 import { elementAt } from 'espressivo';
 
 interface MergeMetricalAccentuationsOptions extends ScopedTransformationOptions {
@@ -26,99 +26,75 @@ interface MergedAccentuation {
   transitionTo: number;
 }
 
-export class MergeMetricalAccentuations extends AbstractTransformer<MergeMetricalAccentuationsOptions> {
-  readonly name = 'MergeMetricalAccentuations';
-  requires = [InsertMetricalAccentuation];
+/**
+ * Replaces the scope's accentuation pattern definitions named in `names` with one named `into`,
+ * their running mean, and points their patterns at it. Does nothing unless two of them exist.
+ */
+export const MergeMetricalAccentuations = transformer({
+  name: 'MergeMetricalAccentuations',
+  requires: ['InsertMetricalAccentuation'],
 
-  constructor(options?: MergeMetricalAccentuationsOptions) {
-    super(
-      options || {
-        names: [],
-        into: '',
-        scope: 'global',
-      },
-    );
-  }
+  range: (): undefined => undefined,
 
-  range(): undefined {
-    return undefined;
-  }
-
-  protected transform(_: Alignment, mpm: Mpm): void {
-    const allDefs = getDefinitions(mpm, 'accentuationPatternDef', this.options.scope);
+  run({ scope, names, into }: MergeMetricalAccentuationsOptions, _: Alignment, mpm: Mpm): void {
+    const allDefs = getDefinitions(mpm, 'accentuationPatternDef', scope);
     if (allDefs.length <= 1) return;
 
-    const toMerge = allDefs.filter((a) => this.options.names.includes(a.getName()));
+    const toMerge = allDefs.filter((a) => names.includes(a.name));
     if (toMerge.length <= 1) return;
 
-    const mergedPattern = this.mergePatterns(toMerge, this.options.into);
+    const mergedPattern = mergePatterns(toMerge, into);
 
-    // Remove first, then insert. The merged pattern is a fresh definition rather than one of
-    // the originals mutated in place, so the two steps do not interfere: removing the
-    // originals cannot take the merged one with it.
-    toMerge.forEach((def) => removeDefinition(mpm, 'accentuationPatternDef', def));
-    insertDefinition(mpm, 'accentuationPatternDef', mergedPattern, this.options.scope);
+    // [knowledge] Remove before inserting, so that an `into` equal to a merged name survives.
+    toMerge.forEach((def) => removeDefinition(mpm, 'accentuationPatternDef', def.name, scope));
+    insertDefinition(mpm, 'accentuationPatternDef', mergedPattern, scope);
 
-    // Repoint the instructions at the merged def. A scope with no `<metricalAccentuationMap>`
-    // has no instructions to repoint, and asking for its map would only create an empty one.
-    const map = mapOf(mpm, 'accentuationPattern', this.options.scope);
-    if (!map) return;
-
-    for (const instruction of getInstructions(mpm, 'accentuationPattern', this.options.scope)) {
-      if (!this.options.names.includes(instruction.accentuationPatternDefName)) continue;
-      map.updateAccentuationPatternAt(map.getElementIndexOf(instruction.element), {
-        accentuationPatternDefName: this.options.into,
-      });
+    for (const instruction of getInstructions(mpm, 'accentuationPattern', scope)) {
+      if (!names.includes(instruction.accentuationPatternDefName)) continue;
+      updateInstruction(mpm, instruction, { accentuationPatternDefName: into });
     }
+  },
+});
+
+/**
+ * The running mean of the patterns' accentuations, beat by beat, as a new definition named
+ * `into`. Only the first pattern's beats are kept; the others only move their values.
+ */
+function mergePatterns(
+  patterns: DefOf<'accentuationPatternDef'>[],
+  into: string,
+): DefOf<'accentuationPatternDef'> {
+  if (patterns.length <= 1) {
+    throw new Error('Cannot merge less than two patterns');
   }
 
-  /**
-   * The running mean of the patterns' accentuations, beat by beat, as a new definition named
-   * `into`. Beats the first pattern does not have are not introduced: the prototype decides
-   * the beat structure, and the rest only move its values.
-   *
-   * The mean is taken over plain records and the definition built once at the end.
-   * espressivo's `AccentuationPatternDef` has no setter for one accentuation's value, so the
-   * alternatives are `removeAccentuation`/`addAccentuation` per pattern per beat, rewriting the
-   * element n times to keep an intermediate nobody reads, or writing through the
-   * `<accentuation>` element's attributes, which edits the document behind the def's own tuple
-   * list. Doing the arithmetic outside the document avoids both.
-   */
-  private mergePatterns(patterns: AccentuationPatternDef[], into: string): AccentuationPatternDef {
-    if (patterns.length <= 1) {
-      throw new Error('Cannot merge less than two patterns');
+  const prototype = elementAt(patterns, 0, 'the patterns to merge');
+  const rest = patterns.slice(1);
+  const children: MergedAccentuation[] = accentuationTuplesOf(prototype).map(
+    ([beat, value, transitionFrom, transitionTo]) => ({
+      beat,
+      value,
+      transitionFrom,
+      transitionTo,
+    }),
+  );
+
+  let n = 1;
+  for (const pattern of rest) {
+    for (const [beat, value, transitionFrom, transitionTo] of accentuationTuplesOf(pattern)) {
+      const merged = children.find((a) => a.beat === beat);
+      if (!merged) continue;
+
+      merged.value = (merged.value * n + value) / (n + 1);
+      merged.transitionFrom = (merged.transitionFrom * n + transitionFrom) / (n + 1);
+      merged.transitionTo = (merged.transitionTo * n + transitionTo) / (n + 1);
     }
-
-    const prototype = elementAt(patterns, 0, 'the patterns to merge');
-    const rest = patterns.slice(1);
-    const children: MergedAccentuation[] = prototype
-      .getAllAccentuations()
-      .map(({ key: [beat, value, transitionFrom, transitionTo] }) => ({
-        beat,
-        value,
-        transitionFrom,
-        transitionTo,
-      }));
-
-    let n = 1;
-    for (const pattern of rest) {
-      for (const {
-        key: [beat, value, transitionFrom, transitionTo],
-      } of pattern.getAllAccentuations()) {
-        const merged = children.find((a) => a.beat === beat);
-        if (!merged) continue;
-
-        merged.value = (merged.value * n + value) / (n + 1);
-        merged.transitionFrom = (merged.transitionFrom * n + transitionFrom) / (n + 1);
-        merged.transitionTo = (merged.transitionTo * n + transitionTo) / (n + 1);
-      }
-      n++;
-    }
-
-    const mergedDef = unwrap(AccentuationPatternDef.fromNameLength(into, prototype.getLength()));
-    for (const child of children) {
-      mergedDef.addAccentuation(child.beat, child.value, child.transitionFrom, child.transitionTo);
-    }
-    return mergedDef;
+    n++;
   }
+
+  return {
+    name: into,
+    length: prototype.length ?? DEFAULT_PATTERN_LENGTH,
+    accentuations: children,
+  };
 }

@@ -1,12 +1,10 @@
 /**
- * Align every pair of the corpus and keep what the model said.
+ * Aligns every pair of the corpus and writes each alignment to `align/<roll>.json`.
  *
  *     npx vite-node scripts/transcription/align.ts <corpus dir>
  *
  * The corpus directory holds `manifest.tsv` (roll, score, title, performer), `midi/<roll>.mid`
- * and `mei/<score>.mei`; see `scripts/transcription/README.md` for where they come from. One
- * alignment is a minute of model time, so its three lists are written to `align/<roll>.json` and
- * every other script reads them from there.
+ * and `mei/<score>.mei`; see `scripts/transcription/README.md`.
  */
 import { nodeSession } from './node';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,14 +14,11 @@ import { alignScoreToPerformance } from '../../src/alignment/mlign';
 import { asSpans, type NoteSpan } from '../../src/performance/midiSpans';
 import { getNotesFromMEI } from '../../src/score/scoreNotes';
 import { readManifest } from './corpus';
+import { messageOf } from '../../src/utils/messageOf';
 
 /**
- * How many semitones the roll sits away from the score, as a whole.
- *
- * A few SUPRA scans come out a tone off the piece they are catalogued as, the tracker bar read
- * one hole along. That is a fact about the scan, not about the playing, and left alone it turns
- * the whole roll into additions. The shift that makes the two pitch histograms overlap most is
- * taken, and zero wins a tie.
+ * How many semitones the roll sits away from the score as a whole: the shift that makes the two
+ * pitch histograms overlap most, zero winning a tie.
  */
 const transpositionOf = (written: readonly number[], played: readonly number[]): number => {
     const count = (pitches: readonly number[]) => {
@@ -84,6 +79,6 @@ for (const pair of readManifest(dir)) {
                 (shift === 0 ? '' : `, roll transposed by ${String(shift)} semitones to meet the score`),
         );
     } catch (reason) {
-        console.log(`${pair.roll} ${pair.title}: FAILED ${reason instanceof Error ? reason.message : String(reason)}`);
+        console.log(`${pair.roll} ${pair.title}: FAILED ${messageOf(reason)}`);
     }
 }

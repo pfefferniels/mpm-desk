@@ -3,19 +3,16 @@ import { heightOf, notationOf, pitchedOf, reachOf, rowsOf, writtenOf, yOf, type 
 import { accidentalOf } from '../pitch/staff';
 
 /**
- * Where the articulation desk draws a note down the page: on the Desk's rows (`../pitch/rows.ts`),
- * from the lowest note in scope to the highest and no further.
+ * Where the articulation desk draws a note down the page: on the Desk's rows
+ * (`../pitch/rows.ts`), from the lowest note in scope to the highest.
  *
- * The rows are of a set height rather than shared out of a box: the desk scrolls along the score,
- * and is as tall as the notes in scope need. By spelling a staff position is `STEP` tall; key by
- * key a row is seven twelfths of that, so that an octave is as tall either way and the plot keeps
- * its height when the reader changes how it is drawn.
+ * Rows have a set height, so an octave is as tall by spelling as key by key.
  */
 
-/** Pixels per staff position. A bar is as thick as its velocity is off in MIDI steps, so ten steps off is about a row. */
+/** Pixels per staff position; ten MIDI steps of velocity off make a bar about a row thick. */
 export const STEP = 12;
 
-/** Room above the top row: for the key signature beside the roll, and the readout over a note under the pointer. */
+/** Room above the top row, for the key signature and the readout over a hovered note. */
 const HEAD = 30;
 /** Room under the bottom row, for the half of a thick bar that hangs below it. */
 const FOOT = 16;
@@ -30,7 +27,7 @@ interface ArticulationRows {
     height: number;
     /** The middle of a note's row. */
     yOf: (note: AlignedNote) => number;
-    /** By spelling, the accidental a note is drawn with, where it departs from the key signature. */
+    /** By spelling, the accidental a note is drawn with where it departs from the key. */
     accidentalOf: (note: AlignedNote) => number | null;
 }
 

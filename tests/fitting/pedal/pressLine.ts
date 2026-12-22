@@ -2,9 +2,8 @@ import type { Travel } from '../../../src/performance/pedalTravel';
 import type { TickVertex } from '../../../src/fitting/transformers/tempo/tickTimes';
 
 /**
- * The first sustain press of WM 225 A as linked-rolls 0.7.0 renders it, thinned the way the
- * record is written: up in 191 ms, held, and down again from 2846 ms. The vertex at 2846 is the
- * one that ends the hold, kept for that reason and not for its step.
+ * The first sustain press of WM 225 A as linked-rolls 0.7.0 renders it: up in 191 ms, held, and
+ * down again from 2846 ms, the vertex that ends the hold.
  */
 export const MODELLED_PRESS: Travel = [
   [0, 0.04], [3, 0.11], [7, 0.17], [10, 0.24], [14, 0.29], [17, 0.35], [21, 0.4], [26, 0.46],

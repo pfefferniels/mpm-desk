@@ -1,35 +1,27 @@
 /**
- * The published reconstruction as the app renders it: the chain's MPM against the alignment's
- * own score (`scoreMsm` in `App.tsx`), never against the raw conversion of the MEI.
- *
- * Every instruction that names a note has to find it there, and espressivo will not say so
- * loudly when one does not. An ornament whose `@noteid` the score lacks falls back to its
- * `@note.order`, and one with a millisecond frame is then skipped: five grace figures of WM 225,
- * grace notes and held principal alike, were silent in the app, while every test that rendered
- * against the conversion, which holds every note of the MEI, heard them.
+ * The published reconstruction as the app renders it: the chain's MPM against the alignment's own
+ * score, never the raw conversion of the MEI. Every instruction naming a note has to find it there.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { convertMeiToMsm, performMsmToData } from 'espressivo';
 import { asMSM } from '../../src/fitting/asMSM';
 import { runFit } from '../../src/fitting/fit';
 import { Alignment } from '../../src/fitting/alignment';
 import { parseWorkFile, sourcesOf } from '../../src/model/Work';
 import { partNamesOf } from '../../src/model/workReducer';
-import { publishedPath } from '../../src/test/published';
+import { readPublished } from '../support/published';
 import { at } from '../support/at';
 
 const XML_NS = 'http://www.w3.org/XML/1998/namespace';
 
 describe('the score the app renders the published MPM against', () => {
-  const mei = readFileSync(publishedPath('mei'), 'utf-8');
-  const work = parseWorkFile(readFileSync(publishedPath('work'), 'utf-8'));
+  const mei = readPublished('mei');
+  const work = parseWorkFile(readPublished('work'));
   const movement = at(convertMeiToMsm(mei), 0, 'movement');
   const pristine = asMSM(mei, movement.msm, movement.graces);
 
-  // As the editor and the viewer come by it: the chain run over a copy, the alignment rebuilt
-  // from the ground it hands back (`useEditorFit`), the score serialized from that.
-  const result = runFit(work, pristine.clone());
+  // As the editor comes by it: the chain over a copy, the alignment rebuilt from its ground
+  const result = runFit(work, pristine.deepClone());
   const alignment = new Alignment(result.ground.notes, result.ground.timeSignatures);
   alignment.pedals = result.ground.pedals;
   alignment.graces = result.ground.graces;
@@ -53,8 +45,7 @@ describe('the score the app renders the published MPM against', () => {
 
   test('holds every score note an ornament orders', () => {
     const ordered = [...mpm.querySelectorAll('ornament')].flatMap((ornament) => {
-      // A pool note is the ornament's own, and generated; everything else in the order is the
-      // score's.
+      // A pool note is the ornament's own and generated; the rest of the order is the score's
       const pool = new Set(
         [...ornament.querySelectorAll('note')].map((note) => note.getAttributeNS(XML_NS, 'id')),
       );
@@ -99,11 +90,7 @@ describe('the score the app renders the published MPM against', () => {
   });
 
   // The roll struck each of these principals as the grace note tied into it, early, and held it.
-  //
-  // To the millisecond, in ticks, and that takes the rubato being allowed for. A figure's notes
-  // are notes of the score where its frame puts them, so a `<rubato>` over that stretch moves
-  // them as it moves any other: the one from tick 72720 took `nrjny5d` 4.4 ms from where the
-  // roll has it while the frame was converted without it.
+  // To the millisecond, which takes allowing for the `<rubato>` over the figure's stretch.
   test('strikes a principal a grace note is tied into where the roll struck that grace note', () => {
     const { played } = render();
     const take = at(sourcesOf(work.provenance), 0, 'the reading chosen');

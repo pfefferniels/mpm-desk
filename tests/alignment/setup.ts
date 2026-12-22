@@ -12,10 +12,8 @@ export function renderToPng(svgString: string): Buffer {
   const resvg = new Resvg(svgString, {
     fitTo: { mode: 'width', value: 1200 },
     background: 'white',
-    // Verovio sets its measure numbers and tempo marks in `Times, serif`, which resolves to a
-    // different face on every machine and then differs by more pixels than a layout change does.
-    // Without system fonts the picture is the engraving alone, and that is what the baseline is
-    // for. The faces under `public/fonts` cannot stand in: resvg reads no woff2.
+    // [knowledge] No system fonts: verovio's `Times, serif` differs per machine by more
+    // than a layout change, and resvg cannot read the woff2 faces in `public/fonts`.
     font: { loadSystemFonts: false },
   })
   return Buffer.from(resvg.render().asPng())
@@ -24,17 +22,13 @@ export function renderToPng(svgString: string): Buffer {
 interface Comparison {
   /** Share of the picture that differs, in percent */
   share: number
-  /** The render, with the differing pixels in red — what to look at when the share surprises you */
+  /** The render with the differing pixels in red */
   overlay: Buffer
 }
 
 /**
- * What separates two renderings of the same page, anti-aliasing aside.
- *
- * Decoding first is the point. Comparing the PNG files byte by byte answers a different question:
- * resvg ships a native binary per platform, so the same raster comes back under a different deflate
- * stream on Linux than on macOS, and one early differing byte makes every later byte differ too —
- * which read as a 99% difference for a picture that was in fact almost identical.
+ * What separates two renderings of the same page, anti-aliasing aside, compared as decoded
+ * pixels because resvg's PNG bytes differ by platform.
  */
 export function comparePng(baselinePng: Buffer, renderedPng: Buffer): Comparison {
   const baseline = PNG.sync.read(baselinePng)

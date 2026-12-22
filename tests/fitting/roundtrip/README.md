@@ -29,8 +29,8 @@ it is diagnostic — it says _which_ fitter is wrong instead of "the chain is of
 
 ## Why the chain is derived, not chosen
 
-`chainFor` in `harness.ts` builds the transformer list mechanically from the same spec that
-produced the truth, and orders it with `compareTransformers` — the registry's own order.
+`chainFor` in `harness.ts` builds the chain's calls mechanically from the same spec that
+produced the truth, and orders them with `compareCalls` — the reduction order of `TRANSFORMERS`.
 
 Hand-picking a chain per case is how a synthetic suite quietly starts measuring the person who
 wrote it: given freedom over which transformers run and over what windows, almost any fit can be

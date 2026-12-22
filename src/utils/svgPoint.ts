@@ -1,14 +1,4 @@
-/**
- * A client point in an SVG's own user coordinates.
- *
- * Every desk that turns a mouse gesture into a date needs this, and before it lived here each
- * one carried its own copy — four of them inside the dynamics desk alone. The copies had already
- * drifted: some fell back to `{ x: 0, y: 0 }` when there was no CTM, some to the raw client
- * point, which is a different wrong answer.
- *
- * `null` when the element is not rendered — no screen CTM — so a caller has to say what it wants
- * to do about that rather than be handed a plausible origin.
- */
+/** A client point in an SVG's own user coordinates, or `null` where it has no screen CTM. */
 export const svgPoint = (
     svg: SVGSVGElement,
     clientX: number,
@@ -25,11 +15,8 @@ export const svgPoint = (
 };
 
 /**
- * How many user units one screen pixel is worth, horizontally.
- *
- * The snap thresholds are stated in screen pixels — twenty of them is a comfortable grab — and
- * have to be converted before they can be compared against a distance in ticks. `ctm.a` is the
- * horizontal scale, and a desk zoomed in far enough that it is zero would divide by it.
+ * How many user units one screen pixel is worth, horizontally; `fallback` where the SVG has no
+ * screen CTM or no horizontal scale.
  */
 export const svgUnitsPerPixel = (svg: SVGSVGElement, fallback = 1.5): number => {
     const ctm = svg.getScreenCTM();
