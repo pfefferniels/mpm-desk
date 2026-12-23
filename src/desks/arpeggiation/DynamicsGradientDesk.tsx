@@ -1,6 +1,6 @@
 import { gradientThrough, InsertDynamicsGradient, rampVelocities } from "../../fitting/transformers/ornamentation/InsertDynamicsGradient"
 import type { AlignedNote, ScopedScore } from "../../fitting/alignment"
-import { performedInstructions, ornamentDraftOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
+import { getDefinition, performedInstructions, ornamentDraftOf, type Instruction, type Mpm } from "../../fitting/instructions/index"
 import { onsetSeconds, releaseSeconds } from "../noteTiming"
 import type { ScopedTransformerViewProps } from "../TransformerViewProps"
 import { useRef, useState, type MouseEvent } from "react"
@@ -24,6 +24,9 @@ import { velocityAxis, type VelocityAxis } from "../velocityAxis"
 
 /** Labelled every ten steps, which at this desk's font size is as close as the labels go. */
 const SCALE_STEP = 10
+
+/** The chord's standard, both under the pointer while it is chosen and on the ramp once written. */
+const STANDARD_COLOUR = 'red'
 
 /**
  * The velocity axis, over the whole range the plot shows.
@@ -146,7 +149,7 @@ const RawGradient =({ notes, onChoose, getY }: RawGradientProps) => {
                     cx={softest.onset * stretchX}
                     cy={getY(hovered)}
                     r={6}
-                    fill='red'
+                    fill={STANDARD_COLOUR}
                     onClick={choose}
                 />
             )}
@@ -263,39 +266,54 @@ type GradientInstructionProps = {
     notes: AlignedNote[]
     /** The velocity the chain left the chord's notes at, see `rampSpan`. */
     standard: number
-    ornament: Instruction<'ornament'>
+    ramp: Ramp
     getY: (velocity: number) => number
     active: boolean
     onClick: () => void
+}
+
+/** An ornament that ramps its chord, with the two ends of the ramp. */
+type Ramp = {
+    ornament: Instruction<'ornament'>
+    from: number
+    to: number
+}
+
+/**
+ * The ramp an ornament describes, or nothing where it has none, as a roll without a gradient.
+ *
+ * `InsertDynamicsGradient` parks the two ends on the element, and `StylizeOrnamentation` moves
+ * them into the `<ornamentDef>` the ornament names. A chain may or may not have been stylized, so
+ * both places are read.
+ */
+const rampOf = (mpm: Mpm, ornament: Instruction<'ornament'>): Ramp | undefined => {
+    const { transitionFrom, transitionTo } = ornamentDraftOf(ornament.element)
+    if (transitionFrom !== undefined && transitionTo !== undefined) {
+        return { ornament, from: transitionFrom, to: transitionTo }
+    }
+    const gradient = getDefinition(mpm, 'ornamentDef', ornament.nameRef)?.getDynamicsGradient()
+    return gradient ? { ornament, from: gradient.transitionFrom, to: gradient.transitionTo } : undefined
 }
 
 /**
  * The velocities a written ramp is drawn between, around the chord's standard: the one velocity
  * the chain leaves every note of the chord at once the ramp explains the rest.
  */
-const rampSpan = (standard: number, ornament: Instruction<'ornament'>) => {
-    // The ramp's two ends are not `<ornament>` attributes and never were: MPM keeps them on the
-    // `<dynamicsGradient>` of the def the ornament comes to name. `InsertDynamicsGradient` parks
-    // them on the element until `StylizeOrnamentation` moves them into a real def, and that
-    // parked draft is what this desk reads. `getMPMGradient` has checked both ends are there.
-    const draft = ornamentDraftOf(ornament.element)
-    const from = draft.transitionFrom!
-    const to = draft.transitionTo!
+const rampSpan = (standard: number, { ornament, from, to }: Ramp) => {
     // Absent, `@scale` is 0.0 by the spec, and the ramp is as flat as the renderer plays it.
     const scale = ornament.scale ?? 0
 
     return {
-        standard,
         lowVel: standard + Math.min(from, to) * scale,
         highVel: standard + Math.max(from, to) * scale,
     }
 }
 
-const GradientInstruction = ({ notes, standard, ornament, getY, active, onClick }: GradientInstructionProps) => {
+const GradientInstruction = ({ notes, standard, ramp, getY, active, onClick }: GradientInstructionProps) => {
     const [hovered, setHovered] = useState(false)
     const stretchX = usePhysicalZoom()
 
-    const { lowVel, highVel } = rampSpan(standard, ornament)
+    const { lowVel, highVel } = rampSpan(standard, ramp)
     const avgOnset = notes.reduce((sum, n) => sum + onsetSeconds(n), 0) / notes.length
 
     const x = avgOnset * stretchX
@@ -317,10 +335,13 @@ const GradientInstruction = ({ notes, standard, ornament, getY, active, onClick 
                 strokeOpacity={hovered ? 1 : 0.6}
             />
             <circle
+                data-standard={standard}
                 cx={x}
                 cy={getY(standard)}
-                r={3}
-                fill={active ? "blue" : "gray"}
+                r={5}
+                fill={STANDARD_COLOUR}
+                stroke="white"
+                strokeWidth={1}
             />
         </g>
     )
@@ -400,18 +421,16 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
         }))
     }
 
-    const getMPMGradient = (date: number): Instruction<'ornament'> | undefined => {
-        const instruction = performedInstructions(mpm, 'ornament', part)
-            .find(i => i.date === date);
-        if (!instruction) return
-
-        // Only an ornament that already carries both ends of the ramp is a gradient this desk
-        // has drawn; one with a temporal spread and nothing else is not.
-        const draft = ornamentDraftOf(instruction.element)
-        if (draft.transitionFrom !== undefined && draft.transitionTo !== undefined) {
-            return instruction
-        }
-    }
+    // The ramps written for the chords, by date. A grace figure can carry a ramp too, but it is
+    // the figure's and not the chord's: `@noteid` names its principal.
+    const ramps = new Map(
+        performedInstructions(mpm, 'ornament', part)
+            .filter(ornament => ornament.noteid === undefined)
+            .flatMap(ornament => {
+                const ramp = rampOf(mpm, ornament)
+                return ramp ? [[ornament.date, ramp] as const] : []
+            })
+    )
 
     // Every velocity the plot draws: the notes of each chord, which the hull, the handles and the
     // evidence are drawn through, and both ends of each written ramp, which a large `@scale` can
@@ -419,9 +438,9 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
     const axis = velocityAxis([
         ...scoped.notes().map(note => note.velocity),
         ...Array.from(scoped.chords()).flatMap(([date, notes]) => {
-            const gradient = getMPMGradient(date)
-            if (!gradient) return []
-            const { lowVel, highVel } = rampSpan(standardAt(date, notes), gradient)
+            const ramp = ramps.get(date)
+            if (!ramp) return []
+            const { lowVel, highVel } = rampSpan(standardAt(date, notes), ramp)
             return [lowVel, highVel]
         }),
     ], height)
@@ -501,18 +520,19 @@ export const DynamicsGradientDesk = ({ msm, corrected, mpm, part, addTransformer
                         {Array
                             .from(scoped.chords())
                             .map(([date, notes]) => {
-                                const mpmGradient = getMPMGradient(date);
-                                if (mpmGradient) {
+                                const ramp = ramps.get(date);
+                                if (ramp) {
+                                    const { id } = ramp.ornament
                                     return (
-                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(mpmGradient.id)}>
+                                        <g key={`mpm_gradient_${date}`} onContextMenu={forElement(id)}>
                                             <Recorded date={date} notes={notes} getY={getY} />
                                             <GradientInstruction
                                                 notes={notes}
                                                 standard={standardAt(date, notes)}
-                                                ornament={mpmGradient}
+                                                ramp={ramp}
                                                 getY={getY}
-                                                active={mpmGradient.id !== undefined && activeElements.includes(mpmGradient.id)}
-                                                onClick={() => mpmGradient.id && setActiveElement(mpmGradient.id)}
+                                                active={id !== undefined && activeElements.includes(id)}
+                                                onClick={() => id && setActiveElement(id)}
                                             />
                                         </g>
                                     )

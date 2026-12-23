@@ -8,6 +8,7 @@ import {
     InsertDynamicsGradient,
     rampVelocities,
 } from '../../fitting/transformers/ornamentation/InsertDynamicsGradient';
+import { StylizeOrnamentation } from '../../fitting/transformers/ornamentation/StylizeOrnamentation';
 import { wasSounded } from '../noteTiming';
 import { CallSelectionProvider } from '../../hooks/CallSelection';
 import { EditingContext } from '../../hooks/Editing';
@@ -302,7 +303,11 @@ describe('what a selected call was fitted to', () => {
 });
 
 describe('a chord a ramp has been written for', () => {
-    it('still shows the velocities the ramp was fitted to', () => {
+    // Stylizing moves the ramp's ends off the ornament into the definition it names.
+    it.each([
+        ['before', false],
+        ['after', true],
+    ])('shows the velocities it was fitted to and the standard chosen, %s stylizing', (_, stylized) => {
         const [date] = [...msm.in('global').chords()].find(
             ([, chord]) =>
                 chord.length > 1 &&
@@ -319,6 +324,7 @@ describe('a chord a ramp has been written for', () => {
             gradient: { from: -1, to: 0 },
             sortVelocities: false,
         }).run(fitted, mpm);
+        if (stylized) new StylizeOrnamentation().run(fitted, mpm);
         const left = fitted.in('global').chords().get(date)!;
         expect(new Set(left.map((note) => note.velocity)).size).toBe(1);
 
@@ -334,6 +340,12 @@ describe('a chord a ramp has been written for', () => {
         const after = renderDesk('global', { score: fitted, corrected: msm, mpm });
         expect(document.querySelector(`svg g[data-date="${String(date)}"]`)).toBeNull();
         expect(at(document.querySelector(`[data-recorded="${String(date)}"]`)!)).toEqual(recorded);
+
+        // The standard chosen, which `{ from: -1, to: 0 }` puts at the end of the ramp.
+        const standard = document.querySelector('[data-standard]')!;
+        expect(Number(standard.getAttribute('data-standard'))).toBe(left[0]!.velocity);
+        const ramp = standard.parentElement!.querySelector('line')!;
+        expect([ramp.getAttribute('y1'), ramp.getAttribute('y2')]).toContain(standard.getAttribute('cy'));
         after.dispose();
     });
 });
