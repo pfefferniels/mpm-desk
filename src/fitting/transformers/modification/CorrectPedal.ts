@@ -1,12 +1,11 @@
-import { v4 } from 'uuid';
 import { Alignment, redrawPress, type AlignedPedal } from '../../alignment';
 import { isPressTravel, returnToRest, type Travel } from '../../../performance/pedalTravel';
-import { AbstractTransformer, idsOf, type TransformationOptions } from '../Transformer';
+import { idsOf, transformer } from '../Transformer';
 import type { Residual } from '../../residual';
 import { type Range, rangeOfPress } from '../range';
 
 /** The press the correction is about, by the `xml:id` the alignment knows it under. */
-interface AboutPress extends TransformationOptions {
+interface AboutPress {
   pedal: string;
 }
 
@@ -23,7 +22,7 @@ export interface RemovedPress extends AboutPress {
 /** A press the roll lacks. Its `pedal` is minted by {@link newPressId} when the draft begins. */
 export interface AddedPress extends AboutPress {
   type: AlignedPedal['type'];
-  /** The take it is counted under, where one is known. Descriptive: nothing after this call selects by it. */
+  /** The take it is counted under, where one is known; nothing after this call selects by it. */
   source?: string;
   /** Its `milliseconds.date`. Not spelled `date`, which every other call reads as a tick. */
   onsetMs: number;
@@ -33,7 +32,7 @@ export interface AddedPress extends AboutPress {
 export type CorrectPedalOptions = RedrawnPress | RemovedPress | AddedPress;
 
 /** An id for a press the roll lacks, of a shape `asMSM` never mints. */
-export const newPressId = (): string => `pedal-${v4()}`;
+export const newPressId = (): string => `pedal-${crypto.randomUUID()}`;
 
 const isRemoval = (options: CorrectPedalOptions): options is RemovedPress => 'remove' in options;
 const isAddition = (options: CorrectPedalOptions): options is AddedPress => 'onsetMs' in options;
@@ -49,39 +48,21 @@ export const pressOf = (added: AddedPress): AlignedPedal => ({
 });
 
 /**
- * A correction to a recorded pedal's line.
- *
- * `Modify` moves a press or its release; this redraws the line between them, adds a press the
- * roll lacks, or removes one the pianist did not make. Like `Modify` it writes no instruction: it
- * corrects the recording the performance is fitted to. It runs after `MakeChoice`, so a press it
- * adds is not a reading for the choice to discard, and before `Modify`, so a displacement can
- * reach a press it added.
- *
- * A line is replaced, never written into: `Alignment.deepClone` shares the travel arrays with
- * the copy the worker keeps between fits.
+ * A correction to a recorded pedal's line: redraws it, adds a press the roll lacks, or removes
+ * one the pianist did not make. Writes no instruction; it corrects the recording.
  */
-export class CorrectPedal extends AbstractTransformer<CorrectPedalOptions> {
-  readonly name = 'CorrectPedal';
-  requires = [];
-
-  constructor(options?: CorrectPedalOptions) {
-    // About no press at all: the registry instantiates once to read `name`.
-    super(options ?? { pedal: '', remove: true });
-  }
+export const CorrectPedal = transformer({
+  name: 'CorrectPedal',
 
   /** The press it is about, as the residual places it. */
-  range(msm: Alignment, residual?: Residual): Range | undefined {
-    return rangeOfPress(this.options.pedal, msm, residual);
-  }
+  range: ({ pedal }: CorrectPedalOptions, msm: Alignment, residual?: Residual): Range | undefined =>
+    rangeOfPress(pedal, msm, residual),
 
   /** The press it corrects, as the chain left it; nothing for one it removed. */
-  override evidence(msm: Alignment): string[] {
-    return idsOf(msm.pedals.filter((pedal) => pedal['xml:id'] === this.options.pedal));
-  }
+  evidence: (options: CorrectPedalOptions, msm: Alignment): string[] =>
+    idsOf(msm.pedals.filter((pedal) => pedal['xml:id'] === options.pedal)),
 
-  protected transform(msm: Alignment): void {
-    const options = this.options;
-
+  run(options: CorrectPedalOptions, msm: Alignment): void {
     if (isRemoval(options)) {
       msm.pedals = msm.pedals.filter((pedal) => pedal['xml:id'] !== options.pedal);
       return;
@@ -101,8 +82,10 @@ export class CorrectPedal extends AbstractTransformer<CorrectPedalOptions> {
       return;
     }
 
+    // [knowledge] Replace a line, never write into it: `Alignment.deepClone` shares travel arrays
+    // with the copy the worker keeps between fits.
     for (const pedal of msm.pedals.filter((p) => p['xml:id'] === options.pedal)) {
       redrawPress(pedal, options.travel);
     }
-  }
-}
+  },
+});

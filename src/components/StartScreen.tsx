@@ -3,29 +3,22 @@ import { Alert, Button, Divider, Stack, Typography } from '@mui/material';
 import { FolderOpen, NoteAdd } from '@mui/icons-material';
 
 interface StartScreenProps {
-    /** What was picked, as picked: which files open together is the editor's to decide. */
+    /** The files as picked; which open together is the editor's to decide. */
     onOpen: (files: File[]) => void;
-    /** Why the last pick did not open. Said here, since the editor's snackbar is not on this screen. */
+    /** Why the last pick did not open. */
     problem?: string;
     onDismiss: () => void;
 }
 
 /**
- * The two ways in, and what happens after the second.
- *
- * A project is a score and what was played of it, but the recordings are not chosen here: a
- * recording of nothing is nothing, and until a score is open there is nothing to say a MIDI file
- * is a performance *of*. So an unaligned score opens on the alignment desk, and the takes are
- * added there, against the score they belong to.
- *
- * An existing project is its zip, or the score and the work JSON it was saved as, picked
- * together.
+ * The two ways in: open an existing project (its zip, or the score with its work JSON), or start
+ * a new one from a score. Recordings are added later, on the alignment desk.
  */
 export const StartScreen: React.FC<StartScreenProps> = ({ onOpen, problem, onDismiss }) => {
     const projectInputRef = useRef<HTMLInputElement>(null);
     const meiInputRef = useRef<HTMLInputElement>(null);
 
-    /** Copied out before the value is emptied, which empties the list with it. */
+    // [knowledge] Copy the files out before emptying the value, which empties the list too.
     const picked = (event: React.ChangeEvent<HTMLInputElement>) => {
         const files = [...(event.target.files ?? [])];
         event.target.value = '';

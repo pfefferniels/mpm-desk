@@ -10,14 +10,7 @@ import { insertInsertionWhen } from '../../../src/mei/when'
 import type { NoteSpan } from '../../../src/performance/midiSpans'
 import { PLAYED, SOURCE, added, aligned, canonical, missing, parse, replaced, scoreMei, span } from './fixture'
 
-/**
- * What is saved, and what comes back of it.
- *
- * While a reader works the recording holds what the aligner could not pair. A saved document is
- * an as-played-by one and holds none of that: a record is a note that sounded or a pedal press,
- * and what the performer did differently is in the score. Reopened, the desk has to find its
- * working form again in the score alone, and transcribe it to the document that was saved.
- */
+/** A saved document holds only what sounded; reopened, the desk finds its working form again. */
 
 const whensOf = (mei: string) => [...parse(mei).querySelectorAll('recording > when')]
 const dataOf = (when: Element, type: string) => when.querySelector(`extData[type="${type}"]`)?.textContent ?? null
@@ -30,10 +23,8 @@ const records = (mei: string) =>
     .sort()
 
 /**
- * The score aligned, with a figure the aligner put on one of its notes.
- *
- * As `applyAlignment` writes it: each note of the figure is a played note with no written one,
- * and says which written note it is played around.
+ * The score aligned, with a figure on one of its notes, as `applyAlignment` writes it: played
+ * notes with no written one, each naming the written note it is played around.
  */
 const figuredOn = (mei: string, anchor: string, figure: NoteSpan[]): string => {
   const doc = parse(aligned(mei))
@@ -190,8 +181,7 @@ describe('an ornament', () => {
       const movement = convertMeiToMsm(performanceReading(savedSign))[0]!
       const rows = asMSM(savedSign, movement.msm, movement.graces).allNotes.filter((note) => note['xml:id'] === 'n7')
 
-      // The score has one note there. It falls where the earliest of its records does and
-      // sounds until the last of them is let go: the d5 itself, struck at 3000 and held 450
+      // One note, from its earliest record to the last let go: the d5, struck at 3000 and held 450
       expect(rows).toHaveLength(1)
       expect(rows[0]).toMatchObject({ 'midi.pitch': 74, 'milliseconds.date': 2940, 'milliseconds.date.end': 3450 })
     })
@@ -203,7 +193,7 @@ describe('an ornament', () => {
       expect(
         recording.divergences.map((entry) => `${entry.kind} ${entry.span?.onsetMs} ${entry.span?.pitch} ${entry.ornamentAnchor}`),
       ).toEqual(['insertion 2940 76 n7', 'insertion 3060 72 n7', 'insertion 3120 74 n7'])
-      // Named, not guessed: the grouping asks which note the figure is on and gets its answer
+      // Named, not guessed: the grouping gets the figure's note as an answer
       expect(recordedAlignment(recording).insertions.every((entry) => entry.ornamentOf?.scoreId === 'n7')).toBe(true)
     })
 

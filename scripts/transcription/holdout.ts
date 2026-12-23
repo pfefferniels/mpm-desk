@@ -1,22 +1,17 @@
 /**
- * How well the quantiser puts back notes it has been denied.
+ * Measures how well the quantiser puts back notes it has been denied.
  *
  *     npx vite-node scripts/transcription/holdout.ts <corpus dir> [key=value ...]
  *
- * There is no corpus of piano rolls with the performer's additions written out by hand, so the
- * score itself is made the ground truth. A written note that was matched is taken out of the
- * score, its played note is handed to the transcriber as though the performer had added it, and
- * what comes back is held against what Chopin wrote. The timing is real, a pianist of 1905 on a
- * Welte roll; only the question is constructed.
- *
- * Four questions, because an added note can stand in four relations to the text:
+ * A matched written note is taken out of the score, its played note handed to the transcriber as
+ * an addition, and the result held against the score. Four kinds of note are hidden:
  *
  *   alone   a whole moment of the score is hidden, every note written at it
  *   run     two to five moments in a row are hidden, a figure
  *   chord   one note is hidden of a moment whose other notes stay
  *   grace   a grace note the score writes is hidden
  *
- * Any `key=value` after the directory overrides a setting of the model, for calibrating it.
+ * Each `key=value` overrides a setting of the model.
  */
 import './node';
 import { readFileSync } from 'node:fs';
@@ -128,9 +123,8 @@ for (const { pair, cached, model } of loaded) {
             velocity: span.velocity,
         }));
 
-        // The rest of the notation, asked with the place given: on which staff, called what,
-        // and how long. Each is a question of its own, and an onset got wrong would otherwise
-        // be counted against all three.
+        // Staff, spelling and length, asked with the place given, so that a wrong onset does
+        // not count against all three.
         if (regime === 'alone' || regime === 'chord') {
             for (const { note, span } of hiddenPairings) {
                 const event = note.event;
@@ -242,7 +236,6 @@ for (const { pair, cached, model } of loaded) {
         .map(([, list], index) => list[index % list.length]);
     ask('chord', chordTones, written);
 
-    // grace: the grace notes the score writes
     ask('grace', graces, () => 'grace');
 
     const share = (tally: Tally) => (tally.asked === 0 ? '   –' : (100 * tally.exact / tally.asked).toFixed(1).padStart(5));

@@ -26,8 +26,7 @@ describe('reading the ornament-attribution head', () => {
   })
 
   it('still ranks a note it calls no ornament, and says how little it believes it', () => {
-    // The "none" column wins by a mile, which is the answer for most played
-    // notes — but the ranking underneath it is still there to be looked at
+    // "none" wins by a mile, but the ranking under it is still there
     const found = attributionsOf(bundle(3, 1, [[1, 4, 1]], [9]))
 
     expect(found.get(0)?.scoreIdx).toBe(1)
@@ -36,8 +35,7 @@ describe('reading the ornament-attribution head', () => {
   })
 
   it('keeps the two questions apart, because on real playing they come apart', () => {
-    // Sure which written note, unsure that it is an ornament at all: exactly
-    // what it does on a notated trill in a real recording
+    // Sure which written note, unsure that it is an ornament at all
     const found = attributionsOf(bundle(2, 1, [[0, 6]], [8]))
 
     expect(found.get(0)!.confidence).toBeLessThan(0.15)
@@ -69,11 +67,7 @@ describe('reading the ornament-attribution head', () => {
   })
 })
 
-/**
- * A session whose attribution head puts every played note on score note 1, and
- * whose alignment outputs are flat. Two windows' worth of vectors so the
- * averaging is exercised.
- */
+/** A session whose attribution head puts every played note on score note 1, over two windows. */
 const attributingSession = (): MlignSession => ({
   hasAttribution: true,
   attrConditioned: 'none',
@@ -146,8 +140,7 @@ describe('accumulating the attribution head over windows', () => {
     const one = await accumulateLogits(session, row(4, 4), [[0, 4, 0, 4]], undefined, {
       attribution: true,
     })
-    // Two overlapping windows over the same notes: the same value, averaged,
-    // not summed and not doubled
+    // Two overlapping windows over the same notes: averaged, not summed
     const two = await accumulateLogits(
       session,
       row(4, 4),
@@ -177,11 +170,7 @@ describe('accumulating the attribution head over windows', () => {
   })
 })
 
-/**
- * A v3 bundle. `simRows` is the *accumulated* (n, m) matrix, which holds twice
- * the raw similarity — the doubling `accumulateLogits` does — so these tests
- * see exactly what the app's own pipeline hands `attributionRow`.
- */
+/** A v3 bundle; `simRows` is the accumulated (n, m) matrix, twice the raw similarity. */
 const factored = (
   n: number,
   m: number,
@@ -219,11 +208,7 @@ describe('the factored attribution row (v3)', () => {
   })
 
   it('reads the match head from the undoubled p->s logits', () => {
-    // n = 2, m = 1. attr [2, 0], gate 0, nullP 0, and an accumulated sim column
-    // of [2, 0] — which is the raw [1, 0] the model itself would have seen,
-    // doubled by the accumulation. Taking the doubled column at face value
-    // gives 0.0469 / 0.0063 / 0.9467 instead: a sharper p->s softmax, a smaller
-    // P(insertion), and an ornament note the app's 0.35 threshold would drop.
+    // An accumulated sim column of [2, 0] is the model's raw [1, 0], doubled
     const row = attributionRow(factored(2, 1, [[2, 0]], [0], [[2], [0]], [0]), 0)!
 
     expect(Math.exp(row[0])).toBeCloseTo(0.093339, 5)
@@ -236,9 +221,7 @@ describe('the factored attribution row (v3)', () => {
     const shut = of(-8)
     const open = of(8)
 
-    // A shut gate sends the row to "not an ornament"; an open one leaves it on
-    // whatever the match head allowed. The ranking between the two written
-    // notes is the same either way — that is what "factored" means.
+    // The gate moves the "not an ornament" mass; the ranking of the written notes stays
     expect(Math.exp(shut[2])).toBeGreaterThan(Math.exp(open[2]))
     expect(shut[0] - shut[1]).toBeCloseTo(open[0] - open[1], 10)
     expect(logSumExp(shut)).toBeCloseTo(0, 10)
@@ -246,22 +229,18 @@ describe('the factored attribution row (v3)', () => {
   })
 
   it('floors the match head, so a certain match cannot silence the ranking', () => {
-    // A p->s row this lopsided puts P(insertion) far below exp(-12); without
-    // the floor the ornament half of the row would go to zero outright.
+    // This p->s row puts P(insertion) far below exp(-12)
     const row = attributionRow(factored(2, 1, [[4, 0]], [4], [[80], [0]], [-80]), 0)!
 
     expect(Math.exp(row[0])).toBeGreaterThan(0)
     expect(row[0]).toBeGreaterThan(-14)
-    // The clamp is the one thing that leaves a row off being exactly a
-    // distribution: it hands back mass the match head had taken away. A hair
-    // above zero, and only where the floor bit.
+    // The floor hands back mass the match head took, so the row sums to a hair above 1
     expect(logSumExp(row)).toBeGreaterThan(0)
     expect(logSumExp(row)).toBeLessThan(1e-4)
   })
 
   it('keeps `share` the ranking alone, unmoved by how sure the match head is', () => {
-    // Two played notes with the same attribution row and gate but opposite
-    // verdicts from the match head: the confidences differ, the shares do not.
+    // Same row and gate, opposite match-head verdicts: confidences differ, shares do not
     const attr = [
       [2, 0],
       [2, 0],
@@ -299,14 +278,7 @@ describe('the factored attribution row (v3)', () => {
   })
 })
 
-/**
- * The third number, and the one the decode acts on.
- *
- * `confidence` and `share` are both read off the row. The gate is not, and that
- * is the whole point of it: the row has been through the match head and the gate
- * has not, so for a played note the decode has already ruled an insertion the
- * gate is the only one of the three still answering the question that was asked.
- */
+/** The gate is not read off the row, so it still answers for a decoded insertion. */
 describe('the gate, which is what survives a decoded insertion', () => {
   it('is the sigmoid of the accumulated logit, straight from the graph', () => {
     const found = attributionsOf(factored(2, 1, [[2, 0]], [1.5], [[0], [0]], [0]))
@@ -315,9 +287,7 @@ describe('the gate, which is what survives a decoded insertion', () => {
   })
 
   it('does not move when the match head does, though the row mass does', () => {
-    // Two played notes, same head and same ranking, opposite verdicts from the
-    // match head: nullP 6 is an insertion it is content with, -6 one it is sure
-    // it matched. The second is the vetoed note, and its gate is the first's.
+    // nullP 6 is an insertion the match head accepts, -6 one it vetoes
     const found = attributionsOf(
       factored(2, 2, [[2, 0], [2, 0]], [1.5, 1.5], [[0, 0], [0, 0]], [6, -6])
     )
@@ -327,9 +297,6 @@ describe('the gate, which is what survives a decoded insertion', () => {
   })
 
   it('does not move with the ranking either, which is why both are reported', () => {
-    // A gate can be confident over a ranking that is not, and the two together
-    // are what an acceptance test asks. Nothing is decided here; `share` is
-    // reported beside the gate so that `../divergences` can decide.
     const of = (attr: number[]) =>
       attributionsOf(factored(3, 1, [attr], [0.8], [[0], [0], [0]], [0])).get(0)!
     const sharp = of([6, 0, 0])
@@ -341,9 +308,7 @@ describe('the gate, which is what survives a decoded insertion', () => {
   })
 
   it('falls back on the row before v3, where there is no such tensor', () => {
-    // v1 and v2 have only the row, so the gate is what the row says once the
-    // "not an ornament" column is set aside - the same fallback the Python
-    // takes for an unconditioned head.
+    // v1 and v2: the gate is the row without its "not an ornament" column, as in the Python
     const found = attributionsOf(bundle(3, 1, [[1, 4, 1]], [9]))
 
     const cells = [1, 4, 1, 9].map(Math.exp)

@@ -1,6 +1,6 @@
 /**
  * A voice's sound read frame by frame: its level, pitch and periodicity, and the levels of three
- * frequency bands. The inversion reads both the recording and the model's copy this way.
+ * frequency bands.
  */
 import { clip } from './math';
 import { SAMPLE_RATE } from './units';

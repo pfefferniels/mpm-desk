@@ -14,10 +14,8 @@ interface PitchGutterProps {
 }
 
 /**
- * Beside a roll, where it stays when the roll is scrolled: the name of every C on its row, and the
- * key signature the accidentals on the roll are drawn against.
- *
- * As wide as `gutterOf` says, and drawn in the Desk's own chrome, as the describe desk's gutter is.
+ * Beside a roll, where it stays when the roll is scrolled: the name of every C on its row, and
+ * the key signature the accidentals on the roll are drawn against. As wide as `gutterOf` says.
  */
 export const PitchGutter = ({ rows, signature, signatureY, height }: PitchGutterProps) => {
     const { palette } = useTheme();
@@ -34,11 +32,11 @@ interface PitchLabelsProps {
     rows: Rows;
     signature: Signature;
     signatureY: number;
-    /** Where the gutter begins, where it shares a column with something else: as `gutterOf` wide from there. */
+    /** Where the gutter begins in a shared column; it is `gutterOf` wide from there. */
     left?: number;
 }
 
-/** What `PitchGutter` holds, for a column a roll already has beside it, as the names of its pedal lanes. */
+/** What `PitchGutter` holds, for a column a roll already has beside it. */
 export const PitchLabels = ({ rows, signature, signatureY, left = 0 }: PitchLabelsProps) => {
     const { palette, typography } = useTheme();
     return (

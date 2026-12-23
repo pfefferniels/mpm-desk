@@ -1,18 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import type { MidiFile } from 'midifile-ts'
 import { applyAlignment } from '../../src/alignment/applyAlignment'
 import { parseRecordings } from '../../src/mei/parseRecordings'
-import { ORNAMENT_ANCHOR_CONFIDENCE_OF } from '../../src/mei/when'
 import { buildMidiFile } from '../../src/performance/buildMidiFile'
 import { asSpans, type NoteSpan } from '../../src/performance/midiSpans'
 import { loadVerovio, renderPerformance } from '../../src/verovio/toolkit'
 import type { Divergence } from '../../src/alignment/divergences'
 import type { VerovioToolkit } from 'verovio/esm'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 let midi: MidiFile
 let spans: NoteSpan[]
@@ -47,13 +45,7 @@ const added = (perfIds: string[], anchorId: string | null): Divergence => ({
   confidence: 0.42,
 })
 
-/**
- * The divergences of whichever recording holds them.
- *
- * `insertRecording` appends into the first <performance>, and transcription.mei
- * has more than one, so the recording just written is not the last in the
- * document - looking there finds nothing.
- */
+/** The divergences of whichever recording holds them, not necessarily the last. */
 const divergencesIn = (doc: string) =>
   parseRecordings(doc).recordings.flatMap((r) => r.divergences)
 
@@ -147,56 +139,6 @@ describe('writing divergences into the recording', () => {
     expect(result).not.toContain('ornamentAnchorFrom')
   })
 
-  /**
-   * An edition outlives the code that wrote it, and two readings of this number
-   * are possible, one carrying the match head's P(insertion) and one not. Both
-   * are probabilities and one is always the larger, so without a token beside
-   * it a reader has nothing to tell them apart by.
-   */
-  it('names which quantity the anchor confidence is', () => {
-    const result = applyAlignment(mei, midi, [], {
-      source,
-      divergences: [added([spans[0].id], scoreId)],
-    })
-
-    const found = divergencesIn(result).find((d) => d.kind === 'insertion')
-    expect(found?.ornamentAnchorConfidenceOf).toBe(ORNAMENT_ANCHOR_CONFIDENCE_OF)
-    expect(found?.ornamentAnchorConfidenceOf).toBe('anchor-given-insertion')
-  })
-
-  it('never writes the number without saying which number it is', () => {
-    const result = applyAlignment(mei, midi, [], {
-      source,
-      divergences: [added([spans[0].id], scoreId), added([spans[1].id], null)],
-    })
-
-    const numbers = result.match(/type="ornamentAnchorConfidence"/g) ?? []
-    const labels = result.match(/type="ornamentAnchorConfidenceOf"/g) ?? []
-    expect(numbers.length).toBeGreaterThan(0)
-    expect(labels).toHaveLength(numbers.length)
-  })
-
-  /**
-   * The point of the token is that a file predating it still reads, and reads
-   * as the older quantity. Absence is the reading, not a gap to be filled in.
-   */
-  it('reads a file written before the token, and leaves it unlabelled', () => {
-    const withToken = applyAlignment(mei, midi, [], {
-      source,
-      divergences: [added([spans[0].id], scoreId)],
-    })
-    const asItWasWritten = withToken.replace(
-      /\s*<extData type="ornamentAnchorConfidenceOf">[^<]*<\/extData>/g,
-      ''
-    )
-    expect(asItWasWritten).not.toContain('ornamentAnchorConfidenceOf')
-
-    const found = divergencesIn(asItWasWritten).find((d) => d.kind === 'insertion')
-    expect(found?.ornamentAnchorConfidenceOf).toBeUndefined()
-    expect(found?.ornamentAnchorConfidence).toBeCloseTo(0.88, 3)
-    expect(found?.ornamentAnchor).toBe(scoreId)
-  })
-
   it('leaves out a deletion against a note the document does not hold', () => {
     const result = applyAlignment(mei, midi, [], { source, divergences: [missing(['no-such-note'])] })
 
@@ -231,8 +173,7 @@ describe('writing divergences into the recording', () => {
     const doc = new DOMParser().parseFromString(result, 'application/xml')
     expect(doc.querySelector('parsererror')).toBeNull()
 
-    // The one shape with a note *and* a moment that is still not a match: what
-    // differs is the pitch, so the pitch actually sounded is what it carries
+    // The pitch actually sounded, the one thing that differs from a match
     const when = doc.querySelector('when[type="substitution"]')
     expect(when).not.toBeNull()
     expect(when!.getAttribute('data')).toBe(`#${scoreId}`)
@@ -324,13 +265,11 @@ describe('the vendored fork, given those <when>s in the recording it lays out fr
     return xs
   }
 
-  // This is the licence for putting divergences in the very recording the score
-  // is laid out from, rather than in a second one: the fork ignores a <when> it
-  // cannot resolve, so nothing moves.
+  // A <when> the fork cannot resolve is ignored, so nothing moves
   it('draws every notehead in exactly the place it did without them', () => {
     const pairs = [...parseRecordings(mei).recordings[0].noteSpans.entries()]
       .slice(0, 20)
-      .map(([score_id, span]) => ({ score_id, performance_id: span.id }))
+      .map(([scoreId, span]) => ({ scoreId, performanceId: span.id }))
 
     const before = applyAlignment(mei, midi, pairs, { source })
     const after = applyAlignment(mei, midi, pairs, {
@@ -346,24 +285,22 @@ describe('the vendored fork, given those <when>s in the recording it lays out fr
     for (const [id, x] of drawnBefore) expect(drawnAfter.get(id)).toBeCloseTo(x, 5)
   }, 60_000)
 
-  // And this is the licence for giving a substitution both @data and @absolute:
-  // the note did sound, so it should be laid out where it sounded rather than
-  // left behind with the notes the recording never reached.
+  // A substitution's note did sound, so it is laid out where it sounded
   it('lays a substitution out exactly where the same note as a plain match is laid out', () => {
     const pairs = [...parseRecordings(mei).recordings[0].noteSpans.entries()]
       .slice(0, 20)
-      .map(([score_id, span]) => ({ score_id, performance_id: span.id }))
+      .map(([scoreId, span]) => ({ scoreId, performanceId: span.id }))
 
     const asMatch = applyAlignment(mei, midi, pairs, { source })
     const asSubstitution = applyAlignment(mei, midi, pairs.slice(1), {
       source,
-      divergences: [replaced(pairs[0].score_id, pairs[0].performance_id, [60, 61])],
+      divergences: [replaced(pairs[0].scoreId, pairs[0].performanceId, [60, 61])],
     })
 
     const drawnAsMatch = noteheadXs(asMatch)
     const drawnAsSubstitution = noteheadXs(asSubstitution)
 
-    expect(drawnAsMatch.has(pairs[0].score_id)).toBe(true)
+    expect(drawnAsMatch.has(pairs[0].scoreId)).toBe(true)
     for (const [id, x] of drawnAsMatch) expect(drawnAsSubstitution.get(id)).toBeCloseTo(x, 5)
   }, 60_000)
 })

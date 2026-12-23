@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { readFileSync } from 'fs'
 import type { MidiFile } from 'midifile-ts'
 import { applyAlignment } from '../../src/alignment/applyAlignment'
 import { parseRecordings } from '../../src/mei/parseRecordings'
 import { buildMidiFile } from '../../src/performance/buildMidiFile'
 import { asSpans } from '../../src/performance/midiSpans'
 import { parseTravel } from '../../src/performance/pedalTravel'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 let midi: MidiFile
 /** A note the document really holds, and a performed note to align it to */
@@ -29,7 +28,7 @@ beforeAll(() => {
 
 describe('writing an alignment into the MEI', () => {
   it('gives a matched note a <when> pointing at it', () => {
-    const result = applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], {
       source,
     })
 
@@ -41,10 +40,9 @@ describe('writing an alignment into the MEI', () => {
   it('leaves out a match against an element the document does not contain', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    // Verovio names material it unfolds itself, e.g. the second pass through a
-    // repeated section, and those ids need not exist in the document it read
+    // An id verovio invents for unfolded material, such as a repeat's second pass
     const invented = `${scoreId}-rend7`
-    const result = applyAlignment(mei, midi, [{ score_id: invented, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: invented, performanceId: performanceId }], {
       source,
     })
 
@@ -54,7 +52,7 @@ describe('writing an alignment into the MEI', () => {
   })
 
   it('writes the line every pedal drew into its <when>', () => {
-    const result = applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], {
+    const result = applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], {
       source,
     })
     const presses = [
@@ -81,8 +79,8 @@ describe('writing an alignment into the MEI', () => {
       mei,
       midi,
       [
-        { score_id: scoreId, performance_id: performanceId },
-        { score_id: 'no-such-note', performance_id: performanceId },
+        { scoreId: scoreId, performanceId: performanceId },
+        { scoreId: 'no-such-note', performanceId: performanceId },
       ],
       { source },
     )
@@ -93,11 +91,7 @@ describe('writing an alignment into the MEI', () => {
   })
 })
 
-/**
- * A document holds one `<recording>` per take, and which one a passage is read from is a decision
- * made later — by a `MakeChoice`, and by verovio's `performanceRecording` when the score is drawn.
- * Both select by `@source`, so the name is what makes a second take possible at all.
- */
+/** Takes are selected by `@source`, so the name is what allows a second take. */
 describe('two takes of the same score', () => {
   const sourcesOf = (xml: string) =>
     [...new DOMParser().parseFromString(xml, 'application/xml').querySelectorAll('recording')].map(
@@ -113,9 +107,9 @@ describe('two takes of the same score', () => {
     const secondPerformanceId = asSpans(second, true).filter((s) => s.type === 'note')[0].id
 
     const written = applyAlignment(
-      applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], { source }),
+      applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], { source }),
       second,
-      [{ score_id: secondId, performance_id: secondPerformanceId }],
+      [{ scoreId: secondId, performanceId: secondPerformanceId }],
       { source: recordings[1].source },
     )
 
@@ -124,14 +118,13 @@ describe('two takes of the same score', () => {
 
   it('replaces the take it names rather than the one that happens to be first', () => {
     const twice = applyAlignment(
-      applyAlignment(mei, midi, [{ score_id: scoreId, performance_id: performanceId }], { source }),
+      applyAlignment(mei, midi, [{ scoreId: scoreId, performanceId: performanceId }], { source }),
       midi,
-      [{ score_id: scoreId, performance_id: performanceId }],
+      [{ scoreId: scoreId, performanceId: performanceId }],
       { source },
     )
 
-    // Written twice, and the document still holds the takes it started with, in the order it
-    // held them — `performanceRecording` will take an index, so the order is nameable too
+    // The takes keep their order: `performanceRecording` will take an index
     expect(sourcesOf(twice)).toEqual(sourcesOf(mei))
   })
 })

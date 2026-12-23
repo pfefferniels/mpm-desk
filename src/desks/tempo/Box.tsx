@@ -16,30 +16,21 @@ type BoxProps = {
   onToggleSelect: () => void
   onSelect: () => void
   onRemove: () => void
-  /**
-   * Open Base Text at the notes struck where the box begins: what a click does in the viewer,
-   * where nothing is selected — see `useFollowBack`. Absent in the editor.
-   */
+  /** Opens Base Text at the notes struck where the box begins; absent in the editor. */
   onFollow?: () => void
 
   splitMode: boolean
   onSplit: (first: TempoSegment, second: TempoSegment, onset: number) => void
   drawMode?: boolean
-  /** An interval a selected call was fitted to — see `EVIDENCE_COLOUR`. */
+  /** Whether a selected call was fitted to this interval. */
   evidence?: boolean
 }
 
 /**
- * Renders a single `Tempo` object into the Skyline and
- * provides a `Dialog` to modify its appearance.
+ * Renders one tempo segment as a box of the skyline.
  *
- * @prop tempo - the Tempo object to be rendered
- * @prop stretchX - horizontal stretch
- * @prop stretchY - vertical stretch
- * @prop onToggleSelect - function called when a box is shift-clicked (multi-select toggle)
- * @prop onSelect - function called when a box is clicked
- * @prop onRemove - function called when a box is clicked with alt and shift pressed
- * @prop onFollow - function called when a box is clicked, instead of the three above, where given
+ * A click selects, shift-click toggles the selection, and alt-shift-click removes; where
+ * `onFollow` is given, a click calls it instead.
  */
 export const Box = (props: BoxProps) => {
   const [hovered, setHovered] = useState(false)
@@ -140,15 +131,13 @@ export const Box = (props: BoxProps) => {
         data-derived={segment.derived ? '' : undefined}
         data-evidence={evidence ? '' : undefined}
         points={[
-          [start * stretchX, 0].join(','), // start point
-          [start * stretchX, upperY].join(','), // move up
-          [end * stretchX, upperY].join(','), // move left
-          [end * stretchX, 0].join(',')  // move down
+          [start * stretchX, 0].join(','),
+          [start * stretchX, upperY].join(','),
+          [end * stretchX, upperY].join(','),
+          [end * stretchX, 0].join(',')
         ].join(' ')}
         fill={hovered ? 'lightgray' : 'white'}
         fillOpacity={0.4}
-        // The metre's boxes are drawn in grey, because they are the only ones that cannot be
-        // selected, split or deleted.
         stroke={evidence ? EVIDENCE_COLOUR : segment.derived ? '#9ca3af' : 'black'}
         strokeDasharray={segment.silent ? '1 1' : undefined}
         strokeWidth={selected ? 2 : evidence ? 1.5 : 1}

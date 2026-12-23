@@ -1,16 +1,11 @@
 import type { ScoreNote } from "./scoreNotes";
 
 /**
- * Verovio times a score the way it would play it: an arpeggio is rolled, and a
- * grace note is placed off the beat, which leaves notes standing somewhere other
- * than where the notation writes them.
+ * Moves each note to the onset and duration the notation writes, where verovio's played timing
+ * rolled an arpeggio or shifted a grace note.
  *
- * Where the document says what it writes, that is used. MEI converted from
- * MusicXML carries @dur.ppq on every timed event - zero on a grace - and @ppq on
- * the staffDef, and accumulating those through a layer gives the notated position
- * of every note without going through played time at all. MEI written as MEI
- * usually carries neither, and verovio does not add them, so for those documents
- * only the arpeggios can be put right, from the markup that rolled them.
+ * Uses `@dur.ppq` where the MEI carries it (MusicXML conversions do); otherwise only arpeggios
+ * are put right.
  */
 export function applyNotatedOnsets(notes: ScoreNote[], meiDoc: Document): void {
     const rows = new Map(notes.map((note) => [note.note, note]));
@@ -25,8 +20,7 @@ export function applyNotatedOnsets(notes: ScoreNote[], meiDoc: Document): void {
 
     for (const [id, timing] of notated) {
         const row = rows.get(id);
-        // Material verovio unfolds for itself carries ids the document does not
-        // have; nothing is written down for those, so they keep the played timing
+        // Unfolded repeats carry ids the document lacks, and keep the played timing
         if (!row) continue;
 
         row.onset = timing.onset;
@@ -90,19 +84,9 @@ function readNotatedTiming(meiDoc: Document): Map<string, Timing> {
 /** What takes time in a layer. A chord times its notes, so it stands for them. */
 const TIMED = new Set(["note", "chord", "rest", "space", "mRest", "mSpace"]);
 
-/**
- * Everything that takes time under `layer`, in the order it is written.
- *
- * Walked rather than selected, the order being the whole of the arithmetic above and a selector
- * list not reliably giving it. `querySelectorAll` is specified to answer in tree order, and a
- * browser does, but jsdom's engine answers a *list* grouped by selector, so a layer written
- * `<space/><note/><note/><note/>` comes back as note, note, note, space and every note lands half
- * a beat early. Measured on `chopin-op38-mm18-22.mei`, where it moved eight notes of the two
- * layers that hold a `<space>`.
- *
- * The walk stops at a timed element, so a chord's own notes are not visited and no caller needs
- * a `closest("chord")` guard.
- */
+/** Everything that takes time under `layer`, in written order, not descending into chords. */
+// [knowledge] Walked, not selected: jsdom answers a selector list grouped by selector rather than
+// in tree order, which misplaces notes after a `<space>`.
 function timedEvents(layer: Element): Element[] {
     const events: Element[] = [];
 
@@ -138,12 +122,7 @@ const notesOf = (event: Element): Element[] =>
           ? [...event.querySelectorAll("note")]
           : [];
 
-/**
- * A note tied to the next one sounds as one note for the two of them, and the
- * duration written on it alone is not what it lasts. The note being tied into is
- * dropped from the score notes, so the whole chain is added to the note that
- * starts it.
- */
+/** Extends the note starting each tie chain to the whole chain's duration. */
 function mergeTies(timing: Map<string, Timing>, meiDoc: Document): void {
     const tiedTo = new Map<string, string>();
     for (const tie of meiDoc.querySelectorAll("tie[startid][endid]")) {
@@ -184,7 +163,7 @@ function membersOf(arpeg: Element, meiDoc: Document): Element[] {
     });
 }
 
-/** Give every note of an arpeggiated chord the onset the chord is written at */
+/** Gives every note of an arpeggiated chord the onset the chord is written at */
 function unrollArpeggios(rows: Map<string, ScoreNote>, meiDoc: Document): void {
     for (const arpeg of meiDoc.querySelectorAll("arpeg")) {
         const members = membersOf(arpeg, meiDoc)

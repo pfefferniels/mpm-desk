@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { createDescriptionClient } from '../../fitting/description/client';
 import { usePlayback } from '../../hooks/PlaybackProvider';
 import { createSession } from './asking';
@@ -9,12 +8,7 @@ import { useGivenServices, type DescribeServices } from './services';
 import { DescribeSurface } from './Surface';
 import { useRemarks } from './useRemarks';
 
-/**
- * What the desk reaches outside the page with, as it is outside a test.
- *
- * One session for as long as the page is open, so that what is being asked of the expert
- * outlasts the desk being closed for another. Its worker is started by the first run.
- */
+/** The real services, with one session for the page's lifetime so asking outlasts the desk. */
 const REAL: DescribeServices = {
     session: createSession(createDescriptionClient),
     createExpert,
@@ -25,23 +19,15 @@ const REAL: DescribeServices = {
     newId: () => `r-${crypto.randomUUID().slice(0, 8)}`,
 };
 
-/**
- * The describe desk: a recorded performance described in the reader's own words, on its roll.
- *
- * This is where the real expert, the real piano and the reader's key are put together with the
- * desk; what the desk is and does is `DescribeSurface` and `useRemarks`, which take all three as
- * given. It takes none of what every desk is handed: the fit's own alignment and MPM are of the
- * document as the chain ran it, and this desk runs the document itself, with what is assumed
- * where nothing is described and with an answer the document does not hold yet.
- */
+/** The describe desk with the real expert, piano and key; it runs the document itself. */
 export const DescribeDesk = () => {
     const services = useGivenServices() ?? REAL;
     const [expertKey, setExpertKey] = useExpertKey();
     const told = useRemarks(services, expertKey);
-    // The app bar plays the document's MPM on the same piano. It is stopped before the roll
-    // plays, so that it does not stop the piano under the roll when it believes its own run over.
+    // [knowledge] Stop the app bar's player before the roll plays: it shares the piano, and would
+    // stop the roll when it thinks its own run is over.
     const { stop: silence } = usePlayback();
-    const pointsTo = useMemo(() => new Map(told.remarks.map((remark) => [remark.id, remark.pointsTo])), [told.remarks]);
+    const pointsTo = new Map(told.remarks.map((remark) => [remark.id, remark.pointsTo]));
     const playback = useDescribePlayback({ run: told.run, places: told.places, pointsTo, client: services.session.client, silence });
     return <DescribeSurface told={told} playback={playback} expertKey={expertKey} onExpertKey={setExpertKey} services={services} />;
 };

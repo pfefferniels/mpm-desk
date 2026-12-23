@@ -3,13 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { PartsLegend } from './PartsLegend';
 import type { LegendPart } from './legendParts';
 
-/**
- * The legend as the viewer has it.
- *
- * The voices desk itself engraves the score with verovio, which is the slow half of mounting it
- * and has nothing to do with what the viewer withholds. Everything the viewer withholds there that
- * is not a toolbar button is here: renaming a part, picking one, and picking a voice out of one.
- */
+/** The legend as the viewer has it: no renaming, and no picking a part or a voice. */
 
 const parts: LegendPart[] = [
     {

@@ -1,12 +1,9 @@
 /**
  * What comparative listening plays: one passage of the score in each of several versions of the
- * recording, so that they can be heard against each other.
+ * recording.
  *
- * A version is a list of notes on a clock of its own: one reading of the roll, or the roll as it
- * was read and as the corrections left it. Two versions need not agree on any millisecond — two
- * scans of a roll begin at different places on it — so what they share is the score. A passage is
- * a stretch of ticks, and each version plays the notes it has there. A note keeps its `xml:id` in
- * every version, which is how a change of version half-way through finds the same place.
+ * A version is a list of notes on a clock of its own; versions share only the score. A passage
+ * is a stretch of ticks, and a note keeps its `xml:id` in every version.
  */
 import type { AlignedGrace, AlignedNote, AlignedPedal } from '../../fitting/alignment';
 import { PULSES_PER_WHOLE } from '../../fitting/ppq';
@@ -162,10 +159,8 @@ export const stretchOf = (heard: Pick<Heard, 'notes'>, passage: Passage | null):
 
 /**
  * A stretch as the piano plays it: from where it begins, or from `fromMs` of the version's clock
- * for one taken up half-way, with every press of the version that is down meanwhile.
- *
- * The notes are the stretch's alone, not whatever the version strikes between its first and last
- * onset: a version stitched together from two readings has notes of other bars in that time.
+ * for one taken up half-way, with every press of the version that is down meanwhile. Only the
+ * stretch's own notes are included.
  */
 export const fileOf = (heard: Pick<Heard, 'pedals'>, stretch: Stretch, fromMs = stretch.fromMs): MidiFile =>
     midiFileOf(

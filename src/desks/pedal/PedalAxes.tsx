@@ -1,5 +1,5 @@
 import { PULSES_PER_QUARTER } from '../../fitting/ppq'
-import { LANE_HEIGHT, ROW_HEIGHT, type PedalPlot } from './layout'
+import { LANE_HEIGHT, type PedalPlot } from './layout'
 
 const RULE = '#e5e7eb'
 const TEXT = '#6b7280'
@@ -41,20 +41,11 @@ const PositionScale = ({ y }: { y: number }) => (
 )
 
 /**
- * What each row of the plot holds, in a column beside it.
- *
- * Drawn left of x = 0 in the plot's own vertical coordinates, as `PedalLaneLabels` is: the desk
- * puts it beside the scroller, so a name meets its own row and stays where it is once the plot
- * has been scrolled past the opening bars.
+ * What each lane of the plot holds, in a column beside it: drawn left of x = 0 in the plot's own
+ * vertical coordinates, so that a name meets its lane.
  */
 export const PedalGutter = ({ plot }: { plot: PedalPlot }) => (
     <>
-        {plot.rows.map(row => (
-            <Name key={`row_${row.type}`} y={row.y + ROW_HEIGHT / 2}>
-                {row.type}
-            </Name>
-        ))}
-
         {plot.lanes.map(lane => (
             <g key={`lane_${lane.controller}`}>
                 <Name y={lane.y + LANE_HEIGHT / 2}>{lane.controller}</Name>
@@ -76,9 +67,7 @@ const labelStep = (stretchX: number): number => {
 }
 
 /**
- * The grid everything on this desk is placed against: the score's own ticks.
- *
- * It scrolls with the plot, since a figure names the place it stands over.
+ * The axis of the score's own ticks, which everything on this desk is placed against.
  *
  * @param end where the piece ends, in ticks
  */

@@ -1,10 +1,8 @@
 import type { ExpertFailure } from './types';
 
 /**
- * Why the expert gave no answer.
- *
- * Its message is the reason and nothing of the request: the desk words what the reader is told,
- * and the key the request was made with must not travel in an error.
+ * Why the expert gave no answer. Its message is the bare reason, nothing of the request, so the
+ * key never travels in an error.
  */
 export class ExpertError extends Error {
     readonly reason: ExpertFailure;

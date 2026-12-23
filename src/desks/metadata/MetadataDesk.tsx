@@ -1,5 +1,5 @@
 import { Box } from "@mui/material";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useWorkDocument } from "../../hooks/WorkDocument";
 import { useEditable } from "../../hooks/Editing";
 import { describesPerformance } from "../../model/workReducer";
@@ -24,14 +24,8 @@ const UI_FONT_FAMILY = 'Inter, system-ui, sans-serif';
 const TITLE_FONT_FAMILY = '"EB Garamond", Garamond, "Times New Roman", serif';
 
 /**
- * The column.
- *
- * No gutter for the `AspectSelect` card that floats at the top right: the desks have the whole
- * width, and a reader the card is in the way of collapses it.
- *
- * `boxSizing: 'content-box'`, against the app-wide `border-box` that `CssBaseline` now sets,
- * because the 46rem here is the *measure of the text* and not the width of the block. Under
- * border-box the 6rem of side padding would come out of it.
+ * The column. `content-box`, so that the 46rem is the measure of the text without the side
+ * padding (`CssBaseline` sets `border-box` app-wide).
  */
 const page = {
     boxSizing: 'content-box',
@@ -55,17 +49,12 @@ const authorType = {
     color: '#6b7280',
 } as const;
 
-/** The gap the title and author keep between them, now that no rule stands in it. */
+/** The gap the title and author keep between them. */
 const authorGap = { marginTop: '0.75rem' } as const;
 
 /**
- * Holds a `textarea` at exactly the height its text needs.
- *
- * A title here is a sentence — the chain carries it as a `<comment>` — so a one-line field would
- * keep everything past its right edge out of sight. Wrapping fixes that only if the box grows
- * with the wrapping: `auto` first, so a shortened text is not measured against its old height,
- * then whatever the content now scrolls to. Width decides where the lines break, so a resized
- * window has to measure again.
+ * Holds a `textarea` at exactly the height its text needs, so a wrapped title stays in sight.
+ * Measured again when the text or the width changes.
  */
 const useAutoHeight = (text: string) => {
     const ref = useRef<HTMLTextAreaElement>(null);
@@ -86,11 +75,9 @@ const useAutoHeight = (text: string) => {
 };
 
 /**
- * A field that reads as set type until you go near it.
- *
- * The block is drawn wider than the glyphs — padding out, margin back in — so hovering the line
- * shows something to click without the text having moved to make room for it. In the viewer the
- * same string is a `<span>` with neither, which lands it in exactly the same place.
+ * A field that reads as set type until hovered: the block is drawn wider than the glyphs
+ * (padding out, margin back in), so the text does not move. The viewer's `<span>` lands in the
+ * same place.
  */
 const field = {
     display: 'block',
@@ -121,18 +108,16 @@ export const MetadataDesk = ({
     // `InsertMetadata` call, and refitting between keystrokes would be three seconds each.
     const [draft, setDraft] = useState(metadata);
 
-    // What the document last said, so an edit landing from outside — opening a second project
-    // while this desk is up, which keeps it mounted — replaces the draft instead of being
-    // overwritten by it on the next blur. Compared by value: committing our own edit changes
-    // the prop too, and that must not count as a document we have not seen.
+    // What the document last said, compared by value: a document replaced from outside replaces
+    // the draft, while committing our own edit does not count as one.
     const [seen, setSeen] = useState(metadata);
     if (metadata.title !== seen.title || metadata.author !== seen.author) {
         setSeen(metadata);
         setDraft(metadata);
     }
 
-    // Escape reverts and blurs in one gesture, and `blur()` is synchronous — the handler below
-    // would still be holding the edited draft. The flag is how it knows not to commit it.
+    // Escape reverts and blurs at once, and `blur()` is synchronous: the flag keeps the blur
+    // handler from committing the edited draft.
     const reverting = useRef(false);
 
     const titleRef = useAutoHeight(draft.title);
@@ -218,17 +203,8 @@ export const MetadataDesk = ({
 }
 
 /**
- * The metadata desk as the registry dispatches it.
- *
- * Split from the component above rather than folded into it, and the split is the point: the
- * page is a function of four values and is worth testing as one — eight cases drive it directly,
- * including a rerender that proves an externally replaced document does not lose an unsaved
- * draft. Reading the document inside it would put a provider harness between every one of those
- * assertions and the thing asserted.
- *
- * So the connection lives here instead, and it is the whole of it: the desk needs the document,
- * not the fit, which is why it is the one entry in the registry that ignores the bag every other
- * desk is handed.
+ * The metadata desk as the registry dispatches it: connects the page above to the document, the
+ * one desk that needs no fit.
  */
 export const MetadataDeskEntry = () => {
     const { metadata, setMetadata, calls } = useWorkDocument();
@@ -236,7 +212,7 @@ export const MetadataDeskEntry = () => {
 
     // `InsertMetadata` writes `<metadata>` rather than an instruction, so counting it would make
     // an otherwise empty document report a call it does not have.
-    const callCount = useMemo(() => calls.filter(describesPerformance).length, [calls]);
+    const callCount = calls.filter(describesPerformance).length;
 
     return (
         <MetadataDesk

@@ -1,31 +1,21 @@
 import { describe, expect, test } from 'vitest';
 import { performMsmToData } from 'espressivo';
 import { createMpm, exportMPM, getInstructions } from '../../../src/fitting/instructions/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
-import {
-  InsertTempo,
-  TranslatePhysicalTimeToTicks,
-} from '../../../src/fitting/transformers/tempo/index';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/Order';
+import { evidenceOf, runCall } from '../../../src/fitting/transformers/Transformer';
 import {
   InsertPedal,
   type InsertPedalOptions,
 } from '../../../src/fitting/transformers/pedal/InsertPedal';
+import { call } from '../../../src/fitting/calls';
 import type { AlignedPedal } from '../../../src/fitting/alignment';
 import { at } from '../../support/at';
-import { buildScore, QUARTER } from './score';
+import { alignedPedal } from '../../support/alignment';
+import { pedalledScore, QUARTER } from './score';
 import { assertWellFormed } from './invariants';
 import { MODELLED_PRESS } from '../pedal/pressLine';
 
-/**
- * Pedalling.
- *
- * `InsertPedal` fits the bend of each traversal of a press's line; where the press starts, how
- * deep it goes and where it lifts are read off the record. What is asserted is that the
- * movements land where the line says, that the document is structurally sound, and — the part no
- * unit test can see — that the renderer actually produces a pedal from it. The shortcut that
- * hangs a ramp of stated length on one end of the press is kept for calls already written, and
- * checked as such.
- */
+/** Pedalling: `InsertPedal` fits each traversal's bend, and the renderer produces the pedal. */
 
 const SUSTAIN_DEPTH = 1;
 /** Long enough that the ramp is a ramp, short enough to stay inside the first beat. */
@@ -33,28 +23,10 @@ const RAMP_TICKS = 60;
 /** 120 bpm at 720 ppq, which is what the onsets below describe: 1.44 ticks to the millisecond. */
 const TICKS_PER_MS = QUARTER / 500;
 
-const press = (id: string, onsetMs: number, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
-  'xml:id': id,
-  type: 'sustain',
-  'milliseconds.date': onsetMs,
-  'milliseconds.date.end': onsetMs + 1000,
-  ...over,
-});
+const press = (id: string, onsetMs: number, over: Partial<AlignedPedal> = {}): AlignedPedal =>
+  alignedPedal(id, { 'milliseconds.date': onsetMs, 'milliseconds.date.end': onsetMs + 1000, ...over });
 
-const pedalledScore = (pedals: AlignedPedal[]) => {
-  const score = buildScore({ beats: 8 });
-  for (const note of score.allNotes) {
-    // Half a second to the quarter, which is the 120 bpm the assertions below read back.
-    const onset = (note.date / QUARTER) * 500;
-    note['milliseconds.date'] = onset;
-    note['milliseconds.date.end'] = onset + 500;
-    note.velocity = 64;
-  }
-  score.pedals = pedals;
-  return score;
-};
-
-/** Down on beat 1 and again on beat 5, as switches — 0 ms and 2000 ms at the 120 bpm the onsets describe. */
+/** Down on beat 1 and again on beat 5, as switches: 0 ms and 2000 ms at 120 bpm. */
 const switches = () => pedalledScore([press('ped0', 0), press('ped1', 2000)]);
 
 /** One press with the line a Welte's bellows drew, three seconds long. */
@@ -64,25 +36,18 @@ const modelled = () =>
 const fitPedals = (score: ReturnType<typeof pedalledScore>, options: InsertPedalOptions = {}) => {
   const mpm = createMpm();
   const chain = [
-    // The tempo is stated, not fitted: `pedalledScore` lays the onsets out at exactly 500 ms
-    // to the quarter, so 120 bpm is the tempo those milliseconds describe rather than a guess
-    // about them. What this file is about is downstream of it — `TranslatePhysicalTimeToTicks`
-    // needs *a* tempo map to convert the pedal's milliseconds against, and the assertions read
-    // 120 bpm back out of the render.
-    new InsertTempo({
+    // Stated, not fitted: `pedalledScore` lays the onsets out at 120 bpm
+    call('InsertTempo', {
       scope: 'global',
       from: 0,
       to: 7 * QUARTER,
       bpm: 120,
       beatLength: 0.25,
     }),
-    new TranslatePhysicalTimeToTicks({
-      translatePhysicalModifiers: true,
-      translatePedalling: true,
-    }),
-    new InsertPedal(options),
-  ].sort(compareTransformers);
-  for (const transformer of chain) transformer.run(score, mpm);
+    call('TranslatePhysicalTimeToTicks', {}),
+    call('InsertPedal', options),
+  ].sort(compareCalls);
+  for (const each of chain) runCall(transformerOf(each), each, score, mpm);
   return mpm;
 };
 
@@ -141,11 +106,6 @@ describe('a press written from its line', () => {
     assertWellFormed(exportMPM(fitPedals(switches())), 'the switched pedal MPM');
   });
 
-  /**
-   * The assertion the unit tests cannot make. A `movementMap` can be perfectly well-formed and
-   * still produce no pedal — which is the shape every critical in the 2026-08 audit had — so
-   * the only way to know a pedal was described is to ask the renderer for one.
-   */
   test('espressivo renders the line as a sustain stream that reaches full depth and comes back', () => {
     const score = modelled();
     const mpm = fitPedals(score);
@@ -162,8 +122,7 @@ describe('a press written from its line', () => {
   });
 
   test('and the pedal comes from the MPM, not from the score alone', () => {
-    // The vacuity guard, in the form this file can state it: without the movementMap the
-    // same score renders no sustain stream at all, so the test above is about the fit.
+    // Without the movementMap the same score renders no sustain stream
     const score = modelled();
     const empty =
       '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -176,7 +135,7 @@ describe('a press written from its line', () => {
 });
 
 describe('a press guided through the points it is to pass', () => {
-  /** Down over 200 ticks from 100 before the press, held, and up over 300 from 1440: four guides. */
+  /** Down over 200 ticks from 100 before the press, held, up over 300 from 1440: four guides. */
   const guided = (pedal = 'ped0'): InsertPedalOptions => ({
     pedal,
     guides: new Map([
@@ -202,10 +161,10 @@ describe('a press guided through the points it is to pass', () => {
   });
 
   test('spans its guides, and was fitted to the press it names', () => {
-    const call = new InsertPedal(guided('ped1'));
+    const { options } = call('InsertPedal', guided('ped1'));
 
-    expect(call.range(switches())).toEqual({ from: -100, to: 1740 });
-    expect(call.evidence(switches())).toEqual(['ped1']);
+    expect(InsertPedal.range(options, switches())).toEqual({ from: -100, to: 1740 });
+    expect(evidenceOf(InsertPedal, options, switches())).toEqual(['ped1']);
   });
 
   test('is structurally sound, and renders as a sustain stream that holds at its depth', () => {
@@ -255,11 +214,6 @@ describe('the shortcut, kept for calls already written', () => {
     expect(Math.max(...stream!.points.map((point) => point.value))).toBe(127);
   });
 
-  /**
-   * `depth` is optional and defaults to a fully depressed pedal, and `|| 1` read a depth of
-   * `0` as "not given" — so a caller asking for no depression got the opposite of what they
-   * asked for, silently (issue #46).
-   */
   test('a depth of 0 is a depth, not an absent option', () => {
     const movements = movementsOf(fitPedals(switches(), ramp(0)));
 

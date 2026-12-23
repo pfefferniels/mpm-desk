@@ -1,9 +1,6 @@
 /**
- * Where the reconstruction of WM 225 is published.
- *
- * welte225.org holds the only copy, as the four files an archive of the editor is made of; this
- * repository bundles none. The viewer fetches them from there, and the tests and
- * `scripts/recordOutcomes.ts` work on a checkout of that repository, see `src/test/published.ts`.
+ * Where the reconstruction of WM 225 is published: welte225.org holds the only copy, as the four
+ * files an editor archive is made of. This repository bundles none.
  */
 export const PUBLISHED = {
     mei: 'mpm/transcription.mei',

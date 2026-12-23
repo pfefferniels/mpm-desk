@@ -1,42 +1,26 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createMpm, type Mpm } from '../../../src/fitting/instructions/index';
-import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
+import { Alignment, type AlignedPedal } from '../../../src/fitting/alignment';
 import {
     CorrectPedal,
     newPressId,
     type CorrectPedalOptions,
 } from '../../../src/fitting/transformers/modification/CorrectPedal';
 import { Modify } from '../../../src/fitting/transformers/modification/Modify';
-import { InsertTempo, TranslatePhysicalTimeToTicks } from '../../../src/fitting/transformers/tempo/index';
-import { compareTransformers } from '../../../src/fitting/transformers/index';
+import { compareCalls, transformerOf } from '../../../src/fitting/transformers/index';
+import { runCall } from '../../../src/fitting/transformers/Transformer';
 import { buildChain } from '../../../src/fitting/chain';
+import { call } from '../../../src/fitting/calls';
 import { deriveResidual } from '../../../src/fitting/residual';
 import { parseWorkFile, serializeWorkFile, type WorkFile } from '../../../src/model/Work';
 import type { Travel } from '../../../src/performance/pedalTravel';
-import { buildScore, QUARTER } from '../roundtrip/score';
+import { pedalledScore, QUARTER } from '../roundtrip/score';
+import { alignedNote as note, alignedPedal } from '../../support/alignment';
 
 /**
- * `CorrectPedal` corrects the line a recorded pedal drew — the record `1dec582` made of a press.
- * `Modify` moves a press or its release; this replaces the line between them, adds a press the
- * roll lacks, or removes one the pianist did not make.
+ * `CorrectPedal` replaces the line a recorded pedal drew between press and release, adds a press
+ * the roll lacks, or removes one the pianist did not make.
  */
-
-const note = (id: string, over: Partial<AlignedNote> = {}): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 2000,
-    'midi.pitch': 60,
-    velocity: 64,
-    ...over,
-});
 
 const line: Travel = [
     { ms: 0, position: 1 },
@@ -51,14 +35,8 @@ const redrawn: Travel = [
     { ms: 3000, position: 0 },
 ];
 
-const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal => ({
-    'xml:id': id,
-    type: 'sustain',
-    'milliseconds.date': 1000,
-    'milliseconds.date.end': 3000,
-    travel: line,
-    ...over,
-});
+const pedal = (id: string, over: Partial<AlignedPedal> = {}): AlignedPedal =>
+    alignedPedal(id, { travel: line, ...over });
 
 const withPresses = () => {
     const msm = new Alignment([note('a')]);
@@ -66,19 +44,15 @@ const withPresses = () => {
     return msm;
 };
 
-/** Call the protected `transform` method for testing */
-const run = (transformer: CorrectPedal | Modify, msm: Alignment, mpm: Mpm = createMpm()) => {
-    interface Transformable {
-        transform(msm: Alignment, mpm: Mpm): void;
-    }
-    (transformer as unknown as Transformable).transform(msm, mpm);
+const run = (options: CorrectPedalOptions, msm: Alignment, mpm: Mpm = createMpm()): void => {
+    CorrectPedal.run(options, msm, mpm);
 };
 
 describe('redrawing a press', () => {
     test('replaces its line and moves its release to where the line comes down', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), msm);
+        run({ pedal: 'p1', travel: redrawn }, msm);
 
         expect(msm.pedals[0]?.travel).toBe(redrawn);
         expect(msm.pedals[0]?.['milliseconds.date']).toBe(1000);
@@ -90,18 +64,17 @@ describe('redrawing a press', () => {
         const msm = new Alignment([note('a')]);
         msm.pedals = [pedal('p1', { source: 'take1' }), pedal('p1', { source: 'take2' })];
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), msm);
+        run({ pedal: 'p1', travel: redrawn }, msm);
 
         expect(msm.pedals.every((p) => p.travel === redrawn)).toBe(true);
     });
 
     test('leaves the copy it was cloned from as it was', () => {
-        // The worker keeps a pristine alignment and clones it for every fit; the clone shares
-        // the travel arrays with it, so a correction that wrote into one would outlive the fit.
+        // The worker clones a pristine alignment for every fit, sharing the travel arrays
         const pristine = withPresses();
         const fitted = pristine.deepClone();
 
-        run(new CorrectPedal({ pedal: 'p1', travel: redrawn }), fitted);
+        run({ pedal: 'p1', travel: redrawn }, fitted);
 
         expect(pristine.pedals[0]?.travel).toBe(line);
         expect(line).toHaveLength(3);
@@ -111,7 +84,7 @@ describe('redrawing a press', () => {
     test('skips an id nobody has', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'gone', travel: redrawn }), msm);
+        run({ pedal: 'gone', travel: redrawn }, msm);
 
         expect(msm.pedals.map((p) => p.travel)).toEqual([line, line]);
     });
@@ -120,7 +93,7 @@ describe('redrawing a press', () => {
         const msm = withPresses();
         const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        run(new CorrectPedal({ pedal: 'p1', travel: [{ ms: 0, position: 1 }] }), msm);
+        run({ pedal: 'p1', travel: [{ ms: 0, position: 1 }] }, msm);
 
         expect(reported).toHaveBeenCalled();
         expect(msm.pedals[0]?.travel).toBe(line);
@@ -136,7 +109,7 @@ describe('redrawing a press', () => {
             { ms: 2500, position: 0 },
         ];
 
-        run(new CorrectPedal({ pedal: 'p1', travel: retaken }), msm);
+        run({ pedal: 'p1', travel: retaken }, msm);
 
         expect(msm.pedals).toHaveLength(2);
         expect(msm.pedals[0]?.['milliseconds.date.end']).toBe(3500);
@@ -147,7 +120,7 @@ describe('removing a press', () => {
     test('drops it and leaves its neighbour', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal({ pedal: 'p1', remove: true }), msm);
+        run({ pedal: 'p1', remove: true }, msm);
 
         expect(msm.pedals.map((p) => p['xml:id'])).toEqual(['p2']);
     });
@@ -167,7 +140,7 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const options = added();
 
-        run(new CorrectPedal(options), msm);
+        run(options, msm);
 
         const press = msm.pedals.at(-1);
         expect(press?.['xml:id']).toBe(options.pedal);
@@ -181,7 +154,7 @@ describe('adding a press the roll lacks', () => {
     test('counts it under no take when none is given', () => {
         const msm = withPresses();
 
-        run(new CorrectPedal(added({ source: undefined })), msm);
+        run(added({ source: undefined }), msm);
 
         expect('source' in (msm.pedals.at(-1) ?? {})).toBe(false);
     });
@@ -195,7 +168,7 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-        run(new CorrectPedal(added({ pedal: 'p1' })), msm);
+        run(added({ pedal: 'p1' }), msm);
 
         expect(reported).toHaveBeenCalled();
         expect(msm.pedals).toHaveLength(2);
@@ -206,8 +179,8 @@ describe('adding a press the roll lacks', () => {
         const msm = withPresses();
         const options = added();
 
-        run(new CorrectPedal(options), msm);
-        run(new Modify({ scope: 'global', aspect: 'onset', change: -500, pedalIDs: [options.pedal] }), msm);
+        run(options, msm);
+        Modify.run({ scope: 'global', aspect: 'onset', change: -500, pedalIDs: [options.pedal] }, msm, createMpm());
 
         expect(msm.pedals.at(-1)?.['milliseconds.date']).toBe(6500);
         expect(msm.pedals.at(-1)?.['milliseconds.date.end']).toBe(9500);
@@ -217,21 +190,20 @@ describe('adding a press the roll lacks', () => {
 describe('its place in the chain', () => {
     test('is after the choice and before a displacement, whatever order the file lists them in', () => {
         const options = { pedal: newPressId(), type: 'sustain', onsetMs: 7000, travel: redrawn };
-        const { transformers } = buildChain([
+        const { calls } = buildChain([
             { id: 'modify', name: 'Modify', options: { scope: 'global', aspect: 'onset', change: 1, pedalIDs: [options.pedal] } },
             { id: 'add', name: 'CorrectPedal', options },
             { id: 'choice', name: 'MakeChoice', options: { prefer: 'take1' } },
         ]);
 
-        const corrections = transformers
-            .map((transformer) => transformer.name)
+        const corrections = calls
+            .map(({ name }) => name)
             .filter((name) => ['MakeChoice', 'CorrectPedal', 'Modify'].includes(name));
         expect(corrections).toEqual(['MakeChoice', 'CorrectPedal', 'Modify']);
     });
 
     test('a call survives the work file with its vertices', () => {
-        const call = new CorrectPedal({ pedal: 'p1', travel: redrawn });
-        const work = { provenance: [{ id: call.id, name: call.name, options: call.options }] };
+        const work = { provenance: [call('CorrectPedal', { pedal: 'p1', travel: redrawn })] };
 
         const reopened = parseWorkFile(serializeWorkFile(work as unknown as WorkFile));
 
@@ -240,45 +212,37 @@ describe('its place in the chain', () => {
 });
 
 describe('where a correction is placed', () => {
-    // Half a second to the quarter, so 120 bpm is the tempo the milliseconds describe, as in
-    // the pedal round-trip case; a press of one second is then two quarters of the grid.
+    // Half a second to the quarter (120 bpm), so a press of one second is two quarters
     const placedScore = () => {
-        const score = buildScore({ beats: 8 });
-        for (const n of score.allNotes) {
-            const onset = (n.date / QUARTER) * 500;
-            n['milliseconds.date'] = onset;
-            n['milliseconds.date.end'] = onset + 500;
-            n.velocity = 64;
-        }
-        score.pedals = [pedal('ped0', { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, travel: [{ ms: 0, position: 1 }, { ms: 1000, position: 0 }] })];
+        const score = pedalledScore([pedal('ped0', { 'milliseconds.date': 0, 'milliseconds.date.end': 1000, travel: [{ ms: 0, position: 1 }, { ms: 1000, position: 0 }] })]);
         const mpm = createMpm();
         const chain = [
-            new InsertTempo({ scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
-            new TranslatePhysicalTimeToTicks({ translatePhysicalModifiers: true, translatePedalling: true }),
-        ].sort(compareTransformers);
-        for (const transformer of chain) transformer.run(score, mpm);
+            call('InsertTempo', { scope: 'global', from: 0, to: 7 * QUARTER, bpm: 120, beatLength: 0.25 }),
+            call('TranslatePhysicalTimeToTicks', {}),
+        ].sort(compareCalls);
+        for (const each of chain) runCall(transformerOf(each), each, score, mpm);
         return { score, residual: deriveResidual(score, mpm) };
     };
 
     test('a redraw spans the press it is about', () => {
         const { score, residual } = placedScore();
 
-        expect(new CorrectPedal({ pedal: 'ped0', travel: redrawn }).range(score, residual))
+        expect(CorrectPedal.range({ pedal: 'ped0', travel: redrawn }, score, residual))
             .toEqual({ from: 0, to: 2 * QUARTER });
     });
 
     test('a removal has no press left to be placed by', () => {
         // Placed as the fit places every call: over the recording as the chain left it.
         const { score, residual } = placedScore();
-        const removal = new CorrectPedal({ pedal: 'ped0', remove: true });
+        const removal: CorrectPedalOptions = { pedal: 'ped0', remove: true };
         run(removal, score);
 
-        expect(removal.range(score, residual)).toBeUndefined();
+        expect(CorrectPedal.range(removal, score, residual)).toBeUndefined();
     });
 
     test('there is no place before a base text is chosen, and no error either', () => {
         const { score } = placedScore();
 
-        expect(new CorrectPedal({ pedal: 'ped0', travel: redrawn }).range(score)).toBeUndefined();
+        expect(CorrectPedal.range({ pedal: 'ped0', travel: redrawn }, score)).toBeUndefined();
     });
 });

@@ -33,7 +33,6 @@ describe('the ornament signs a score already writes', () => {
   })
 
   it('follows @plist, which is how an arpeggio names the chord it spreads', () => {
-    // The fixture writes it this way, and so does the real NIFC Chopin
     const signs = ornamentSignsOf(ornaments)
 
     expect(signs.get('ch1a')?.map((s) => s.name)).toEqual(['arpeg'])
@@ -62,14 +61,8 @@ describe('the ornament signs a score already writes', () => {
 })
 
 /**
- * The fact the whole reading of extra notes rests on.
- *
- * Verovio's GenerateTimemapFunctor adds one entry per notated note and never
- * realises an ornament - the only expansion in its MIDI code is filled by
- * VisitBTrem alone. So the eight notes a performer plays against a written trill
- * meet a single score note, and seven of them reach the aligner as notes with
- * nothing in the score to match. If this ever stops being true, the
- * `written-ornament` reading stops being needed, and this test is what will say so.
+ * Verovio realises no ornament, so a trill's extra played notes meet one score note. If this
+ * fails, the `written-ornament` reading is no longer needed.
  */
 describe('what verovio makes of a written ornament', () => {
   let ids: string[]

@@ -1,10 +1,6 @@
 /**
- * What the wait for the piano's samples looks like.
- *
- * Two pieces, because there are two ways to ask for sound. A transport has a button, and the ring
- * takes the play icon's place in it so the control itself says how far along the loading is. A
- * gesture auditioned by clicking it has no control to speak through, so a refused play raises the
- * notice instead — see `performance/piano.ts`, which does the refusing.
+ * What the wait for the piano's samples looks like: a progress ring for a transport button, and a
+ * notice for a play refused while the samples load.
  */
 
 import { useState } from 'react';
@@ -13,15 +9,13 @@ import { ErrorOutline } from '@mui/icons-material';
 import { useRefusedPlays, useSampleLoading } from '../performance/piano';
 
 /**
- * How far the samples have got, drawn at the size of an icon.
- *
- * Two rings: MUI's determinate variant draws only the arc, so without one behind it there is
- * nothing on screen at all until the first samples land. Indeterminate while the count is still
- * zero, which is the honest reading — the download has been asked for and nothing has come back.
+ * How far the samples have got, as a ring the size of an icon; indeterminate until the first
+ * samples arrive.
  */
 export const SampleProgress = ({ size = 20 }: { size?: number }) => {
     const { percent } = useSampleLoading();
 
+    // [knowledge] Draw a full ring behind: MUI's determinate variant draws only the arc.
     return (
         <Box sx={{ position: 'relative', display: 'inline-flex', width: size, height: size }}>
             <CircularProgress
@@ -43,11 +37,8 @@ export const SampleProgress = ({ size = 20 }: { size?: number }) => {
 };
 
 /**
- * The notice a play gets when the samples are not there.
- *
- * Open while the refusal is newer than the last dismissal and the piano is still not ready, so it
- * closes itself the moment the samples arrive without an effect to time it. Mounted once per tree:
- * there is one piano to report on, and it is the one `performance/piano.ts` hands out.
+ * The notice a play gets when the samples are not there: open while a refusal is newer than the
+ * last dismissal and the piano is still loading or has failed. Mount once per tree.
  */
 export const SampleLoadingNotice = () => {
     const loading = useSampleLoading();

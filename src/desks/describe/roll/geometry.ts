@@ -2,47 +2,24 @@ import { clamp, notationOf as notationOfPitched, rowsOf, writtenOf, yOf, type No
 import { accidentalOf } from '../../pitch/staff';
 import type { PedalKind, RollGrace, RollNote, RollPedals, Sounded } from './types';
 
-/**
- * Where everything on the roll goes: pure, and in the roll's own pixels.
- *
- * Across, the roll is the recording's clock at the Desk's physical zoom, pixels per second, with
- * second zero at x = 0: that is what every other physical scroller of the Desk assumes, and what
- * `ScrollSyncProvider` multiplies by. Down, it is a ruler, then room for what is written over the
- * notes, then the notes on their rows, then the pedals.
- *
- * The rows are the Desk's (`../../pitch/rows.ts`): a row is one staff position, the notes being
- * drawn by their spelling.
- */
+/** The roll's layout, in its own pixels; x is the recording's clock at the Desk's physical zoom. */
 
-/** The ruler along the top: bar numbers, and the line under what has a described tempo. */
+/** Height of the ruler: bar numbers, and the line under described tempo. */
 export const RULER = 18;
-/** Where the roll proper begins under the ruler. */
 export const TOP = RULER + 6;
 /** Room above the top row, for the words of the remarks. */
 export const HEAD = 62;
 /** Pixels per staff position at most. */
 export const STAFF_STEP = 8.5;
-/** How tall a pedal row is, and what parts it from the next. */
 export const PEDAL = 9;
 const PEDAL_GAP = 4;
 
-// ---------------------------------------------------------------------------------------------
-// What is written
-// ---------------------------------------------------------------------------------------------
-
-/**
- * The notes and grace notes as they are written, and what follows from all of them together:
- * the key signature is read off both, and the rows reach the lowest and the highest of either.
- */
+/** The notation of the notes and grace notes together: signature and row reach cover both. */
 export const notationOf = (notes: readonly RollNote[], graces: readonly RollGrace[]): Notation => notationOfPitched([...notes, ...graces]);
-
-// ---------------------------------------------------------------------------------------------
-// Down the roll
-// ---------------------------------------------------------------------------------------------
 
 /** The vertical mapping: the rows, and what stands above and below them. */
 export interface Frame extends Rows {
-    /** Where the roll begins under the ruler, and where the notes' share of it ends over the pedals. */
+    /** Where the roll begins under the ruler, and where the notes' part ends above the pedals. */
     top: number;
     bottom: number;
     /** How tall a note at the level is. */
@@ -56,12 +33,7 @@ interface FrameOptions {
     reach: Reach;
 }
 
-/**
- * Lays the rows out in the height there is, under the room for the remarks' words.
- *
- * A row to each staff position, never more than `STAFF_STEP` tall; what height that leaves is
- * shared above and below.
- */
+/** Lays out a row per staff position, at most `STAFF_STEP` tall, centred in the height left. */
 export const frameOf = ({ height, pedalRows, reach }: FrameOptions): Frame => {
     const top = TOP;
     const bottom = height - 8 - pedalRows * (PEDAL + PEDAL_GAP);
@@ -70,13 +42,12 @@ export const frameOf = ({ height, pedalRows, reach }: FrameOptions): Frame => {
         ...rows,
         top,
         bottom,
-        // A note at the level is a little taller than its row, so that a soft one stays in sight
-        // and a box on one position is still told from one on the next.
+        // Slightly taller than a row, so soft notes stay visible and adjacent positions distinct.
         unit: rows.rowHeight * 1.15,
     };
 };
 
-/** The pedals the roll has a row for, in the order they are stacked, with what each is called in the gutter. */
+/** The pedals used in either hearing, in stacking order, with their gutter labels. */
 export const pedalRowsOf = ({ played, rendered }: RollPedals): { kind: PedalKind; label: string }[] =>
     (
         [
@@ -85,31 +56,18 @@ export const pedalRowsOf = ({ played, rendered }: RollPedals): { kind: PedalKind
         ] as const
     ).filter(({ kind }) => played.some((press) => press.kind === kind) || rendered.some((move) => move.kind === kind));
 
-/**
- * The staff position at a height of the roll, as a fraction where it falls between two rows: the
- * inverse of `yOf`, and like it reaching past the rows above and below.
- */
+/** The fractional staff position at height `y`: the inverse of `yOf`, also past the rows. */
 export const stepAt = (frame: Frame, y: number): number => frame.high + 0.5 - (y - frame.first) / frame.rowHeight;
 
 /** The top of a pedal row, counted from the first under the notes. */
 export const pedalY = (frame: Frame, row: number): number => frame.bottom + 6 + row * (PEDAL + PEDAL_GAP);
 
-// ---------------------------------------------------------------------------------------------
-// Loudness
-// ---------------------------------------------------------------------------------------------
-
-/**
- * The loudness scale of one recording: its median velocity, and how many units of loudness a
- * doubling of the velocity is, set so that its 98th percentile lies two over the median.
- * Logarithmic, since loudness is heard in ratios. It says how solid a note is drawn; how tall,
- * `tall` says.
- */
+/** A loudness scale: median velocity, and units per doubling putting the 98th percentile at 2. */
 export interface LoudnessScale {
     level: number;
     perOctave: number;
 }
 
-/** @param velocities of the notes as they were played */
 export const scaleOf = (velocities: readonly number[]): LoudnessScale => {
     if (velocities.length === 0) return { level: 64, perOctave: 2 };
     const sorted = [...velocities].sort((a, b) => a - b);
@@ -118,36 +76,25 @@ export const scaleOf = (velocities: readonly number[]): LoudnessScale => {
     return { level, perOctave: 2 / Math.max(0.15, Math.log2(Math.max(loudest, level + 1) / level)) };
 };
 
-/** Units a velocity stands above the recording's level (below, if negative): what a note's opacity follows. */
+/** The units a velocity stands above the recording's level (negative if below). */
 export const loudness = (scale: LoudnessScale, velocity: number): number =>
     scale.perOctave * Math.log2(Math.max(velocity, 1) / scale.level);
 
-/** The loudest velocity there can be. */
 const LOUDEST = 127;
-/** How tall a note is drawn at the loudest velocity, at a gain of 1, in units of a note at the level. */
+/** A note's height at the loudest velocity and a gain of 1, in units of a note at the level. */
 export const TALLEST = 2.5;
 
 /**
- * How tall a note of this velocity is drawn: logarithmic in its velocity, from one unit at the
- * recording's level to `TALLEST` at the loudest velocity there can be, and at least a little.
- *
- * It does not follow the recording's spread, as its loudness does. A roll is played within a
- * narrow range (a median of 37 and a 98th percentile of 50, say), which makes that scale so steep
- * that velocity 127 lies nine units up: once the MPM exaggerates the dynamics, as an idea brought
- * out does, its loud notes were drawn many rows tall, and as tall as one another where the height
- * was cut off. Bounded by what a velocity can be, no note is taller than `TALLEST` however far the
- * dynamics are exaggerated, and above the softest a louder note is always the taller.
- *
- * `gain` stretches the rise: at 2 a note at the loudest is twice as many units above the level.
+ * The drawn height of a note: logarithmic in velocity, from one unit at the recording's level to
+ * `TALLEST` at the loudest, never below 0.3 units. `gain` multiplies the rise.
  */
 export const tall = (frame: Frame, scale: LoudnessScale, gain: number, velocity: number): number =>
     frame.unit * tallness(scale, gain, velocity);
 
-/**
- * How tall a note of this velocity is drawn, in units of a note at the recording's level — see
- * {@link tall}. Apart from the frame, for a roll that lays out its rows otherwise, as Base Text's.
- */
+/** {@link tall} in units of a note at the level, for rolls with their own row layout. */
 export const tallness = ({ level }: LoudnessScale, gain: number, velocity: number): number => {
+    // [knowledge] Scale by the velocity range, not the recording's spread: a narrow spread draws
+    // loud notes many rows tall once the MPM exaggerates dynamics.
     const rise = Math.log2(Math.max(velocity, 1) / level) / Math.log2(Math.max(LOUDEST / level, 1.01));
     return clamp(1 + gain * (TALLEST - 1) * rise, 0.3, 1 + gain * (TALLEST - 1));
 };
@@ -155,14 +102,9 @@ export const tallness = ({ level }: LoudnessScale, gain: number, velocity: numbe
 /** Opacity of a note: the louder, the more solid. */
 export const solid = (scale: LoudnessScale, velocity: number): number => clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
 
-// ---------------------------------------------------------------------------------------------
-// Along the roll
-// ---------------------------------------------------------------------------------------------
-
 /** Where a moment of the recording is drawn. */
 export const xOf = (ms: number, pxPerSecond: number): number => (ms / 1000) * pxPerSecond;
 
-/** The inverse: the moment a place on the roll names. */
 export const msOf = (x: number, pxPerSecond: number): number => (x / pxPerSecond) * 1000;
 
 /** Linear interpolation through (xs, ys), extrapolated past both ends. */
@@ -191,7 +133,7 @@ export const clockOf = (beats: readonly { date: number; ms: number }[]): ((date:
     return (date) => along(dates, ms, date);
 };
 
-/** Where a moment of the recording falls in the score, as the beats place it: the inverse of `clockOf`. */
+/** Maps a moment of the recording to a score date: the inverse of `clockOf`. */
 export const datingOf = (beats: readonly { date: number; ms: number }[]): ((ms: number) => number) => {
     const dates = beats.map((beat) => beat.date);
     const ms = beats.map((beat) => beat.ms);
@@ -223,10 +165,8 @@ const within = (stretches: readonly Stretch[], date: number) => stretches.some((
 const NUMBER_ROOM = 26;
 
 /**
- * A number that would run into the one before it is left out. The upbeat's `0` is the exception,
- * and gives way to the bar after it: bar 1 is the one a reader looks for first.
- *
- * @param xAt where a score date is drawn
+ * Places the bar lines, numbering only those with room after the previous number; an upbeat's `0`
+ * gives way to bar 1 instead.
  */
 export const barLinesOf = (
     bars: readonly ({ n: number } & Stretch)[],
@@ -244,7 +184,7 @@ export const barLinesOf = (
     });
 };
 
-/** The beats inside the bars, where the tempo is described and they stand far enough apart to be told. */
+/** The x of each beat inside a bar of described tempo, where the beats stand far enough apart. */
 export const beatLinesOf = (
     bars: readonly Stretch[],
     beats: readonly { date: number }[],
@@ -275,10 +215,6 @@ export const describedOf = (assumed: readonly Stretch[], end: number): [number, 
     return described;
 };
 
-// ---------------------------------------------------------------------------------------------
-// The notes
-// ---------------------------------------------------------------------------------------------
-
 export interface Rect {
     x: number;
     y: number;
@@ -291,7 +227,6 @@ export interface NoteRect extends Rect {
     ink: number;
 }
 
-/** All a sounding needs to be drawn. */
 export interface Drawing {
     frame: Frame;
     scale: LoudnessScale;
@@ -324,7 +259,6 @@ export interface PlacedNote {
     now: NoteRect;
     /** As the base text has it: its shadow. */
     was: NoteRect;
-    /** Whether the shadow differs visibly from the note, and so is drawn. */
     shadowed: boolean;
     /** The accidental it carries, where it departs from the key signature. */
     accidental: number | null;
@@ -349,10 +283,7 @@ export const placeNotes = (notes: readonly RollNote[], notation: Notation, drawi
     });
 };
 
-/**
- * The note at a point: the rendered one, else the one whose shadow is there. Of several the
- * smallest, so that a soft note over a loud one can still be reached.
- */
+/** The note at a point by rendered box, else drawn shadow; of several the smallest; else null. */
 export const noteAt = (placed: readonly PlacedNote[], x: number, y: number): PlacedNote | null => {
     const reach = 2;
     const holds = (rect: Rect) => x >= rect.x - reach && x <= rect.x + rect.w + reach && y >= rect.y - reach && y <= rect.y + rect.h + reach;

@@ -1,21 +1,20 @@
 import { describe, expect, test } from 'vitest';
 import {
   createMpm,
-  type InstructionOptions,
-  Mpm,
-  requireMap,
+  type Fields,
+  insertInstruction,
+  type Mpm,
 } from '../../../src/fitting/instructions/index';
 import { generateId } from '../../../src/fitting/transformers/Transformer';
 
-const tempo = (date: number, id: string): InstructionOptions<'tempo'> => ({
+const tempo = (date: number, id: string): Fields<'tempo'> => ({
   id,
   date,
   bpm: 60,
   beatLength: 0.25,
 });
 
-const addTempo = (mpm: Mpm, id: string) =>
-  requireMap(mpm, 'tempo', 'global').addTempo(tempo(0, id));
+const addTempo = (mpm: Mpm, id: string) => insertInstruction(mpm, 'tempo', 'global', tempo(0, id));
 
 const withTempos = (...ids: string[]) => {
   const mpm = createMpm();
@@ -23,17 +22,7 @@ const withTempos = (...ids: string[]) => {
   return mpm;
 };
 
-/**
- * An `xml:id` has to be free, so the suffix is the first free index rather than the *count* of
- * instructions at the date. The two agree only while nothing has been removed, and removal is
- * ordinary operation: `InsertTempo` clears every `<tempo>` inside the range it owns before
- * writing its own, and `InsertArticulation` and `StylizeOrnamentation` merge instructions away
- * into definitions (issue #30).
- *
- * A collision is not cosmetic: `AbstractTransformer.run` derives `created` by fingerprinting
- * instructions *by id*, so two elements sharing one id look like one element and only the
- * second can be attributed to the transformer that wrote it.
- */
+/** An `xml:id` suffix is the first free index at the date, not the count of instructions there. */
 describe('generateId', () => {
   test('takes the bare name when the date holds nothing', () => {
     expect(generateId('tempo', 0, createMpm())).toBe('tempo_0');
@@ -48,7 +37,7 @@ describe('generateId', () => {
   });
 
   test('does not reissue an id a removal left a hole before', () => {
-    // Two instructions at the date, so counting answers `tempo_0_2` — which is taken.
+    // Two instructions at the date, so counting answers `tempo_0_2`, which is taken.
     const mpm = withTempos('tempo_0_1', 'tempo_0_2');
 
     expect(generateId('tempo', 0, mpm)).toBe('tempo_0');
@@ -67,10 +56,9 @@ describe('generateId', () => {
   });
 
   test('an id taken in another scope is taken here too', () => {
-    // The scan is over the whole document, not over one part: an id is only unique if it is
-    // unique everywhere the MPM writer can name it.
+    // An id is unique only if it is unique across the whole document
     const mpm = createMpm();
-    requireMap(mpm, 'tempo', 0).addTempo(tempo(0, 'tempo_0'));
+    insertInstruction(mpm, 'tempo', 0, tempo(0, 'tempo_0'));
 
     expect(generateId('tempo', 0, mpm)).toBe('tempo_0_1');
   });

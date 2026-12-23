@@ -21,7 +21,7 @@ export const FrameBox = ({ frame, stretchX, height, onClick }: FrameBoxProps) =>
             fill='gray'
             fillOpacity={0.2}
             onClick={(e) => {
-                // The row underneath turns a click into a marker. This one is spoken for.
+                // Must not reach the row, which would place a marker.
                 e.stopPropagation()
                 onClick(e)
             }}
@@ -40,11 +40,7 @@ interface PendingFrameProps {
 
 /**
  * The frame being marked: the anchor the first click set, and the box it would make with the
- * date under the cursor.
- *
- * Dashed and untouchable — it is a promise about the next click rather than something to click
- * on. Without it the first click produced nothing at all on screen: a `<rect>` of width zero is
- * not rendered, so the frame appeared only once the second click gave it a length.
+ * date under the cursor. Dashed, and takes no clicks.
  */
 export const PendingFrame = ({ date, cursor, stretchX, height }: PendingFrameProps) => {
     const from = Math.min(date, cursor ?? date)

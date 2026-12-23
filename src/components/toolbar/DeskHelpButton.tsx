@@ -5,28 +5,18 @@ import { InfoOutlined } from '@mui/icons-material';
 import type { DeskHelp } from '../../desks/DeskSwitch';
 import { useEditable } from '../../hooks/Editing';
 
+// [knowledge] The help comes from the registry (`DeskHelp`), not the desk module: the button is
+// drawn before the desk module loads.
 interface DeskHelpButtonProps {
-    /** What the open desk calls itself — the popover's heading. */
+    /** The open desk's name, the popover's heading. */
     deskName: string;
     help: DeskHelp;
 }
 
 /**
- * What the open desk is for, and what can be done on it.
- *
- * Beside the desk's name in row two, not at the end of it: that row scrolls sideways when a desk
- * contributes more controls than fit — the tempo desk alone contributes four groups — and a help
- * button that scrolls out of reach is one nobody finds.
- *
- * The words are the registry's, off `DeskHelp` in `DeskSwitch.tsx`. Two reasons they are not each
- * desk's own: the button is drawn before the desk module has loaded, and a desk that shipped
- * without help would then be a desk that says nothing rather than one that fails to compile.
- *
- * In the viewer it leaves out the gestures that edit (`DeskAction.edits`), which the viewer does
- * not offer, and in the editor those the viewer alone offers (`DeskAction.viewOnly`). Under the
- * gestures, where the desk has one, the key to its marks (`DeskHelp.key`).
- *
- * `?` opens it too, as the character typed, whichever key and Shift a layout puts it on.
+ * A button whose popover says what the open desk is for and what can be done on it; `?` opens it
+ * too. Lists the gestures the mode offers (no `DeskAction.edits` in the viewer, no
+ * `DeskAction.viewOnly` in the editor), then the desk's key to its marks where it has one.
  */
 export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -35,6 +25,7 @@ export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
     const editable = useEditable();
     const actions = help.actions?.filter((action) => (editable ? !action.viewOnly : !action.edits));
 
+    // [knowledge] Match `?` as typed: layouts put it on different keys, with or without Shift.
     useHotkeys(
         '?',
         (event) => {
@@ -47,8 +38,6 @@ export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
 
     return (
         <>
-            {/* No `Hinted` wrapper: that `<span>` exists so a tooltip hears a hover a *disabled*
-                button would swallow, and this control has no disabled state. */}
             <Tooltip title={`${label} (?)`}>
                 <IconButton
                     ref={button}
@@ -82,8 +71,6 @@ export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
                     {help.summary}
                 </Typography>
 
-                {/* A grid rather than a table: two columns of phrases with no header row is not a
-                    table, and the gesture column has to size itself to the longest gesture. */}
                 {actions !== undefined && actions.length > 0 && (
                     <Box
                         sx={{
@@ -111,7 +98,6 @@ export const DeskHelpButton = ({ deskName, help }: DeskHelpButtonProps) => {
                     </Box>
                 )}
 
-                {/* What the marks mean, for a desk whose legend has room for a word each. */}
                 {help.key !== undefined && help.key.length > 0 && (
                     <>
                         <Typography variant='caption' component='div' sx={{ mt: 1.5, fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>

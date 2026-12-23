@@ -2,9 +2,7 @@
  * A pedal's travel over one press, as the as-played-by customization records it: vertices of
  * milliseconds since the pedal left rest and a position from 0 (up) to 1 (down), ascending.
  *
- * The line is a run-length record, as the MIDI it comes from is: a position holds until the next
- * vertex. That is what a synthesizer hears, and it is why a switch reads as two vertices, down at
- * the first and up again at the last, rather than as a ramp between them.
+ * Each position holds until the next vertex, as in MIDI, so a switch is two vertices, not a ramp.
  */
 
 export interface TravelVertex {
@@ -14,20 +12,10 @@ export interface TravelVertex {
 
 export type Travel = readonly TravelVertex[]
 
-/**
- * Below this change of position a vertex adds nothing a reader would draw. The roll desk draws
- * its own line at 0.02; the record is written coarser, since every vertex kept is a handle the
- * corrections desk offers.
- */
+/** The change of position below which a vertex is dropped, each kept vertex being a handle. */
 const TOLERANCE = 0.05
 
-/**
- * A gap longer than this between two vertices is a hold, whatever the change across it: a red
- * Welte's whole traversal takes some 190 ms. The vertices on either side of such a gap are where
- * the line reaches its plateau and where it leaves it, and both are kept however small their
- * steps: a run-length stream holds a plateau as one sample, which no rule about position would
- * keep.
- */
+/** A gap between vertices longer than this is a hold, whose bounding vertices are always kept. */
 const HOLD_MS = 200
 
 /** The travel of a switch: down at once, and up again when it was released. */
@@ -75,7 +63,7 @@ const wellFormed = (vertices: Travel): boolean =>
             (i === 0 || ms > vertices[i - 1].ms),
     )
 
-/** The inverse of `formatTravel`. A text that is not a travel is a defect in the file, and says so. */
+/** The inverse of `formatTravel`; throws on a text that is not a travel. */
 export const parseTravel = (text: string): Travel => {
     const vertices = text
         .trim()
@@ -88,7 +76,7 @@ export const parseTravel = (text: string): Travel => {
     return vertices
 }
 
-/** Where the pedal stands `ms` after it left rest: at the last vertex reached, at rest before the first. */
+/** Where the pedal stands `ms` after leaving rest: at the last vertex reached, else at rest. */
 export const positionAt = (travel: Travel, ms: number): number =>
     travel.findLast(vertex => vertex.ms <= ms)?.position ?? 0
 
@@ -114,7 +102,7 @@ export const isPressTravel = (travel: Travel): boolean =>
 export const sameTravel = (a: Travel, b: Travel): boolean =>
     a.length === b.length && a.every((vertex, i) => vertex.ms === b[i].ms && vertex.position === b[i].position)
 
-/** Two decimals inside the unit range, as `formatTravel` writes it, so what is drawn is what is saved. */
+/** Clamped to the unit range and rounded to two decimals, as `formatTravel` writes it. */
 const asWritten = (position: number): number => Math.round(Math.min(1, Math.max(0, position)) * 100) / 100
 
 /**

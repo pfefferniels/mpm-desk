@@ -11,13 +11,7 @@ interface DeltaGhostProps {
 
 /**
  * The mark that says an event was moved by hand: a hollow dot where the recording had it, and a
- * dashed leader to where it is now.
- *
- * Drawn from two points rather than from a delta so that it serves both orientations — a velocity
- * correction displaces the dot vertically, an onset correction horizontally.
- *
- * Grey for a correction the chain has already run, blue for one that has been sent and is waiting
- * on the fit. Never interactive: it is evidence, and the event itself is the thing to click.
+ * dashed leader to where it is now. Never interactive.
  */
 export const DeltaGhost = ({ x1, y1, x2, y2, color, opacity = 0.6 }: DeltaGhostProps) => (
     <g pointerEvents="none">

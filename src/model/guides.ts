@@ -1,19 +1,8 @@
 /**
  * The guides of the dynamics curve, moved with the expansions of velocity.
  *
- * A guide — one of the `guides` of `InsertDynamics` — is a value the curve has to
- * pass through, set on the plot of the velocities as the chain left them: after every expansion,
- * which is a `Modify` that states `points`.
- * So it is a value on the expanded scale, and when an expansion comes or goes, the scale changes
- * under it. Left where it was, a guide set beside the softest notes would end up far above or
- * below them. Moved with the scale, it stays beside them.
- *
- * Done here, when a call is added or removed, rather than in the chain: the work file keeps
- * stating each guide as the value the curve passes through, which is what a reader of it expects
- * and what the dynamics desk draws, and undo takes the guides back with the call.
- *
- * Read structurally, as everything in `workReducer.ts` is: a file can name what this build does
- * not know, with options this build would not write.
+ * A guide of `InsertDynamics` is set on the velocity scale every velocity `Modify` with `points`
+ * has expanded, so it moves with that scale when such a call comes or goes.
  */
 import type { Call } from './Work';
 import { expansion, inverseExpansion, type ExpansionPoint } from '../fitting/expansion';
@@ -30,11 +19,8 @@ const isPoint = (point: unknown): point is ExpansionPoint =>
     Array.isArray(point) && point.length === 2 && point.every((v) => typeof v === 'number');
 
 /**
- * The call as an expansion a guide can follow, or `null`.
- *
- * Only one of velocity, and only one by the score's dates or of everything. A guide is a point of
- * the curve at a date; an expansion of a list of notes has no dates to reach it by, without the
- * score this file does not hold, and so it moves no guide.
+ * The call as an expansion a guide can follow, or `null`: a velocity `Modify` over the score's
+ * dates or everything, not over a list of notes.
  */
 const velocityExpansion = (call: Call): VelocityExpansion | null => {
     if (call.name !== 'Modify') return null;
@@ -53,10 +39,7 @@ const reaches = (expansion: VelocityExpansion, scope: unknown, date: number) =>
 /** Whether the call is one that, added or removed, moves guides. */
 export const movesGuides = (call: Call): boolean => velocityExpansion(call) !== null;
 
-/**
- * Whether two expansions are one: the same call, saying the same. A call edited where it stands
- * keeps its id and draws another map, and is undone and applied again like one replaced.
- */
+/** Whether two expansions are the same call saying the same thing. */
 const sameExpansion = (a: VelocityExpansion, b: VelocityExpansion): boolean =>
     a.id === b.id &&
     JSON.stringify([a.scope, a.range, a.points]) === JSON.stringify([b.scope, b.range, b.points]);
@@ -64,11 +47,8 @@ const sameExpansion = (a: VelocityExpansion, b: VelocityExpansion): boolean =>
 /**
  * A guide's value moved from the scale one series of expansions drew to the one another draws.
  *
- * What the two series share from the start ran on the guide alike and is kept. The rest of the
- * old series is undone, the last first, and the rest of the new one applied in order — so adding
- * an expansion at the end applies just that one, and removing one undoes it together with those
- * after it and applies those again. A call whose points draw no map changed nothing and is passed
- * over both ways; one that has no way back leaves the guide where it is.
+ * The shared prefix is kept, the rest of the old series undone last first, the rest of the new one
+ * applied. An expansion that draws no map is skipped; one with no inverse leaves the value as is.
  */
 const move = (value: number, was: readonly VelocityExpansion[], is: readonly VelocityExpansion[]): number => {
     let shared = 0;
@@ -90,8 +70,7 @@ const move = (value: number, was: readonly VelocityExpansion[], is: readonly Vel
  * `after`, with the guides of every `InsertDynamics` call moved from the scale the
  * velocity expansions of `before` drew to the one those of `after` draw.
  *
- * A call whose guides do not move is returned as it was, by reference; one whose guides do gets
- * a new options object and a new `Map`, and nothing reachable from `before` is changed.
+ * A call whose guides do not move is returned by reference, and `before` is left unchanged.
  */
 export const followExpansions = (before: readonly Call[], after: readonly Call[]): Call[] => {
     const was = before.map(velocityExpansion).filter((e): e is VelocityExpansion => e !== null);

@@ -2,14 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Divergence } from '../../alignment/divergences';
 import { paintingOf } from './paintAlignment';
 
-/**
- * What each note of the score is, as far as the colouring is concerned.
- *
- * Three of these rules are decisions rather than arithmetic, and each fails quietly: a note played
- * as another note is not unplayed, a match the reader stopped believing *is*, and a passage the
- * recording never reaches is neither — colouring it red would say the performer left it out.
- */
-
 const match = (scoreId: string, confidence = 0.9) => ({
     scoreId,
     performanceId: `p-${scoreId}`,
@@ -112,8 +104,7 @@ describe('what the score is coloured by', () => {
         expect(painting.divergenceOf.get('n7')).toBe('replaced-n7');
     });
     it('calls a written note that a played note turned out to be played', () => {
-        // The aligner left both unpaired: one key, the very note the score writes. The
-        // transcriber says so, and nothing about it is a difference
+        // The aligner left both unpaired: one key, the very note the score writes
         const added: Divergence = {
             kind: 'added',
             id: 'added-1000ms-60',

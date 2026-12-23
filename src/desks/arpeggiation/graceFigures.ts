@@ -1,14 +1,7 @@
 import type { AlignedGrace, AlignedNote, Alignment } from '../../fitting/alignment';
 import type { Scope } from '../../fitting/instructions/index';
 
-/**
- * The colour of a grace figure, wherever a desk draws one beside the rolls.
- *
- * A grace figure is an ornament like an arpeggio: fitted off the recording, framed in ticks,
- * given a definition by the Styles desk. So the arpeggiation desks draw both, and this is what
- * tells them apart at a glance. Away from the red a chord's roll is drawn in, the grey of a
- * written spread and the blue the desks keep for what is selected (`../evidence.ts`).
- */
+/** The colour of a grace figure, wherever a desk draws one beside the rolls. */
 export const GRACE_COLOUR = '#0d9488';
 
 /** One grace group as the recording timed it, read off the alignment the chain left. */
@@ -76,13 +69,7 @@ const nameOf = (pitch: number): string =>
 export const describeFigure = ({ graces, tied }: GraceFigure): string =>
   `${graces.map((grace) => nameOf(grace['midi.pitch'])).join(' ')}${tied ? ', tied in' : ''}`;
 
-/**
- * A grace note as a note a desk can sound.
- *
- * `asMIDI` reads a pitch, a velocity and the two times, and is typed for a score note, which a
- * grace note is not: it has no staff or layer in the alignment, and no time of its own in the
- * score. What it lacks is stated empty here, once, where a desk would otherwise cast.
- */
+/** A grace note as a note a desk can sound, with what a score note has and it lacks left empty. */
 const soundable = (grace: AlignedGrace): AlignedNote => ({
   'xml:id': grace['xml:id'],
   part: grace.part,
@@ -103,9 +90,8 @@ const soundable = (grace: AlignedGrace): AlignedNote => ({
  * A figure's notes as the recording sounded them, in the order it struck them: the grace notes,
  * then the principal.
  *
- * A principal a grace note is tied into is that grace note, struck early and held, under the
- * principal's own id, which is the one the ornament's `@note.order` ends on. One struck on its
- * own is put back where it sounded, an arpeggio fit having moved its row onto the chord's onset.
+ * A principal a grace note is tied into is that grace note under the principal's id; one struck
+ * on its own is put back where it sounded.
  *
  * @param principal the principal's row, where the alignment has one
  */

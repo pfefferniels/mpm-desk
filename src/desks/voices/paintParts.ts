@@ -1,15 +1,11 @@
 import { colorForPart, PART_COLORS, UNASSIGNED } from './partColors';
 
 /**
- * Colour a rendered score by the part each note is in.
+ * Colours a rendered score by the part each note is in.
  *
- * Writes an *attribute* per note and lets the cascade do the rest, rather than an inline style: an
- * inline `fill` would beat every rule below it and force every state — selected, faded, unaligned —
- * to be repainted explicitly. So a palette change is a stylesheet swap and a selection change is a
- * class toggle, and neither re-runs verovio.
- *
- * It adds and removes no nodes. That is what lets `Score` re-run it from a `MutationObserver`
- * without the pass hearing itself.
+ * Writes an attribute per note for the stylesheet to read, not an inline style, so selection
+ * and fading stay class toggles. Adds and removes no nodes, so `Score` can re-run it from a
+ * `MutationObserver`.
  */
 export const paintParts = (
     root: ParentNode,
@@ -31,15 +27,10 @@ export const paintParts = (
 };
 
 /**
- * The stylesheet the attributes above are read by.
+ * The stylesheet the attributes above are read by. Each rule sets both `fill` (noteheads) and
+ * `color` (stems and beams, which verovio strokes with `currentColor`).
  *
- * Both `fill` and `color` on every rule: verovio's own sheet says `path, rect, polygon { stroke:
- * currentColor }`, so a notehead takes its colour from `fill` while the stem and beam take theirs
- * from `color`. Setting one and not the other paints half a note, which is exactly why the fork's
- * `SetCustomGraphicColor` sets both.
- *
- * @param haloWidth the selection outline's width, in the units the SVG is drawn in — a fraction of
- * `staffSpace`, so it scales with the score rather than with a literal.
+ * @param haloWidth the selection outline's width in SVG units, a fraction of `staffSpace`
  */
 export const partStyles = (haloWidth: number): string =>
     [

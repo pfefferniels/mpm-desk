@@ -1,10 +1,7 @@
 /**
- * A run small enough to be read, for the tests beside it: two bars of common time at 120, the
- * right hand in quarters over the left hand's two whole notes.
- *
- * The MPM renders a quarter every 500 ms. Every note was played 30 ms later than that and louder,
- * with a grace note before the second bar, the sustaining pedal over most of the first and the
- * soft pedal for a moment.
+ * A small run for the tests beside it: two bars of 4/4 at 120, right-hand quarters over two
+ * left-hand whole notes. The MPM renders a quarter every 500 ms; each note was played 30 ms later
+ * and louder, with a grace note before bar 2, sustain over most of bar 1, and a moment of soft.
  */
 import type {
     BroughtOut,

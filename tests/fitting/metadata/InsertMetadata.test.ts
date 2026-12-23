@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { createMpm, exportMPM } from '../../../src/fitting/instructions/index';
-import { InsertMetadata } from '../../../src/fitting/transformers/index';
+import { InsertMetadata, type InsertMetadataOptions } from '../../../src/fitting/transformers/index';
 import { Alignment } from '../../../src/fitting/alignment';
 
 const score = () => new Alignment();
 
-const write = (options: ConstructorParameters<typeof InsertMetadata>[0]) => {
+const write = (options: InsertMetadataOptions) => {
   const mpm = createMpm();
-  new InsertMetadata(options).run(score(), mpm);
+  InsertMetadata.run(options, score(), mpm);
   return mpm;
 };
 
@@ -27,8 +27,7 @@ describe('InsertMetadata', () => {
   });
 
   test('puts <metadata> before the performance, as the content model requires', () => {
-    // `<mpm>` is `metadata? performance+`, a sequence — and espressivo's `addMetadata`
-    // appends to the root, so the element lands after a performance that is already there.
+    // `<mpm>` is `metadata? performance+`, and the chain's document holds its performance first
     const xml = exportMPM(write({ comments: [{ text: 'Welte 225' }] }));
 
     expect(xml.indexOf('<metadata>')).toBeGreaterThan(-1);
@@ -36,13 +35,12 @@ describe('InsertMetadata', () => {
   });
 
   test('says what the options say, not what the options say twice', () => {
-    // `addMetadata` appends to a `<metadata>` that is already there. Running the same chain
-    // over one document a second time must not list the author twice.
+    // Running the same chain twice must not list the author twice
     const mpm = createMpm();
-    const transformer = new InsertMetadata({ authors: [{ number: 0, text: 'Grünfeld' }] });
-    transformer.run(score(), mpm);
+    const options: InsertMetadataOptions = { authors: [{ number: 0, text: 'Grünfeld' }] };
+    InsertMetadata.run(options, score(), mpm);
     const once = exportMPM(mpm);
-    transformer.run(score(), mpm);
+    InsertMetadata.run(options, score(), mpm);
 
     expect(exportMPM(mpm)).toEqual(once);
   });

@@ -37,3 +37,7 @@ tests/alignment/__snapshots__/performance-overlay.png
 
 # Demo recordings (tools/demo)
 /demo/
+
+# Emitted by tsc from vite.config.ts; Vite would prefer it over the source.
+vite.config.js
+vite.config.d.ts

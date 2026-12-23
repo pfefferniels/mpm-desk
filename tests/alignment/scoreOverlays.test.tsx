@@ -1,23 +1,16 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Score } from '../../src/verovio/Score'
 import { readPerformedNote } from '../../src/verovio/performedNote'
 import type { OmittedGroup } from '../../src/verovio/omissionMarks'
 import { performedOptions, unitsPerSecond } from '../../src/verovio/toolkit'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-/**
- * The three overlays, drawn through `<Score>`.
- *
- * This checked `<PerformedScore>` in aligned-mei, which mpm-desk does not have: `Score` already
- * engraves, already survives React replacing its SVG, and already delegates a click, so the
- * overlays went onto it rather than beside it. What is checked is the same drawing.
- */
+/** The three overlays, drawn through `<Score>`. */
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 const options = { ...performedOptions, performanceRecording: '1' }
 
 let container: HTMLDivElement
@@ -85,8 +78,7 @@ describe('a score laid out along its recording', () => {
     expect(clicked).toHaveLength(1)
     expect(clicked[0]).toBe(note.getAttribute('data-id'))
 
-    // What the click reports is the id; the performed reading is on the element, which is where
-    // `readPerformedNote` takes it from.
+    // The click reports the id; `readPerformedNote` takes the reading from the element
     const performed = readPerformedNote(note)!
     expect(performed.id).toBe(clicked[0])
     expect(performed.onsetMs).toBeGreaterThan(0)
@@ -122,8 +114,7 @@ describe('a score laid out along its recording', () => {
       const released = noteX + held * unitsPerSecond(options)
       const { start, end, closed } = geometryOf(extender)
 
-      // The line starts clear of the notehead and runs flat to the release, or to
-      // the end of the system when the note was still held there
+      // Starts clear of the notehead and runs flat to the release, or to the system's end if held
       expect(start).toBeGreaterThan(noteX)
       expect(end).toBeLessThanOrEqual(released + 1)
 

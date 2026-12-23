@@ -1,12 +1,3 @@
-/**
- * When, in the recording, the place of an alteration is.
- *
- * How a figure is to be written is a question about how it sounded, and the answer is on the
- * roll. For a note that was played, the place is the moment it was struck. For one that was not,
- * there is no such moment: it is the moment the note was *due*, read off the notes around it that
- * were played, in proportion to where it stands between them in the score.
- */
-
 import type { Divergence } from "../../alignment/divergences";
 
 interface Played {
@@ -25,6 +16,11 @@ interface Match {
     performanceId: string;
 }
 
+/**
+ * When in the recording the place of an alteration is: the moment its note was struck, or, for a
+ * note not played, the moment it was due, interpolated between the played notes around it.
+ * `undefined` where no played note can be placed against it.
+ */
 export function momentOf(
     divergence: Divergence,
     matches: readonly Match[],

@@ -29,7 +29,7 @@ export interface States extends TractStates {
     readonly glottis: Float64Array;
 }
 
-/** The two tracts of the voice. The glottis is the closed tract's: the two differ in the mouth alone. */
+/** The two tracts of the voice. The glottis is the closed tract's: the two differ in the mouth. */
 export interface StatePair {
     readonly closed: States;
     readonly open: TractStates;
@@ -55,10 +55,7 @@ interface AudioBlock {
     readonly firstState: number;
 }
 
-/**
-  * How far the tract may move (in its own units) before the tube is computed anew: a tenth faster
-  * than every step, and 0.03 dB off it in the spectrum (median).
-  */
+/** How far the tract may move (in its own units) before the tube is computed anew. */
 const TOLERANCE = 0.03;
 /** Tract states between computed tube shapes: every 10 ms. */
 const KEYFRAME = 4;

@@ -4,14 +4,7 @@ import { dbscan } from '../../../src/fitting/dbscan';
 const labels = (points: number[][], epsilons?: number[], minPoints = 2) =>
   dbscan(points, epsilons ? { epsilons, minPoints } : { minPoints }).map((p) => p.label);
 
-/**
- * The neighbourhood is a per-axis box, and the radii have to cover every axis of the data.
- *
- * A fixed `[1, 1]` default does not: `rangeQuery` reads `epsilons[dimension]` for every
- * dimension of the point, so a third one compares against `undefined`, and `<= undefined` is
- * `false` for every pair. Three identical points then come back as three separate pieces of
- * noise, with no error and no warning (issue #37).
- */
+/** The neighbourhood is a per-axis box, and the default radii cover every axis of the data. */
 describe('dbscan default epsilons', () => {
   test('cover as many dimensions as the points have', () => {
     expect(

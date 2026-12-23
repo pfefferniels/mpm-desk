@@ -1,9 +1,6 @@
 /**
  * The roll: every note as the base text has it and as an MPM renders it, on the recording's clock.
- *
- * The rendering is the renderer's own performance, laid against the recording the way the chain
- * places a tempo: anew on the chord each `<tempo>` begins on, so that what one stretch gets wrong
- * is not carried into the next.
+ * The rendering is laid on anew at the chord each `<tempo>` begins on.
  */
 import type { Alignment, AlignedNote } from '../alignment';
 import type { Mpm } from '../instructions/index';
@@ -13,7 +10,7 @@ import { coversDate, placeTempos } from '../transformers/tempo/placedTempos';
 import { millisecondsAt } from '../transformers/tempo/tempoCalculations';
 import { perform, type PedalKind, type Sounded } from './perform';
 
-/** One note as the base text has it and as the MPM renders it (`mpm`), in ms from the first note. */
+/** One note as the base text has it and as the MPM renders it (`mpm`), in ms from the first. */
 export interface RollNote extends Sounded {
     id: string;
     part: number;
@@ -70,7 +67,7 @@ export interface Roll {
 interface Run {
     /** The recording as the chain left it: on the chain's clock, less what the fitters explain. */
     fitted: Alignment;
-    /** The base text: the readings chosen and corrected by hand, and nothing else, on its own clock. */
+    /** The base text: the readings chosen and corrected by hand, on its own clock. */
     played: Alignment;
     /** How far the chain moved the recording to put its first onset at 0, in ms. */
     shifted: number;

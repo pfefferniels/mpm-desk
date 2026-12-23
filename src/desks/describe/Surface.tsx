@@ -29,36 +29,34 @@ import { passes, sidesOf } from './sides';
 import type { Remarks } from './useRemarks';
 import { askedFor } from './words';
 
-/** The pointer rests this long on a remark before it is played, and it plays on this long after the pointer has left. */
+/** Delay before a hovered remark plays, and how long it plays on after the pointer leaves. */
 const DWELL_MS = 450;
 const LINGER_MS = 200;
 
-/** What takes Space for its own, wherever the focus is: as the editor's own binding has it. */
+/** Focus targets that handle Space themselves, as in the editor's own binding. */
 const TAKES_SPACE = 'button, summary, [role="button"], [role="combobox"], [role="listbox"], [role="slider"], [contenteditable="true"]';
-/** What takes what is typed, so that typing there does not start a remark. */
+/** Focus targets that take typing, so typing there does not begin a remark. */
 const TAKES_TYPING = `input, textarea, select, ${TAKES_SPACE}`;
 
-/** The two hearings of the roll, as the app bar's transport offers them. */
+/** The roll's two hearings, offered on the app bar's transport. */
 const HEARINGS = [
     { hearing: 'played', label: 'The roll, as played' },
     { hearing: 'rendered', label: 'The roll, as the MPM' },
 ] as const;
 
-/** The roll is drawn by spelling, with the shadows of the notes behind them, at its own loudness. */
 const VIEW: RollView = { loudnessGain: 1 };
 
-/** How a remark stands, for the roll to show. */
+/** The state the roll shows for a remark. */
 const stateOf = (remark: Remark, run: DescriptionRun | null, asked: Asked | undefined): RemarkState => {
-    // Waiting for the reader's word on what it would take the place of is a question too.
+    // An answer waiting for approval to displace hand-made calls counts as a question.
     if (asked?.turn || (asked?.answer && !asked.displacing)) return 'pending';
     if (asked?.question || asked?.displacing) return 'question';
     if (asked?.failure) return 'trouble';
     const report = run?.remarks.find((told) => told.id === remark.id);
     if (report?.steps.some((step) => step.error !== undefined || step.withheld !== undefined)) return 'trouble';
-    // Words that nothing has come of yet: kept, and not what the roll shows. Words said of what was
-    // made by hand have come to those calls.
+    // Nothing has come of the remark yet; one that points to hand-made calls has come to those.
     if (remark.steps.length === 0 && remark.model === null && remark.pointsTo.length === 0) return 'trouble';
-    // Every step behind what was made by hand: it says nothing at the moment, and nothing is wrong.
+    // Every step is behind hand-made calls: the remark has no effect now, which is not an error.
     return report && report.steps.length > 0 && report.steps.every((step) => step.behind !== undefined) ? 'muted' : 'done';
 };
 
@@ -67,16 +65,9 @@ interface LiveRollProps extends Omit<DescribeRollProps, 'playheadMs'> {
     playing: boolean;
 }
 
-/**
- * The roll with the line where the playing is.
- *
- * Apart from the desk so that the desk is not drawn again thirty times a second: the line is a
- * store, and only this follows it. The roll's layers hold still under a prop that is the line's
- * alone.
- *
- * While it plays, the roll is turned a page on when the line reaches its edge.
- */
+/** The roll with the playhead, turned a page on when the playing reaches its edge. */
 const LiveRoll = ({ line, playing, ...roll }: LiveRollProps) => {
+    // [knowledge] Only this subscribes to the line, so the desk does not redraw every frame.
     const ms = useSyncExternalStore(line.subscribe, line.read);
     const pxPerSecond = usePhysicalZoom();
     const holder = useRef<HTMLDivElement>(null);
@@ -96,127 +87,57 @@ const LiveRoll = ({ line, playing, ...roll }: LiveRollProps) => {
 };
 
 interface DescribeSurfaceProps {
-    /** The remarks, the run they come to, and what can be done with one; see `useRemarks`. */
+    /** The remarks, their run, and the operations on them (`useRemarks`). */
     told: Remarks;
-    /** Hearing the roll. */
     playback: DescribePlayback;
-    /** The reader's own key, and how it is kept or forgotten. */
+    /** The reader's expert key, and its setter (`null` forgets it). */
     expertKey: string | null;
     onExpertKey: (key: string | null) => void;
     services: Pick<DescribeServices, 'leftIn' | 'expertModel'>;
-    /** Which view the desk opens on: the board, unless said otherwise. */
     startOn?: 'roll' | 'board';
 }
 
-/**
- * The describe desk as the reader has it: the roll, the pen, a remark called up, and the hearing.
- *
- * A reader describes a recorded performance in their own words, on its piano roll, and never has
- * to know MPM. The roll shows the notes as the MPM so far renders them, each over its shadow, the
- * same note as it was played. A stroke or a click says what a remark is about, the pen says it,
- * and an expert turns it into steps of the fitting chain; the document is run again, and the
- * notes go to where it now has them. A click on the paper where nothing is begins a remark about
- * the whole piece, which is written there and stays there.
- *
- * ## What is whose
- *
- * - **The document** holds the remarks: one `Describe` call each, with the calls it became after
- *   it. Every change to it is one edit (`document.ts`, `useRemarks`).
- * - **The session** (`asking.ts`) holds what is going on between a remark and the expert, which is
- *   not true of the document and has to outlast this component; and an answer that waits for the
- *   reader's word, because written as it is it would take the place of calls made by hand.
- * - **This component** holds what belongs to the reader's hand: what is being pointed at, what is
- *   being written, which remark is called up.
- *
- * What reaches outside the page is handed in as what it answered: the piano as `playback`, the
- * expert behind `told`. So this draws the same with all of it scripted.
- *
- * ## Which remarks
- *
- * All of them, or those on one side of the work (`sides.ts`): the base text, which reading is
- * taken and what the roll read wrong, or the interpretation. A remark nothing has come of yet is
- * on neither, and stays in view whichever is shown.
- *
- * ## The board
- *
- * What the desk opens on: in place of the roll, the remarks as boxes on the bars, each holding the
- * calls it speaks of, and the calls no remark speaks of loose above them; a call is dragged from
- * one to another (`Board`), or dropped where a new remark is made of them. The remarks on the base
- * text can be left out of it.
- *
- * A remark is chosen with a click on its box, or by calling it up on the roll; Play then plays its
- * passage alone, its own instructions brought out and every other held back to nothing, and the
- * board lights the calls heard where the line is.
- *
- * ## In the viewer
- *
- * The roll, the remarks and the hearing: a remark can be called up to read what it became, and
- * rested on to hear it brought out. Nothing is written or asked.
- */
+/** The describe desk; when not editable, remarks can be opened and heard but nothing is written. */
 export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, services, startOn = 'board' }: DescribeSurfaceProps) => {
     const editable = useEditable();
     const { focusCall, activeCallIds } = useCallSelection();
     const { alignment, run, remarks, places, asked } = told;
 
-    // -----------------------------------------------------------------------------------------
-    // The roll
-    // -----------------------------------------------------------------------------------------
-
-    /**
-     * What is in hand, and what has been written of it so far; for a remark about the whole piece,
-     * where on the roll it is written, once the roll has said.
-     */
+    /** The remark being written: its subject, its text, and where a whole-piece remark sits. */
     const [draft, setDraft] = useState<{ about: About; at?: WrittenAt; text: string } | null>(null);
-    /** The remark called up. */
     const [open, setOpen] = useState<string | null>(null);
-    /** The roll, or the board: the remarks as boxes holding the calls they speak of (`Board`). */
     const [view, setView] = useState<'roll' | 'board'>(startOn);
-    /** Whether the board shows the remarks on the base text: corrections, and the readings taken. */
+    /** Whether the board shows the base-text remarks (corrections and readings taken). */
     const [showText, setShowText] = useState(true);
     const [hovered, setHovered] = useState<string | null>(null);
 
-    const spelling = useMemo(() => spellingOf(alignment ?? { allNotes: [] }), [alignment]);
+    const spelling = spellingOf(alignment ?? { allNotes: [] });
     const ground = useMemo(() => (run && alignment ? groundOf(run.roll, alignment) : null), [run, alignment]);
     const notes = useMemo(() => (run ? notesOf(run.roll, spelling, playback.moved) : []), [run, spelling, playback.moved]);
     const madeByHand = useMemo(() => new Map(byHand(told.ran).map((call) => [call.id, call])), [told.ran]);
     const end = run?.roll.end ?? endOf(notes, ground?.bars ?? []);
     const bars = ground?.bars;
 
-    const onRoll = useMemo(
-        () =>
-            new Set(
-                remarks
-                    .filter((remark) => passes('interpretation', sidesOf(remark, (id) => madeByHand.get(id)?.name)))
-                    .map((remark) => remark.id),
-            ),
-        [remarks, madeByHand],
+    const onRoll = new Set(
+        remarks
+            .filter((remark) => passes('interpretation', sidesOf(remark, (id) => madeByHand.get(id)?.name)))
+            .map((remark) => remark.id),
     );
     const present = (id: string | null) => (id !== null && places.has(id) && onRoll.has(id) ? id : null);
     const called = present(open);
     const lit = called ?? present(hovered) ?? present(playback.brought);
-    const evidence = useMemo(
-        () => new Set(run?.remarks.find((report) => report.id === lit)?.steps.flatMap((step) => step.evidence) ?? []),
-        [run, lit],
-    );
-    const rollRemarks = useMemo(
-        () =>
-            remarks
-                .filter((remark) => onRoll.has(remark.id))
-                .map((remark): RollRemark => ({
-                    id: remark.id,
-                    text: remark.text,
-                    about: places.get(remark.id) ?? wholePiece(end),
-                    state: stateOf(remark, run, asked.get(remark.id)),
-                    at: remark.at,
-                })),
-        [remarks, onRoll, places, end, run, asked],
-    );
+    const evidence = new Set(run?.remarks.find((report) => report.id === lit)?.steps.flatMap((step) => step.evidence) ?? []);
+    const rollRemarks = remarks
+        .filter((remark) => onRoll.has(remark.id))
+        .map((remark): RollRemark => ({
+            id: remark.id,
+            text: remark.text,
+            about: places.get(remark.id) ?? wholePiece(end),
+            state: stateOf(remark, run, asked.get(remark.id)),
+            at: remark.at,
+        }));
 
     const latest = useLatest({ open, playback, draft });
-
-    // -----------------------------------------------------------------------------------------
-    // The reader's hand
-    // -----------------------------------------------------------------------------------------
 
     const rest = (id: string | null) => {
         if (id !== null && playback.brought === id) playback.bring(null);
@@ -226,7 +147,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         setOpen(null);
     };
 
-    /** Notes taken in hand: alone, or with those already held. */
+    /** Sets the draft's notes to `ids`, or adds them to those held when `additive`, less `drop`. */
     const take = (ids: readonly string[], kind: Exclude<About['kind'], 'piece'>, additive: boolean, drop?: string) => {
         close();
         const held = draft && draft.about.kind !== 'piece' ? draft.about : null;
@@ -234,7 +155,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         const wanted = new Set([...before, ...ids]);
         if (drop !== undefined) wanted.delete(drop);
         const picked = notes.filter((note) => wanted.has(note.id));
-        // Two kinds of selection put together are a set of notes.
+        // Two kinds of selection combined are a plain set of notes.
         const together = additive && held && held.kind !== kind ? 'notes' : kind;
         const text = draft?.text ?? '';
         if (picked.length === 0) setDraft(text.trim() === '' ? null : { about: wholePiece(end), text });
@@ -256,10 +177,8 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
     };
 
     /**
-     * A click on the paper where nothing is. What is called up is put away; else what is in hand
-     * let go, though what has been written of it is kept and is now about the whole piece, written
-     * there. With nothing in hand, a remark about the whole piece is begun there. The line stays
-     * where it is: it is the ruler's to set.
+     * Handles a click on empty paper: closes the open remark; else turns the draft's text into a
+     * whole-piece remark written at `at`; else begins one there. The playhead does not move.
      */
     const blank = (at: WrittenAt) => {
         if (called !== null) {
@@ -274,7 +193,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         setDraft({ about: wholePiece(end), at, text: '' });
     };
 
-    /** A remark about the whole piece begun at no place, as by typing, is written where the roll puts it. */
+    /** Gives a whole-piece draft begun without a place (as by typing) the place the roll chose. */
     const place = (at: WrittenAt) =>
         setDraft((held) => (held && held.about.kind === 'piece' && !held.at ? { ...held, at } : held));
 
@@ -292,8 +211,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         told.remove(id);
     };
 
-    // Resting on a remark plays it brought out; leaving puts everything back, unless the remark
-    // is the one called up.
+    // Hovering a remark plays it brought out; leaving stops that unless the remark is open.
     const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
     const hover = (id: string | null) => {
         setHovered(id);
@@ -302,7 +220,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             if (draft || playback.brought === id) return;
             dwell.current = setTimeout(() => {
                 const { playback: now, draft: writing } = latest.current;
-                // Not while the roll itself plays: resting on a remark is not a way to interrupt it.
+                // Hovering does not interrupt the roll playing.
                 if (!writing && !(now.playing && now.brought === null)) now.bring(id);
             }, DWELL_MS);
         } else {
@@ -323,11 +241,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         }
     };
 
-    // The roll, as played and as the MPM renders it, on the app bar's transport: Play and Space
-    // play it from the line while this desk is open, and the menu turns from one hearing to the
-    // other where it plays. With a remark chosen, Play plays that remark's passage instead. While
-    // a remark is brought out, it is that passage that sounds, and playing the roll lets the
-    // remark go first.
+    // With a remark open, the app bar's Play plays that remark's passage brought out instead.
     const sounding = playback.playing || playback.pending;
     useTransportOptions(
         HEARINGS.map(({ hearing, label }) => ({
@@ -339,8 +253,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             preferred: playback.hearing === hearing,
             play: () => {
                 playback.setHearing(hearing);
-                // A remark chosen is what plays: its passage, what it says in the spotlight and
-                // everything else held back to nothing.
                 if (open !== null && places.has(open)) {
                     playback.bring(open);
                     return;
@@ -363,8 +275,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         },
         [called, open, hovered, playback],
     );
-    // Backspace deletes the remark called up, as it deletes selected calls elsewhere; with calls
-    // selected it is theirs (`EditorHotkeys`), so that one press never takes both.
+    // [knowledge] Disabled while calls are selected: `EditorHotkeys` deletes those on the same key.
     useHotkeys(
         ['backspace', 'delete'],
         () => {
@@ -374,7 +285,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         [called, open, hovered, playback],
     );
 
-    // With nothing in hand, what is typed is about the whole piece: on the roll, where the pen is.
+    // Typing with no draft begins a whole-piece remark.
     const begin = useLatest((typed: string) => {
         close();
         setDraft({ about: wholePiece(end), text: typed });
@@ -387,7 +298,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
             if (event.key.length !== 1 || event.key === ' ') return;
             if (event.target instanceof Element && event.target.closest(TAKES_TYPING)) return;
             const field = document.querySelector<HTMLTextAreaElement>('[data-pen] textarea');
-            // A pen that is open takes the letter itself, once it has the focus.
+            // An open pen takes the keystroke itself once focused.
             if (field) field.focus();
             else {
                 event.preventDefault();
@@ -398,38 +309,25 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
         return () => document.removeEventListener('keydown', typed);
     }, [typing, begin]);
 
-    // -----------------------------------------------------------------------------------------
-    // What is said under the roll
-    // -----------------------------------------------------------------------------------------
-
-    // Only what goes wrong is put in words. What the desk is busy with shows where it happens: a
-    // remark being read pulses on the roll, one brought out is lit, one waiting for a word wears
-    // its question, and the piano loading turns the app bar's Play into a ring.
+    // The status line: only problems are put in words; activity shows where it happens.
     const status = !alignment ? 'No score is open.' : (told.problem ?? (run ? run.problems.join(' ') : ''));
     const laying = Boolean(alignment) && told.problem === null && !run;
 
-    const now = useMemo(() => (run ? services.leftIn(run.roll.notes) : null), [run, services]);
-    const was = useMemo(() => (told.bare ? services.leftIn(told.bare.roll.notes) : null), [told.bare, services]);
+    const now = run ? services.leftIn(run.roll.notes) : null;
+    const was = told.bare ? services.leftIn(told.bare.roll.notes) : null;
 
     const openRemark = called === null ? undefined : remarks.find((remark) => remark.id === called);
-    /** Where each call acted: one made by hand as the run read it, one of a remark's steps where that step did. */
-    const reaches = useMemo(
-        () =>
-            new Map([
-                ...(run?.remarks ?? []).flatMap((report) =>
-                    report.steps.flatMap((step) => step.calls.map((id) => [id, step.range] as const)),
-                ),
-                ...Object.entries(run?.reaches ?? {}),
-            ]),
-        [run],
-    );
+    /** The range each call acted on, for hand-made calls and remark steps' calls alike. */
+    const reaches = new Map([
+        ...(run?.remarks ?? []).flatMap((report) => report.steps.flatMap((step) => step.calls.map((id) => [id, step.range] as const))),
+        ...Object.entries(run?.reaches ?? {}),
+    ]);
     const keyField = <KeyField held={expertKey} onChange={onExpertKey} model={services.expertModel} />;
 
     return (
         <Box data-describe-desk sx={{ display: 'flex', flexDirection: 'column', height: `calc(100dvh - ${String(APP_BAR_HEIGHT)}px)` }}>
             <DeskToolbar>
-                {/* An exclusive group answers a click on the pressed button with `null`: that
-                    click leaves the switch where it was. */}
+                {/* An exclusive group reports `null` for a click on the pressed button. */}
                 <ToolGroup label="View">
                     <ToggleButtonGroup
                         value={view}
@@ -453,8 +351,6 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         />
                     </ToolGroup>
                 )}
-                {/* What is heard, and Play, are the app bar's: see the options offered above. How
-                    strongly a remark is brought out is on its card. */}
                 <ToolGroup label="Match">
                     <Match now={now} was={was} stale={told.stale} />
                 </ToolGroup>
@@ -505,7 +401,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                         onStroke={stroke}
                         onRemark={callUp}
                         onHover={hover}
-                        // The ruler sets the line, and nothing else; what is called up or in hand stays.
+                        // Seeking leaves the open remark and the draft as they are.
                         onSeek={playback.seek}
                         onBlank={blank}
                         onPlace={place}
@@ -543,7 +439,7 @@ export const DescribeSurface = ({ told, playback, expertKey, onExpertKey, servic
                                     onOpenCall={focusCall}
                                     strength={playback.strength}
                                     onStrength={playback.setStrength}
-                                    // Let go, the remark is played again, to hear what was set.
+                                    // On release, the remark plays again at the new strength.
                                     onStrengthSet={() => playback.bring(openRemark.id)}
                                 />
                             ) : undefined

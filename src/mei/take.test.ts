@@ -1,12 +1,3 @@
-/**
- * What a take is called, in the header and in its recording.
- *
- * A take was named by the bare id of the roll's version it was read from, both as the `xml:id` of
- * its `<manifestation>` and as its recording's `@source`. A UUID may begin with a digit, which an
- * `xml:id` may not, and the published transcription of roll 225 failed its schema on
- * `0e5f443d-…`. Nor was the bare id a reference, which the as-played-by format asks `@source` to
- * be.
- */
 import { describe, expect, it } from 'vitest';
 import { insertMetadata } from './insertMetadata';
 import { manifestationIdOf, takeSource } from './take';

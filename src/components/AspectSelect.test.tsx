@@ -1,28 +1,19 @@
-/**
- * The aspect menu, and the one thing it does beyond listing the registry: it greys out a desk that
- * has nothing to do for the document in hand, marks it, and says why.
- *
- * Greyed rather than hidden, which is the rule `ToolbarButton` records for the toolbar — a control
- * that disappears leaves the reader to guess what makes it come back.
- */
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { AspectSelect } from './AspectSelect';
 import { correspondingDesks, type DocumentFacts } from '../desks/DeskSwitch';
 import { EditingContext } from '../hooks/Editing';
 
-/** A document every desk has work to do for — see `DeskSwitch.test.ts`. */
+/** A document every desk has work to do for. */
 const FITTED: DocumentFacts = { readings: 2, aligned: 476, tempos: 9, unchosen: 0 };
 
-/** One row as the reader meets it: the button, the reason behind it, and the mark that it is there. */
+/** One row: its button, the reason it is disabled, and the mark saying so. */
 const rowNamed = (aspect: string) => {
     const label = screen.getByText(aspect);
     const row = label.closest('[role="button"]');
     return {
         row,
-        // `describeChild` puts the reason on the wrapper as a native `title` while the tooltip is
-        // closed, and the wrapper is where it has to be: a disabled MUI button dispatches no
-        // pointer events, so a tooltip around the row itself would never hear a hover.
+        // `describeChild` gives the wrapper a native `title` while the tooltip is closed.
         wrapper: label.closest('div[title]'),
         icon: row?.querySelector('[data-testid="InfoOutlinedIcon"]') ?? null,
     };
@@ -44,8 +35,6 @@ describe('the aspect menu', () => {
     it('offers Base Text while the document holds two readings', () => {
         const { setSelectedDesk, row, wrapper, icon } = mount({ readings: 2 });
         expect(row).not.toHaveAttribute('aria-disabled', 'true');
-        // An empty title is no tooltip, which is what a row with nothing to explain wants, and
-        // nothing to explain is nothing to mark either.
         expect(wrapper?.getAttribute('title')).toBe('');
         expect(icon).toBeNull();
 
@@ -54,9 +43,7 @@ describe('the aspect menu', () => {
     });
 
     it('names a desk of its own aspect as the app bar does, and marks it when it is open', () => {
-        // The bar says `displayName ?? aspect`, and so does `App` when it opens the desk of a call.
-        // A row that said, and sent, the aspect named the desk differently from the bar above it,
-        // and was not marked when a link opened that desk.
+        // The row names the desk as the bar does: `displayName ?? aspect`.
         render(
             <AspectSelect
                 selectedDesk='Metrical Accentuation'
@@ -90,8 +77,7 @@ describe('the aspect menu', () => {
     });
 
     it('greys out rubato before one is, and says to draw one', () => {
-        // The case the whole gate is for: a rubato is a distortion of a tempo, so the desk cannot
-        // draw or write anything until there is one to be rubato against.
+        // Rubato needs a tempo to be rubato against.
         const { setSelectedDesk, row, wrapper } = mount({ tempos: 0 }, 'rubato');
         expect(row).toHaveAttribute('aria-disabled', 'true');
         expect(wrapper?.getAttribute('title')).toBe('Draw a tempo first.');
@@ -110,8 +96,7 @@ describe('the aspect menu', () => {
     });
 
     it('marks a greyed desk inside an expanded aspect, and only that one', () => {
-        // An aspect several desks share draws its children from a second place in `AspectSelect`,
-        // so it is where the mark can go missing while every row above it carries one.
+        // Children of a shared aspect are drawn by a separate branch.
         mount({ aligned: 0 }, 'arpeggiation');
         fireEvent.click(rowNamed('arpeggiation').row!);
 
@@ -131,21 +116,14 @@ describe('the aspect menu', () => {
     });
 
     it('rules off each group once', () => {
-        // One rule under the heading, then one wherever `group` changes from a row to the next —
-        // so with every group written in one run, as `DeskSwitch.tsx` requires, the count is the
-        // number of groups. More rules than that is a group split across the list, which reads as
-        // two groups and is the one way this arrangement goes wrong silently.
+        // One rule under the heading, then one per change of `group`.
         const { container } = mount({ readings: 1 });
         const groups = new Set(correspondingDesks.map(({ group }) => group));
         expect(container.querySelectorAll('hr')).toHaveLength(groups.size);
     });
 });
 
-/**
- * A window as narrow as a phone, as far as `matchMedia` can say: every `max-width` query matches
- * and no other does, which is the one question `breakpoints.down('sm')` asks. jsdom has no
- * `matchMedia` of its own, and without one the menu takes the window for a wide one.
- */
+/** A phone-width window for `matchMedia`, which jsdom lacks: every `max-width` query matches. */
 const onAPhone = () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
         matches: query.includes('max-width'),
@@ -219,8 +197,7 @@ describe('the viewer’s aspect menu', () => {
         );
 
         for (const desk of correspondingDesks) {
-            // An aspect stays while any desk under it is offered, and a row with one desk under it
-            // says that desk's name.
+            // An aspect stays while any desk under it is offered.
             const offered = correspondingDesks.filter(
                 (other) => other.aspect === desk.aspect && !other.editOnly,
             );

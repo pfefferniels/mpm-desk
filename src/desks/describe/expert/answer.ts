@@ -1,6 +1,4 @@
-/**
- * What the expert writes, read back: steps, and the one JSON object its answer is.
- */
+/** Reads back what the expert writes: steps, and the one JSON object its answer is. */
 import type { Step } from '../../../fitting/description/client';
 import type { ExpertAnswer } from './types';
 
@@ -14,13 +12,8 @@ export const asStep = (value: unknown): Step | undefined => {
 };
 
 /**
- * The answer in a text that may hold more than the answer.
- *
- * The object is asked for alone, but a model that has just tried its steps may lead up to it in
- * words, or fence it: so the last `{"steps"` object is tried first, then whatever stands in a
- * fence, then everything between the first brace and the last.
- *
- * @returns `undefined` where no object with `steps` or a `question` can be read.
+ * The answer in a text that may hold more, tried as the last `{"steps"` object, then a fenced
+ * block, then everything between the outer braces; `undefined` where none can be read.
  */
 export const readAnswer = (text: string): Omit<ExpertAnswer, 'model'> | undefined => {
     const candidates: string[] = [];

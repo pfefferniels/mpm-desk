@@ -7,21 +7,14 @@ interface LoadingScreenProps {
     error?: string;
 }
 
-/**
- * Shown while the baked files are in flight, and in their place if they never arrive.
- *
- * Progress and failure are two props rather than one, because the spinner is what tells a reader
- * whether to wait: a step of the load that says what it is doing is still loading, and only a
- * load that has failed stops turning.
- */
+/** Shown while the baked files are in flight, and in their place if they never arrive. */
 export const LoadingScreen = ({ message, error }: LoadingScreenProps) => (
     <div style={{
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        // At least the viewport rather than exactly it, so an error longer than the screen
-        // scrolls instead of spilling over the top, where nothing can reach it.
+        // At least the viewport, so that a long error scrolls rather than spills over the top.
         minHeight: '100vh',
         boxSizing: 'border-box',
         padding: 16,

@@ -3,19 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { sumF32, interp, uniqueWithIndex, monotoneSubset, firstArgmax } from '../../src/alignment/mlign/decode'
 
-/**
- * NumPy-parity tests for the decode's numeric primitives.
- *
- * The golden pieces pin the decode end to end, but real repertoire never
- * reaches some of the behaviour the port relies on: no argmax tie occurs in any
- * of them, no score onset falls outside the interpolated time map, and the
- * summation order never changes an outcome. Those choices were made by reading
- * the NumPy source, and without a test they would stay assumptions — correct
- * today, quietly wrong the first time a piece does reach them.
- *
- * The oracle values in `numpy-primitives.json` come straight from NumPy (and,
- * for the longest-chain case, from the reference `_monotone_subset` itself).
- */
+/** NumPy-parity tests for decode primitives the golden pieces never reach (ties, clamps, order). */
 
 interface Oracle {
     numpy_version: string
@@ -47,10 +35,8 @@ const oracle: Oracle = JSON.parse(
 describe('np.interp', () => {
     for (const c of oracle.interp) {
         it(`matches NumPy's arithmetic exactly: ${c.name}`, () => {
-            // Held bit-for-bit against a transcription of NumPy's `arr_interp`
-            // evaluated in plain IEEE doubles. NumPy's own output is compared
-            // separately, because on this platform its C compiler contracts the
-            // slope expression into an FMA that JS has no way to reproduce.
+            // Bit-for-bit against NumPy's `arr_interp` in plain IEEE doubles; NumPy's own
+            // output differs where its compiler fuses the slope into an FMA.
             const xp = Float64Array.from(c.xp)
             const fp = Float64Array.from(c.fp)
             const got = c.x.map((x) => interp(x, xp, fp))
@@ -68,21 +54,18 @@ describe('np.interp', () => {
                 const got = interp(x, xp, fp)
                 if (got !== c.want[i]) {
                     differing++
-                    // Only ever on a point NumPy itself computed differently
-                    // from unfused arithmetic — never a semantic disagreement.
                     expect(c.fma_differs[i], `${c.name} x=${x} is not an FMA case`).toBe(true)
                     worstRel = Math.max(worstRel, Math.abs(got - c.want[i]) / Math.abs(c.want[i]))
                 }
             })
         }
-        // A handful of ULP, i.e. ~1e-15 seconds against a 1 s tolerance.
+        // A handful of ULP
         expect(worstRel).toBeLessThan(1e-14)
         expect(differing).toBeLessThanOrEqual(oracle.interp.reduce((a, c) => a + c.fma_differs.filter(Boolean).length, 0))
     })
 
     it('is bit-exact wherever the decode branches on the value', () => {
-        // Clamping, exact knot hits and the single-point fallback are decisions,
-        // not arithmetic — an off-by-one-ULP there would be an off-by-one note.
+        // Clamps, exact knot hits and the single-point fallback are decisions, not arithmetic
         const xp = Float64Array.from([0.0, 1.0, 2.0, 3.0])
         const fp = Float64Array.from([5.0, 6.0, 8.0, 9.0])
         expect(interp(-10, xp, fp)).toBe(5.0)
@@ -93,7 +76,6 @@ describe('np.interp', () => {
         const oneF = Float64Array.from([7.0])
         for (const x of [-1, 2, 5]) expect(interp(x, one, oneF)).toBe(7.0)
 
-        // Every fixture case that is a clamp or an exact hit, checked exactly.
         for (const c of oracle.interp) {
             const cxp = Float64Array.from(c.xp)
             const cfp = Float64Array.from(c.fp)
@@ -151,7 +133,6 @@ describe('_monotone_subset', () => {
 })
 
 describe('argmax tie-breaking', () => {
-    // This is the function the decode itself calls, not a restatement of it.
     const rows = oracle.argmax.matrix
     const n = rows.length
     const m = rows[0].length

@@ -1,11 +1,6 @@
-/**
- * The metre, as MSM states it: a map rather than a signature.
- *
- * Its own module because both halves of the application read it and neither owns it — the
- * alignment carries the map the chain fits against, the viewer reads one off the score MSM it
- * loads, and the two must answer the same question the same way. Nothing here parses or renders
- * anything, so a bundle takes the lookup without taking the fitting layer with it.
- */
+/** The metre, as MSM states it: a map rather than a signature. */
+// [knowledge] Keep this free of parsing and rendering: the viewer bundle imports it without the
+// fitting layer.
 
 export interface TimeSignature {
   numerator: number;
@@ -18,11 +13,8 @@ export interface DatedTimeSignature extends TimeSignature {
 }
 
 /**
- * The signature governing `date`, or `undefined` where the score states none by then.
- *
- * The last entry that has taken effect, which is how MSM's maps are read throughout: an entry
- * governs from its own date until the next one displaces it. Asking a map for one signature is
- * what a score with an anacrusis punishes — its first entry is the upbeat bar (issue #22).
+ * The signature governing `date`: the last one in effect by then, or `undefined` where the score
+ * states none.
  *
  * @param signatures ascending by date.
  */
@@ -46,23 +38,13 @@ interface Bar {
 /**
  * The bars the metre lays out, ascending, from the first signature to `until`.
  *
- * Each signature starts a bar where it takes effect and rules them off at its own bar length from
- * there, so a 4/4 that begins after a quarter of anacrusis has its downbeats on 720, 3600, 6480 —
- * counting from tick 0 would name none of them.
+ * Each signature starts a bar where it takes effect and rules bars of its own length from there.
+ * A score that states no signature gets no bars.
  *
- * A score that states no signature gets no bars. What is drawn is what the document says, and
- * common time assumed for it is an assumption to render under rather than one to draw.
- *
- * ## Numbering
- *
- * From 1 at the first complete bar, which is how a score is counted and cited. An opening bar
- * shorter than the one that follows is an upbeat and takes 0, which is how MSM states an
- * anacrusis: a short signature of its own giving way on the downbeat. A score that writes its
- * upbeat as a short measure without saying so in the map has nothing here to read it off, and its
- * bars are counted from 1.
+ * Bars are numbered from 1 at the first complete bar; an opening bar shorter than the next is an
+ * upbeat and takes 0.
  *
  * @param until the end of the piece in ticks; the last signature rules bars up to it.
- * @param pulsesPerWhole ticks to the whole note, which the caller's document states.
  */
 export const bars = (
   signatures: readonly DatedTimeSignature[],

@@ -1,51 +1,14 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Alignment, type AlignedNote, type AlignedPedal } from '../../fitting/alignment'
-import { createMpm, requireMap, type Mpm } from '../../fitting/instructions/index'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, screen } from '@testing-library/react'
+import { Alignment, type AlignedPedal } from '../../fitting/alignment'
+import { createMpm, insertInstruction, type Mpm } from '../../fitting/instructions/index'
 import type { PedalResidual, Residual } from '../../fitting/residual'
 import type { Normalized } from 'espressivo'
-import { CallSelectionProvider } from '../../hooks/CallSelection'
-import { EditingContext } from '../../hooks/Editing'
-import type { CallOutcome } from '../../fitting/fit'
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider'
-import { ZoomContext } from '../../hooks/ZoomProvider'
-import { DeskToolbarProvider } from '../../components/DeskToolbar'
 import type { Call } from '../../model/Work'
+import { alignedNote, identityScreenMatrix, renderDesk, type DeskOptions } from '../../test/desk'
 import { PedalDesk } from './PedalDesk'
 
-/**
- * An identity screen matrix, which jsdom has no notion of, as on the dynamics desk: with it a
- * client coordinate is a user coordinate, so a click is aimed at `date * 0.1` across and at its
- * lane's rail plus `position * 30` down.
- */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity }
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown
-        createSVGPoint: () => unknown
-    }
-    proto.getScreenCTM = () => identity
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) }
-        return point
-    }
-})
-
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-})
+beforeAll(identityScreenMatrix)
 
 /** A switch, a second long. */
 const pedal = (type: AlignedPedal['type'], onsetMs: number): AlignedPedal => ({
@@ -56,12 +19,8 @@ const pedal = (type: AlignedPedal['type'], onsetMs: number): AlignedPedal => ({
 })
 
 /**
- * A residual that places every pedal it is given and no other.
- *
- * The desk asks it one thing — where a recorded press's line falls on the tick grid — so a stub
- * answering that one question is the whole of what a test needs, and deriving a real one would
- * take a `<tempo>` written for the purpose. A tick to the millisecond, so a switch a second long
- * is 720 ticks of it.
+ * A residual that places every pedal it is given and no other, a tick to the millisecond, so a
+ * switch a second long is 720 ticks.
  */
 const placing = (placed: readonly AlignedPedal[]): Residual => {
     const byPedal = new Map<string, PedalResidual>(
@@ -93,17 +52,16 @@ const placing = (placed: readonly AlignedPedal[]): Residual => {
 /** An MPM carrying one movement per controller named, which is a lane each on the desk. */
 const withMovements = (...controllers: string[]): Mpm => {
     const mpm = createMpm()
-    const map = requireMap(mpm, 'movement', 'global')
 
     controllers.forEach((controller, index) => {
-        map.addMovement({
+        insertInstruction(mpm, 'movement', 'global', {
             id: `${controller}_down`,
             date: index * 720,
             position: 0 as Normalized,
             transitionTo: 1 as Normalized,
             controller,
         })
-        map.addMovement({
+        insertInstruction(mpm, 'movement', 'global', {
             id: `${controller}_held`,
             date: index * 720 + 90,
             position: 1 as Normalized,
@@ -114,136 +72,112 @@ const withMovements = (...controllers: string[]): Mpm => {
     return mpm
 }
 
-interface Mode {
-    editable?: boolean
-    /** What the fit reported, and which calls are selected. */
-    outcomes?: CallOutcome[]
-    active?: Set<string>
-    /** The calls of the chain. */
-    calls?: Call[]
+/** An MPM holding the movements of one press: down, held, up and at rest, by its id. */
+const writtenFor = (press: string): Mpm => {
+    const mpm = createMpm()
+    const move = (id: string, date: number, position: number, transitionTo?: number) =>
+        insertInstruction(mpm, 'movement', 'global', {
+            id: `${press}_${id}`,
+            date,
+            position: position as Normalized,
+            ...(transitionTo !== undefined && { transitionTo: transitionTo as Normalized }),
+            controller: 'sustain',
+        })
+    move('down', 0, 0, 1)
+    move('held', 90, 1)
+    move('up', 600, 1, 0)
+    move('rest', 700, 0)
+    return mpm
 }
 
-const renderDesk = (
+const mount = (
     pedals: readonly AlignedPedal[],
     mpm: Mpm,
     placed = pedals,
-    { editable = true, outcomes = [], active = new Set<string>(), calls = [] }: Mode = {},
+    options: DeskOptions = {},
 ) => {
-    const msm = new Alignment([note('n1', 0), note('n2', 720)])
+    const msm = new Alignment([alignedNote('n1', 0), alignedNote('n2', 720)])
     msm.pedals = [...pedals]
-    const addTransformer = vi.fn()
-    const removeCalls = vi.fn()
-
-    // The app bar's second row, which the toolbar is portalled into.
-    const bar = document.createElement('div')
-    document.body.appendChild(bar)
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{ symbolic: { stretchX: 0.1 }, physical: { stretchX: 20 }, setStretchX: vi.fn() }}
-            >
-                <ScrollSyncProvider
-                    symbolicZoom={0.1}
-                    physicalZoom={20}
-                    tickToSeconds={tick => tick / 1440}
-                    secondsToTick={seconds => seconds * 1440}
-                >
-                    <CallSelectionProvider
-                        calls={calls}
-                        outcomes={outcomes}
-                        activeCallIds={active}
-                        setActiveCallIds={vi.fn()}
-                        onRemoveCalls={removeCalls}
-                        focusCall={vi.fn()}
-                    >
-                      <DeskToolbarProvider target={bar}>
-                        <PedalDesk
-                            part='global'
-                            msm={msm}
-                            mpm={mpm}
-                            residual={placing(placed)}
-                            performanceXml=''
-                            secondary={{}}
-                            setSecondary={vi.fn()}
-                            addTransformer={addTransformer}
-                        />
-                      </DeskToolbarProvider>
-                    </CallSelectionProvider>
-                </ScrollSyncProvider>
-            </ZoomContext>
-        </EditingContext>,
-    )
-
-    return Object.assign(addTransformer, { removeCalls })
+    return renderDesk(PedalDesk, { msm, mpm, residual: placing(placed), ...options })
 }
 
-/** Everything the plot and its gutter have written, which is one name per row and lane. */
+/** Everything the plot and its gutter have written, which is one name per lane. */
 const names = () => [...document.querySelectorAll('text')].map(text => text.textContent)
 
 describe('PedalDesk', () => {
-    it('names the row of every press it draws', () => {
-        renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
+    it('names the lane of every press it draws', () => {
+        mount([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         expect(names()).toContain('sustain')
         expect(names()).toContain('soft')
     })
 
-    it('names no row for a press the residual cannot place', () => {
-        renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm(), [pedal('sustain', 0)])
+    it('has no lane for a press the residual cannot place', () => {
+        mount([pedal('sustain', 0), pedal('soft', 720)], createMpm(), [pedal('sustain', 0)])
 
         expect(names()).toContain('sustain')
         expect(names()).not.toContain('soft')
     })
 
     it('names each controller the MPM has movements for', () => {
-        renderDesk([], withMovements('sustain', 'soft'))
+        mount([], withMovements('sustain', 'soft'))
 
         expect(names()).toEqual(expect.arrayContaining(['sustain', 'soft', 'ticks']))
     })
 
-    it('stacks the lanes sustain over soft, as the rows of presses above them', () => {
-        // The reconstruction's MPM mentions soft first, and the lanes used to stack in that order
-        // under rows that put sustain on top.
-        renderDesk([pedal('sustain', 0), pedal('soft', 720)], withMovements('soft', 'sustain'))
+    it('draws the presses and the movements of a pedal in one lane, sustain over soft', () => {
+        // The MPM mentions soft first; the lanes must still stack sustain on top.
+        mount([pedal('sustain', 0), pedal('soft', 720)], withMovements('soft', 'sustain'))
         const top = (selector: string) =>
             Number(/translate\(0, (\d+)\)/.exec(
                 document.querySelector(selector)?.getAttribute('transform') ?? '',
             )?.[1])
 
         expect(top('g.controller_sustain')).toBeLessThan(top('g.controller_soft'))
-        expect(names().filter(name => name === 'sustain' || name === 'soft'))
-            .toEqual(['sustain', 'soft', 'sustain', 'soft'])
+        expect(names().filter(name => name === 'sustain' || name === 'soft')).toEqual(['sustain', 'soft'])
+        for (const [type, press] of [['sustain', 'sustain_0'], ['soft', 'soft_720']]) {
+            const lane = document.querySelector(`g.controller_${type}`)!
+            expect(lane.querySelectorAll('g.movementSegment')).toHaveLength(2)
+            expect([...lane.querySelectorAll('[data-line]')].map(line => line.getAttribute('data-line'))).toEqual([press])
+        }
     })
 
-    it('draws each press as the line it recorded, at rest along the top of its row', () => {
-        // 720 ticks at a tenth of a pixel each; a row thirty tall, with the stroke reaching its
-        // floor. The first row starts eight below the top, so that its line at rest is not drawn
-        // on the edge of the plot, half of it cut off.
-        renderDesk([pedal('sustain', 0)], createMpm())
+    it('leaves the area of a written press to its movements, and the press its line', () => {
+        const { addCall } = mount([pedal('sustain', 0), pedal('sustain', 2000)], writtenFor('sustain_0'))
+
+        expect(document.querySelector('rect[data-press="sustain_0"]')).toBeNull()
+        expect(document.querySelector('rect[data-press="sustain_2000"]')).not.toBeNull()
+
+        fireEvent.click(document.querySelector('polyline[data-press="sustain_0"]')!)
+        expect(addCall.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
+    })
+
+    it('draws each press as the line it recorded, at rest along the rail of its lane', () => {
+        // 720 ticks at a tenth of a pixel each, in a lane sixty tall.
+        mount([pedal('sustain', 0)], createMpm())
 
         expect(document.querySelector('polyline[data-line="sustain_0"]')?.getAttribute('points'))
-            .toBe('0,8 0,38 72,38 72,8')
+            .toBe('0,0 0,60 72,60 72,0')
     })
 
     it('writes the line of the press that was clicked, and nothing else', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
+        const { addCall } = mount([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         fireEvent.click(document.querySelector('[data-press="sustain_0"]')!)
 
-        expect(addTransformer).toHaveBeenCalledOnce()
-        expect(addTransformer.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
+        expect(addCall).toHaveBeenCalledOnce()
+        expect(addCall.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
     })
 
-    // A movement lasts until the next one; the last of a lane used to be dropped (issue #33).
+    // A movement lasts until the next one (issue #33).
     it('holds the last movement of a lane to the end of the piece', () => {
-        renderDesk([], withMovements('sustain'))
+        mount([], withMovements('sustain'))
 
         expect(document.querySelectorAll('g.movementSegment')).toHaveLength(2)
     })
 
     it('keeps the names out of the scroller, so they hold still', () => {
-        renderDesk([pedal('sustain', 0)], withMovements('sustain'))
+        mount([pedal('sustain', 0)], withMovements('sustain'))
         const scroller = document.querySelector('[style*="overflow-x"]')
 
         expect(scroller).not.toBeNull()
@@ -252,20 +186,20 @@ describe('PedalDesk', () => {
     })
 
     it('writes nothing on a click in the viewer, where a press is no target', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0)], createMpm(), undefined, {
+        const { addCall } = mount([pedal('sustain', 0)], createMpm(), undefined, {
             editable: false,
         })
         const press = document.querySelector('[data-press="sustain_0"]')!
 
         fireEvent.click(press)
 
-        expect(addTransformer).not.toHaveBeenCalled()
+        expect(addCall).not.toHaveBeenCalled()
         expect(press).not.toHaveStyle({ cursor: 'pointer' })
     })
 
     it('marks the press a selected call was fitted to, in the editor and the viewer', () => {
         for (const editable of [true, false]) {
-            renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm(), undefined, {
+            mount([pedal('sustain', 0), pedal('soft', 720)], createMpm(), undefined, {
                 editable,
                 outcomes: [
                     { id: 'pedal call', elements: [], range: { from: 0, to: 720 }, evidence: ['sustain_0'] },
@@ -281,31 +215,32 @@ describe('PedalDesk', () => {
     })
 
     it('marks no press with no call selected', () => {
-        renderDesk([pedal('sustain', 0)], createMpm())
+        mount([pedal('sustain', 0)], createMpm())
         expect(document.querySelectorAll('[data-evidence]')).toHaveLength(0)
     })
 })
 
 describe('PedalDesk, guiding a press', () => {
-    /** The first lane's rail: the movement lanes start a hundred below the first row's top. */
-    const RAIL = 108
-    const at = (date: number, position: number) => ({ clientX: date * 0.1, clientY: RAIL + position * 30 })
+    /** The first lane's rail, and how far below it a full pedal is. */
+    const RAIL = 8
+    const FULL = 60
+    const at = (date: number, position: number) => ({ clientX: date * 0.1, clientY: RAIL + position * FULL })
 
     const guideMode = () => act(() => {
         screen.getByRole('button', { name: 'Guide' }).click()
     })
     const pick = (id: string) => fireEvent.click(document.querySelector(`[data-press="${id}"]`)!)
-    const surface = () => document.querySelector('.draftGuides rect')!
+    const surface = () => document.querySelector('[data-draft-surface]')!
     const drafted = () => [...document.querySelectorAll('[data-draft-guide]')].map(handle => [
         Number(handle.getAttribute('data-draft-guide')),
-        Number(handle.getAttribute('cy')) / 30,
+        Number(handle.getAttribute('cy')) / FULL,
     ])
     const apply = () => act(() => {
         screen.getByRole('button', { name: 'Apply' }).click()
     })
 
     it('pencils guides into the lane of the press picked, and Apply writes the curve through them', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0), pedal('soft', 720)], createMpm())
+        const { addCall } = mount([pedal('sustain', 0), pedal('soft', 720)], createMpm())
 
         guideMode()
         pick('sustain_0')
@@ -315,8 +250,8 @@ describe('PedalDesk, guiding a press', () => {
         expect(drafted()).toEqual([[-100, 0], [100, 1], [600, 1], [800, 0]])
         apply()
 
-        expect(addTransformer).toHaveBeenCalledOnce()
-        expect(addTransformer.mock.calls[0][0].options).toEqual({
+        expect(addCall).toHaveBeenCalledOnce()
+        expect(addCall.mock.calls[0][0].options).toEqual({
             pedal: 'sustain_0',
             guides: new Map([[-100, 0], [100, 1], [600, 1], [800, 0]]),
         })
@@ -324,7 +259,7 @@ describe('PedalDesk, guiding a press', () => {
     })
 
     it('switches Trace and Guide on G, and lets go of the press picked on Escape', () => {
-        renderDesk([pedal('sustain', 0)], createMpm())
+        mount([pedal('sustain', 0)], createMpm())
         const key = (key: string, code: string) => fireEvent.keyDown(document, { key, code })
 
         key('g', 'KeyG')
@@ -340,12 +275,12 @@ describe('PedalDesk, guiding a press', () => {
     })
 
     it('writes nothing on a click in Guide mode, which picks the press', () => {
-        const addTransformer = renderDesk([pedal('sustain', 0)], createMpm())
+        const { addCall } = mount([pedal('sustain', 0)], createMpm())
 
         guideMode()
         pick('sustain_0')
 
-        expect(addTransformer).not.toHaveBeenCalled()
+        expect(addCall).not.toHaveBeenCalled()
         expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
     })
 
@@ -355,34 +290,21 @@ describe('PedalDesk, guiding a press', () => {
             name: 'InsertPedal',
             options: { pedal: 'sustain_0', guides: new Map([[0, 0], [90, 0.8], [700, 0]]) },
         }
-        const desk = renderDesk([pedal('sustain', 0)], createMpm(), undefined, { calls: [guided] })
+        const desk = mount([pedal('sustain', 0)], createMpm(), undefined, { calls: [guided] })
 
         guideMode()
         pick('sustain_0')
         expect(drafted()).toEqual([[0, 0], [90, 0.8], [700, 0]])
         apply()
 
-        expect(desk.removeCalls).toHaveBeenCalledWith(['guided'])
-        expect(desk).toHaveBeenCalledOnce()
+        expect(desk.addCall).toHaveBeenCalledOnce()
+        expect(desk.addCall.mock.calls[0][1]).toEqual(['guided'])
+        expect(desk.onRemoveCalls).not.toHaveBeenCalled()
     })
 
     it('starts a press that has no guides from where its movements turn', () => {
         // Down over 90 ticks, held, and up again from 600 to 700: what a trace or a ramp writes.
-        const mpm = createMpm()
-        const map = requireMap(mpm, 'movement', 'global')
-        const move = (id: string, date: number, position: number, transitionTo?: number) =>
-            map.addMovement({
-                id: `sustain_0_${id}`,
-                date,
-                position: position as Normalized,
-                ...(transitionTo !== undefined && { transitionTo: transitionTo as Normalized }),
-                controller: 'sustain',
-            })
-        move('down', 0, 0, 1)
-        move('held', 90, 1)
-        move('up', 600, 1, 0)
-        move('rest', 700, 0)
-        renderDesk([pedal('sustain', 0)], mpm)
+        mount([pedal('sustain', 0)], writtenFor('sustain_0'))
 
         guideMode()
         pick('sustain_0')
@@ -390,8 +312,21 @@ describe('PedalDesk, guiding a press', () => {
         expect(drafted()).toEqual([[0, 0], [90, 1], [600, 1], [700, 0]])
     })
 
+    it('picks a written press by its box, and with one picked the others of its lane by their line', () => {
+        mount([pedal('sustain', 0), pedal('sustain', 2000)], writtenFor('sustain_0'))
+
+        guideMode()
+        fireEvent.click(document.querySelector('rect[data-press="sustain_0"]')!)
+        expect(document.querySelector('.draftGuides')).toHaveAttribute('data-press', 'guiding_sustain_0')
+        // The rest of the lane takes guides, wherever they fall.
+        expect(document.querySelectorAll('rect[data-press]')).toHaveLength(0)
+
+        fireEvent.click(document.querySelector('polyline[data-press="sustain_2000"]')!)
+        expect(document.querySelector('.draftGuides')).toHaveAttribute('data-press', 'guiding_sustain_2000')
+    })
+
     it('drags a guide to where it is to go, and Alt+Shift+click takes one away', () => {
-        renderDesk([pedal('sustain', 0)], createMpm())
+        mount([pedal('sustain', 0)], createMpm())
 
         guideMode()
         pick('sustain_0')
@@ -415,12 +350,12 @@ describe('PedalDesk, guiding a press', () => {
             name: 'InsertPedal',
             options: { pedal: 'sustain_0', start: -100, duration: 200, direction: 'down' },
         }
-        const desk = renderDesk([pedal('sustain', 0)], createMpm(), undefined, { calls: [ramp] })
+        const desk = mount([pedal('sustain', 0)], createMpm(), undefined, { calls: [ramp] })
 
         pick('sustain_0')
 
-        expect(desk.removeCalls).toHaveBeenCalledWith(['ramp'])
-        expect(desk.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
+        expect(desk.addCall.mock.calls[0][1]).toEqual(['ramp'])
+        expect(desk.addCall.mock.calls[0][0].options).toEqual({ pedal: 'sustain_0' })
     })
 
     it('draws the guides a call states on its lane, in the viewer too, and those of a selected call in its colour', () => {
@@ -429,7 +364,7 @@ describe('PedalDesk, guiding a press', () => {
             name: 'InsertPedal',
             options: { pedal: 'sustain_0', guides: new Map([[0, 0], [100, 1]]) },
         }
-        renderDesk([pedal('sustain', 0)], withMovements('sustain'), undefined, {
+        mount([pedal('sustain', 0)], withMovements('sustain'), undefined, {
             editable: false,
             calls: [guided],
             active: new Set(['guided']),
@@ -437,7 +372,7 @@ describe('PedalDesk, guiding a press', () => {
 
         const crosses = [...document.querySelectorAll('[data-guide]')]
         expect(crosses.map(cross => cross.getAttribute('data-guide'))).toEqual(['guided@0', 'guided@100'])
-        expect(crosses.map(cross => [cross.getAttribute('x'), cross.getAttribute('y')])).toEqual([['0', '0'], ['10', '30']])
+        expect(crosses.map(cross => [cross.getAttribute('x'), cross.getAttribute('y')])).toEqual([['0', '0'], ['10', '60']])
         expect(crosses[0]).toHaveAttribute('fill', 'orange')
     })
 })

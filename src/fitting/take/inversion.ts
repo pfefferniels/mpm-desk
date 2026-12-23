@@ -51,17 +51,13 @@ const HIGH_PER_ADDUCTION = 10;
 const MID_PER_OPENING = 16;
 /** The share of a round's correction applied. */
 const GAIN = { pressure: 0.9, adduction: 0.6, opening: 0.6 } as const;
-/**
-  * Frames each correction is smoothed over: 40 ms for the pressure, which shapes every note; half a
-  * second for adduction, which changes slowly and whose band a differently shaped tract colours
-  * most; 100 ms for the lips.
-  */
+/** Frames each correction is smoothed over (40 ms pressure, 0.5 s adduction, 100 ms lips). */
 const SMOOTH = { pressure: 8, adduction: 100, opening: 20 } as const;
 /** The largest error a round corrects, dB. */
 const ERROR_LIMIT = { level: 12, high: 15, mid: 20 } as const;
 /** The furthest a round moves adduction and opening. */
 const STEP = { adduction: 0.15, opening: 0.3 } as const;
-/** Frames at either end of a voiced stretch whose bands are ignored: the voice comes and goes there. */
+/** Frames at either end of a voiced stretch whose bands are ignored. */
 const EDGE = 6;
 /** The lowest pressure at which the model's folds vibrate. */
 const MIN_PRESSURE = 300;

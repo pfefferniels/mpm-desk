@@ -1,139 +1,29 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { EditingContext } from '../../hooks/Editing';
-import type { CallOutcome } from '../../fitting/fit';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { NotesProvider } from '../../hooks/NotesProvider';
-import { ScrollSyncProvider } from '../../hooks/ScrollSyncProvider';
-import { ZoomContext } from '../../hooks/ZoomProvider';
-import { createMpm } from '../../fitting/instructions/index';
-import { InsertRubato } from '../../fitting/transformers/rubato/InsertRubato';
-import type { Residual } from '../../fitting/residual';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { Alignment } from '../../fitting/alignment';
+import {
+    alignedNote,
+    identityScreenMatrix,
+    renderDesk,
+    residualOnScore,
+    type DeskOptions,
+} from '../../test/desk';
 import { RubatoDesk } from './RubatoDesk';
 
-/**
- * An identity screen matrix, which jsdom has no notion of.
- *
- * Every gesture on the row goes through `svgPoint`, and `svgPoint` answers `null` where there is
- * no CTM. Under jsdom that is always, so without this stub no click in this file could name a
- * date. Identity means a client coordinate is a user coordinate, which keeps the arithmetic in
- * the assertions readable.
- */
-beforeAll(() => {
-    const identity = { a: 1, inverse: () => identity };
-    const proto = SVGSVGElement.prototype as unknown as {
-        getScreenCTM: () => unknown;
-        createSVGPoint: () => unknown;
-    };
-    proto.getScreenCTM = () => identity;
-    proto.createSVGPoint = () => {
-        const point = { x: 0, y: 0, matrixTransform: () => ({ x: point.x, y: point.y }) };
-        return point;
-    };
-});
+beforeAll(identityScreenMatrix);
 
 const STRETCH_X = 0.1;
 
-const note = (id: string, date: number): AlignedNote => ({
-    'xml:id': id,
-    part: 1,
-    staff: '1',
-    layer: '1',
-    date,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'milliseconds.date': date,
-    'milliseconds.date.end': date + 500,
-    'midi.pitch': 60,
-    velocity: 64,
-});
-
-/** Quarters, so the eighth-note grid rules a line between every pair of them. */
-const alignment = () =>
-    new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)]);
-
 /**
- * The recording landing exactly on the score grid.
- *
- * The row draws a note only where the residual has a tick date for it, so a stub that answers
- * `undefined` — which is what deriving one against an MPM with no tempoMap gives — would draw an
- * empty row. What the fit made of the timing is not this file's subject; where a click lands is.
+ * Over quarters, so the eighth-note grid rules a line between every pair of them, recorded
+ * exactly on the score grid; an `undefined` residual would draw nothing.
  */
-const residual = (): Residual => ({
-    of: (note) => ({
-        note,
-        tickDate: note.date,
-        tickDuration: note.duration,
-        velocity: 0,
-        renderedVelocity: note.velocity,
-    }),
-    ofPedal: () => undefined,
-    notes: [],
-    pedals: [],
-});
-
-const mount = ({
-    editable = true,
-    outcomes = [],
-    active = new Set<string>(),
-}: { editable?: boolean; outcomes?: CallOutcome[]; active?: Set<string> } = {}) => {
-    const msm = alignment();
-    const addTransformer = vi.fn();
-
-    // The app bar's second row, standing in for `EditorAppBar`'s. A desk under a null target
-    // renders no toolbar at all, so without this the controls under test are simply absent.
-    const bar = document.createElement('div');
-    document.body.appendChild(bar);
-
-    render(
-        <EditingContext value={editable}>
-            <ZoomContext
-                value={{
-                    symbolic: { stretchX: STRETCH_X },
-                    physical: { stretchX: 20 },
-                    setStretchX: vi.fn(),
-                }}
-            >
-                <NotesProvider notes={msm.allNotes}>
-                    <ScrollSyncProvider
-                        symbolicZoom={STRETCH_X}
-                        physicalZoom={20}
-                        tickToSeconds={(tick) => tick / 720}
-                        secondsToTick={(seconds) => seconds * 720}
-                    >
-                        <CallSelectionProvider
-                            calls={[]}
-                            outcomes={outcomes}
-                            activeCallIds={active}
-                            setActiveCallIds={vi.fn()}
-                            onRemoveCalls={vi.fn()}
-                            focusCall={vi.fn()}
-                        >
-                            <DeskToolbarProvider target={bar}>
-                                <RubatoDesk
-                                    part='global'
-                                    msm={msm}
-                                    mpm={createMpm()}
-                                    residual={residual()}
-                                    performanceXml=''
-                                    secondary={{}}
-                                    setSecondary={vi.fn()}
-                                    addTransformer={addTransformer}
-                                />
-                            </DeskToolbarProvider>
-                        </CallSelectionProvider>
-                    </ScrollSyncProvider>
-                </NotesProvider>
-            </ZoomContext>
-        </EditingContext>,
-    );
-
-    return { addTransformer, bar };
-};
+const mount = (options: DeskOptions = {}) =>
+    renderDesk(RubatoDesk, {
+        msm: new Alignment(['a', 'b', 'c', 'd'].map((id, i) => alignedNote(id, i * 720))),
+        residual: residualOnScore(),
+        ...options,
+    });
 
 /** The row's hit surface, which every gesture below is aimed at rather than at a mark on it. */
 const surface = () => {
@@ -142,7 +32,7 @@ const surface = () => {
     return rect;
 };
 
-/** A client x, which under the identity CTM is a user x — so `date * STRETCH_X`. */
+/** A client x, which under the identity CTM is the user x `date * STRETCH_X`. */
 const at = (date: number) => date * STRETCH_X;
 
 const pointAt = (clientX: number, type: 'click' | 'mousemove') => {
@@ -180,7 +70,7 @@ describe('marking a frame', () => {
     });
 
     it('sends the frame the preview drew', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(400), 'click');
         pointAt(at(1120), 'mousemove');
@@ -190,14 +80,14 @@ describe('marking a frame', () => {
             insertButton().click();
         });
 
-        expect(addTransformer).toHaveBeenCalledTimes(1);
-        const sent = addTransformer.mock.calls[0][0] as InsertRubato;
-        expect(sent).toBeInstanceOf(InsertRubato);
+        expect(addCall).toHaveBeenCalledTimes(1);
+        const sent = addCall.mock.calls[0][0];
+        expect(sent.name).toBe('InsertRubato');
         expect(sent.options).toMatchObject({ scope: 'global', date: 360, length: 720 });
     });
 
     it('reads a second click before the first as the frame’s start', () => {
-        const { addTransformer } = mount();
+        const { addCall } = mount();
 
         pointAt(at(1120), 'click');
         pointAt(at(400), 'click');
@@ -206,7 +96,7 @@ describe('marking a frame', () => {
             insertButton().click();
         });
 
-        expect(addTransformer.mock.calls[0][0].options).toMatchObject({ date: 360, length: 720 });
+        expect(addCall.mock.calls[0][0].options).toMatchObject({ date: 360, length: 720 });
     });
 
     it('takes a third click as the start of a new frame', () => {
@@ -235,7 +125,7 @@ describe('marking a frame', () => {
 
 describe('the desk in the viewer', () => {
     it('has no toolbar, and a click on the row marks no frame', () => {
-        const { addTransformer, bar } = mount({ editable: false });
+        const { addCall, bar } = mount({ editable: false });
         expect(bar.childElementCount).toBe(0);
 
         pointAt(at(400), 'click');
@@ -243,7 +133,7 @@ describe('the desk in the viewer', () => {
         pointAt(at(1120), 'click');
 
         expect(document.querySelector('g.pendingFrame')).toBeNull();
-        expect(addTransformer).not.toHaveBeenCalled();
+        expect(addCall).not.toHaveBeenCalled();
     });
 
     it('still reads the date under the pointer', () => {
@@ -254,7 +144,7 @@ describe('the desk in the viewer', () => {
 });
 
 describe('what a selected call was fitted to', () => {
-    /** A frame over the second and third quarters: the chords it reads, and not the one at its end. */
+    /** A frame over the second and third quarters, and the chords it reads. */
     const fitted = {
         outcomes: [
             {

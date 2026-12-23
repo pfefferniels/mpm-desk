@@ -11,19 +11,7 @@ import type { MlignModelId } from '../../alignment/mlign/models';
 import { asSpans, type NoteSpan } from '../../performance/midiSpans';
 import { getNotesFromMEI, type ScoreNote } from '../../score/scoreNotes';
 
-/**
- * One run of the model, from reading the score to the three lists and what has to be said about
- * them.
- *
- * Lifted out of the component because none of it is a component's business: it reads two
- * documents, runs a model over them and reports. What is left in the desk is the toolbar, the
- * score and the popover.
- */
-
-/**
- * How far along the whole job each stage is, so that the bar moves even though only the model
- * stage can say anything about its own progress.
- */
+/** How far along the whole job each stage starts, in percent. */
 const STAGE_PERCENT = {
     score: 8,
     featurizing: 18,
@@ -47,13 +35,7 @@ const nextPercent = (stage: Stage): number => {
     return next ? STAGE_PERCENT[next] : 100;
 };
 
-/**
- * How long the score may take verovio to read before the run gives up on it.
- *
- * Nothing has been seen to come near this: a document verovio cannot lay out comes back in
- * milliseconds, and the flagship score reads in about a second. It is here so that a document
- * which did take for ever could not leave the desk busy with no way out.
- */
+/** How long the score may take verovio to read before the run gives up on it. */
 const SCORE_READ_TIMEOUT_MS = 120_000;
 
 const withTimeout = async <T>(work: Promise<T>, ms: number, message: string): Promise<T> => {
@@ -72,18 +54,13 @@ const withTimeout = async <T>(work: Promise<T>, ms: number, message: string): Pr
 };
 
 /**
- * The notes of the score, or a sentence saying why there are none.
+ * The notes of the score.
  *
- * Verovio does not fail on a document it cannot make sense of: `loadData` returns false and
- * `renderToTimemap` hands back an empty object instead of a list, which `getNotesFromMEI` then
- * walks into a `TypeError`. That does reach the caller — but "timemap is not iterable" tells the
- * person who chose the file nothing at all, so it is turned into something they can act on and the
- * original is left in the console for whoever is debugging.
+ * Rejects with a sentence the reader can act on where verovio cannot lay the score out, logging
+ * the original error, or where reading takes longer than {@link SCORE_READ_TIMEOUT_MS}.
  */
 export const readScore = async (mei: string): Promise<ScoreNote[]> => {
-    // Both options are what the model was trained against: partitura keeps a unison written in two
-    // voices as two notes, and the onsets it reads are the notated ones, not the ones verovio
-    // would play an arpeggio or a grace note at.
+    // As the model was trained: a unison in two voices stays two notes, with notated onsets.
     const reading = getNotesFromMEI(mei, {
         collapseUnisons: false,
         notatedOnsets: true,
@@ -121,11 +98,8 @@ interface RunOptions {
 }
 
 /**
- * What the run has to say about the score it was given, beyond the alignment itself.
- *
- * All of it is about the *engraving* rather than the model: a repeat written with signs is played
- * twice and drawn once, a grace note the encoding does not time is aligned from where verovio
- * would play it. Left unsaid, each shows up as the model having done something strange.
+ * What the run has to say about the score's engraving, beyond the alignment: repeats, untimed
+ * grace notes and unreadable notes.
  */
 const noticesFor = (mei: string, result: AlignResult, unshowable: ReadonlySet<string>): string[] => {
     const messages: string[] = [];
@@ -149,11 +123,10 @@ const noticesFor = (mei: string, result: AlignResult, unshowable: ReadonlySet<st
 };
 
 /**
- * Align one score against one performance.
+ * Aligns one score against one performance.
  *
- * Throws what it cannot handle — including `MismatchedPairError`, which is a *judgement* the
- * reader is allowed to overrule with `allowMismatch` rather than a failure they can do nothing
- * about. The caller decides which of the two it is showing.
+ * Throws `MismatchedPairError` where the two do not look like the same music, which
+ * `allowMismatch` overrules.
  */
 export const runAlignment = async ({
     mei,
@@ -169,8 +142,7 @@ export const runAlignment = async ({
         });
 
     at('score', 'Reading the score…');
-    // Verovio reads the whole score in one synchronous stretch, so the status line has to reach
-    // the screen before it starts
+    // Let the status reach the screen before verovio's synchronous read starts
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const scoreNotes = await readScore(mei);
@@ -202,9 +174,8 @@ export const runAlignment = async ({
         allowMismatch,
     });
 
-    // Verovio reads a repeat written with repeat signs as two passes and mints an id for the
-    // second one, which the document does not hold and the engraving never shows. Those notes are
-    // worth aligning — they really were played — but their matches cannot be written into the MEI.
+    // Matches on a repeat's second pass, which verovio mints ids for: aligned, but they cannot be
+    // written into the MEI.
     const hidden = unshowableScoreIds(mei, result.matches);
 
     at('rendering', 'Drawing the score…');

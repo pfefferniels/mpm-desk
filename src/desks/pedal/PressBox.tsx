@@ -2,75 +2,91 @@ import { useState } from 'react'
 import type { AlignedPedal } from '../../fitting/alignment'
 import type { TickVertex } from '../../fitting/transformers/tempo/tickTimes'
 import { laneY, stepLine } from '../pedalGeometry'
-import { ROW_HEIGHT } from './layout'
+import { LANE_HEIGHT } from './layout'
 import { EVIDENCE_COLOUR } from '../evidence'
 
 const PRESS = '#4b5563'
 const PICKED = 'hsl(220, 60%, 50%)'
 
+/** How far about its line a press can be grabbed, in pixels across. */
+const GRIP = 9
+
 interface PressBoxProps {
     pedal: AlignedPedal
     /** The line the press recorded, on the tick grid. */
     line: readonly TickVertex[]
-    /** The top of the row it is drawn on. */
-    y: number
     stretchX: number
-    /** A selected call was fitted to this press — see `EVIDENCE_COLOUR`. */
+    /**
+     * What of the press takes the pointer: the box its line encloses, or only the line, where the
+     * box would cover something that is a target too.
+     */
+    grab?: 'box' | 'line'
+    /** Whether a selected call was fitted to this press. */
     evidence?: boolean
-    /** Being guided on the pedal desk, and drawn as a press under the pointer is. */
+    /** Being guided on the pedal desk: drawn as a press under the pointer is, and no target. */
     picked?: boolean
-    /** What a click on the press does. Absent in the viewer, where the press is no target. */
+    /** What a click on the press does. Absent in the viewer, where the press is only named. */
     onPick?: (pedal: AlignedPedal) => void
 }
 
 /**
- * One recorded press, drawn as the line it recorded: at rest along the top of its row, a full
- * stroke down at the bottom, held between vertices the way a controller value is.
- *
- * A click picks the press, to write its line as movements or to guide it, so the press is one
- * target. The line itself takes no pointer events; the box it encloses does. Without `onPick` it is
- * drawn and nothing more.
+ * One recorded press, drawn in its lane as the line it recorded: at rest along the rail, a full
+ * stroke down at the bottom.
  */
-export const PressBox = ({ pedal, line, y, stretchX, evidence = false, picked = false, onPick }: PressBoxProps) => {
+export const PressBox = ({
+    pedal,
+    line,
+    stretchX,
+    grab = 'box',
+    evidence = false,
+    picked = false,
+    onPick,
+}: PressBoxProps) => {
     const [hovered, setHovered] = useState(false)
 
-    const lane = { type: pedal.type, rest: y, pressed: y + ROW_HEIGHT }
+    const lane = { type: pedal.type, rest: 0, pressed: LANE_HEIGHT }
     const placed = line.map(vertex => ({ x: vertex.date * stretchX, y: laneY(lane, vertex.position) }))
+    const points = stepLine(placed, lane.rest)
     const from = line[0]?.date ?? 0
     const to = line.at(-1)?.date ?? from
+    const box = { x: from * stretchX, y: 0, width: Math.max(1, (to - from) * stretchX), height: LANE_HEIGHT }
     const id = pedal['xml:id']
+    const lit = picked || (hovered && onPick !== undefined)
+
+    const target = {
+        'data-press': id,
+        style: onPick && { cursor: 'pointer' },
+        onMouseEnter: () => setHovered(true),
+        onMouseLeave: () => setHovered(false),
+        onClick: onPick && (() => {
+            // What a click does can swap the target out from under the pointer, which then never
+            // leaves it.
+            setHovered(false)
+            onPick(pedal)
+        }),
+    }
 
     return (
         <g
             className='pedalPress'
             data-id={`pedalPress_${id}`}
             data-evidence={evidence ? '' : undefined}
+            pointerEvents={picked ? 'none' : undefined}
         >
+            <title>{`${pedal.type} @${String(Math.round(from))}`}</title>
+            {/* A faint wash, so a marked press reads as marked across its whole span. */}
+            {evidence && <rect {...box} fill={EVIDENCE_COLOUR} fillOpacity={0.08} pointerEvents='none' />}
             <polyline
                 data-line={id}
-                points={stepLine(placed, y)}
+                points={points}
                 fill='none'
-                stroke={hovered || picked ? PICKED : evidence ? EVIDENCE_COLOUR : PRESS}
-                strokeWidth={hovered || picked || evidence ? 2 : 1.5}
+                stroke={lit ? PICKED : evidence ? EVIDENCE_COLOUR : PRESS}
+                strokeWidth={lit || evidence ? 2 : 1.5}
                 pointerEvents='none'
             />
-            <rect
-                data-press={id}
-                x={from * stretchX}
-                y={y}
-                width={Math.max(1, (to - from) * stretchX)}
-                height={ROW_HEIGHT}
-                // The faintest wash of the evidence colour, so a press reads as marked across its
-                // whole span and not only where its line happens to move.
-                fill={evidence ? EVIDENCE_COLOUR : 'transparent'}
-                fillOpacity={evidence ? 0.08 : undefined}
-                style={onPick ? { cursor: 'pointer' } : undefined}
-                onMouseEnter={onPick ? () => setHovered(true) : undefined}
-                onMouseLeave={onPick ? () => setHovered(false) : undefined}
-                onClick={onPick ? () => onPick(pedal) : undefined}
-            >
-                <title>{`${pedal.type} @${String(Math.round(from))}`}</title>
-            </rect>
+            {grab === 'box'
+                ? <rect {...target} {...box} fill='transparent' />
+                : <polyline {...target} points={points} fill='none' stroke='transparent' strokeWidth={GRIP} />}
         </g>
     )
 }

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readAnswer } from './answer';
 
-/**
- * The expert's answer read out of what it wrote: the one object where it stands alone, and where
- * it is led up to, fenced, or followed by more.
- */
-
 const tempo = { name: 'FitTempo', options: { from: 720, to: 3600 } };
 
 describe('readAnswer', () => {

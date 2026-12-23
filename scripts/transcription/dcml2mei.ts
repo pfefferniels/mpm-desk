@@ -1,21 +1,11 @@
 /**
- * Make an MEI score out of the note table of a DCML corpus piece.
+ * Makes an MEI score out of the note table of a DCML corpus piece (github.com/DCMLab).
  *
  *     npx vite-node scripts/transcription/dcml2mei.ts <notes.tsv> <measures.tsv> <out.mei>
  *
- * The corpora of the Digital and Cognitive Musicology Lab (Hentschel et al., *Empirical
- * Musicology Review* 18/1, 2024; github.com/DCMLab) are proofread scores, each with a table of
- * every note head: where it stands in its bar, how long it is, its spelling, its staff and voice,
- * whether it is tied and whether it is a grace note. That is the text of a piece and nothing
- * else, which is what a score has to be to be held against a performance: what the composer
- * wrote, with no editor's realisation and no performer's in it.
- *
- * What comes out is the notes, their values, their voices, their ties and their grace notes, with
- * rests where a first voice is silent. Slurs, dynamics, pedalling and words are not in it.
- *
- * A repeat is written out, each pass with its own notes, because a recording plays both and the
- * aligner needs a note for each. The second pass's ids end in `-rend2`, which is how verovio
- * names a pass it unfolds itself.
+ * The score has notes, values, voices, ties and grace notes, with rests where a first voice is
+ * silent; no slurs, dynamics, pedalling or words. Repeats are written out, the second pass's ids
+ * ending in `-rend2` as verovio names a pass it unfolds itself.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -33,7 +23,7 @@ const table = (file: string): Record<string, string>[] => {
     });
 };
 
-/** A fraction of a whole note, in eighths: nothing in these pieces is finer, and it is checked. */
+/** A fraction of a whole note, in eighths; throws on anything finer than a thirty-second. */
 const eighths = (fraction: string): number => {
     const [numerator, denominator = '1'] = fraction.split('/');
     const value = (Number(numerator) / Number(denominator)) * 8;

@@ -1,20 +1,19 @@
 import { useState } from "react";
-import { usePiano } from "../../performance/piano";
-import { asMIDI } from "../../utils/utils";
+import { useAudition } from "../kit/audition";
 import { onsetSeconds } from "../noteTiming";
 import type { ArpeggioPlacement } from "../../fitting/transformers/ornamentation/InsertTemporalSpread";
 import { rowId, type AlignedNote } from "../../fitting/alignment";
-import type { TemporalSpread } from "espressivo";
+import type { OrnamentSpread } from "espressivo";
 import { EVIDENCE_COLOUR } from "../evidence";
 import { frameIn } from "./spreadFrame";
 
 interface ChordSpreadProps {
     notes: AlignedNote[];
-    spread?: TemporalSpread;
+    spread?: OrnamentSpread;
     placement?: ArpeggioPlacement;
     /** Selects the chord for an insert. Absent in the viewer, where a chord is only heard. */
     onClick?: () => void;
-    /** One of the selected calls was fitted to this chord — see `../evidence.ts`. */
+    /** Whether a selected call was fitted to this chord. */
     evidence?: boolean;
     stretch: number
     height: number
@@ -23,12 +22,9 @@ interface ChordSpreadProps {
 /**
  * One chord as it was rolled: a frame from its first onset to its last, a line per note, and the
  * line a pending insert would place it on.
- *
- * Where a selected call was fitted to it, the frame is outlined and its notes drawn in the
- * evidence colour, over the red the frame always has.
  */
 export const ChordSpread = ({ notes, onClick, spread, placement, evidence = false, stretch, height }: ChordSpreadProps) => {
-    const { play, stop } = usePiano();
+    const { hear, stop } = useAudition();
     const [hovered, setHovered] = useState(false);
 
     let firstOnset = onsetSeconds(notes[0]);
@@ -56,11 +52,7 @@ export const ChordSpread = ({ notes, onClick, spread, placement, evidence = fals
         <g className='chord' data-date={notes[0].date} data-evidence={evidence || undefined}>
             <rect
                 onMouseOver={() => {
-                    const midi = asMIDI(notes);
-                    if (midi) {
-                        stop();
-                        play(midi);
-                    }
+                    hear(notes);
                     setHovered(true);
                 }}
                 onMouseOut={() => {

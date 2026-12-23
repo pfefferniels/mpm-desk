@@ -1,70 +1,26 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, type Mock } from 'vitest';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
-import { PerformancesProvider } from '../../hooks/Performances';
-import { ScoreDocumentProvider } from '../../hooks/ScoreDocument';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
 import { writtenIdOf } from '../../alignment/transcription';
-import { initialHistory } from '../../model/workReducer';
+import type { WorkHistoryAction } from '../../model/workReducer';
+import { click, mountOnce, settle } from '../../test/desk';
 import { aligned, scoreMei, span } from '../../../tests/alignment/transcription/fixture';
 import { AlignmentDesk } from './AlignmentDesk';
 
-/**
- * The desk over a document that holds an alignment with differences in it and no transcription.
- *
- * That is what Align leaves before Write, and what an older project opens as. The model is not
- * run: the differences are read out of the `<recording>`, which is the point of keeping them
- * there, and the transcription is derived from them on the spot.
- *
- * Two bars, one note added and one left out, so that everything on the page can be named.
- */
+// An alignment with differences and no transcription, as Align leaves it before Write.
 
 const octave = span('x1', 5, 36);
 const mei = aligned(scoreMei(), { extra: [octave], unplayed: ['n6'] });
 
 let desk: HTMLElement;
 let bar: HTMLElement;
-const setMei = vi.fn();
-const dispatch = vi.fn();
-
-const settle = async (until: () => boolean) => {
-    for (let attempt = 0; attempt < 400 && !until(); attempt++) {
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 25));
-        });
-    }
-};
-
-const click = async (element: Element | null | undefined) => {
-    expect(element).toBeTruthy();
-    await act(async () => {
-        element!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-};
+let setMei: Mock<(mei: string) => void>;
+let dispatch: Mock<(action: WorkHistoryAction) => void>;
 
 const button = (name: string) =>
     [...document.querySelectorAll('button')].find((entry) => entry.textContent?.trim() === name);
 
 beforeAll(async () => {
-    desk = document.createElement('div');
-    bar = document.createElement('div');
-    document.body.append(desk, bar);
-
-    await act(async () => {
-        createRoot(desk).render(
-            <WorkDocumentProvider history={initialHistory()} dispatch={dispatch}>
-                <ScoreDocumentProvider mei={mei} setMei={setMei} recording="" pristine={null}>
-                    <PerformancesProvider value={{ performances: [], openPerformance: vi.fn() }}>
-                        <DeskToolbarProvider target={bar}>
-                            <AlignmentDesk />
-                        </DeskToolbarProvider>
-                    </PerformancesProvider>
-                </ScoreDocumentProvider>
-            </WorkDocumentProvider>,
-        );
-    });
-
+    ({ desk, bar, setMei, dispatch } = await mountOnce(AlignmentDesk, mei));
     await settle(() => desk.querySelector('.alignment-added') !== null);
 }, 120_000);
 
@@ -191,7 +147,7 @@ describe('the alignment desk, over differences nobody has written yet', () => {
     });
 
     it('writes the transcription into the document by itself once the reader has changed something', async () => {
-        // The changes above were the doing; the writing follows a moment after the last of them
+        // Follows a moment after the changes above
         await settle(() => setMei.mock.calls.length > 0);
 
         expect(setMei).toHaveBeenCalled();

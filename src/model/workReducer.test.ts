@@ -1,11 +1,3 @@
-/**
- * What the document does when it is edited.
- *
- * The rules under test are the ones about the calls — metadata, voices and alignments edited in
- * place on their one call, nothing a UI does not reach being lost on the way — plus the two
- * smaller promises the reducer makes so that undo can work at all: it never touches what it was
- * given, and it says so by reference when an edit changed nothing.
- */
 import { describe, expect, it } from 'vitest';
 import {
     alignmentsOf,
@@ -27,16 +19,10 @@ import type { Resolution } from '../alignment/readings';
 
 /** A `Set`-valued option, held so the tests can ask for it by identity. */
 const aspects = new Set(['relativeDuration']);
-/** A `Map`-valued option, likewise — `InsertDynamics`' guides. */
+/** A `Map`-valued option, likewise: `InsertDynamics`' guides. */
 const guides = new Map([['note_12', 64]]);
 
-/**
- * Four calls, one of each envelope-bearing option.
- *
- * Frozen all the way down, so that a reducer reaching for anything reachable from the state
- * throws rather than passing — module code is strict, and a strict-mode write to a frozen object
- * is a `TypeError`.
- */
+/** Four calls, one of each envelope-bearing option, frozen deep so a mutating reducer throws. */
 const base = (): WorkFile =>
     deepFrozen({
         name: 'Träumerei',
@@ -178,7 +164,6 @@ describe('title and author', () => {
     });
 
     it('says nothing happened when the fields come back unchanged', () => {
-        // Which is what tabbing out of an untouched field looks like: the desk syncs on blur.
         const before = withMetadata();
         expect(
             workReducer(before, {
@@ -187,8 +172,7 @@ describe('title and author', () => {
                 newCallId: 'unused',
             }),
         ).toBe(before);
-        // Including the file that has no `InsertMetadata` at all: an empty title and an empty
-        // author say nothing, and a call that writes nothing is not worth adding to the chain.
+        // An empty title and author on a file without `InsertMetadata` add no call.
         const withNone = base();
         expect(
             workReducer(withNone, {
@@ -218,8 +202,6 @@ describe('what counts as a call about the performance', () => {
     });
 
     it('leaves a document that has only been given a title reporting nothing at all', () => {
-        // The case that makes this worth having: naming a reconstruction is not saying anything
-        // about the performance, and the metadata desk should not say it is.
         const named = workReducer(EMPTY_WORK, {
             type: 'set-metadata',
             update: { author: '', title: 'Träumerei' },
@@ -231,10 +213,7 @@ describe('what counts as a call about the performance', () => {
     });
 
     it('counts the calls that reshape rather than add, and the one made a moment ago', () => {
-        // `Modify` corrects the recording and `MakeChoice` picks between readings: both say
-        // something about the performance, by reshaping rather than by adding. And none of the
-        // three has `elements` yet — a run records those — which is why the count is taken off
-        // the name.
+        // None has `elements` yet, so the count goes by name.
         const calls: Call[] = [
             { id: 'x', name: 'Modify', options: { velocity: 0.9 } },
             { id: 'y', name: 'MakeChoice', options: { prefer: 'recording_1' } },
@@ -270,8 +249,7 @@ describe('the desk bag', () => {
 
 describe('the option envelopes', () => {
     it('carries Map and Set values through every edit, by reference', () => {
-        // Not "equal to": the same objects. Anything that parsed and re-encoded them would turn
-        // the shipped file's 87 envelopes into `{}`, and `{}` has no `.get`.
+        // The same objects, not equal ones: re-encoding would lose the envelopes.
         const actions: WorkAction[] = [
             { type: 'add-call', call: { id: 'e', name: 'InsertPedal', options: {} } },
             { type: 'remove-calls', ids: ['a'] },
@@ -308,7 +286,6 @@ describe('replacing calls', () => {
         expect(next.provenance.map(({ id }) => id)).toEqual(['b', 'd', 'x', 'y']);
         expect(next.provenance.at(-2)).toBe(x);
         expect(next.provenance.at(-1)).toBe(y);
-        // What stays is carried over, envelopes and all, and the document handed in is left alone.
         expect(byId(next, 'd')).toBe(byId(before, 'd'));
         expect(byId(next, 'd').options.guides).toBe(guides);
         expect(before.provenance.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd']);
@@ -351,7 +328,7 @@ describe('replacing calls', () => {
 
     it('says nothing happened when the calls put in are the calls taken out, in their place', () => {
         const before = base();
-        // Made anew, as a run makes them: equal, envelope for envelope, and no object shared.
+        // Made anew, as a run makes them: equal, with no object shared.
         const again: Call[] = [
             { id: 'c', name: 'InsertArticulation', options: { aspects: new Set(aspects) }, elements: ['articulation_0'] },
             { id: 'd', name: 'InsertDynamics', options: { guides: new Map(guides) } },
@@ -361,15 +338,12 @@ describe('replacing calls', () => {
         const history = workHistoryReducer(initialHistory(before), { type: 'replace-calls', remove: ['c', 'd'], add: again });
         expect(canUndo(history)).toBe(false);
 
-        // A run hands a call over without the elements a save recorded on it. It is the same call,
-        // and what was recorded stays.
+        // A run hands the call over without its recorded elements.
         const bare: Call[] = again.map(({ id, name, options }) => ({ id, name, options }));
         const kept = workReducer(before, { type: 'replace-calls', remove: ['c', 'd'], add: bare });
         expect(kept).toBe(before);
         expect(byId(kept, 'c').elements).toEqual(['articulation_0']);
 
-        // In another order, or with another guide, it is an edit, and the call that says what it
-        // said is still the one the document held.
         const reordered = workReducer(before, { type: 'replace-calls', remove: ['c', 'd'], add: [...bare].reverse() });
         expect(reordered.provenance.map(({ id }) => id)).toEqual(['a', 'b', 'd', 'c']);
         expect(byId(reordered, 'c')).toBe(byId(before, 'c'));
@@ -405,7 +379,6 @@ describe('replacing calls', () => {
         expect(guideOf(expanded, 'comes')).toEqual([[720, 46]]);
         expect(guideOf(before, 'stays')).toEqual([[720, 35]]);
 
-        // And back, when the expansion is taken out again.
         const back = workReducer(expanded, { type: 'replace-calls', remove: ['e'], add: [] });
         expect(guideOf(back, 'stays')).toEqual([[720, 35]]);
         expect(guideOf(back, 'comes')).toEqual([[720, 54]]);
@@ -502,7 +475,6 @@ describe('a remark pointing to calls made by hand', () => {
         const before = pointing();
         const next = workReducer(before, { type: 'remove-calls', ids: ['c'] });
         expect(byId(next, 'r')).toBe(byId(before, 'r'));
-        // Put back as it was, the remark is no edit at all.
         expect(workReducer(before, { type: 'replace-calls', remove: ['r'], add: [remark(['a', 'b'])] })).toBe(before);
     });
 });
@@ -594,11 +566,9 @@ describe('undo and redo', () => {
             update: { tempo: { boxes: 3 } },
         });
 
-        // The bag changed; the past did not.
         expect(dragged.present.secondary).toEqual({ tempo: { boxes: 3 } });
         expect(dragged.past).toEqual(edited.past);
 
-        // And undo takes the call back without taking the boxes with it.
         const undone = workHistoryReducer(dragged, { type: 'undo' });
         expect(undone.present.provenance.map(({ id }) => id)).toEqual(['a', 'b', 'c', 'd']);
         expect(undone.present.secondary).toEqual({ tempo: { boxes: 3 } });
@@ -723,7 +693,6 @@ describe('the voice layout', () => {
 
     it('says nothing changed, by reference, when the layout comes back the same', () => {
         const work = withVoices();
-        // What a blur on an untouched part name arrives as. A step here undoes nothing.
         expect(workReducer(work, { type: 'set-voices', update: (p) => p, newCallId: 'x' })).toBe(
             work,
         );
@@ -741,8 +710,6 @@ describe('the voice layout', () => {
     });
 
     it('says nothing about the performance, so it is not counted', () => {
-        // Laying out voices is a statement about the score's encoding: a reconstruction that has
-        // only sorted its voices into parts has claimed nothing yet about how the piece was played.
         expect(describesPerformance(processVoices)).toBe(false);
     });
 });
@@ -885,7 +852,6 @@ describe('the alignment', () => {
         const call = next.provenance.find(({ name }) => name === 'AlignSource');
 
         expect(call?.elements).toEqual(['reading-played-750ms-73', 'reading-tie-n4']);
-        // And nothing that was on the call has moved, the option no desk knows of included
         expect(call?.options).toMatchObject(align.options);
         expect(call?.id).toBe('al');
     });
@@ -968,8 +934,6 @@ describe('the alignment', () => {
     });
 
     it('says nothing about the performance, so it is not counted', () => {
-        // Which sounding event realises which written note is what a reconstruction reads before
-        // it has claimed anything at all about how the piece was played.
         expect(describesPerformance(align)).toBe(false);
     });
 });

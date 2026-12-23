@@ -27,18 +27,9 @@ import { DescribeServicesContext, type DescribeServices } from './services';
 import { DescribeSurface } from './Surface';
 import { useRemarks } from './useRemarks';
 
-/**
- * The describe desk, mounted, with everything that reaches outside the page scripted: the
- * description worker, the expert and the piano.
- *
- * The document is the real one: the editor's own reducer with its history under the real
- * `WorkDocumentProvider`, so that "one edit" here is one step of undo as the editor counts them.
- */
+// The desk on the real document reducer and undo history, with worker, expert and piano scripted.
 
-/**
- * The Desk's one piano, for the desk as it is registered: a rig that keeps what it was handed to
- * play. Every other test here hands the desk a scripted playback and never comes by it.
- */
+/** The Desk's piano for the registered desk; the other tests hand in a scripted playback. */
 const rig = createFakePiano();
 vi.mock('../../performance/piano', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../performance/piano')>()),
@@ -57,9 +48,7 @@ beforeAll(() => {
     };
 });
 
-// ---------------------------------------------------------------------------------------------
 // The piece: four notes a beat apart over a held bass note, a second to the beat
-// ---------------------------------------------------------------------------------------------
 
 const note = (id: string, date: number, pitch: number, pitchname: string, over: Partial<AlignedNote> = {}): AlignedNote => ({
     'xml:id': id,
@@ -90,22 +79,7 @@ const piece = () =>
         [{ date: 0, numerator: 4, denominator: 4 }],
     );
 
-// ---------------------------------------------------------------------------------------------
-// The description worker, scripted
-// ---------------------------------------------------------------------------------------------
-
-/**
- * A description client that resolves a document the way the real one reports it, without a chain.
- *
- * A step is one call named after its remark, its place among the steps and `0`, as the real ids
- * are. `Broken` does not run and says why; `Withheld` runs and is kept out; a remark with steps
- * that ran is rendered where it was played, and one without is rendered a tenth of a second late.
- *
- * A `FitTempo` meets the `InsertTempo` calls made by hand whose stretch it shares, and what comes
- * of that is the fitting's rule. On trial the remark takes their place: its report names each
- * with what is left of it outside the step. Written, the step gives way to them: it is cut
- * round one that lies inside it, and stands behind one that covers it, coming to no call.
- */
+/** A client that runs as the real one does, without a chain; step `k` of `r` is call `r.k.0`. */
 const scriptedClient = () => {
     const runOf = (alignment: { allNotes: AlignedNote[] }, calls: readonly Call[], trial?: { remark: string; steps: Step[] }): DescriptionRun => {
         const remarks = calls
@@ -202,11 +176,6 @@ const scriptedClient = () => {
     return { client, describe, plainRuns };
 };
 
-// ---------------------------------------------------------------------------------------------
-// The expert, scripted
-// ---------------------------------------------------------------------------------------------
-
-/** An expert that answers when the test says so, and with what. */
 const scriptedExpert = () => {
     const asked: { request: ExpertRequest; progress?: (line: string) => void; signal?: AbortSignal; settle: (answer: ExpertAnswer) => void; fail: (reason: ExpertFailure) => void }[] = [];
     const expert: Expert = {
@@ -233,10 +202,6 @@ const scriptedExpert = () => {
     return { expert, asked, answer, fail };
 };
 
-// ---------------------------------------------------------------------------------------------
-// The piano, scripted
-// ---------------------------------------------------------------------------------------------
-
 interface Heard {
     playing: boolean;
     hearing: Hearing;
@@ -245,10 +210,7 @@ interface Heard {
     moved: ReadonlyMap<string, Sounded> | null;
 }
 
-/**
- * A piano that keeps what it is told and sounds nothing: what it shows is the script's own, so a
- * test can say where a remark brought out has the notes, or where the line is.
- */
+/** A silent piano whose state the test scripts: where brought-out notes are, where the line is. */
 const pianoScript = () => {
     let heard: Heard = { playing: false, hearing: 'played', brought: null, strength: 1.5, moved: null };
     let at = 0;
@@ -272,7 +234,6 @@ const pianoScript = () => {
             return () => watching.delete(listener);
         },
         read: () => heard,
-        /** Put the notes where a remark brought out has them. */
         move: (moved: Heard['moved']) => show({ moved }),
         setLine,
         toggle: vi.fn(() => show({ playing: !heard.playing })),
@@ -300,10 +261,6 @@ const useScriptedPlayback = (script: ReturnType<typeof pianoScript>, input: Play
     return { ...heard, pending: false, toggle, stop, seek, bring, setHearing, setStrength, line };
 };
 
-// ---------------------------------------------------------------------------------------------
-// The desk, mounted
-// ---------------------------------------------------------------------------------------------
-
 const describeCall = (id: string, text: string, over: Record<string, unknown> = {}): Call => ({
     id,
     name: 'Describe',
@@ -315,14 +272,10 @@ const TEMPO: Step = { name: 'FitTempo', options: { scope: 'global', from: 0, to:
 interface MountOptions {
     calls?: Call[];
     editable?: boolean;
-    /** The reader's key, or none. */
     expertKey?: string | null;
     /** Why the worker refuses the document, if it does. */
     refused?: string;
-    /**
-     * Mount `DescribeDesk` itself, as the Desk does: the reader's key from the browser and the
-     * Desk's piano, with only what reaches outside the page given from here.
-     */
+    /** Mounts `DescribeDesk` itself, with the browser's key and the Desk's piano. */
     registered?: boolean;
 }
 
@@ -333,7 +286,6 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     const piano = pianoScript();
     const focusCall = vi.fn();
     const createExpert = vi.fn<DescribeServices['createExpert']>(() => expert.expert);
-    /** What time the desk is told it is. */
     const clock = { now: '2026-11-28T12:00:00.000Z' };
     let ids = 0;
     const services: DescribeServices = {
@@ -357,7 +309,7 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
         /** Open another desk in this one's place, or come back to it. */
         show: (open: boolean) => void;
     } = { history: initialHistory(), dispatch: () => undefined, show: () => undefined };
-    const zoom = { symbolic: { stretchX: 0.5 }, physical: { stretchX: 100 }, setStretchX: () => undefined };
+    const zoom = { stretchX:100, setStretchX: () => undefined };
 
     const Desk = () => {
         const [key, setKey] = useState(expertKey);
@@ -445,15 +397,13 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
         fireEvent.pointerDown(roll(), at(x, y, init));
         fireEvent.pointerUp(roll(), at(x, y, init));
     };
-    /** A click on the paper where nothing is, three and a half seconds in: a remark about the whole piece is begun there. */
+    /** A click on empty paper 3.5 s in, which begins a whole-piece remark there. */
     const blank = () => click(350, boxOf('low').cy - 60);
     const pen = () => screen.getByLabelText<HTMLTextAreaElement>('Your remark');
-    /** Write in the pen that is open, and send it. */
     const say = (text: string) => {
         fireEvent.change(pen(), { target: { value: text } });
         fireEvent.keyDown(pen(), { key: 'Enter' });
     };
-    /** Everything the document holds, and the remarks among it. */
     const document_ = () => held.history.present.provenance;
     const remarks = () => document_().filter((call) => call.name === 'Describe');
     const undo = () => act(() => held.dispatch({ type: 'undo' }));
@@ -463,8 +413,14 @@ const mount = ({ calls = [], editable = true, expertKey = 'a-key', refused, regi
     return { ...view, ...description, ...expert, piano, focusCall, createExpert, clock, services, bar, transport, held, one, roll, boxOf, bracket, click, blank, pen, say, calls: document_, remarks, undo, settled, card };
 };
 
-/** The roll is drawn once the first run is in. */
-const drawn = () => screen.findByLabelText('Piano roll');
+/**
+ * The roll is drawn once the first run is in, and can be played once the desk has offered it to
+ * the transport, which is an effect after that: until then Space does nothing.
+ */
+const drawn = async () => {
+    await screen.findByLabelText('Piano roll');
+    await waitFor(() => expect(screen.getByLabelText('Play')).toBeEnabled());
+};
 
 describe('the describe desk shows the document', () => {
     it('runs the document and draws its roll: the notes where the run renders them, each over its shadow', async () => {
@@ -472,10 +428,9 @@ describe('the describe desk shows the document', () => {
         await drawn();
         expect(desk.plainRuns()).toHaveLength(1);
         expect(document.querySelectorAll('[data-note]')).toHaveLength(5);
-        // Rendered a tenth of a second late with nothing described, at a hundred pixels to the second.
+        // 100 ms late with nothing described, at 100 px per second.
         expect(desk.boxOf('a').x).toBeCloseTo(110, 6);
         expect(document.querySelectorAll('[data-shadow]')).toHaveLength(5);
-        // The spelling and the staff are the score's: middle-register C in the bass has its staff.
         expect(desk.boxOf('low').cy).toBeGreaterThan(desk.boxOf('a').cy);
         // One bar, and its tempo only assumed.
         expect(desk.one('[data-bar="1"]').textContent).toBe('1');
@@ -494,7 +449,7 @@ describe('the describe desk shows the document', () => {
         expect(screen.getByText('steady throughout').closest('[data-said="whole"]')).not.toBeNull();
         expect(screen.getByText('bring this out').closest('[data-said="part"]')).not.toBeNull();
         expect(document.querySelector('[data-remark="whole"]')?.getAttribute('data-state')).toBe('done');
-        // A step that did not run, and words nothing has come of: both are marked.
+        // A step that did not run, and words nothing has come of, are both trouble.
         expect(document.querySelector('[data-remark="part"]')?.getAttribute('data-state')).toBe('trouble');
         expect(document.querySelector('[data-remark="kept"]')?.getAttribute('data-state')).toBe('trouble');
     });
@@ -556,7 +511,6 @@ describe('the describe desk writes what a run came to', () => {
         await drawn();
         await waitFor(() => expect(desk.calls()).toHaveLength(2));
         await desk.settled();
-        // What a run is a function of did not change by writing its result.
         expect(desk.plainRuns()).toHaveLength(1);
         expect(desk.held.history.past).toHaveLength(1);
     });
@@ -579,7 +533,6 @@ describe('the describe desk writes what a run came to', () => {
         await waitFor(() => expect(desk.calls()).toHaveLength(2));
         desk.undo();
         await desk.settled();
-        // Written over again, the step just undone would come back every time.
         expect(desk.calls().map((call) => call.id)).toEqual(['r']);
         expect(desk.held.history.future).toHaveLength(1);
     });
@@ -593,7 +546,6 @@ describe('the describe desk writes what a run came to', () => {
         const desk = mount({ calls: legacy });
         await drawn();
         await waitFor(() => expect(desk.calls().map((call) => call.id)).toEqual(['old', 'old.0.0', 'old.1.0']));
-        // What it owned was passed over on the run; it was run by its steps, which are those calls.
         const [, input] = desk.plainRuns()[0];
         expect(input.find((call) => call.id === 'old')?.options['steps']).toEqual([
             { name: 'FitTempo', options: legacy[1].options },
@@ -627,7 +579,7 @@ describe('the describe desk makes a remark', () => {
                 name: 'Describe',
                 options: {
                     text: 'growing here',
-                    // A passage is told by its stretch, from the first note taken to the next date after the last.
+                    // From the first note taken to the next date after the last.
                     about: { kind: 'span', from: 720, to: 2160, notes: [] },
                     model: null,
                     date: '2026-11-28T12:00:00.000Z',
@@ -638,7 +590,6 @@ describe('the describe desk makes a remark', () => {
         ]);
         expect(screen.queryByLabelText('Your remark')).toBeNull();
         expect(await screen.findByText('growing here')).toBeInTheDocument();
-        // Asked, and shown as waiting for its answer.
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(document.querySelector('[data-remark="r1"]')?.getAttribute('data-state')).toBe('pending');
     });
@@ -659,11 +610,11 @@ describe('the describe desk makes a remark', () => {
         expect(request.others).toEqual([{ id: 'before', text: 'steady', about: { kind: 'piece', from: 0, to: 2880, notes: [] }, steps: [TEMPO] }]);
         expect(request.thread).toEqual([]);
         expect(request.mend).toBeUndefined();
-        // What was made by hand on other desks, and nothing a remark owns.
+        // Hand-made calls only, nothing a remark owns.
         expect(request.byHand).toEqual([{ id: 'by-hand', name: 'InsertDynamics', options: { scope: 'global', from: 0, to: 720 } }]);
         expect(request.piece).toEqual({ title: '', ppq: 720, bars: [{ n: 1, from: 0, to: 2880 }] });
         expect(request.run.roll.notes).toHaveLength(5);
-        // Trying steps out is a run with them in the remark's place, and nothing of it is kept.
+        // A trial run keeps nothing.
         const tried = await request.tryOut([TEMPO]);
         expect(tried.remarks.find((report) => report.id === 'r1')?.concrete).toHaveLength(1);
         expect(desk.describe.mock.calls.at(-1)?.[2]).toEqual({ trial: { remark: 'r1', steps: [TEMPO] } });
@@ -680,7 +631,6 @@ describe('the describe desk makes a remark', () => {
         await desk.answer([TEMPO]);
         await waitFor(() => expect(desk.calls().map((call) => call.id)).toEqual(['r1', 'r1.0.0']));
         expect(desk.remarks()[0].options).toMatchObject({ model: 'scripted-expert', steps: [TEMPO], calls: ['r1.0.0'] });
-        // Steps and calls came together: one step of undo, back to the words alone.
         expect(desk.held.history.past).toHaveLength(before + 1);
         desk.undo();
         expect(desk.calls().map((call) => call.id)).toEqual(['r1']);
@@ -696,7 +646,6 @@ describe('the describe desk makes a remark', () => {
         expect(desk.boxOf('a').x).toBeCloseTo(110, 6);
         await desk.answer([TEMPO]);
         await waitFor(() => expect(document.querySelector('[data-remark="r1"]')?.getAttribute('data-state')).toBe('done'));
-        // Described, the notes cover their shadows, and no tempo is assumed any more.
         expect(desk.boxOf('a').x).toBe(100);
         expect(document.querySelectorAll('[data-shadow]')).toHaveLength(0);
         expect(desk.one('[data-bars="assumed"]').getAttribute('d')).toBe('');
@@ -711,7 +660,6 @@ describe('the describe desk makes a remark', () => {
         desk.say('second');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         expect(desk.asked[0].request.remark.text).toBe('first');
-        // Both pulse on the roll, which is all that says they are being read: no line says it again.
         expect(document.querySelector('[data-status]')).toBeNull();
         await desk.answer([TEMPO]);
         await waitFor(() => expect(desk.asked).toHaveLength(2));
@@ -766,7 +714,6 @@ describe('the describe desk makes a remark', () => {
         fireEvent.keyDown(document.body, { key: 'a' });
         expect(desk.pen()).toHaveValue('a');
         expect(desk.pen().placeholder).toBe('about the whole piece…');
-        // Nor does a shortcut start one.
         fireEvent.keyDown(desk.pen(), { key: 'Escape' });
         fireEvent.keyDown(document.body, { key: 's', metaKey: true });
         expect(screen.queryByLabelText('Your remark')).toBeNull();
@@ -789,14 +736,12 @@ describe('the describe desk makes a remark', () => {
         expect(desk.pen().placeholder).toBe('about the whole piece…');
         desk.say('broader');
         const { options } = desk.remarks()[0];
-        // About the whole piece, as the expert is told, and written where the click was.
         expect(options['about']).toEqual({ kind: 'piece', from: 0, to: 2880, notes: [] });
         expect(options['at']).toEqual({ date: expect.any(Number) as number, step: expect.any(Number) as number });
         const words = desk.one<HTMLElement>('[data-said="r1"]');
         expect(Number.parseFloat(words.style.left) + 4).toBeCloseTo(350, 6);
         expect(Number.parseFloat(words.style.top) + 10).toBeCloseTo(desk.boxOf('low').cy - 60, 0);
         expect(within(words).getByText('broader')).toBeInTheDocument();
-        // It is read back from the document where it was written.
         const again = mount({ calls: desk.calls() });
         await waitFor(() => expect(document.querySelectorAll('[data-said="r1"]')).toHaveLength(2));
         const [first, second] = [...document.querySelectorAll<HTMLElement>('[data-said="r1"]')];
@@ -815,7 +760,6 @@ describe('the describe desk makes a remark', () => {
         expect(document.querySelector('[data-draft]')).toBeNull();
         desk.blank();
         expect(desk.pen().placeholder).toBe('about the whole piece…');
-        // And an empty pen is let go of the same way.
         desk.blank();
         expect(screen.queryByLabelText('Your remark')).toBeNull();
     });
@@ -849,7 +793,6 @@ describe('the describe desk and the expert', () => {
         const desk = await asking('broaden');
         await desk.answer([], 'Over which bars?');
         await waitFor(() => expect(document.querySelector('[data-remark="r1"]')?.getAttribute('data-state')).toBe('question'));
-        // A question changes nothing in the document.
         expect(desk.remarks()[0].options).toMatchObject({ steps: [], model: null });
         callUp('broaden');
         expect(desk.card().getByText('Over which bars?')).toBeInTheDocument();
@@ -872,7 +815,6 @@ describe('the describe desk and the expert', () => {
         expect(desk.calls().map((call) => call.id)).toEqual(['r1', 'r1.0.0']);
         expect(desk.asked[1].request.mend).toEqual(['step 2 (Broken): there is nothing there to fit']);
         expect(desk.asked[1].request.remark.steps).toEqual([TEMPO, { name: 'Broken', options: {} }]);
-        // Mended badly, it is not sent a third time, and the remark says something is wrong with it.
         await desk.answer([{ name: 'Broken', options: {} }]);
         await waitFor(() => expect(document.querySelector('[data-remark="r1"]')?.getAttribute('data-state')).toBe('trouble'));
         await desk.settled();
@@ -921,7 +863,7 @@ describe('the describe desk and the expert', () => {
     it('stops an asking under way, and says that it was stopped', async () => {
         const desk = await asking();
         callUp('steady throughout');
-        // A pulsing dot, whose words are for whoever asks for them, not printed on the card.
+        // Progress is the dot's accessible name, not printed text.
         expect(desk.card().getByRole('status', { name: 'Reading…' })).toBeInTheDocument();
         expect(desk.card().queryByText('Reading…')).toBeNull();
         act(() => desk.asked[0].progress?.('Trying 2 steps on the roll…'));
@@ -938,7 +880,7 @@ describe('the describe desk and the expert', () => {
         await waitFor(() => expect(desk.calls()).toHaveLength(2));
         callUp('steady throughout');
         const words = desk.card().getByLabelText('The remark');
-        // Said anew it is a new statement, later than whatever was said in between.
+        // Rewording dates the remark anew.
         desk.clock.now = '2026-11-28T12:30:00.000Z';
         fireEvent.change(words, { target: { value: 'slowing towards the end' } });
         fireEvent.blur(words);
@@ -971,10 +913,8 @@ describe('the describe desk and the expert', () => {
         expect(card.getByText('the whole piece')).toBeInTheDocument();
         expect(card.getByText('claude-opus-5-5')).toBeInTheDocument();
         expect(card.getByText(/wrote tempo/)).toBeInTheDocument();
-        // What ran and was written is a link to the call it became; a click goes to that call.
         fireEvent.click(card.getByRole('button', { name: 'InsertTempo' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('r.0.0');
-        // What ran in the picture and is kept out, and what did not run, each in plain words.
         expect(card.getByText(/Not written\. InsertRubato needs an InsertTempo before it, and this run only assumed one\./)).toBeInTheDocument();
         expect(card.getByText(/Broken did not run: there is nothing there to fit/)).toBeInTheDocument();
     });
@@ -1043,7 +983,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         return desk;
     };
-    /** The same, answered with steps that would take the place of something: the reader is asked. */
+    /** The same, answered with steps that would displace something, so the reader is asked. */
     const asked = async (calls: Call[], steps: Step[]) => {
         const desk = await said(calls);
         await desk.answer(steps);
@@ -1062,13 +1002,12 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         await desk.answer([SECOND_HALF]);
         await waitFor(() => expect(ids(desk)).toEqual(['beat', 'r1', 'r1.0.0']));
         expect(desk.remarks()[0].options).toMatchObject({ model: 'scripted-expert', steps: [SECOND_HALF], calls: ['r1.0.0'] });
-        // Tried once, as the remark on trial, against the document as it stood; written as one edit.
         const [trial] = triedFor(desk, 'r1');
         expect(triedFor(desk, 'r1')).toHaveLength(1);
         expect(trial[1].map((call) => call.id)).toEqual(['beat', 'r1']);
         expect(trial[2]).toEqual({ trial: { remark: 'r1', steps: [SECOND_HALF] } });
         expect(desk.held.history.past).toHaveLength(edits + 1);
-        // The trial's run is the run of the document so written: it is not run again to learn that.
+        // The trial's run is adopted, so the written document is not run again.
         await desk.settled();
         expect(desk.plainRuns()).toHaveLength(runs);
         expect(stateOf('r1')).toBe('done');
@@ -1081,7 +1020,6 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         await desk.answer([TEMPO]);
         await waitFor(() => expect(stateOf('r1')).toBe('question'));
         await desk.settled();
-        // Not a call is touched, and the remark is as it was said: words and a place.
         expect(desk.calls()).toBe(before);
         expect(desk.remarks()[0].options).toMatchObject({ steps: [], model: null, calls: [] });
         fireEvent.click(screen.getByText('steady throughout'));
@@ -1089,7 +1027,7 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         expect(card.getByText('Would replace 1 tempo drawn by hand in bar 1.')).toBeInTheDocument();
         expect(card.getByRole('button', { name: 'Replace' })).toBeInTheDocument();
         expect(card.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
-        // It is the reader who is asked, not the expert: there is nothing to type an answer into.
+        // The reader is asked, not the expert, so there is no answer field.
         expect(card.queryByLabelText('Your answer')).toBeNull();
         expect(card.queryByText(/Not turned into steps/)).toBeNull();
     });
@@ -1103,7 +1041,6 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         expect(desk.held.history.past).toHaveLength(edits + 1);
         expect(stateOf('r1')).toBe('done');
         expect(desk.card().queryByRole('button', { name: 'Replace' })).toBeNull();
-        // Nothing is run or written a second time for it.
         const runs = desk.plainRuns().length;
         await desk.settled();
         expect(desk.plainRuns()).toHaveLength(runs);
@@ -1111,7 +1048,6 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
 
         await desk.undo();
         expect(desk.calls()).toBe(before);
-        // And the document undo brought back is left as it is.
         await desk.settled();
         expect(desk.calls()).toBe(before);
     });
@@ -1135,11 +1071,10 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         const edits = desk.held.history.past.length;
         fireEvent.click(desk.card().getByRole('button', { name: 'Keep' }));
         await waitFor(() => expect(desk.remarks()[0].options).toMatchObject({ model: 'scripted-expert', steps: [TEMPO], calls: [] }));
-        // The call drawn by hand stands as it did; the steps are in the document, and came to nothing.
+        // The hand-made call stands; the steps came to no call.
         expect(ids(desk)).toEqual(['hand', 'r1']);
         expect(desk.calls()[0]).toBe(WHOLE);
         expect(desk.held.history.past).toHaveLength(edits + 1);
-        // It says nothing at the moment, and nothing is wrong with it.
         await waitFor(() => expect(stateOf('r1')).toBe('muted'));
         const card = desk.card();
         expect(card.getByText('Stands behind 1 tempo drawn by hand.')).toBeInTheDocument();
@@ -1166,21 +1101,19 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
         desk.blank();
         desk.say('louder throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(2));
-        // The one that waits is shown the expert as the document has it: without its steps.
+        // The waiting remark is shown to the expert without its steps.
         const { request } = desk.asked[1];
         expect(request.remark.text).toBe('louder throughout');
         expect(request.others).toEqual([expect.objectContaining({ id: 'r1', steps: [] })]);
         expect(request.byHand).toEqual([WHOLE]);
         await desk.answer([LOUDER]);
         await waitFor(() => expect(ids(desk)).toEqual(['hand', 'r1', 'r2', 'r2.0.0']));
-        // And still waits, tried again on the document as it now stands: once when the other
-        // remark was said, and once when it was written.
+        // Tried again when the other remark was said and when it was written.
         await waitFor(() => expect(triedFor(desk, 'r1')).toHaveLength(3));
         expect(triedFor(desk, 'r1').at(-1)?.[1].map((call) => call.id)).toEqual(['hand', 'r1', 'r2', 'r2.0.0']);
         await waitFor(() => expect(stateOf('r1')).toBe('question'));
         expect(stateOf('r2')).toBe('done');
         expect(desk.remarks()[0].options).toMatchObject({ steps: [], model: null });
-        // Replaced now, the other remark is written as the document has it.
         fireEvent.click(screen.getByText('steady throughout'));
         fireEvent.click(desk.card().getByRole('button', { name: 'Replace' }));
         await waitFor(() => expect(ids(desk)).toEqual(['r1', 'r1.0.0', 'r2', 'r2.0.0']));
@@ -1188,7 +1121,6 @@ describe('the describe desk where a remark meets what was drawn by hand', () => 
 
     it('tries a waiting answer again when the document changes under it, and writes it once nothing is in its way', async () => {
         const desk = await asked([WHOLE], [TEMPO]);
-        // The tempo drawn by hand goes, as it would on its own desk.
         act(() => desk.held.dispatch({ type: 'remove-calls', ids: ['hand'] }));
         await waitFor(() => expect(ids(desk)).toEqual(['r1', 'r1.0.0']));
         expect(triedFor(desk, 'r1')).toHaveLength(2);
@@ -1275,7 +1207,7 @@ describe('the describe desk and a remark said of what was made by hand', () => {
         const whole = describeCall('whole', 'all of it steady', { pointsTo: ['drawn'] });
         mount({ calls: [DRAWN, arrow, whole] });
         await drawn();
-        // An arrow says more than the stretch its calls cover; a drawing of the whole piece says nothing of where.
+        // An arrow keeps its drawing; a whole-piece drawing yields to the calls' span.
         await waitFor(() => expect(document.querySelector('[data-remark="arrow"]')?.getAttribute('data-kind')).toBe('arrow'));
         expect(document.querySelector('[data-remark="whole"]')?.getAttribute('data-kind')).toBe('span');
     });
@@ -1334,7 +1266,6 @@ describe('the describe desk without a key', () => {
         await drawn();
         fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         expect(screen.getByText('Key ending in abcd')).toBeInTheDocument();
-        // The key itself is not shown again.
         expect(document.body.textContent).not.toContain('sk-ant-abcd');
         fireEvent.click(screen.getByRole('button', { name: 'Forget it' }));
         expect(screen.getByLabelText('Anthropic API key')).toBeInTheDocument();
@@ -1356,7 +1287,6 @@ describe('the describe desk lets the roll be heard', () => {
     it('plays and stops on Space and from the toolbar', async () => {
         const desk = mount();
         await drawn();
-        // The app bar's Play is the roll's while the desk is open, and Space with it.
         const transport = within(desk.transport);
         expect(transport.getByRole('button', { name: 'What plays: The roll, as played' })).toBeInTheDocument();
         fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
@@ -1365,7 +1295,6 @@ describe('the describe desk lets the roll be heard', () => {
         expect(desk.piano.stop).toHaveBeenCalled();
         expect(desk.piano.bring).toHaveBeenLastCalledWith(null);
         expect(transport.getByRole('button', { name: 'Play' })).toBeInTheDocument();
-        // And the desk has no Play of its own beside it.
         expect(within(desk.bar).queryByRole('button', { name: /^(Play|Stop)/ })).toBeNull();
     });
 
@@ -1384,7 +1313,6 @@ describe('the describe desk lets the roll be heard', () => {
         desk.click(350, 5);
         expect(desk.piano.seek).toHaveBeenCalledExactlyOnceWith(3500);
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(350.5 0)');
-        // The line is followed without the desk being drawn again: it is a store.
         act(() => desk.piano.setLine(4200));
         expect(desk.one('[data-playhead]').getAttribute('transform')).toBe('translate(420.5 0)');
     });
@@ -1405,7 +1333,7 @@ describe('the describe desk lets the roll be heard', () => {
         desk.click(350, 5);
         expect(desk.piano.seek).toHaveBeenLastCalledWith(3500);
         expect(document.querySelector('[data-remark-card]')).not.toBeNull();
-        // The paper puts it away, and then begins a remark.
+        // The first click on paper closes the card; the second begins a remark.
         desk.blank();
         expect(document.querySelector('[data-remark-card]')).toBeNull();
         desk.blank();
@@ -1418,18 +1346,15 @@ describe('the describe desk lets the roll be heard', () => {
     it('switches what is heard', async () => {
         const desk = mount();
         await drawn();
-        // What is heard is picked from the app bar's menu, and picking it plays it.
         const transport = within(desk.transport);
         fireEvent.click(transport.getByRole('button', { name: 'What plays: The roll, as played' }));
         fireEvent.click(screen.getByRole('menuitem', { name: /The roll, as the MPM/ }));
         expect(transport.getByRole('button', { name: 'What plays: The roll, as the MPM' })).toBeInTheDocument();
         expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
-        // Picked again while it plays, the other is turned to, and the roll does not start again.
         fireEvent.click(transport.getByRole('button', { name: 'What plays: The roll, as the MPM' }));
         fireEvent.click(screen.getByRole('menuitem', { name: /The roll, as played/ }));
         expect(transport.getByRole('button', { name: 'What plays: The roll, as played' })).toBeInTheDocument();
         expect(desk.piano.toggle).toHaveBeenCalledTimes(1);
-        // How strongly a remark is brought out is the remark's card's, not the toolbar's.
         expect(within(desk.bar).queryByRole('slider')).toBeNull();
     });
 
@@ -1437,7 +1362,6 @@ describe('the describe desk lets the roll be heard', () => {
         const desk = mount({ calls: TOLD });
         await drawn();
         fireEvent.pointerEnter(desk.one('[data-words="r"]'));
-        // Lit at once, played only after a moment.
         expect(document.querySelector('[data-remark="r"]')?.getAttribute('data-lit')).toBe('true');
         expect(desk.piano.bring).not.toHaveBeenCalled();
         await waitFor(() => expect(desk.piano.bring).toHaveBeenCalledExactlyOnceWith('r'), { timeout: 1500 });
@@ -1469,7 +1393,6 @@ describe('the describe desk lets the roll be heard', () => {
         await drawn();
         fireEvent.pointerEnter(desk.one('[data-words="r"]'));
         await waitFor(() => expect(desk.piano.bring).toHaveBeenCalledTimes(1), { timeout: 1500 });
-        // Only resting on it, there is no slider: it is the card's.
         expect(screen.queryByRole('slider')).toBeNull();
         fireEvent.click(screen.getByText('steady'));
         expect(desk.card().getByRole('slider', { name: 'Bring out' })).toHaveValue('1.5');
@@ -1505,7 +1428,6 @@ describe('the describe desk lets the roll be heard', () => {
         fireEvent.pointerLeave(desk.one('[data-words="r"]'));
         await new Promise((resolve) => setTimeout(resolve, 500));
         expect(desk.piano.bring).toHaveBeenCalledTimes(1);
-        // Put away, it goes back.
         fireEvent.keyDown(document.body, { key: 'Escape', code: 'Escape' });
         expect(desk.piano.bring).toHaveBeenLastCalledWith(null);
         expect(document.querySelector('[data-remark-card]')).toBeNull();
@@ -1516,7 +1438,6 @@ describe('the describe desk lets the roll be heard', () => {
         await drawn();
         expect(desk.boxOf('b').x).toBe(200);
         act(() => desk.piano.move(new Map([['b', { ms: 2600, msEnd: 3500, velocity: 100 }]])));
-        // The note goes there; its shadow, where it was played, stays; the others hold still.
         expect(desk.boxOf('b').x).toBe(260);
         expect(Number(desk.one('[data-shadow="b"]').getAttribute('x'))).toBeCloseTo(200.5, 6);
         expect(desk.boxOf('a').x).toBe(100);
@@ -1538,13 +1459,12 @@ describe('the describe desk shows how well the MPM matches the playing', () => {
     it('gives one figure, of what there was to explain that is explained', async () => {
         const desk = mount();
         await drawn();
-        // Of the four, only the timing is off with nothing described: three quarters are there already.
+        // With nothing described only timing is off, so three quarters match.
         await waitFor(() => expect(desk.one<HTMLElement>('[data-match]').getAttribute('aria-label')).toBe('Match with the playing: 75 %'));
         desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         await desk.answer([TEMPO]);
-        // Timing was a tenth of a second off and is on the note now; the other three were never off.
         await waitFor(() => expect(desk.one<HTMLElement>('[data-match]').getAttribute('aria-label')).toBe('Match with the playing: 100 %'));
     });
 
@@ -1608,7 +1528,6 @@ describe('the describe desk in the viewer', () => {
         expect(card.getByText(/Broken did not run/)).toBeInTheDocument();
         expect(card.queryByLabelText('The remark')).toBeNull();
         expect(card.queryByRole('button', { name: /Ask|Delete|Stop/ })).toBeNull();
-        // The call a step became is not in the published document, so there is nothing to follow it to.
         fireEvent.click(card.getByRole('button', { name: 'InsertTempo' }));
         expect(desk.focusCall).toHaveBeenCalledExactlyOnceWith('r.0.0');
         expect(desk.asked).toHaveLength(0);
@@ -1624,19 +1543,17 @@ describe('the describe desk outlasts being closed', () => {
         await waitFor(() => expect(desk.asked).toHaveLength(1));
         const { asking } = desk.services.session;
 
-        // The reader opens another desk: this one is gone, and what it was asking is not.
         act(() => desk.held.show(false));
         expect(document.querySelector('[data-describe-desk]')).toBeNull();
         expect(asking.read().get('r1')?.turn).toBe('asking');
         expect(desk.client.dispose).not.toHaveBeenCalled();
 
-        // The answer comes while nobody is looking. It is kept, and the worker is let go.
+        // Answered while away: kept, and the worker is let go.
         await desk.answer([TEMPO]);
         expect(asking.read().get('r1')?.answer).toEqual({ steps: [TEMPO], model: 'scripted-expert' });
         expect(desk.calls().map((call) => call.id)).toEqual(['r1']);
         expect(desk.client.dispose).toHaveBeenCalledTimes(1);
 
-        // Back on the desk, it is run and written as it would have been.
         act(() => desk.held.show(true));
         await waitFor(() => expect(desk.calls().map((call) => call.id)).toEqual(['r1', 'r1.0.0']));
         expect(desk.remarks()[0].options).toMatchObject({ model: 'scripted-expert', steps: [TEMPO], calls: ['r1.0.0'] });
@@ -1654,11 +1571,9 @@ describe('the describe desk outlasts being closed', () => {
 describe('the describe desk as the Desk opens it', () => {
     it('is the same desk, with the reader\'s own key from this browser and the Desk\'s piano', async () => {
         const desk = mount({ registered: true });
-        // It opens on the board; what follows is said on the roll.
         fireEvent.click(await within(desk.bar).findByRole('button', { name: 'Roll' }));
         await drawn();
 
-        // No key is kept in this browser yet. It is given on the toolbar, and kept here.
         fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         fireEvent.change(screen.getByLabelText('Anthropic API key'), { target: { value: 'sk-ant-the-readers' } });
         fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
@@ -1667,7 +1582,6 @@ describe('the describe desk as the Desk opens it', () => {
         fireEvent.keyDown(screen.getByText(/^Key ending in/), { key: 'Escape', code: 'Escape' });
         await waitFor(() => expect(document.querySelector('[data-expert-key]')).toBeNull());
 
-        // A remark is asked of the expert that key makes, and written as any is.
         desk.blank();
         desk.say('steady throughout');
         await waitFor(() => expect(desk.asked).toHaveLength(1));
@@ -1675,14 +1589,12 @@ describe('the describe desk as the Desk opens it', () => {
         await desk.answer([TEMPO]);
         await waitFor(() => expect(desk.calls().map((call) => call.id)).toEqual(['r1', 'r1.0.0']));
 
-        // The roll plays on the piano the Desk has.
         const before = rig.played.length;
         fireEvent.click(within(desk.transport).getByRole('button', { name: 'Play' }));
         expect(rig.played).toHaveLength(before + 1);
         fireEvent.click(await within(desk.transport).findByRole('button', { name: 'Stop' }));
         expect(await within(desk.transport).findByRole('button', { name: 'Play' })).toBeInTheDocument();
 
-        // And the key is forgotten where it was given.
         fireEvent.click(within(desk.bar).getByRole('button', { name: 'Expert settings' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Forget it' }));
         expect(localStorage.getItem('mpm-desk.expert-key')).toBeNull();

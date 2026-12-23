@@ -5,12 +5,10 @@ import type { Call } from '../../model/Work';
 /**
  * Where on the tick grid a correction's mark goes, read off its selector.
  *
- * - `everything`: no selector, so every note of its scope, the whole width of the plot.
- * - `stretch`: a range of the tick grid, or the dates of the notes it names, `dates` being those
- *   dates where there are several to mark inside the stretch.
- * - `nothing`: notes the recording no longer holds (a choice has since set them aside), or
- *   presses, which the velocity plot does not draw — or a call that is not a `Modify` at all. It
- *   still needs a mark, as the one handle on the call, and stands at the start of the plot.
+ * - `everything`: no selector; the whole width of the plot.
+ * - `stretch`: a tick range, or the dates of the notes it names; `dates` lists them when several.
+ * - `nothing`: notes the recording no longer holds, presses, or a call that is not a `Modify`.
+ *   The mark still stands, at the start of the plot.
  */
 export type Reach =
     | { kind: 'everything' }
@@ -45,14 +43,12 @@ interface Stacked {
 /** Room left between two marks on one row, so two labels do not read as one. */
 const GAP = 6;
 
+// [knowledge] Overlapping calls stay in run order down the lane: their order can matter.
 /**
  * A row for each mark, given in the order the chain runs the calls: lower rows run later.
  *
- * Two constraints, of two strengths. A mark goes **below every earlier mark whose call reaches
- * the same stretch**, since where two corrections reach one note the order they run in can matter
- * (an expansion maps what a shift has moved, or not), and reading down the lane is reading them in
- * that order. Beyond that a mark takes the highest row its label fits in: marks that reach
- * different notes run in an order nothing depends on, and only their labels need room.
+ * A mark goes below every earlier mark whose reach overlaps its own, and otherwise takes the
+ * highest row where its span collides with no other.
  */
 export const stack = (marks: readonly Stacked[]): number[] => {
     const rows: number[] = [];

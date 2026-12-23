@@ -2,11 +2,7 @@ import { calculateRubatoOnDate } from "../../fitting/transformers/rubato/rubatoM
 import type { AlignedNote, ChordMap } from "../../fitting/alignment"
 import type { Instruction } from "../../fitting/instructions/index"
 import { type JSX, MouseEventHandler, useState } from "react"
-import { MidiFile } from "midifile-ts"
-import { asMIDI } from "../../utils/utils"
-
-/** One note as `asMIDI` wants it, so the click preview follows whatever that function takes. */
-type PlayableNote = Parameters<typeof asMIDI>[0][number]
+import { useAudition, type Playable } from "../kit/audition"
 
 interface RubatoInstructionProps {
     rubato: Instruction<'rubato'>
@@ -16,8 +12,6 @@ interface RubatoInstructionProps {
     onClick: MouseEventHandler<SVGRectElement>
     active: boolean
     chords: ChordMap
-    play: (midi: MidiFile) => void
-    stop: () => void
 }
 
 const getHighestPitchBeforeDate = (chords: ChordMap, date: number): number => {
@@ -31,19 +25,18 @@ const getHighestPitchBeforeDate = (chords: ChordMap, date: number): number => {
     return highestNote['midi.pitch']
 }
 
-export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretchX, height, chords, play, stop }: RubatoInstructionProps) => {
+export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretchX, height, chords }: RubatoInstructionProps) => {
+    const { hear } = useAudition()
     const [hovered, setHovered] = useState(false)
     const lines: JSX.Element[] = []
 
-    // `@frameLength` is optional on a `<rubato>` — an instruction that carries none inherits it
-    // from the `rubatoDef` it names, which the fitting pipeline does not model, so nothing is
-    // warped under one. Zero is what that comes to here: a frame with no extent.
+    // An absent `@frameLength` (inherited from a `rubatoDef`) counts as a frame of no extent.
     const frameLength = rubato.frameLength ?? 0
 
     const handleClick = () => {
         const n = 4
         const gap = 0.02
-        const notes: PlayableNote[] = []
+        const notes: Playable[] = []
 
         for (let i = 0; i < n; i++) {
             const symbolicDate = rubato.date + frameLength / n * i
@@ -53,18 +46,15 @@ export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretch
             const duration = (nextTickDate - tickDate) / 720 - gap
             const pitch = getHighestPitchBeforeDate(chords, symbolicDate)
 
-            // The preview sounds the warped frame at its own tempo, one quarter note per
-            // second, which is what dividing the tick date by 720 amounts to. Both values are
-            // seconds; the fields below take milliseconds, and the second of them an absolute
-            // release rather than a length.
+            // The preview sounds the warped frame at one quarter note per second. The fields
+            // below take milliseconds, the second an absolute release.
             const onsetInSeconds = tickDate / 720
             const heldInSeconds = Math.max(duration, 0.05)
 
             notes.push({
                 'xml:id': `rubato_tick_${i}`,
                 'part': 1,
-                // A tick of the preview is written on no staff and in no voice; it is not part of
-                // the score and never reaches `voicesOf`.
+                // A preview tick is not part of the score.
                 'staff': '',
                 'layer': '',
                 'date': symbolicDate,
@@ -79,18 +69,13 @@ export const RubatoInstruction = ({ active, onClick, rubato, onsetDates, stretch
             })
         }
 
-        const midi = asMIDI(notes)
-        if (midi) {
-            stop()
-            play(midi)
-        }
+        hear(notes)
     }
 
     onsetDates.forEach((date, i) => {
         const tickDate = calculateRubatoOnDate(date, rubato)
         lines.push((
-            // By the onset, which `RubatoDesk` hands over from a `Set`: every line of one rubato
-            // shares `rubato.date`, which React then warned about once per line.
+            // [knowledge] Key by onset: every line of one rubato shares `rubato.date`.
             <g key={`rubatoLine_${date}`}>
                 <line
                     x1={tickDate * stretchX}

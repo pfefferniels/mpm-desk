@@ -1,146 +1,129 @@
 /**
- * The names used here for what espressivo already models, and nothing else.
- *
- * There is no record model here. `Add<X>Options` is the exact set of attributes espressivo's
- * `add<X>` writes, and `get<X>OptionsOf` reads an element back into one, so an instruction's
- * shape is espressivo's answer and this file only says which of its types goes with which name.
- *
- * Three things are this module's own:
- *
- * - **`Scope`.** The alignment names a part `'global'` or by index; espressivo names it with a `Global`
- *   or `Part` object. `document.ts` converts.
- * - **The element names.** MPM calls the element `<tempo>` and the map it lives in `tempoMap`,
- *   and the questions here are asked in element names. {@link mapNames} is that one-line pairing,
- *   `satisfies`-checked against espressivo's `MapKind`, so a map it renames stops compiling
- *   here rather than failing at runtime.
- * - **{@link Instruction}**, the result of a query: espressivo's options for an element,
- *   together with the element they were read from.
+ * What mpm-desk calls the parts of an MPM document, every one of them derived from espressivo's
+ * record types.
  */
-import type { AddArticulationOptions } from 'espressivo';
-import type { AddAsynchronyOptions } from 'espressivo';
-import type { AddDynamicsOptions } from 'espressivo';
-import type { AddAccentuationPatternOptions } from 'espressivo';
-import type { AddMovementOptions } from 'espressivo';
-import type { AddOrnamentOptions } from 'espressivo';
-import type { AddRubatoOptions } from 'espressivo';
-import type { AddTempoOptions } from 'espressivo';
-import type { MapKind, MapOfKind } from 'espressivo';
-import type { AccentuationPatternDef } from 'espressivo';
-import type { ArticulationDef } from 'espressivo';
-import type { OrnamentDef } from 'espressivo';
-import type { StyleKind } from 'espressivo';
-import type { Element } from 'espressivo';
+import type {
+  DefRecord,
+  InstructionKey,
+  InstructionRecord,
+  Malformed,
+  StyleSwitchRecord,
+} from 'espressivo';
+import {
+  ARTICULATION_MAP,
+  ARTICULATION_STYLE,
+  ASYNCHRONY_MAP,
+  DYNAMICS_MAP,
+  METRICAL_ACCENTUATION_MAP,
+  METRICAL_ACCENTUATION_STYLE,
+  MOVEMENT_MAP,
+  ORNAMENTATION_MAP,
+  ORNAMENTATION_STYLE,
+  RUBATO_MAP,
+  TEMPO_MAP,
+} from 'espressivo';
 
-/**
- * A part can be specified as either a given part number or global. Used by the alignment and
- * the MPM alike.
- */
+/** A part by its 0-based index, or the whole document. */
 export type Scope = number | 'global';
 
-/** Whether a value read from a file, where nothing is typed, is a {@link Scope}. */
 export const isScope = (value: unknown): value is Scope =>
   value === 'global' || typeof value === 'number';
 
-/** The espressivo options record each instruction type is written from and read back into. */
-export interface OptionsOfType {
-  tempo: AddTempoOptions;
-  dynamics: AddDynamicsOptions;
-  movement: AddMovementOptions;
-  articulation: AddArticulationOptions;
-  rubato: AddRubatoOptions;
-  ornament: AddOrnamentOptions;
-  accentuationPattern: AddAccentuationPatternOptions;
-  asynchrony: AddAsynchronyOptions;
-}
+/** The map each instruction type lives in, by MPM element name. */
+export const mapNames = {
+  articulation: ARTICULATION_MAP,
+  asynchrony: ASYNCHRONY_MAP,
+  dynamics: DYNAMICS_MAP,
+  movement: MOVEMENT_MAP,
+  ornament: ORNAMENTATION_MAP,
+  rubato: RUBATO_MAP,
+  tempo: TEMPO_MAP,
+  accentuationPattern: METRICAL_ACCENTUATION_MAP,
+} as const;
 
-export type InstructionType = keyof OptionsOfType;
+export type InstructionType = keyof typeof mapNames;
 
-/**
- * What a given instruction type is written from — so a caller states the type once.
- *
- * Named from the instruction, not from the transformer that writes it — a transformer's own
- * options are a separate thing.
- */
-export type InstructionOptions<K extends InstructionType> = OptionsOfType[K];
+export const instructionTypes = Object.keys(mapNames) as readonly InstructionType[];
 
-export const instructionTypes = [
-  'articulation',
-  'asynchrony',
-  'dynamics',
-  'movement',
-  'ornament',
-  'rubato',
-  'tempo',
-  'accentuationPattern',
-] as const satisfies readonly InstructionType[];
+/** The record espressivo reads an instruction of this kind as. */
+export type NodeOf<K extends InstructionType> = Extract<InstructionRecord, { readonly kind: K }>;
+
+/** The child lists a record has, and the kind of node each holds. */
+export const childKinds = {
+  notes: 'note',
+  accentuations: 'accentuation',
+  temporalSpreads: 'temporalSpread',
+  dynamicsGradients: 'dynamicsGradient',
+} as const;
+
+type Value<F> = Exclude<F, Malformed | null>;
 
 /**
- * One instruction as it stands in the document: everything it says, plus where it is.
- *
- * A **snapshot**, not a live view — the result of a query, the way a row is the result of a
- * `SELECT`. Records that *are* the document, where assigning to one edits it, make a value that
- * looks like data silently not be. Reading is reading; writing is a call on the espressivo map,
- * which says at the call site that the document changed.
- *
- * `element` is the identity that survives the snapshot — what `removeInstruction` finds the
- * instruction by, and what the ornament draft hangs off. Do not read attributes off it
- * directly; that is what the options are for.
+ * A record as a fitter reads it: its fields under their own names, one the document leaves out
+ * or states unreadably absent, and its child lists as lists of views, an empty one absent.
+ * `kind` and `ref` are the node's, not the view's: an {@link Instruction} says its kind, and
+ * finds its node by its key.
  */
-export type Instruction<K extends InstructionType> = InstructionOptions<K> & {
-  readonly type: K;
-  readonly element: Element;
+export type Plain<R> = {
+  readonly [F in Exclude<keyof R, 'kind' | 'ref'>]?: F extends keyof typeof childKinds
+    ? R[F] extends readonly (infer C)[]
+      ? readonly Plain<C>[]
+      : never
+    : Value<R[F]>;
+};
+
+/** Every instruction is dated; these are the fields it says nothing usable without. */
+export const requiredFields = {
+  articulation: ['nameRef'],
+  asynchrony: ['millisecondsOffset'],
+  dynamics: ['volume'],
+  movement: [],
+  ornament: ['nameRef'],
+  rubato: [],
+  tempo: ['bpm', 'beatLength'],
+  accentuationPattern: ['accentuationPatternDefName', 'scale'],
+} as const satisfies { readonly [K in InstructionType]: readonly (keyof NodeOf<K>)[] };
+
+type RequiredOf<K extends InstructionType> =
+  | 'date'
+  | ((typeof requiredFields)[K][number] & keyof NodeOf<K>);
+
+/** What an instruction of this kind says: its {@link Plain} view, the required fields stated. */
+export type Fields<K extends InstructionType> = Plain<NodeOf<K>> & {
+  readonly [F in RequiredOf<K>]: Value<NodeOf<K>[F]>;
+};
+
+/**
+ * An instruction a query found: what it says, its kind, the key to find its node by again (its
+ * `xml:id`, or its ref where it has none), and the scope it was found in.
+ */
+export type Instruction<K extends InstructionType> = Fields<K> & {
+  readonly kind: K;
+  readonly key: InstructionKey;
   readonly scope: Scope;
 };
 
-/** Any instruction, as a union over the types — not an intersection of all of them. */
 export type AnyInstruction = { [K in InstructionType]: Instruction<K> }[InstructionType];
 
-/** Which `<dated>` map each instruction type lives in. */
-export const mapNames = {
-  articulation: 'articulationMap',
-  asynchrony: 'asynchronyMap',
-  dynamics: 'dynamicsMap',
-  movement: 'movementMap',
-  ornament: 'ornamentationMap',
-  rubato: 'rubatoMap',
-  tempo: 'tempoMap',
-  accentuationPattern: 'metricalAccentuationMap',
-} as const satisfies Record<InstructionType, MapKind>;
+export const styleCollections = {
+  articulationDef: ARTICULATION_STYLE,
+  ornamentDef: ORNAMENTATION_STYLE,
+  accentuationPatternDef: METRICAL_ACCENTUATION_STYLE,
+} as const;
 
-/** The espressivo map class an instruction type is written through. */
-export type MapFor<K extends InstructionType> = MapOfKind[(typeof mapNames)[K]];
+export type DefinitionType = keyof typeof styleCollections;
 
-/** The espressivo class each definition type is. */
-export interface DefOfType {
-  articulationDef: ArticulationDef;
-  ornamentDef: OrnamentDef;
-  accentuationPatternDef: AccentuationPatternDef;
-}
+export type DefNodeOf<T extends DefinitionType> = Extract<DefRecord, { readonly kind: T }>;
 
-export type DefinitionType = keyof DefOfType;
-export type DefOf<T extends DefinitionType> = DefOfType[T];
+/** A definition as a fitter reads and writes it: its {@link Plain} view, named. */
+export type DefOf<T extends DefinitionType> = Plain<DefNodeOf<T>> & { readonly name: string };
 
+/** A `<style>` switch: from its date on, its map's instructions name defs in `nameRef`. */
+export type Style = Plain<StyleSwitchRecord> & {
+  readonly id: string;
+  readonly date: number;
+  readonly nameRef: string;
+};
 
-/**
- * The style kind each definition type belongs to. espressivo names the `<header>` collection
- * from this (`collectionNameOfKind`), so `articulationStyles` is never spelled out here.
- */
-export const styleKinds = {
-  articulationDef: 'articulation',
-  ornamentDef: 'ornamentation',
-  accentuationPatternDef: 'metricalAccentuation',
-} as const satisfies Record<DefinitionType, StyleKind>;
-
-/** A `<style>` switch: which `<styleDef>` is in force from a date. */
-export interface Style {
-  'xml:id': string;
-  date: number;
-  'name.ref': string;
-  defaultArticulation?: string;
-}
-
-/**
- * The `<styleDef>` every definition written here goes into. No more than one style per
- * collection is ever written, and the `<style>` switches emitted all name this one.
- */
+/** The one styleDef every collection here writes into, and every map's switch names. */
 export const DEFAULT_STYLE_NAME = 'performance_style';

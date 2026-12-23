@@ -1,11 +1,4 @@
-/**
- * Hearing one place of the recording.
- *
- * The transport plays the range the reader has set. An alteration asks a narrower question —
- * how did *this* sound — and gets the stretch around it, without the transport's range being
- * moved to answer it. What sounds lights up wherever it is drawn, which while an alteration is
- * open is twice: on the page, and in the bar the reader is looking at.
- */
+// Hearing one place of the recording, without moving the transport's range.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { AnyEvent, MidiFile } from 'midifile-ts';

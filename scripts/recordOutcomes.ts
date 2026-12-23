@@ -1,9 +1,8 @@
 /**
- * Write the three files welte225.org publishes beside the MEI, into a checkout of it.
+ * Writes the three files welte225.org publishes beside the MEI into a checkout of it.
  *
- * Run after any edit made outside the editor — a change to the chain, to a fitter, or to the MEI —
- * and commit there. The editor does the same thing on save, and `recordArtefacts.test.ts` fails
- * when the published files no longer match what the chain produces.
+ * Run after any change to the chain, a fitter or the MEI made outside the editor, then commit
+ * there.
  *
  *     npx vite-node scripts/recordOutcomes.ts
  */

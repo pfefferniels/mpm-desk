@@ -1,18 +1,4 @@
-/**
- * What the score and the performance disagree about, grouped into things a
- * reader can act on.
- *
- * The aligner's flat lists are unusable as they stand: a trill alone contributes
- * a dozen unmatched played notes, with nothing to show they are one event.
- *
- * Substitutions are the aligner's blind spot. It labels every note matched or
- * unmatched, so a written note played as a different note arrives as a missing
- * note here and an added note there. They are paired back up before anything is
- * read.
- *
- * Every divergence carries a proposed reading and its reason; the reader
- * confirms or overrules.
- */
+/** What the score and the performance disagree about, grouped into events a reader can act on. */
 
 import type { NoteSpan } from "../performance/midiSpans";
 import type { ScoreNote } from "../score/scoreNotes";
@@ -67,20 +53,11 @@ export interface AddedDivergence {
     pitches: number[];
     /** The score note this event decorates or belongs to, where there is one */
     anchorId: string | null;
-    /**
-     * Where the anchor came from. `timing` is the fallback guess, the last
-     * written note struck before the figure, and a poor one for anything that
-     * leans on the note it precedes.
-     */
+    /** The anchor's source; `timing` guesses the last written note struck before the figure. */
     anchorFrom: "model" | "timing" | null;
     /**
-     * P(this figure ornaments *that* written note | the alignment paired it with
-     * nothing): the head's gate times its ranking. The only form of the head's
-     * answer that moves with the anchor, and what goes into the MEI beside
-     * `ornamentAnchor`.
-     *
-     * Stays low where `anchorCorroborated` is set: there an engraved sign, not
-     * this number, is why the answer was taken.
+     * P(this figure ornaments that written note | the alignment paired it with nothing), as
+     * written beside `ornamentAnchor`. May be low where `anchorCorroborated` is set.
      */
     anchorConfidence?: number;
     /** Whether an engraved ornament sign let a ranking the head doubted stand. */
@@ -107,13 +84,7 @@ export interface MissingDivergence {
     confidence: number;
 }
 
-/**
- * One written note and the played note that stood in for it.
- *
- * Both halves are kept, because the edition needs both. In the MEI it becomes a
- * single `<when>` carrying `@data` and `@absolute` at once: the written note,
- * sounding, at a pitch of its own.
- */
+/** One written note and the played note that stood in for it. */
 export interface ReplacedDivergence {
     kind: "replaced";
     id: string;
@@ -137,10 +108,7 @@ export interface ReplacedDivergence {
 export type Divergence = AddedDivergence | MissingDivergence | ReplacedDivergence;
 
 interface DivergenceOptions {
-    /**
-     * How long a silence ends a figure, in milliseconds. Notes of one ornament
-     * follow each other far faster than this; separate events do not.
-     */
+    /** How long a silence ends a figure, in milliseconds. */
     gapMs?: number;
     /** How close two notes must be to count as struck together */
     simultaneousMs?: number;
@@ -148,53 +116,23 @@ interface DivergenceOptions {
     figureNotes?: number;
     /** Whether the score writes a repeat with signs rather than writing it out */
     hasRepeats?: boolean;
-    /**
-     * How long a silence ends a figure whose notes the model has all put on the
-     * same written note. Far wider than `gapMs`: the model saying so is better
-     * evidence than the timing, and a broad ornament on an early recording runs
-     * to half a second and more.
-     */
+    /** How long a silence ends a figure whose notes the model put all on one written note. */
     attributedGapMs?: number;
+    // [knowledge] Mirrors MLign's `ORNAMENT_MIN_PROB`; change both together.
     /**
      * How sure the head must be before its answer is taken: gate times ranking,
-     * i.e. P(this elaborates *that* written note | the decode called it an
-     * insertion). Mirrors MLign's `ORNAMENT_MIN_PROB`; the two move together.
-     *
-     * Deliberately not the whole row's mass, which carries P(insertion) and with
-     * it the match head's opinion. Every note asked about here is one the decode
-     * tried to pair and could not, so that opinion is not evidence. Letting it in
-     * silences 48.8% of ornament figures on real Batik, where the head would have
-     * named the right written note for 85% of them.
-     *
-     * .2 measured best of eight rules swept on both real corpora. Against a gate
-     * thresholded at .5 it wins on whole-figure accuracy (.3730 → .3757 on Batik)
-     * and on false positives (.0902 → .0891) at once, with ASAP moving the same
-     * way and nothing worse anywhere.
+     * P(this elaborates that written note | the decode called it an insertion).
      */
     attributionPosterior?: number;
-    /**
-     * The bar when the score corroborates the head, the anchor carrying an
-     * ornament sign already. Lower, and measured on the ranking alone: the sign
-     * has answered whether there is an ornament, so the gate is left out.
-     */
+    /** The lower bar, on the ranking alone, when the anchor already carries an ornament sign. */
     attributionShare?: number;
-    /**
-     * How far from where a written note was due a played note may fall and still
-     * read as standing in for it. Wider than `simultaneousMs` because the moment
-     * is interpolated from the notes around it rather than measured, and narrow
-     * enough to stay inside the beat at any reasonable tempo.
-     */
+    /** How far from a written note's due time a played note may fall and still stand in for it. */
     replacementMs?: number;
-    /**
-     * How far a substitute may lie from the note it replaced. An octave: beyond
-     * that the two read as two things that happened rather than one thing that
-     * went differently.
-     */
+    /** How far in pitch a substitute may lie from the note it replaced. */
     replacementSemitones?: number;
     /**
-     * How close to where a written note was due, and how close to its pitch, a played note
-     * the model calls that note's ornament has to be to read as the note itself: see
-     * `pairReplaced`. Tight on both counts, because it overrules the model.
+     * How close in time and pitch a played note the model calls a written note's ornament must
+     * be to read as that note itself (see `pairReplacements`).
      */
     sameNoteMs?: number;
     sameNoteSemitones?: number;
@@ -239,21 +177,9 @@ interface PlayedGroup {
     entries: { insertion: InsertedNote; span: NoteSpan }[];
 }
 
-/**
- * A played note's name in a divergence id: when it was struck, and at what pitch.
- *
- * Divergence ids are what a reader's decisions are filed under, and those are
- * saved in the work file and read back against a fresh grouping. So they must
- * name material rather than position: a counter would silently re-point every
- * decision after an added insertion at the wrong disagreement. A group that
- * gains or loses its first note gets a different id, leaving the decision
- * unattached rather than misattached.
- *
- * A played note's own id is not one thing — `asSpans` mints one from the MIDI,
- * `parseRecordings` takes `@corresp` — so the two readers of one alignment would
- * disagree about it. Onset and pitch they agree about, to the millisecond
- * `@absolute` is written at.
- */
+// [knowledge] Ids file the reader's saved decisions, so they must name material, not position.
+// Not the span id either: `asSpans` and `parseRecordings` mint different ones.
+/** A played note's name in a divergence id: when it was struck, and at what pitch. */
 const playedId = (span: NoteSpan) => `${String(Math.round(span.onsetMs))}ms-${String(span.pitch)}`;
 
 const divergenceId = (kind: "added" | "missing", first: string) => `${kind}-${first}`;
@@ -265,37 +191,17 @@ interface AcceptedAnchor {
     gate: number;
     /** Of the mass on elaborating anything, the part on this one written note */
     share: number;
-    /**
-     * `gate * share`: P(it elaborates THAT written note | it is an insertion).
-     * The only one of the three that moves with the anchor, so the one both
-     * decided on and written down.
-     */
+    /** `gate * share`: P(it elaborates that written note | it is an insertion). */
     posterior: number;
     /** Whether an ornament sign the score already writes is what let it in */
     corroborated: boolean;
 }
 
+// [knowledge] Choose the route by the numbers, never by checkpoint. Require both factors, not the
+// gate alone: a confident gate over a flat ranking anchors notes that ornament nothing.
 /**
- * Which of the head's answers to take, and on what evidence.
- *
- * Two routes, because the head's two numbers can come apart. The posterior is
- * enough on its own; short of it, a clear ranking is enough when the score
- * already writes an ornament sign on the note the head named, the sign having
- * answered the question the head was unsure of. The route is chosen per note by
- * what the numbers are, never by which checkpoint produced them.
- *
- * The posterior is the head's own two factors, not the whole row's mass. Every
- * note here is one the decode tried to pair and could not, so `P(insertion)` is
- * settled and not evidence to weigh again. Carrying it lets the match head veto
- * answers it was never asked for, silencing 48.8% of ornament figures on real
- * Batik; taking it out is worth whole-figure accuracy .1919 → .3297 there, on
- * the shipped checkpoint and with no new model.
- *
- * Batik is the only clean corpus to read this on: 209 of real ASAP's 225 rows
- * are performances the match head trained on, leaving 36 clean figures.
- *
- * Both factors rather than the gate alone, since a confident gate over a flat
- * ranking is how a played note that ornaments nothing acquires an anchor.
+ * Returns the head's answer when its posterior reaches `minPosterior`, or when its ranking reaches
+ * `minShare` and the named note already carries an ornament sign; otherwise `undefined`.
  */
 function acceptAttribution(
     insertion: InsertedNote,
@@ -326,15 +232,9 @@ interface UnplayedGroup {
     entries: { deletion: DeletedNote; note: ScoreNote }[];
 }
 
-/**
- * Group, pair, anchor and read every disagreement.
- *
- * The order is load-bearing. Both sides are grouped into events first, because
- * only whole events can be compared. Substitutions are then paired off and taken
- * out of both lists, so the same moment is not reported twice. Only what is left
- * is anchored and read: three notes a semitone apart are a trill only once you
- * know which written note they surround.
- */
+// [knowledge] Keep the order: group into events, pair substitutions out of both lists so a moment
+// is not reported twice, then anchor and read only what is left.
+/** Groups, pairs, anchors and reads every disagreement. */
 export function divergencesOf(
     input: DivergenceInput,
     options: DivergenceOptions = {}
@@ -344,7 +244,6 @@ export function divergencesOf(
     const spanById = new Map(input.spans.map((span) => [span.id, span]));
     const scoreById = new Map(input.scoreNotes.map((note) => [note.note, note]));
 
-    // The time map: what each matched score note turned into when it was played.
     const anchors: Anchor[] = [];
     for (const match of input.matches) {
         const span = spanById.get(match.performanceId);
@@ -360,13 +259,11 @@ export function divergencesOf(
     }
     anchors.sort((a, b) => a.onsetMs - b.onsetMs);
 
-    // Where the recording reaches. A score note outside it was not left out by
-    // the performer, and reporting it as such invents a musical fact.
+    // Where the recording reaches; a score note outside it was not left out by the performer.
     const firstMs = anchors.length > 0 ? anchors[0].onsetMs : Infinity;
     const lastMs = anchors.length > 0 ? anchors[anchors.length - 1].onsetMs : -Infinity;
 
-    // Once: the grouping, the pairing and the reading all need the same answer
-    // and must not be able to disagree about it.
+    // [knowledge] Decide once: grouping, pairing and reading must not disagree about it.
     const accepted = new Map<string, AcceptedAnchor>();
     for (const insertion of input.insertions) {
         const answer = acceptAttribution(
@@ -418,12 +315,7 @@ export function divergencesOf(
 }
 
 
-/**
- * Played notes with no score note, gathered into events.
- *
- * A run with no real silence between its notes, all leaning on the same written
- * note, is one event however many notes it holds.
- */
+/** Gathers played notes with no score note into events. */
 function groupPlayed(
     input: DivergenceInput,
     spanById: Map<string, NoteSpan>,
@@ -450,11 +342,8 @@ function groupPlayed(
         const named = accepted.get(entry.span.id)?.scoreId;
         const namedBefore = accepted.get(previous.span.id)?.scoreId;
 
-        // Two notes the model puts on the same written note are one figure, and
-        // the timing only has to agree that they are in the same passage. Where
-        // it has not spoken, the figure is whatever ran on without a silence
-        // against the same note - which is the older guess, kept for the notes
-        // the head declined and for a model that has no head at all.
+        // Notes the model puts on one written note are one figure within `attributedGapMs`;
+        // notes it did not name fall back to timing against the same anchor.
         const sameEvent =
             named !== undefined && namedBefore !== undefined
                 ? named === namedBefore && silence <= attributedGapMs
@@ -472,10 +361,8 @@ function groupPlayed(
 }
 
 /**
- * Written notes nothing answered to, gathered into events.
- *
- * A note whose own moment was otherwise played thinned a chord; one whose moment
- * went unplayed altogether belongs with its neighbours in a passage.
+ * Gathers written notes nothing answered to into events: at an otherwise played moment, a
+ * thinned chord; at an unplayed moment, a passage with its neighbours.
  */
 function groupUnplayed(
     input: DivergenceInput,
@@ -520,11 +407,8 @@ function timeMapOf(anchors: Anchor[]): { onset: number; ms: number }[] {
 }
 
 /**
- * When a written note was due, in the recording's own time.
- *
- * Read off the matched notes on either side of it. A moment the matched notes do
- * not bracket has no answer: the recording says nothing about it, and a guess
- * extrapolated past the last note it does cover would be an invention.
+ * When a written note was due in the recording, interpolated between the matched notes around
+ * it; `undefined` outside them.
  */
 function expectedMs(
     onset: number,
@@ -550,15 +434,8 @@ function expectedMs(
 }
 
 /**
- * Match up the halves of a substitution.
- *
- * A written note that went unplayed and a played note that answered to nothing
- * are one event when the second falls where the first was due. Only single notes
- * are paired: a run of played notes against a run of written ones is a passage
- * played differently, which is a larger claim than this should make on its own.
- *
- * Pairs are taken cheapest first, and each half may be used once, so the closest
- * reading wins and nothing is counted twice.
+ * Pairs the halves of substitutions: a lone unplayed written note and a lone unanswered played
+ * note falling where it was due. The cheapest pairs win, each half used once.
  */
 function pairReplacements(
     played: PlayedGroup[],
@@ -591,15 +468,8 @@ function pairReplacements(
             const lateMs = span.onsetMs - due;
             const semitones = span.pitch - written.pitch;
 
-            // A played note the model has already accounted for is not a loose half
-            // looking for a partner. Falling at the moment a written note was due is a
-            // coincidence; being named as a note's ornament is an answer, and the
-            // reader can still overrule it at the note itself.
-            //
-            // With one exception. The note it is said to ornament may be this very one,
-            // which nothing played: there is then no note there to ornament. Struck when
-            // that note was due and a step from it, it is that note, played at another
-            // pitch — an accidental the edition lacks, a slip of the finger.
+            // A note the model names as an ornament is accounted for, unless it names this very
+            // unplayed note and falls close in time and pitch: then it is that note, mis-pitched.
             const named = accepted.get(span.id);
             if (named) {
                 if (named.scoreId !== written.note) continue;
@@ -733,14 +603,9 @@ interface AddedContext {
 }
 
 /**
- * The written note a figure belongs to, and where that answer came from.
- *
- * The model's answer wins wherever there is one: it answers which written note
- * this decorates, where the timing can only answer which was struck last.
- *
- * An anchor that itself went unplayed has no performed moment, so `onsetMs` is
- * NaN and every comparison against it is false. Which is right: nothing can be
- * said about two notes being struck together when one never was.
+ * Returns the written note a figure belongs to and where that answer came from: the model's
+ * answer where there is one, else the timing. An unplayed anchor has a NaN `onsetMs`, so no
+ * timing comparison against it holds.
  */
 function anchorOf(
     group: PlayedGroup,
@@ -820,14 +685,7 @@ function readPlayed(
     };
 }
 
-/**
- * The written note a played note leans on: the last one struck at or before it.
- *
- * A figure that leans on the *following* note, a turn played just before the
- * beat it decorates, is left anchored to the note before it. Guessing between
- * the two on timing alone would be less honest than showing where the sound
- * sits, and the reader can move it.
- */
+/** The written note a played note leans on: the last one struck at or before it. */
 function anchorFor(onsetMs: number, anchors: Anchor[]): Anchor | undefined {
     let low = 0;
     let high = anchors.length - 1;
@@ -886,9 +744,7 @@ function readAdded(
         };
     }
 
-    // The model was asked which written note this decorates, and answered. That
-    // is a different question from the alignment's, and the only evidence here
-    // that is about ornamentation rather than about counting and proximity.
+    // The model's attribution is the only evidence here about ornamentation itself.
     if (anchor && attributed !== undefined) {
         return {
             reading: "ornamentation",

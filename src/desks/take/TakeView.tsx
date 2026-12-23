@@ -8,12 +8,7 @@ interface TakeViewProps extends Omit<View, 'playhead'> {
     playing: boolean;
 }
 
-/**
- * The take drawn over the roll (`draw.ts`), on a canvas as wide as the desk.
- *
- * A canvas rather than SVG: the body's tracks are a point every 5 ms, some thousands a lane, and
- * the line where the playing is moves every frame while it plays.
- */
+/** The take drawn over the roll (`draw.ts`), on a canvas as wide as the desk. */
 export const TakeView = ({ playhead, playing, roll, section, from, to, timing, result }: TakeViewProps) => {
     const canvas = useRef<HTMLCanvasElement>(null);
 

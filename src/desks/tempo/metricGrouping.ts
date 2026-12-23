@@ -1,12 +1,7 @@
 /**
- * The levels a time signature implies, and the boxes those levels make out of the ones the
- * recording left.
+ * The levels a time signature implies, and the boxes those levels make out of the measured ones.
  *
- * A box is one inter-onset interval, so the skyline reads the tempo at whatever grid the notes
- * happen to be on. The beat, the bar and what lies between them are readings the metre implies
- * rather than anything the recording states, so they are derived here and nowhere stored: no box
- * this module makes reaches the work file, and a box of any kind reaches the MPM only as the
- * drawn curve somebody fits on top of it.
+ * Nothing this module makes is stored in the work file.
  */
 import type { DatedTimeSignature, TimeSignature } from "../../fitting/timeSignature"
 import { PULSES_PER_WHOLE } from "../../fitting/ppq"
@@ -21,12 +16,7 @@ const SHORTEST_LEVEL = PULSES_PER_WHOLE / 64
 const usable = (meter: TimeSignature | undefined): TimeSignature =>
     meter && meter.numerator > 0 && meter.denominator > 0 ? meter : DEFAULT_METER
 
-/**
- * Whether the beat is a dotted note — three denominator-notes rather than one.
- *
- * 3/8 is triple simple time and not one dotted quarter, which is why the numerator has to exceed
- * three as well as divide by it.
- */
+/** Whether the beat is a dotted note; 3/8 counts as simple triple time. */
 const isCompound = ({ numerator }: TimeSignature) => numerator > 3 && numerator % 3 === 0
 
 const beatTicks = (meter: TimeSignature) =>
@@ -56,9 +46,7 @@ const over = (level: number, factors: number[]): number[] =>
  * Every metric level of the signature in ticks, ascending: the subdivisions, the beat, and the
  * groupings of beats up to the bar.
  *
- * In 6/8 the quarter is absent and the dotted quarter present, which is the whole of what compound
- * time amounts to here. A numerator no small factor divides — 5/4, 7/8 — groups its beats straight
- * into the bar, because which of 2+3 and 3+2 a bar is beaten in is not in the signature.
+ * A numerator no small factor divides (5/4, 7/8) groups its beats straight into the bar.
  */
 export const metricLevels = (meter?: TimeSignature): number[] => {
     const signature = usable(meter)
@@ -84,13 +72,8 @@ const tiling = (from: number, to: number, byStart: ReadonlyMap<number, Range[]>)
 }
 
 /**
- * A stretch of the piece one signature governs, from the date it takes effect until the date the
- * next one displaces it.
- *
- * `until` is what bounds a cell rather than the score's end: a cell reaching over a change of
- * metre belongs to neither signature. The last stretch has no successor and runs to `Infinity`,
- * which costs nothing — no cell forms where no box tiles it, and the boxes end where the
- * recording does.
+ * A stretch of the piece one signature governs, from the date it takes effect until the next
+ * signature's. The last stretch runs to `Infinity`.
  */
 interface MetricStretch {
     from: number
@@ -98,10 +81,7 @@ interface MetricStretch {
     meter: TimeSignature
 }
 
-/**
- * The signature map as the stretches it governs. An empty map is common time throughout, which is
- * what {@link usable} already assumed of a missing one.
- */
+/** The signature map as the stretches it governs; an empty map is common time throughout. */
 const stretches = (signatures?: readonly DatedTimeSignature[]): MetricStretch[] => {
     const ascending = [...(signatures ?? [])].sort((a, b) => a.date - b.date)
     return ascending.length === 0
@@ -114,15 +94,9 @@ const stretches = (signatures?: readonly DatedTimeSignature[]): MetricStretch[] 
 }
 
 /**
- * The cells of one level that the boxes at hand tile exactly, and that are not boxes already.
+ * The cells of one level that two or more boxes tile exactly, and that no single box spans.
  *
- * Two or more of them, filling the cell end to end and reaching past neither edge — so a stretch
- * the recording sounded only part of forms nothing, and neither does a cell some box already
- * spans on its own.
- *
- * Cells are counted from where the signature takes effect, not from tick 0. That is the bar line:
- * a score whose 4/4 begins after a quarter of anacrusis has its downbeats on 720, 3600, 6480, and
- * a grid counted from zero would name none of them.
+ * Cells are counted from where the signature takes effect, so they fall on its bar lines.
  */
 const cellsAt = (level: number, boxes: readonly Range[], within: MetricStretch): Range[] => {
     const byStart = Map.groupBy(boxes, box => box.start)
@@ -137,11 +111,8 @@ const cellsAt = (level: number, boxes: readonly Range[], within: MetricStretch):
 }
 
 /**
- * The boxes the metre makes out of the ones given, one level at a time.
- *
- * Each level sees what the levels under it formed, which is what turns two eighths into a quarter
- * and then those quarters into a half, and each stretch of the piece is grouped under the
- * signature that governs it.
+ * The boxes the metre makes out of the ones given, one level at a time: each level groups what
+ * the levels under it formed, and each stretch is grouped under the signature governing it.
  */
 export const combineByMeter = (
     boxes: readonly Range[],

@@ -1,147 +1,97 @@
-import type { AddDynamicsOptions } from 'espressivo';
 import {
+  type Fields,
   getInstructions,
-  type InstructionOptions,
-  Mpm,
-  requireMap,
-  type Scope,
+  insertInstruction,
+  type Mpm,
   fillInAt,
 } from '../../instructions/index';
 import { Alignment } from '../../alignment';
-import {
-  AbstractTransformer,
-  generateId,
-  type ScopedTransformationOptions,
-} from '../Transformer';
+import { generateId, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { approximateDynamics, type DynamicsPoints } from './Approximation';
 import type { WithEndDate } from '../tempo/tempoCalculations';
 import { type Range } from '../range';
 
 /**
- * A fitted `<dynamics>` plus the window it was fitted over.
- *
- * `endDate` is not an MPM attribute and is not in `AddDynamicsOptions`; it travels with the fit
- * only as far as {@link InsertDynamics.transform}, which takes it back off before the
- * record reaches the document.
+ * A fitted `<dynamics>` plus the window it was fitted over. `endDate` is not an MPM attribute
+ * and must not reach the document.
  */
-export type DynamicsWithEndDate = AddDynamicsOptions & WithEndDate;
+export type DynamicsWithEndDate = Fields<'dynamics'> & WithEndDate;
 
-export interface InsertDynamicsOptions extends ScopedTransformationOptions {
+interface InsertDynamicsOptions extends ScopedTransformationOptions {
   from: number;
   to: number;
   guides: Map<number, number>;
 }
 
-export class InsertDynamics extends AbstractTransformer<InsertDynamicsOptions> {
-  readonly name = 'InsertDynamics';
-  requires = [];
+/** Fits a `<dynamics>` curve to the chords and guides from `from` to `to`, inclusive. */
+export const InsertDynamics = transformer({
+  name: 'InsertDynamics',
 
-  constructor(options?: InsertDynamicsOptions) {
-    super(
-      options || {
-        scope: 'global',
-        from: 0,
-        to: 0,
-        guides: new Map(),
-      },
-    );
-  }
+  range: ({ from, to }: InsertDynamicsOptions): Range => ({ from, to }),
 
-  range(): Range {
-    return { from: this.options.from, to: this.options.to };
-  }
-
-  protected transform(msm: Alignment, mpm: Mpm): void {
-    const points = this.asPoints(msm, this.options.scope);
-    const { from, to } = this.options;
+  run(options: InsertDynamicsOptions, msm: Alignment, mpm: Mpm): void {
+    const { scope, from, to } = options;
+    const points = pointsOf(options, msm);
 
     const relevantPoints = points.filter((p) => p.date >= from && p.date <= to);
     const fitted = approximateDynamics(relevantPoints);
     if (!fitted) return;
 
-    // `endDate` is the window the curve was fitted over — a working field, not an MPM
-    // attribute. It must not reach the document; a reader gets the span from the next
-    // <dynamics> instead.
-    //
-    // This destructuring is the *only* thing keeping it out: espressivo writes what its
-    // options type names, so a field left on the object here would be written. Taking it off
-    // is load-bearing, not belt-and-braces.
     const { endDate: fittingWindow, ...fit } = fitted;
-    const instruction: InstructionOptions<'dynamics'> = {
+    const instruction: Fields<'dynamics'> = {
       ...fit,
       id: generateId('dynamics', fit.date, mpm),
     };
 
-    // `fillInAt`, not `addDynamics`: in a chain, each segment's fit lands on the date the
-    // previous segment's `closeTransition` already wrote a closing `<dynamics>` at. One
-    // element has to carry both — the closing volume and this curve — or the closer sits in
-    // front of the curve and shadows it.
-    const map = requireMap(mpm, 'dynamics', this.options.scope);
-    fillInAt(map, instruction, {
-      localName: 'dynamics',
-      add: (o) => map.addDynamics(o),
-      read: (i) => map.getDynamicsOptionsOf(i),
-      update: (i, patch) => map.updateDynamicsAt(i, patch),
-    });
-    this.closeTransition(mpm, instruction, fittingWindow);
-  }
+    // [knowledge] `fillInAt`, not `insertInstruction`: the previous segment's closing <dynamics>
+    // may sit at this date, and one element must carry both or the closer shadows this curve.
+    fillInAt(mpm, 'dynamics', scope, instruction);
+    closeTransition(options, mpm, instruction, fittingWindow);
+  },
+});
 
-  /**
-   * Write the instruction that ends the fitted transition.
-   *
-   * A `transition.to` with no successor is not a curve stretched to the end of the piece —
-   * the renderer drops the transition and holds `volume`, so a fit that nothing happens to
-   * follow describes nothing at all. Closing the span at the last point the curve was fitted
-   * over is what makes the transition render, and it makes the rendered span the fitted one —
-   * which is what the renderer needs, and with it every later fitter, since the residual is
-   * derived from the rendered document.
-   *
-   * An instruction already at that date already closes the span — in a chain each segment is
-   * closed by the next — and is left alone.
-   */
-  private closeTransition(mpm: Mpm, instruction: AddDynamicsOptions, endDate: number) {
-    const target = instruction.transitionTo;
-    if (target === undefined || endDate <= instruction.date) return;
+/**
+ * Closes the fitted transition at `endDate` unless an instruction is already there; the
+ * renderer drops a transition that has no successor.
+ */
+function closeTransition(
+  { scope }: InsertDynamicsOptions,
+  mpm: Mpm,
+  instruction: Fields<'dynamics'>,
+  endDate: number,
+): void {
+  const target = instruction.transitionTo;
+  if (target === undefined || endDate <= instruction.date) return;
 
-    const existing = getInstructions(mpm, 'dynamics', this.options.scope);
-    if (existing.some((dynamics) => dynamics.date === endDate)) return;
+  const existing = getInstructions(mpm, 'dynamics', scope);
+  if (existing.some((dynamics) => dynamics.date === endDate)) return;
 
-    requireMap(mpm, 'dynamics', this.options.scope).addDynamics({
-      id: generateId('dynamics', endDate, mpm),
-      date: endDate,
-      volume: target,
-    });
-  }
+  insertInstruction(mpm, 'dynamics', scope, {
+    id: generateId('dynamics', endDate, mpm),
+    date: endDate,
+    volume: target,
+  });
+}
 
-  private asPoints(msm: Alignment, part: Scope): DynamicsPoints[] {
-    const chords = msm.in(part).chords();
-    const { guides } = this.options;
+/** A point per chord or guide of the scope: the guide where there is one, else the chord mean. */
+function pointsOf({ scope, guides }: InsertDynamicsOptions, msm: Alignment): DynamicsPoints[] {
+  const chords = msm.in(scope).chords();
 
-    // A guide is not tied to a chord. Pencilled in over a rest or inside a held note
-    // it is a date the recording has nothing to say about, and the curve is to pass through it
-    // all the same — so the two sets of dates are merged rather than the chords being walked.
-    const dates = [...new Set([...chords.keys(), ...guides.keys()])].sort(
-      (a, b) => a - b,
-    );
+  // A guide need not fall on a chord, so guide dates are merged with chord dates.
+  const dates = [...new Set([...chords.keys(), ...guides.keys()])].sort((a, b) => a - b);
 
-    return dates.flatMap((date) => {
-      // Not dead, though the type says so: `AlignedNote.velocity` is declared `number` and
-      // nothing in this package builds a note, so the declaration is the aligner's promise
-      // rather than a fact. A note that arrives without one reaches the mean below as `NaN`.
-      const notesWithVolume = (chords.get(date) ?? []).filter((n) => n.velocity !== undefined);
+  return dates.flatMap((date) => {
+    // [knowledge] Keep this filter: the aligner may omit `velocity` despite its type (NaN mean).
+    const notesWithVolume = (chords.get(date) ?? []).filter((n) => n.velocity !== undefined);
 
-      // Where a chord sounds too, the guide stands in for its mean whether or not it happens
-      // to be `0` — `||` read a guide of 0 as no guide at all (issue #46). Where there is
-      // neither, the mean is `0 / 0`: no chord to measure is not a velocity of NaN, and a point
-      // with no velocity is not a point.
-      const guide = guides.get(date);
-      if (guide === undefined && notesWithVolume.length === 0) return [];
+    // [knowledge] `??`, not `||`: a guide of 0 still replaces the chord mean (issue #46).
+    const guide = guides.get(date);
+    if (guide === undefined && notesWithVolume.length === 0) return [];
 
-      const velocity =
-        guide ??
-        notesWithVolume.reduce((sum, curr) => sum + curr.velocity, 0) / notesWithVolume.length;
+    const velocity =
+      guide ??
+      notesWithVolume.reduce((sum, curr) => sum + curr.velocity, 0) / notesWithVolume.length;
 
-      return [{ date, velocity }];
-    });
-  }
+    return [{ date, velocity }];
+  });
 }

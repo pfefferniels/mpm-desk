@@ -1,4 +1,4 @@
-/** The VocalTractLab module as Emscripten builds it (`vendor/vocaltractlab/build.sh`): its exports, typed. */
+/** The VocalTractLab module as Emscripten builds it (`vendor/vocaltractlab/build.sh`), typed. */
 
 type Pointer = number;
 

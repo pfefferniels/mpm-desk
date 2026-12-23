@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll } from 'vitest'
-import { readFileSync } from 'fs'
 import { loadVerovio, renderPerformance, unitsPerSecond } from '../../src/verovio/toolkit'
 import { clearExtraNotes, drawExtraNotes, type ExtraNote } from '../../src/verovio/extraNotes'
 import type { VerovioToolkit } from 'verovio/esm'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 /** One rendered note to measure against: its time, its pitch, its notehead. */
 interface Drawn {
@@ -85,11 +84,6 @@ describe('drawing the played notes that have no note in the score', () => {
     expect(drawn.length).toBeGreaterThan(10)
   })
 
-  /**
-   * The self-checking property: a note played at the same moment and pitch as one
-   * verovio has drawn belongs in the very same place. If the time-to-x or the
-   * pitch-to-y conversion were wrong, this is what would show it.
-   */
   it('puts a cross exactly where the score already has that note', () => {
     const target = drawn.find((note) => note.pname && Number.isFinite(note.onsetMs))!
     clearExtraNotes(root)
@@ -113,9 +107,7 @@ describe('drawing the played notes that have no note in the score', () => {
     drawExtraNotes(root, [extra(target.onsetMs + 1000, midiOf(target))], { tonic: 'C' })
     const later = crossAt()!
 
-    // Not exact to the unit: a note played a second later may be measured from a
-    // different note of the score, and verovio rounds each one's performed onset
-    // to whole milliseconds. A unit or two on fourteen hundred is that rounding
+    // A unit or two of slack: verovio rounds each performed onset to whole milliseconds
     expect(Math.abs(later.x - at.x - perSecond)).toBeLessThan(2)
   })
 

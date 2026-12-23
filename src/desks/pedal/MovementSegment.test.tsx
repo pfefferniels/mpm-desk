@@ -1,18 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import type { Normalized } from 'espressivo'
-import { createMpm, getInstructions, requireMap, type Instruction } from '../../fitting/instructions/index'
+import { createMpm, getInstructions, insertInstruction, type Instruction } from '../../fitting/instructions/index'
 import { MovementSegment } from './MovementSegment'
 
-/**
- * A segment must not hold one point per tick, which would make its cost a property of the
- * score's grid. The soft lane of the shipped fixture spends 46,267 ticks at `position="0"`
- * between one press and the next, which comes to a `d` of 1,450,337 characters. See issue #31.
- */
+/** A segment's `d` must not hold one point per tick (issue #31). */
 
 const movement = (position: number, transitionTo?: number): Instruction<'movement'> => {
     const mpm = createMpm()
-    requireMap(mpm, 'movement', 'global').addMovement({
+    insertInstruction(mpm, 'movement', 'global', {
         id: 'movement_0',
         date: 7_100,
         position: position as Normalized,
@@ -59,7 +55,6 @@ describe('MovementSegment', () => {
             .toBe(Math.ceil(span * zoomedIn) + 2)
         expect(corners(drawn(movement(0, 1), end, zoomedOut)))
             .toBe(Math.ceil(span * zoomedOut) + 2)
-        // The whole of the bug, stated as the thing that must no longer be true.
         expect(corners(drawn(movement(0, 1), end, zoomedIn))).toBeLessThan(span)
     })
 
@@ -67,5 +62,16 @@ describe('MovementSegment', () => {
         const d = drawn(movement(0, 1), end, zoomedIn)
 
         expect(d.endsWith(`L ${end * zoomedIn} 0`)).toBe(true)
+    })
+
+    it('strokes its curve, and not the sides that close the area under it', () => {
+        const { container } = render(
+            <svg>
+                <MovementSegment instruction={{ ...movement(1), endDate: 8_100 }} stretchX={0.1} stretchY={20} />
+            </svg>,
+        )
+
+        expect(container.querySelector('path')).toHaveAttribute('stroke', 'transparent')
+        expect(container.querySelector('polyline')).toHaveAttribute('points', '710,20 810,20')
     })
 })

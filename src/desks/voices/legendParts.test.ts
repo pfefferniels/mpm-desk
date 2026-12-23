@@ -1,23 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { Alignment, type AlignedNote } from '../../fitting/alignment';
+import { Alignment } from '../../fitting/alignment';
+import { alignedNote } from '../../test/desk';
 import { voicesOf } from '../../fitting/voices';
 import { legendParts } from './legendParts';
 
-const note = (id: string, staff: string, layer: string, part: number): AlignedNote => ({
-    'xml:id': id,
-    part,
-    staff,
-    layer,
-    date: 0,
-    duration: 720,
-    pitchname: 'c',
-    accidentals: 0,
-    octave: 4,
-    'midi.pitch': 60,
-    velocity: 64,
-    'milliseconds.date': 0,
-    'milliseconds.date.end': 500,
-});
+const note = (id: string, staff: string, layer: string, part: number) =>
+    alignedNote(id, 0, { staff, layer, part });
 
 /** Two voices on one staff and one on another, as a conversion with no layout leaves them. */
 const asConverted = () =>
@@ -45,9 +33,7 @@ describe('legendParts', () => {
     });
 
     test('shows the part a move made, which no voice belongs to', () => {
-        // The gesture this exists for: some notes picked in the score and sent to a new part. It
-        // is in no layout and no voice as a whole is in it, so a legend grouping voices reported
-        // nothing at all — the score repainted and the panel said the part did not exist.
+        // Notes moved to a new part that no whole voice is in.
         const moved = asConverted();
         moved.allNotes = moved.allNotes.map((n) =>
             n['xml:id'] === 'b1' ? { ...n, part: 3 } : n,

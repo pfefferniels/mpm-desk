@@ -6,17 +6,7 @@ import { PEDAL, pedalY, RULER, TOP, xOf, type BarLine, type Frame, type PlacedNo
 import { DESCRIBED, GRACE, LEFT_HAND, RIGHT_HAND, type Tones } from './tones';
 import type { PedalKind, RollGrace, RollPedals } from './types';
 
-/**
- * The music as the roll draws it, layer by layer in the order they lie on one another: the bar
- * lines, the shadows, the notes, the pedals, and over them the name of the note pointed at, the
- * ruler and the playhead; and beside the roll, the gutter.
- *
- * Each layer is handed where things are and draws them; none of them knows of the pointer.
- */
-
-// ---------------------------------------------------------------------------------------------
-// Under the notes
-// ---------------------------------------------------------------------------------------------
+/** The roll's drawing layers and the gutter beside it; none of them handles the pointer. */
 
 interface BarsProps {
     lines: readonly BarLine[];
@@ -25,7 +15,7 @@ interface BarsProps {
     tones: Tones;
 }
 
-/** Bar and beat lines where the tempo so far puts them; a bar line is dashed where that tempo is only assumed. */
+/** Bar and beat lines where the tempo puts them; bar lines are dashed where it is assumed. */
 export const Bars = ({ lines, beats, frame, tones }: BarsProps) => {
     const upright = (x: number, from: number) => `M${String(crisp(x))} ${String(from)}V${String(frame.bottom)}`;
     const bars = (assumed: boolean) =>
@@ -42,10 +32,6 @@ export const Bars = ({ lines, beats, frame, tones }: BarsProps) => {
     );
 };
 
-// ---------------------------------------------------------------------------------------------
-// The notes
-// ---------------------------------------------------------------------------------------------
-
 /** Which notes stand out, and how far the others are taken back. */
 export interface Dimming {
     keep: ReadonlySet<string>;
@@ -61,10 +47,7 @@ interface ShadowsProps {
     tones: Tones;
 }
 
-/**
- * The notes as the base text has them, gray and dashed behind the notes: drawn only where one
- * differs visibly from its note, so that a note covering its shadow leaves nothing to see.
- */
+/** The base text's notes as gray dashed shadows, where they differ visibly from the notes. */
 export const Shadows = ({ placed, dimming, tones }: ShadowsProps) => (
     <g data-layer="shadows" pointerEvents="none">
         {placed.map(({ note, was, shadowed }) => {
@@ -97,11 +80,7 @@ interface NotesProps {
     dimming: Dimming | null;
 }
 
-/**
- * The notes as the MPM so far renders them: each a box on its row, in its hand's colour, the
- * louder the taller and the more solid, and where it departs from the key signature, with its
- * accidental.
- */
+/** The rendered notes: louder is taller and more solid; accidentals off the key signature. */
 export const Notes = ({ placed, frame, dimming }: NotesProps) => {
     // Loudest first, so that a soft note over a loud one stays visible.
     const order = [...placed].sort((a, b) => b.note.rendered.velocity - a.note.rendered.velocity);
@@ -127,7 +106,7 @@ export const Notes = ({ placed, frame, dimming }: NotesProps) => {
                             fill={hand}
                             fillOpacity={now.ink * left}
                         />
-                        {/* Its head, drawn firmer: where one note ends and the next begins on the same row would not show otherwise. */}
+                        {/* A firmer head, so consecutive notes on one row stay distinct. */}
                         <rect x={now.x} y={now.y} width={Math.min(2, now.w)} height={now.h} fill={hand} fillOpacity={edge} />
                         {accidental !== null && (
                             <Accidental id={note.id} alter={accidental} right={now.x - 2.5} y={y} size={size} fill={hand} fillOpacity={edge} />
@@ -139,7 +118,7 @@ export const Notes = ({ placed, frame, dimming }: NotesProps) => {
     );
 };
 
-/** How far the note under the pointer is from where the base text has it: a line between the two, and the shadow outlined. */
+/** Links the pointed note to its outlined shadow, showing how far it moved from the base text. */
 export const Apart = ({ entry, tones }: { entry: PlacedNote; tones: Tones }) => (
     <g data-apart={entry.note.id} fill="none" stroke={tones.trouble} strokeWidth={1.5} strokeOpacity={0.9} pointerEvents="none">
         <line x1={entry.now.x} y1={crisp(entry.y)} x2={entry.was.x} y2={crisp(entry.y)} />
@@ -150,11 +129,7 @@ export const Apart = ({ entry, tones }: { entry: PlacedNote; tones: Tones }) => 
 /** Room over a note for its name; where the roll has none above it, the name goes under it. */
 const NAME_ROOM = 14;
 
-/**
- * The name of the note under the pointer, written over it: no staff is drawn and no line runs
- * under the Cs, so this is where a reader learns which note it is. On the paper's colour, so that
- * it reads over the notes behind it.
- */
+/** The pointed note's name, written over it on the paper's colour; the roll draws no staff. */
 export const PitchName = ({ entry, name, frame, tones }: { entry: PlacedNote; name: string; frame: Frame; tones: Tones }) => {
     const above = entry.now.y - frame.top >= NAME_ROOM;
     return (
@@ -186,10 +161,7 @@ interface GracesProps {
     dimmed: boolean;
 }
 
-/**
- * The grace notes, each a small wedge where it was struck: the score gives them no time to be
- * drawn against. One that departs from the key signature has its accidental, as a note has.
- */
+/** Grace notes as small wedges where struck, with accidentals off the key signature. */
 export const Graces = ({ graces, notation, frame, pxPerSecond, dimmed }: GracesProps) => {
     const size = clamp(frame.unit, 5, 13);
     const sign = accidentalSize(frame.rowHeight);
@@ -228,7 +200,7 @@ interface PedalsProps {
     tones: Tones;
 }
 
-/** Under the notes, in the same manner: a press as it was recorded is a shadow, and what the MPM moves is solid. */
+/** Pedal rows: recorded presses as shadows, the MPM's pedal moves solid. */
 export const Pedals = ({ pedals, rows, frame, pxPerSecond, end, tones }: PedalsProps) => (
     <g data-layer="pedals" pointerEvents="none">
         {rows.map(({ kind }, row) => {
@@ -273,10 +245,6 @@ export const Pedals = ({ pedals, rows, frame, pxPerSecond, end, tones }: PedalsP
     </g>
 );
 
-// ---------------------------------------------------------------------------------------------
-// Over the notes, and beside them
-// ---------------------------------------------------------------------------------------------
-
 interface RulerProps {
     lines: readonly BarLine[];
     /** The stretches whose tempo is described, in pixels. */
@@ -285,7 +253,7 @@ interface RulerProps {
     tones: Tones;
 }
 
-/** The ruler: the bar numbers, paler where the tempo is only assumed, and a line under what has a tempo of its own. */
+/** The ruler: bar numbers, paler where tempo is assumed, and a line under described tempo. */
 export const Ruler = ({ lines, described, width, tones }: RulerProps) => (
     <g data-layer="ruler" pointerEvents="none">
         <rect x={0} y={0} width={width} height={RULER + 1} fill={tones.paper} />
@@ -319,7 +287,6 @@ export const Ruler = ({ lines, described, width, tones }: RulerProps) => (
     </g>
 );
 
-/** The playhead: a line hung from the ruler. */
 export const Playhead = ({ x, frame, tones }: { x: number; frame: Frame; tones: Tones }) => (
     <g data-playhead transform={`translate(${String(crisp(x))} 0)`} pointerEvents="none">
         <line x1={0} y1={TOP - 6} x2={0} y2={frame.bottom} stroke={tones.ink} strokeWidth={1.5} strokeOpacity={0.85} />
@@ -336,11 +303,7 @@ interface GutterProps {
     tones: Tones;
 }
 
-/**
- * Beside the roll, where it stays when the roll is scrolled: the name of every C, at the line
- * under it; the key signature the accidentals are drawn against, over the rows; and the names of
- * the pedal rows.
- */
+/** The gutter, fixed while the roll scrolls: C names, the key signature, and pedal row names. */
 export const Gutter = ({ frame, width, height, signature, pedalRows, tones }: GutterProps) => {
     const small = { fontFamily: tones.type, fontSize: 10.5, fill: tones.faint, dominantBaseline: 'central' } as const;
     return (

@@ -1,10 +1,6 @@
 /**
- * Where a point lands on the paper.
- *
- * The ornamentation plot measures milliseconds of roll, so most of its frame starts are negative,
- * and a scale that ignores the range's lower end puts every one of them outside the viewBox — a
- * pair of axes and nothing else, for a document holding seventy-four fitted spreads. These state
- * the arithmetic a point has to satisfy to be on the paper at all.
+ * Where a point lands on the paper. Most of the ornamentation plot's frame starts are negative,
+ * so the scale must honour the range's lower end.
  */
 import { describe, it, expect } from 'vitest';
 import { createRoot } from 'react-dom/client';

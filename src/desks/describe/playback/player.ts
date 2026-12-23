@@ -1,17 +1,4 @@
-/**
- * The describe desk's transport: the roll played from its line, as recorded or as the MPM
- * renders it, and a remark's passage played brought out.
- *
- * Everything it plays is on the recording's clock, so the line is one number whatever is heard,
- * and the piano can be handed other notes while it plays without the place being lost.
- *
- * It is no part of React. The hook hands it what the desk has after every render and shows what
- * it shows; the line it keeps apart, for the one thing that follows it.
- *
- * The Desk has one piano, which the app bar's transport plays as well. Whoever plays last has it:
- * this one sees by the schedule the piano holds that it is no longer its own, and lets go without
- * stopping what the other started.
- */
+/** The describe desk's transport: plays the roll, or a remark's passage brought out. */
 import { addAbsoluteTime, type Schedule } from 'react-pianosound';
 import type { BroughtOut, DescriptionRun } from '../../../fitting/description/client';
 import { midiFileOf } from '../../../performance/buildMidiFile';
@@ -24,10 +11,7 @@ import { renderingOf, type Rendering } from './laying';
 import { wroteOf, type Wrote } from './passage';
 import type { DescribePlayback, Hearing, PlaybackInput } from './types';
 
-/**
- * How much the instructions a remark did not write are kept while its own are brought out: none,
- * as on welte225.org. The remark is heard in the spotlight, everything else as if not written.
- */
+/** How much of the instructions a remark did not write is kept while its own are brought out. */
 const SILENCED = 0;
 const [WEAKEST, STRONGEST] = [1, 1.9];
 
@@ -36,19 +20,14 @@ const TAIL_MS = 600;
 /** Play pressed with less than this left of the roll begins at the top. */
 const NEARLY_OVER_MS = 200;
 
-/**
- * How far the piano's transport is ahead of what is heard: it reports how far it has dispatched,
- * which Tone keeps a tenth of a second ahead of the sound.
- */
+/** How far the piano's transport, which reports what is dispatched, leads what is heard. */
 const AHEAD_MS = 100;
 /** How far past what is dispatched other notes are glued in: anything later has not been sent. */
 const SEAM_S = 0.02;
 
 /**
- * What there is to bring out for an id, and where: a remark, with what it and the calls made by
- * hand it points to wrote, over its place; or a call alone, over where it acted. A call made by
- * hand is what it wrote; one a remark's step made is that step. Null where the run knows no such
- * thing, or a call names no place.
+ * What to bring out for `id` (a remark with its pointed calls, or one call) and where; null if the
+ * run knows no such id or it has no place.
  */
 const subjectOf = (now: PlaybackInput, run: DescriptionRun, id: string): { place: DescribedPlace; wrote: Wrote } | null => {
     const remark = run.remarks.find((report) => report.id === id);
@@ -90,7 +69,7 @@ interface Player {
     controls: Controls;
     subscribe: (listener: () => void) => () => void;
     shown: () => Shown;
-    /** What the desk has now. A run that is another than the last one is a document edited. */
+    /** Hands in the desk's current input; a different run means the document was edited. */
     update: (input: PlaybackInput, piano: Piano) => void;
     /** Stops, and drops whatever is still to come. The player can be used again. */
     dispose: () => void;
@@ -116,7 +95,7 @@ export const createPlayer = (): Player => {
         watching.forEach((listener) => listener());
     };
 
-    /** Where the line stands while nothing plays, and where it is. */
+    /** Where the playhead rests while nothing plays, and where it is now. */
     let parked = 0;
     let line = 0;
     const following = new Set<() => void>();
@@ -147,10 +126,7 @@ export const createPlayer = (): Player => {
     const position = ({ from, schedule }: Flight) =>
         from + ((piano?.getTransportSeconds() ?? 0) - schedule.offset) * 1000 - AHEAD_MS;
 
-    /**
-     * The flight is over, and the line goes back to where it is parked: at `at`, if it was the
-     * roll that played.
-     */
+    /** Ends the flight and returns the playhead to where it is parked: `at`, if the roll played. */
     const land = (at: number) => {
         cancelAnimationFrame(frame);
         if (flight && !ofRemark) parked = at;
@@ -165,7 +141,7 @@ export const createPlayer = (): Player => {
         waiting = null;
         show({ pending: false });
         if (!flight) return;
-        // A piano someone else has started since is theirs.
+        // [knowledge] The piano is shared with the app bar: one someone else started is theirs.
         if (piano?.getSchedule() === flight.schedule) piano.stop();
         land(line);
     };
@@ -187,11 +163,7 @@ export const createPlayer = (): Player => {
         frame = requestAnimationFrame(follow);
     };
 
-    /**
-     * Plays a stretch, now or once the samples are here.
-     *
-     * @param again what to do when the samples have come: the press as it would be made then.
-     */
+    /** Plays a stretch now, or calls `again` once the samples are here. */
     const fly = (
         heard: Heard,
         from: number,
@@ -225,13 +197,8 @@ export const createPlayer = (): Player => {
     };
 
     /**
-     * Hands the piano other notes for what is in flight, without stopping it: what is sounding is
-     * neither damped nor struck again.
-     *
-     * Two hearings of the roll are one clock, and are glued where the line is. Two renderings of
-     * a remark are not: a tempo brought out more strongly has every note elsewhere. They are glued
-     * at the next note both have, so that none is struck twice or passed over, and the line goes
-     * to where the new one has that note.
+     * Hands the piano other notes for the flight without damping or striking again what sounds,
+     * joined at the playhead (`line`) or at the next note both have (`note`).
      */
     const swap = (heard: Heard, until: number, seam: 'line' | 'note', again: () => void) => {
         if (!flight || !piano || piano.getSchedule() !== flight.schedule) return;
@@ -289,7 +256,7 @@ export const createPlayer = (): Player => {
         return asItStands.rendering;
     };
 
-    /** The remark or call brought out, rendered against the run as it is now; null with nothing to play. */
+    /** Renders the remark or call brought out against the current run; null if nothing to play. */
     const make = async (): Promise<Rendering | null> => {
         const now = input;
         const subject = now?.run && shown.brought !== null ? subjectOf(now, now.run, shown.brought) : null;
@@ -311,11 +278,7 @@ export const createPlayer = (): Player => {
         return renderingOf(run.roll, place, from, brought);
     };
 
-    /**
-     * Renders the remark brought out, and shows it. One rendering is made at a time, and of those
-     * asked for while one is made only the newest is: the others would be shown for no longer
-     * than it takes to make the next.
-     */
+    /** Renders and shows the remark brought out; of renderings asked for meanwhile, the newest. */
     const render = async () => {
         asked += 1;
         if (making) return;

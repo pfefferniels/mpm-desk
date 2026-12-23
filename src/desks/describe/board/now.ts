@@ -1,7 +1,4 @@
-/**
- * Which of a remark's calls are heard where the line is, while the remark plays: the board lights
- * their badges as the passage goes by.
- */
+/** Which of a playing remark's calls are heard at the playhead, for the board to light. */
 import type { Sounded } from '../../../fitting/description/client';
 import type { Reach } from '../place';
 
@@ -15,11 +12,8 @@ export interface Timed {
 }
 
 /**
- * Where in the score the line is: the onset of the last note struck by then. Of a rendering with
- * notes moved, only those are played, and where they are moved to is where they sound.
- *
- * @param ms the line, in ms of the recording.
- * @returns null before the first note.
+ * The score onset of the last note struck by `ms` (recording ms), or null before the first. With
+ * `moved`, only moved notes count, where they were moved to.
  */
 export const tickAt = (ms: number, notes: readonly Timed[], moved: ReadonlyMap<string, Sounded> | null): number | null => {
     let last: { at: number; date: number } | null = null;
@@ -31,10 +25,7 @@ export const tickAt = (ms: number, notes: readonly Timed[], moved: ReadonlyMap<s
     return last?.date ?? null;
 };
 
-/**
- * The calls heard at `tick`: those whose reach holds it. A call that names a moment rather than a
- * stretch is heard on the chord at that moment.
- */
+/** The calls whose reach holds `tick`; one that names a moment is heard on the chord there. */
 export const heardAt = (tick: number | null, ids: readonly string[], reaches: ReadonlyMap<string, Reach>): string[] =>
     tick === null
         ? []

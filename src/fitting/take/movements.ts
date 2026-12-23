@@ -1,7 +1,6 @@
 /**
  * The body's tracks read as movements: phrases and the breaths between them, the swells and turns
- * of the effort, the sung notes, and where the lips open. These are what reading.ts sets against
- * the roll.
+ * of the effort, the sung notes, and where the lips open.
  */
 import { median, percentile } from './math';
 import type { Seconds } from './units';

@@ -1,7 +1,3 @@
-/**
- * The recording as a correction not yet fitted leaves it: what the corrections desk plays as the
- * draft, and as corrected while a call it sent is on its way.
- */
 import { describe, expect, it } from 'vitest';
 import type { AlignedNote, AlignedPedal } from '../../fitting/alignment';
 import { drafted } from './drafted';

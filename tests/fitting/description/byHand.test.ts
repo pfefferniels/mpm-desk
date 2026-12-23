@@ -1,9 +1,6 @@
 /**
- * A remark and the calls made by hand, over the published reconstruction: every bar of it has
- * its tempo, its dynamics, its rolls and its pedal from another desk already. On trial a remark
- * takes the place of what stands there, and says what; written with those calls kept, it stands
- * behind them. Either way nothing is handed over that writes an id twice, or writes nothing, and
- * the document as written is the one the Desk's own chain makes the same MPM of.
+ * A remark and the calls made by hand over the published reconstruction: on trial the remark takes
+ * their place; written, it stands behind them.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { runFit } from '../../../src/fitting/fit';
@@ -14,7 +11,8 @@ import {
 } from '../../../src/fitting/description/index';
 import type { Call } from '../../../src/model/Work';
 import { EMPTY_WORK, workReducer } from '../../../src/model/workReducer';
-import { bar, left, loadPublished, remark, step, type Published } from './published';
+import { bar, left, remark, step } from './published';
+import { loadPublished, type Published } from '../../support/published';
 
 /** Bars 16 and 17: five tempos, four dynamics spans, six rolls and four presses made by hand. */
 const [FROM, TO] = [bar(16), bar(18)];
@@ -32,10 +30,7 @@ const run = (calls: readonly Call[], options?: DescribeRunOptions) =>
 const fit = (calls: Call[]) =>
     runFit({ ...published.work, provenance: calls }, published.alignment.deepClone()).mpm;
 
-/**
- * The one edit that writes a run into a document, as `run.ts` gives it: what the remark on trial
- * displaces out and what is left of it in, then every remark with what it resolved to.
- */
+/** The edit that writes a run into a document, as `run.ts` gives it. */
 const write = (calls: Call[], remarks: Call[], result: DescriptionRun): Call[] => {
     const displaced = result.remarks.flatMap((report) => report.displaced ?? []);
     const owned = calls
@@ -153,8 +148,7 @@ describe('a remark over bars that are described by hand', () => {
             ),
         );
 
-        // Every one of them is in `displaced` once, as the document holds it; what is left of a
-        // call goes by its id.
+        // Each once in `displaced`, as the document holds it; a remainder goes by its id
         const displaced = tried.displaced!;
         expect(displaced.map(({ call }) => call.id).sort()).toEqual(
             tried.steps.flatMap((report) => report.displaces!).sort(),
@@ -194,8 +188,7 @@ describe('a remark over bars that are described by hand', () => {
         const steps = trial.remarks.at(-1)!.steps;
         expect(steps.every((report) => report.calls.length > 0)).toBe(true);
         expect(steps.flatMap((report) => report.written).every((tag) => tag !== '')).toBe(true);
-        // One curve for two bars is coarser than the five it replaces, and one level than four
-        // curves: that is what was said, and the trial shows it.
+        // One curve and one level are coarser than what they replace
         expect(left(before, FROM, TO).pulse).toBeLessThan(60);
         expect(left(trial, FROM, TO).pulse).toBeGreaterThan(left(before, FROM, TO).pulse);
         expect(left(trial, FROM, TO).loud).toBeGreaterThan(left(before, FROM, TO).loud);
@@ -254,9 +247,8 @@ describe('a remark over bars that are described by hand', () => {
 
 describe('what is left of a call made by hand', () => {
     it("keeps a drawn tempo's line either side of the cut, and a level where a hand's stood", () => {
-        // The tempo cuts into a hand-drawn transition at either end; the level begins on the very
-        // date a hand-made `<dynamics>` stands on; the gradient is said of a chord a hand-made
-        // call over every chord describes already.
+        // The tempo cuts into a hand-drawn transition at either end, the level starts on a
+        // hand-made `<dynamics>`'s date, and the gradient is of a chord a hand-made call covers.
         const steps = [
             step('FitTempo', { from: 44640, to: 47520 }),
             step('FitDynamics', { from: 46800, to: TO }),
@@ -306,10 +298,8 @@ describe('what is left of a call made by hand', () => {
         expect(whatIsLeft(45360)).toEqual([{ was: expect.anything(), left: [] }]);
         expect(tempo?.displaces).toHaveLength(4);
 
-        // So the beats before the remark's tempo fall where they fell. After it the hand-drawn
-        // line begins on a chord, and is laid against the recording there: from that chord on the
-        // beats are as far apart as they were, to a few ms, and past the next such chord they
-        // fall where they fell again.
+        // Beats before the remark's tempo fall where they fell; after it they keep their spacing
+        // to a few ms, and past the next chord laid against the recording they fall as before.
         const beats = (result: DescriptionRun) =>
             new Map(result.roll.beats.map((beat) => [beat.date, beat.ms]));
         const [fell, fall] = [beats(before), beats(trial)];
@@ -337,8 +327,7 @@ describe('what is left of a call made by hand', () => {
             )!;
         expect(ended.left.map(({ options }) => options['to'])).toEqual([46440]);
 
-        // What is said by hand of every chord is not undone for one: there the remark stands
-        // behind it on trial too, and displaces nothing.
+        // A hand-made call over every chord is not undone for one: the remark stands behind it
         expect(gradient?.behind).toMatch(/InsertDynamicsGradient ×1/);
         expect(gradient?.displaces).toBeUndefined();
         expect(gradient?.calls).toEqual([]);
@@ -397,8 +386,7 @@ describe('what is left of a call made by hand', () => {
         ).toEqual([['drawn', ['drawn', 'drawn.2']]]);
         expect(again.remarks[0]?.displaced).toBeUndefined();
 
-        // The Desk's own chain states the same dynamics for the document as written, less the
-        // level the run assumed where nothing is described.
+        // The Desk's own chain states the same dynamics, less the level the run assumed
         const plain = run(once);
         const dynamics = (mpm: string) => tags(mpm, 'dynamics', 0, Infinity);
         const assumed = plain.roll.assumed.levelDates.map((date) => `date="${date}"`);
@@ -491,7 +479,7 @@ describe('a written remark and a call made by hand since', () => {
 
 describe('what is never handed over', () => {
     it('is a call that wrote nothing, its place being spoken for on the very date', () => {
-        // A level stated by hand on one date, which takes no place, and a remark's level from it on.
+        // A level stated by hand on one date, taking no place, and a remark's level from it on.
         const stated: Call = {
             id: 'stated',
             name: 'InsertDynamics',
@@ -521,8 +509,7 @@ describe('what is never handed over', () => {
             options: { scope: 'global', from: bar(3), to: bar(4), bpm: 50, beatLength: 0.25 },
         };
         const calls = [...published.choice, drawn];
-        // No chord sounds in the ten ticks it speaks of, so there is no tempo to read off: the
-        // drawn tempo it would have cut in two is left whole, and nothing is offered to replace.
+        // No chord sounds in these ten ticks, so the drawn tempo is left whole
         const nothing = [step('FitTempo', { from: bar(3) + 10, to: bar(3) + 20 })];
         const trial = run(calls, { trial: { remark: 'r1', steps: nothing } });
         const [report] = trial.remarks[0]!.steps;
@@ -549,9 +536,10 @@ describe('what is never handed over', () => {
             options: { pedal: press!.id },
         });
         const result = run([...published.choice, traced('one'), traced('two')]);
-        expect(twice(result.mpm)).toContain(`${press!.id}_down`);
+        // The document holds an id once, so the second call's write is refused, and said.
+        expect(twice(result.mpm)).toEqual([]);
         expect(result.problems).toEqual([
-            expect.stringMatching(/elements of the MPM share their xml:id/),
+            `InsertPedal wrote ${press!.id}_down, which another call wrote as well: two calls describe the same thing`,
         ]);
         // A remark's line for that press stands behind both, and adds no third.
         const said = run([

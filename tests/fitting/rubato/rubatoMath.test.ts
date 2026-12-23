@@ -1,24 +1,12 @@
 import { describe, expect, test } from 'vitest';
-import { createMpm, requireMap } from '../../../src/fitting/instructions/index';
+import { createMpm, insertInstruction } from '../../../src/fitting/instructions/index';
 import {
   calculateRubatoOnDate,
   type RubatoFrame,
   rubatoWarpOf,
 } from '../../../src/fitting/transformers/rubato/rubatoMath';
 
-/**
- * The warp has to agree with the renderer, and it did not.
- *
- * mpmify used to clamp `@lateStart` into [0, **0.9**] and `@earlyEnd` into [**0.1**, 1] — bounds
- * that exist nowhere in meico — and it left an inverted window inverted. meico (and espressivo's
- * `resolveRubato`, which is held equivalent to it) floors `lateStart` at 0, caps `earlyEnd` at 1,
- * and widens an inverted or empty window to the whole frame. The difference is not a rounding
- * one: on the frame below, four of these seven windows moved by up to 72 ticks, which is a tenth
- * of a quarter note.
- *
- * Every expectation here is what espressivo resolves the window to, evaluated at the midpoint of
- * a 720-tick frame with the identity intensity.
- */
+/** Rubato windows as espressivo resolves them, at the midpoint of a 720-tick identity frame. */
 const rubato = (lateStart?: number, earlyEnd?: number): RubatoFrame => ({
   date: 0,
   frameLength: 720,
@@ -41,9 +29,7 @@ test.each([
 });
 
 test('an absent @intensity is the identity, not NaN', () => {
-  // `Math.pow(x, undefined)` is NaN, and a `<rubato>` may legitimately carry no @intensity:
-  // the frames `CombineAdjacentRubatos` wrote to close a loop had none by design, and a
-  // hand-written document need not state one either. Every date under one used to come back NaN.
+  // `Math.pow(x, undefined)` is NaN, and a `<rubato>` may carry no @intensity
   const withoutIntensity: RubatoFrame = {
     date: 0,
     frameLength: 720,
@@ -56,24 +42,17 @@ test('an absent @intensity is the identity, not NaN', () => {
 });
 
 test('an absent @frameLength leaves the date alone rather than answering NaN', () => {
-  // `@frameLength` is the one rubato parameter with no default: espressivo's `resolveRubato`
-  // rejects the instruction rather than dividing by `undefined`. It is typed optional, which is
-  // what a `<rubato>` inheriting its frame from a `rubatoDef` looks like, so this case needs no
-  // cast.
+  // `@frameLength` has no default; a `<rubato>` inheriting its frame from a `rubatoDef` has none
   const noFrame: RubatoFrame = { date: 0 };
   expect(calculateRubatoOnDate(360, noFrame)).toBe(360);
 });
 
-/**
- * The warp read both ways, for a caller that has to say where a note is to be *written* for the
- * rubato to put it where it was played: `TranslatePhysicalTimeToTicks`, placing the notes of a
- * grace figure.
- */
+/** The warp read both ways, for a caller placing notes so the rubato sounds them as played. */
 describe('the warp a scope performs', () => {
   /** One frame of a quarter that rushes, from tick 720, and nothing either side of it. */
   const document = () => {
     const mpm = createMpm();
-    requireMap(mpm, 'rubato', 'global').addRubato({
+    insertInstruction(mpm, 'rubato', 'global', {
       id: 'rush',
       date: 720,
       frameLength: 720,
@@ -102,11 +81,10 @@ describe('the warp a scope performs', () => {
     expect(warp.written(1800)).toBe(1800);
   });
 
-  // A frame that starts late puts no note in its first stretch, so there is no date to write
-  // one on to have it there. The nearest the rubato allows is the start of the frame.
+  // A late-starting frame puts no note in its first stretch
   test('answers the end of the frame for a position the rubato puts no note at', () => {
     const mpm = createMpm();
-    requireMap(mpm, 'rubato', 'global').addRubato({
+    insertInstruction(mpm, 'rubato', 'global', {
       id: 'late',
       date: 720,
       frameLength: 720,
@@ -120,10 +98,9 @@ describe('the warp a scope performs', () => {
     expect(warp.written(800)).toBe(720);
   });
 
-  // The renderer's rule: a part's own map where it has one, the global one where it has none.
   test('is a part\'s own rubato where it has one, and the global one where it has none', () => {
     const mpm = document();
-    requireMap(mpm, 'rubato', 1).addRubato({
+    insertInstruction(mpm, 'rubato', 1, {
       id: 'drag',
       date: 720,
       frameLength: 720,

@@ -4,10 +4,6 @@ import { onsetSeconds, pedalOnsetSeconds, releaseSeconds, soundedSeconds, wasSou
 /**
  * Within this many milliseconds two readings strike a note alike, hold it alike, or have a pedal
  * down alike.
- *
- * Takes of one roll agree to the millisecond nearly everywhere, the rest being rounding: of the
- * 450 notes of WM 225 the two takes put 442 within a millisecond of each other. On the roll, at the
- * zoom it opens at, a few milliseconds is a fraction of a pixel, and to the ear it is nothing.
  */
 export const AGREE_MS = 5
 
@@ -103,13 +99,7 @@ const downSpans = (pedals: readonly AlignedPedal[], type: AlignedPedal['type'], 
 
 /**
  * Where the readings do not have one pedal down alike, in seconds: wherever one of them has it
- * down and another has it up.
- *
- * Asked of the pedal's state rather than press by press, since that is what the lanes draw and
- * where the eye finds a difference: one reading lifting a moment before the other is a sliver
- * between the two lifts, not two presses that differ from end to end. A press held over what
- * another reading plays as two is the gap between the two, where one line is up and the other
- * down. Slivers no longer than {@link AGREE_MS} are left out.
+ * down and another has it up, leaving out slivers no longer than {@link AGREE_MS}.
  */
 export const pedalDivergence = (
     pedals: readonly AlignedPedal[],
@@ -131,10 +121,7 @@ export const pedalDivergence = (
     return joined(differing, 0).filter(span => (span.to - span.from) * 1000 > AGREE_MS)
 }
 
-/**
- * Differences this close together, in seconds, are one place to go to: the notes of one chord,
- * or a lift and a press a moment later.
- */
+/** Differences this close together, in seconds, are one place to go to. */
 const NEAR = 1
 
 /** Everything on the timing roll that differs between the readings. */

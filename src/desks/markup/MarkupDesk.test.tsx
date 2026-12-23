@@ -1,24 +1,14 @@
 /**
- * The markup desk, over the reconstruction the app ships.
- *
- * Three claims. The document arrives readable rather than as one line. The round trip works in
- * both directions — a selected call lands on its elements, and clicking an instruction opens the
- * desk that wrote it. And the two documents are named, with the toggle between them surviving
- * the click MUI answers with `null`.
+ * The markup desk, over the reconstruction the app ships: the document arrives readable, a
+ * selected call lands on its elements, a click on an instruction opens the desk that wrote it,
+ * and the pane toggle survives MUI's `null`.
  */
 import { describe, expect, it, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { fireEvent, within } from '@testing-library/react';
 import type { Alignment } from '../../fitting/alignment';
-import type { Residual } from '../../fitting/residual';
 import { oneCallPerInstruction } from '../../test/oneCallPerInstruction';
-import { CallSelectionProvider } from '../../hooks/CallSelection';
-import { WorkDocumentProvider } from '../../hooks/WorkDocument';
-import { initialHistory } from '../../model/workReducer';
-import { EditingContext } from '../../hooks/Editing';
-import { DeskToolbarProvider } from '../../components/DeskToolbar';
+import { renderDesk } from '../../test/desk';
 import { parseMPM } from '../../fitting/instructions/index';
 import { MarkupDesk } from './MarkupDesk';
 
@@ -31,90 +21,33 @@ const { calls, outcomes } = oneCallPerInstruction(mpm);
 const writer = calls.find((call) => (call.elements ?? []).length > 0)!;
 const written = writer.elements![0];
 
-/**
- * The alignment, stated as the two things this desk asks of it. Building a real one would be
- * building the fit, and neither serialisation is what is under test here.
- */
+/** The alignment, stated as the things this desk and the harness ask of it. */
 const alignment = {
+    allNotes: [],
     serialize: () => scoreMsm,
     serializeScore: () => scoreMsm,
 } as unknown as Alignment;
 
-interface HarnessProps {
-    children: ReactNode;
-    initial?: readonly string[];
-    focusCall: (id: string) => void;
-}
-
-/**
- * Holds the editor's selection, and stands in for the app's `focusCall` — which is what a click
- * on an instruction reaches. The real one switches desk, sets the scope and pushes the hash; all
- * of that is `App`'s, so what this asserts is that the desk hands it the right call.
- */
-const Harness = ({ children, initial = [], focusCall }: HarnessProps) => {
-    const [active, setActive] = useState(() => new Set(initial));
-    return (
-        <CallSelectionProvider
-            calls={calls}
-            outcomes={outcomes}
-            activeCallIds={active}
-            setActiveCallIds={(next) => {
-                setActive((prev) => (typeof next === 'function' ? next(prev) : next));
-            }}
-            onRemoveCalls={() => {}}
-            focusCall={focusCall}
-        >
-            {children}
-        </CallSelectionProvider>
-    );
-};
-
-const mount = (initial?: readonly string[], { editable = true }: { editable?: boolean } = {}) => {
-    const focusCall = vi.fn();
-    // The app bar's second row, standing in for `EditorAppBar`'s. A sibling of the desk and not a
-    // child of it, which is where it really is — `DeskToolbar` renders nothing without a target,
-    // so a test with no provider would be testing a desk that had lost its controls.
-    const toolbar = document.createElement('div');
-    document.body.appendChild(toolbar);
-
-    const view = render(
-        <EditingContext value={editable}>
-            <Harness focusCall={focusCall} {...(initial !== undefined && { initial })}>
-                <WorkDocumentProvider
-                    history={initialHistory({
-                        name: 'Träumerei',
-                        mei: '',
-                        mpm: '',
-                        provenance: [...calls],
-                    })}
-                    dispatch={() => {}}
-                >
-                    <DeskToolbarProvider target={toolbar}>
-                        <MarkupDesk
-                            msm={alignment}
-                            mpm={mpm}
-                            residual={{} as Residual}
-                            secondary={{}}
-                            setSecondary={() => {}}
-                            performanceXml={performanceMpm}
-                        />
-                    </DeskToolbarProvider>
-                </WorkDocumentProvider>
-            </Harness>
-        </EditingContext>,
-    );
-
+/** The desk under the editor's selection, `active` selected to begin with. */
+const mount = (active: readonly string[] = []) => {
+    const desk = renderDesk(MarkupDesk, {
+        msm: alignment,
+        mpm,
+        performanceXml: performanceMpm,
+        calls,
+        outcomes,
+        active,
+        live: true,
+    });
     return {
-        ...view,
-        focusCall,
-        bar: within(toolbar),
-        rows: () => [...view.container.querySelectorAll('[data-line]')],
+        ...desk,
+        bar: within(desk.bar),
+        rows: () => [...desk.container.querySelectorAll('[data-line]')],
     };
 };
 
 beforeAll(() => {
-    // jsdom has no layout, so no element can be scrolled into view. The desk calls it whenever
-    // the selection or the search moves, and an absent method is a `TypeError` mid-render.
+    // jsdom has no layout and no `scrollIntoView`, which the desk calls on every move.
     Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -138,10 +71,7 @@ describe('MarkupDesk', () => {
         expect(rows()[0].textContent).toContain('<msm');
     });
 
-    /**
-     * MUI's exclusive group answers a click on the pressed button with `null` and types it `any`,
-     * so nothing catches it. There is no "no document" here — that click must do nothing.
-     */
+    /** A click on the pressed button must do nothing; MUI answers it with `null`. */
     it('stays on the pane you click twice', () => {
         const { bar, rows } = mount();
 
@@ -192,22 +122,15 @@ describe('MarkupDesk', () => {
         expect(view.container.querySelector('[data-id]')).toBeNull();
     });
 
-    /**
-     * There is no find field, on purpose: every line is in the DOM, so the browser's own search
-     * already works over the whole document. What that costs is that the line numbers must not be
-     * text — a hunt for `1440` would otherwise answer with line 1440 before any `date="1440"`.
-     * They are a CSS counter, which find-in-page does not see and `textContent` does not carry.
-     */
+    /** The line numbers are a CSS counter, which find-in-page and `textContent` do not see. */
     it('leaves searching to the browser, and keeps the line numbers out of its way', () => {
         const view = mount();
 
         expect(view.bar.queryByLabelText('Find')).toBeNull();
         expect(view.rows()[1].textContent).toBe('  <metadata>');
 
-        // The other half of that claim, and the only place it can be asked: jsdom parses the
-        // rule but renders no pseudo-element, so "the numbers are still drawn" is a question
-        // about the stylesheet. Worth asking, because a gutter that silently vanished would look
-        // exactly like this test passing on the line above.
+        // jsdom renders no pseudo-element, so whether the numbers are drawn is asked of the
+        // stylesheet.
         const css = [...document.querySelectorAll('style')].map((tag) => tag.textContent).join('');
         expect(css).toContain('counter-increment:markup-line');
         expect(css).toContain('content:counter(markup-line)');

@@ -20,7 +20,7 @@ You emit steps `{"name": <transformer>, "options": {...}}`. A step that names a 
 
 **Scope.** `'global'`, or a 0-based part index `n` = notes with `note.part === n + 1`, written into MPM `<part number="n+1">`; `note.part` is the staff number unless `ProcessVoices` re-lays it out. A part's map of one kind **replaces** the global map of that kind for that part: one `InsertDynamics` with `scope: 0` cuts part 1 off from all global dynamics **[v]**. Every scoped published call is `'global'`; do likewise unless you build a part's whole map. No scope at all: `MakeChoice` (default form), `CorrectPedal`, `InsertPedal`, both `Stylize*`, `ProcessVoices`.
 
-**Order.** Each run rebuilds the MPM from empty, in this registry order, however the calls are listed:
+**Order.** Each run rebuilds the MPM from empty, in reduction order, however the calls are listed:
 
 1. `ProcessVoices`: every later scope query filters on `note.part`.
 2. `MakeChoice`: leaves one row per note once its timing is chosen.

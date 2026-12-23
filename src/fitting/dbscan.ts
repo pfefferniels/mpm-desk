@@ -8,31 +8,26 @@ export interface IPoint {
 
 interface DBScanOptions {
   /**
-   * The neighbourhood radius, given per dimension: two points are neighbours when they are
-   * within `epsilons[d]` of each other in *every* dimension `d`. This is a per-axis box, not
-   * a Euclidean ball — which is what the callers want, since they measure ticks against
-   * velocity units against dimensionless gradients and there is no meaningful way to add
-   * those in quadrature.
+   * The neighbourhood radius per dimension: two points are neighbours when they are within
+   * `epsilons[d]` of each other in every dimension `d` (a box, not a Euclidean ball).
    *
-   * Must have one entry per dimension of `points`; a shorter array throws. A missing entry
-   * would make every comparison `<= undefined` — i.e. `false` — so a three-dimensional call
-   * would quietly label every point noise (issue #37).
+   * Needs one entry per dimension of `points`; a shorter array throws.
    *
    * @default 1 in every dimension
    */
   epsilons?: number[];
 
   /**
-   * The minimum number of points in any group for them to be considered a distinct group. All other points are considered to be noise, and will receive a label of -1.
+   * The fewest points a group needs to be a cluster. Points in no cluster are labelled -1.
    * @default 2
    */
   minPoints?: number;
 }
 
 /**
- * @param points A list of data to perform the clustering on, like `[[1], [2]]`, `[[1, 2], [[3, 4]]` or more dimensions `[[1, 2, 3, 4...],[...]].
- * @param options dbscan related parameters.
- * @returns labels is the returned list of clustered group labels. A label of -1 indicates the point is noise
+ * Clusters `points` by DBSCAN.
+ *
+ * @returns each point with its cluster label, or -1 for noise.
  */
 export function dbscan(points: number[][], options: DBScanOptions = {}): IPoint[] {
   if (!(points instanceof Array)) {
@@ -51,42 +46,31 @@ export function dbscan(points: number[][], options: DBScanOptions = {}): IPoint[
   let clusterId = 0;
 
   for (const point of data) {
-    // Only process unlabelled points
+    // Labels while running: -1 unvisited, 0 noise, n > 0 cluster n. Shifted down by one at the end.
     if (point.label !== -1) {
       continue;
     }
-    // Get all the points neighbors
     let neighbors = rangeQuery(point, data, epsilons);
-    // Check if point is noise
     if (neighbors.length < minPoints) {
       point.label = 0;
       continue;
     }
-    // Next cluster label
     clusterId += 1;
-    // Label initial point
     point.label = clusterId;
-    // Remove point p from n
     let neighbors2 = neighbors.filter((neighbor) => neighbor.index !== point.index);
-    // Process every seed point
     while (neighbors2.length) {
       const neighbor = neighbors2.pop();
       if (!neighbor) {
         break;
       }
-      // Change noise to border
       if (neighbor.label === 0) {
         neighbor.label = clusterId;
       }
-      // Previously processed
       if (neighbor.label !== -1) {
         continue;
       }
-      // Label neighbor
       neighbor.label = clusterId;
-      // Find neighbors
       neighbors = rangeQuery(neighbor, data, epsilons);
-      // Add new neighbors to seed
       if (neighbors.length >= minPoints) {
         neighbors2 = neighbors2.concat(neighbors);
       }
@@ -103,9 +87,7 @@ export function dbscan(points: number[][], options: DBScanOptions = {}): IPoint[
 function rangeQuery(current: IPoint, data: IPoint[], epsilons: number[]) {
   return data.filter((point) =>
     point.value.every((value, dimension) => {
-      // a point with fewer dimensions than its neighbour is nobody's neighbour, which is the
-      // reading `<= undefined` gives it. the epsilon is in range: `epsilons.length` was checked
-      // against the widest point above.
+      // A point with more dimensions than `current` is not its neighbour.
       const centre = elementAtOrNull(current.value, dimension);
       return (
         centre !== null && Math.abs(value - centre) <= numberAt(epsilons, dimension, 'the epsilons')

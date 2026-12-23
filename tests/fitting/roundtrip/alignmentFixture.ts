@@ -1,15 +1,15 @@
 /**
- * The alignment as three documents, and back.
- *
- * `Alignment.serialize()` states the score and the recording together, in MSM's own attributes,
- * so the document half is readable by anything that reads MSM. Two things the alignment holds
- * have no MSM spelling and travel beside it as JSON: `<pedal>` is `date`/`state`/`date.end` in
- * ticks and a recorded pedal has no symbolic date at all, and `source` — which reading of the
- * passage a note came from, what `MakeChoice` selects on — is not an MSM attribute either.
+ * The alignment as three documents, and back: the MSM from `Alignment.serialize()`, and as JSON
+ * beside it the pedals and each note's `source`, which MSM cannot spell.
  */
-import { Msm } from 'espressivo';
-import { Builder, type Element } from 'espressivo';
-import { descendantElements, requireAttributeValue } from 'espressivo';
+import {
+  isMalformed,
+  readMsm,
+  type Field,
+  type MsmDatedRecord,
+  type MsmEntryRecord,
+  type MsmRecord,
+} from 'espressivo';
 import { Alignment, type AlignedNote, type AlignedPedal } from '../../../src/fitting/alignment';
 import type { DatedTimeSignature } from '../../../src/fitting/timeSignature';
 import { at } from '../../support/at';
@@ -24,9 +24,8 @@ interface FixturePedal {
 }
 
 /**
- * The source of one `<note>`, positionally — the nth entry belongs to the nth `<note>` of the
- * document. A note the alignment holds twice, once per reading, is two `<note>` elements under
- * one `xml:id`, so `id` is a checksum and not a key.
+ * The source of one `<note>`, by position; `id` is a checksum and not a key, since a note held
+ * once per reading is two `<note>` elements under one `xml:id`.
  */
 interface FixtureSource {
   id: string;
@@ -40,14 +39,14 @@ interface AlignmentFixture {
 }
 
 export const deserializeAlignment = (fixture: AlignmentFixture): Alignment => {
-  const root = new Builder().build(fixture.msm).getRootElement();
+  const read = readMsm(fixture.msm);
+  if (!read.ok) throw new Error(`the fixture's MSM does not read: ${JSON.stringify(read.error)}`);
+  const { record } = read.value;
 
-  const inScore: { element: Element; part: number }[] = [];
-  for (const part of descendantElements(root, (e) => e.getLocalName() === 'part')) {
-    const number = Number(requireAttributeValue('number', part));
-    for (const element of descendantElements(part, (e) => e.getLocalName() === 'note')) {
-      inScore.push({ element, part: number });
-    }
+  const inScore: { entry: MsmEntryRecord; part: number }[] = [];
+  for (const part of record.parts) {
+    const number = requiredNumber(part.number, 'number', 'a <part>');
+    for (const entry of entriesOf(part.dated, 'note')) inScore.push({ entry, part: number });
   }
 
   if (inScore.length !== fixture.sources.length) {
@@ -58,10 +57,10 @@ export const deserializeAlignment = (fixture: AlignmentFixture): Alignment => {
   }
 
   const alignment = new Alignment(
-    inScore.map(({ element, part }, index) =>
-      readNote(element, part, at(fixture.sources, index, 'source')),
+    inScore.map(({ entry, part }, index) =>
+      readNote(entry, part, at(fixture.sources, index, 'source')),
     ),
-    timeSignaturesOf(root),
+    timeSignaturesOf(record),
   );
   alignment.pedals = fixture.pedals.map((pedal): AlignedPedal => ({
     'xml:id': pedal.id,
@@ -84,44 +83,65 @@ export const parseAlignmentFixture = (
   sources: records(sources, 'the sources').map(readFixtureSource),
 });
 
-const readNote = (element: Element, part: number, source: FixtureSource): AlignedNote => {
-  const options = Msm.noteOptionsOf(element);
-  if (options === null) throw new Error('a <note> carries no date, duration or midi.pitch');
-
-  const id = required(options.id, 'xml:id', '?');
+const readNote = (entry: MsmEntryRecord, part: number, source: FixtureSource): AlignedNote => {
+  const id = entry.xmlId;
+  if (id === null) throw new Error('a <note> carries no xml:id');
   if (source.id !== id) {
     throw new Error(`the sources are out of step: <note ${id}> is paired with ${source.id}`);
   }
+  const where = `<note ${id}>`;
 
   return {
     part,
     staff: String(part),
     layer: '1',
     'xml:id': id,
-    date: options.date,
-    duration: options.duration,
-    pitchname: required(options.pitchname, 'pitchname', id),
-    octave: required(options.octave, 'octave', id),
-    accidentals: required(options.accidentals, 'accidentals', id),
-    'midi.pitch': options.midiPitch,
-    'milliseconds.date': required(options.millisecondsDate, 'milliseconds.date', id),
-    'milliseconds.date.end': required(options.millisecondsDateEnd, 'milliseconds.date.end', id),
-    velocity: required(options.velocity, 'velocity', id),
+    date: requiredNumber(entry.date, 'date', where),
+    duration: requiredNumber(entry.duration, 'duration', where),
+    pitchname: required(entry.pitchname, 'pitchname', where),
+    // Text in MSM's own table, and a number to the alignment.
+    octave: requiredNumber(numberOf(entry.octave), 'octave', where),
+    accidentals: requiredNumber(numberOf(entry.accidentals), 'accidentals', where),
+    'midi.pitch': requiredNumber(entry.midiPitch, 'midi.pitch', where),
+    'milliseconds.date': requiredNumber(entry.millisecondsDate, 'milliseconds.date', where),
+    'milliseconds.date.end': requiredNumber(entry.millisecondsDateEnd, 'milliseconds.date.end', where),
+    velocity: requiredNumber(entry.velocity, 'velocity', where),
     ...(source.source !== undefined && { source: source.source }),
   };
 };
 
-const required = <T>(value: T | undefined, what: string, id: string): T => {
-  if (value === undefined) throw new Error(`<note ${id}> carries no ${what}`);
+/** Every entry named `localName` in the maps of a `<dated>`, in document order. */
+const entriesOf = (dated: MsmDatedRecord | null, localName: string): MsmEntryRecord[] =>
+  (dated?.maps ?? []).flatMap((map) => map.entries.filter((entry) => entry.localName === localName));
+
+/** A text field read as a number; null where it holds none. */
+const numberOf = (text: string | null): number | null => {
+  if (text === null) return null;
+  const value = Number(text);
+  return text.trim() === '' || Number.isNaN(value) ? null : value;
+};
+
+const required = <T>(value: T | null, what: string, where: string): T => {
+  if (value === null) throw new Error(`${where} carries no ${what}`);
   return value;
 };
 
-const timeSignaturesOf = (root: Element): DatedTimeSignature[] =>
-  descendantElements(root, (e) => e.getLocalName() === 'timeSignature').map((element) => ({
-    date: Number(requireAttributeValue('date', element)),
-    numerator: Number(requireAttributeValue('numerator', element)),
-    denominator: Number(requireAttributeValue('denominator', element)),
-  }));
+const requiredNumber = (value: Field<number>, what: string, where: string): number => {
+  if (isMalformed(value)) throw new Error(`${where} has a @${what} that is not a number`);
+  return required(value, what, where);
+};
+
+const timeSignaturesOf = (record: MsmRecord): DatedTimeSignature[] =>
+  [record.global?.dated ?? null, ...record.parts.map((part) => part.dated)]
+    .flatMap((dated) => entriesOf(dated, 'timeSignature'))
+    .map((entry) => {
+      const where = 'a <timeSignature>';
+      return {
+        date: requiredNumber(entry.date, 'date', where),
+        numerator: requiredNumber(entry.numerator, 'numerator', where),
+        denominator: requiredNumber(entry.denominator, 'denominator', where),
+      };
+    });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);

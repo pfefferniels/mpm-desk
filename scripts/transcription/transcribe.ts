@@ -1,20 +1,15 @@
 /**
- * Transcribe every roll of the corpus into its score, and check what came out.
+ * Transcribes every roll of the corpus into its score and checks the result:
  *
  *     npx vite-node scripts/transcription/transcribe.ts <corpus dir> [roll ...]
  *
- * For each pair: the alignment is written into the score as the desk writes it, the divergences
- * are transcribed, and then the result is held to five things.
- *
  *   reads      verovio loads the transcribed score and times every note of it
- *   still      no note of the source moved: each sounds at the moment it sounded at before
+ *   still      no note of the source moved
  *   written    every note the transcriber says it wrote is in the score, at the pitch played
- *   explains   aligning the recording against the transcribed score again leaves fewer played
- *              notes without a written one, the model that found the divergences being the
- *              judge of whether they are gone
+ *   explains   realigning against the transcribed score leaves fewer unmatched played notes
  *   reverts    taking the readings out gives back the document that went in
  *
- * The transcribed scores are left in `out/` for looking at.
+ * The transcribed scores are left in `out/`.
  */
 import { nodeSession } from './node';
 import { spawnSync } from 'node:child_process';
@@ -23,21 +18,21 @@ import { join } from 'node:path';
 import { read } from 'midifile-ts';
 import { applyAlignment } from '../../src/alignment/applyAlignment';
 import { divergencesOf } from '../../src/alignment/divergences';
-import { alignScoreToPerformance, hasRepeatSigns, toMatches, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
+import { alignScoreToPerformance, hasRepeatSigns, unshowableScoreIds, type AlignResult } from '../../src/alignment/mlign';
 import { transcribe, untranscribed } from '../../src/alignment/transcription';
 import { readScore } from '../../src/alignment/transcription/scoreModel';
 import { ornamentSignsOf } from '../../src/mei/ornamentSigns';
 import type { NoteSpan } from '../../src/performance/midiSpans';
 import { getNotesFromMEI, type ScoreNote } from '../../src/score/scoreNotes';
 import { readManifest } from './corpus';
+import { messageOf } from '../../src/utils/messageOf';
 
 const dir = process.argv[2];
 const only = new Set(process.argv.slice(3));
 mkdirSync(join(dir, 'out'), { recursive: true });
 
-// One roll to a process. jsdom does not let go of the documents it has parsed, a dozen of them
-// per roll here, and thirty rolls in one process run it out of memory. The browser's own parser
-// has no such trouble; this is the price of running the app's code under Node.
+// [knowledge] Run one roll per process: jsdom keeps every document it parsed, a dozen per roll,
+// and thirty rolls run it out of memory.
 if (only.size === 0) {
     for (const pair of readManifest(dir)) {
         spawnSync('npx', ['vite-node', 'scripts/transcription/transcribe.ts', dir, pair.roll], { stdio: ['ignore', 'inherit', 'ignore'] });
@@ -90,7 +85,7 @@ for (const pair of readManifest(dir)) {
     const base = applyAlignment(
         mei,
         midi,
-        toMatches(cached.result.matches).filter((match) => !hidden.has(match.score_id)),
+        cached.result.matches.filter((match) => !hidden.has(match.scoreId)),
         { source, divergences },
     );
 
@@ -104,13 +99,11 @@ for (const pair of readManifest(dir)) {
     try {
         after = await getNotesFromMEI(result.mei, { collapseUnisons: false, notatedOnsets: true });
     } catch (reason) {
-        console.log(`${pair.roll} ${pair.title}: DOES NOT READ ${reason instanceof Error ? reason.message : String(reason)}`);
+        console.log(`${pair.roll} ${pair.title}: DOES NOT READ ${messageOf(reason)}`);
         continue;
     }
 
-    // still: by the written onsets, read off both documents the same way. Verovio's own
-    // timing would not do, because it moves a note for the grace note in front of it, and a
-    // grace note taken out or put in is exactly what a transcription does.
+    // still: by written onsets, since verovio moves a note for the grace note in front of it
     const before = readScore(new DOMParser().parseFromString(base, 'application/xml'));
     const now = readScore(new DOMParser().parseFromString(result.mei, 'application/xml'));
     let moved = 0;

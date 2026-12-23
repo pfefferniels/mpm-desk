@@ -1,29 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { N_CONT, featurizeWindow, tablesToRow } from '../../src/alignment/mlign/featurize'
 import type { MlignRow, PerfNote, PerfRow, ScoreNote, ScoreRow, Window } from '../../src/alignment/mlign/types'
+import { findFixture, readF32, readManifest } from '../support/golden'
 
-/**
- * Golden-fixture parity for the featurize port.
- *
- * Each fixture stores, per window, the exact tensors the Python handed the
- * model: `pitch`, `segment` and `position` inline in the manifest, and `cont` as
- * a raw little-endian float32 dump. The integer arrays have to match exactly —
- * they are indices and embedding lookups, and being off by one is not a rounding
- * error — while `cont` is allowed 1e-6, which is roughly ten float32 ulps at the
- * magnitudes involved and covers a libm disagreeing with NumPy about `log1p`.
- */
-
-const LOCAL_GOLDEN = join(__dirname, 'golden')
-/**
- * The berceuse is 25 MB of fixtures — too large to commit. Point `MLIGN_GOLDEN` at the MLign
- * tree's `test/golden` to run against it; unset, those cases skip.
- *
- * An env var rather than a fixed relative path, which would say where somebody's checkouts
- * happen to sit and resolve to nothing at all from a git worktree.
- */
-const MLIGN_GOLDEN = process.env.MLIGN_GOLDEN
+/** Golden-fixture parity for the featurize port: integer tensors exact, `cont` within 1e-6. */
 
 interface Manifest {
   meta: { n: number; m: number }
@@ -40,24 +21,6 @@ interface Manifest {
     position: number[]
     cont: string
   }[]
-}
-
-function readF32(path: string): Float32Array {
-  const b = readFileSync(path)
-  return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4)
-}
-
-/** The fixture directory for a slug, or null if it was never generated here. */
-function findFixture(slug: string): string | null {
-  for (const root of [LOCAL_GOLDEN, MLIGN_GOLDEN].filter((root) => root !== undefined)) {
-    const dir = join(root, slug)
-    if (existsSync(join(dir, 'manifest.json'))) return dir
-  }
-  return null
-}
-
-function loadManifest(dir: string): Manifest {
-  return JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf-8'))
 }
 
 /** Largest absolute gap, plus where it was, so a failure names one token. */
@@ -82,12 +45,8 @@ function firstMismatch(got: BigInt64Array, want: number[]): number {
   return -1
 }
 
-// The four that fit in the app repo, then the windowed one that does not.
-// `synth-flat-map` and `synth-rescue` are deliberately absent: being decode-only
-// fixtures they carry no note tables and a null `featurized`, so there is nothing
-// here to check them against — they appear in the windowing test instead. Every
-// slug is optional: a fixture that has not been generated skips rather than fails,
-// so a missing 25 MB directory never looks like a broken port.
+// The windowed fixture last. Decode-only fixtures carry no note tables and are absent; every
+// slug is optional and skips when not generated.
 const SLUGS = [
   'schubert-d783-15',
   'mozart-k331-1st-mov',
@@ -101,7 +60,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
   const runIf = dir ? it : it.skip
 
   runIf('rebuilds the row from the note tables', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const row = tablesToRow(manifest.score, manifest.perf)
 
     expect(row.score).toEqual(manifest.row.score)
@@ -109,7 +68,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
   })
 
   runIf('reproduces every window\'s tensors', () => {
-    const manifest = loadManifest(dir!)
+    const manifest = readManifest<Manifest>(dir!)
     const row: MlignRow = manifest.row
 
     let worstCont = 0
@@ -130,8 +89,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
 
       const { worst, at } = worstDiff(got.cont, wantCont)
       if (worst > worstCont) worstCont = worst
-      // Thrown rather than asserted, so the message names the one token and
-      // channel that drifted instead of dumping ~5000 floats.
+      // Thrown rather than asserted, so the message names the one token and channel that drifted
       if (worst >= 1e-6) {
         throw new Error(
           `window ${expected.window}: cont token ${Math.floor(at / N_CONT)} ` +
@@ -144,9 +102,7 @@ describe.each(SLUGS)('featurize against %s', (slug) => {
 })
 
 describe('the token layout', () => {
-  // Two score notes a quarter apart, two performed notes a second apart. Small
-  // enough that every number below is arrived at by hand from the sidecar's
-  // cont_channels expressions.
+  // Two score notes a quarter apart, two performed notes a second apart, worked by hand
   const row: MlignRow = {
     score: [
       [720, 720, 60, 2],
@@ -173,8 +129,7 @@ describe('the token layout', () => {
   })
 
   it('gives the first note of each half a delta of exactly zero', () => {
-    // np.diff(onset, prepend=onset[0]) subtracts the first onset from itself.
-    // The trap is emitting the onset (1.0 quarter, 1.0 s) instead.
+    // np.diff(onset, prepend=onset[0]) subtracts the first onset from itself
     expect(channel(1)[0]).toBe(0)
     expect(channel(4)[0]).toBe(0)
     expect(channel(2)[0]).toBeCloseTo(Math.log1p(1.0 * 2), 6)
@@ -234,14 +189,13 @@ describe('tablesToRow', () => {
   })
 
   it('folds voice with Python\'s modulo, not JavaScript\'s', () => {
-    // Python's -1 % 5 is 4; JavaScript's is -1, which would index an embedding
-    // out of range.
+    // Python's -1 % 5 is 4; JavaScript's is -1, which would index an embedding out of range
     expect(tablesToRow([score({ voice: 7 })], []).score[0][3]).toBe(2)
     expect(tablesToRow([score({ voice: -1 })], []).score[0][3]).toBe(4)
   })
 
   it('survives a score note before the first barline', () => {
-    // Schubert D783/15 opens on an upbeat, so onset -1 quarter is real data.
+    // Schubert D783/15 opens on an upbeat
     expect(tablesToRow([score({ onset: -1 })], []).score[0][0]).toBe(-720)
   })
 })

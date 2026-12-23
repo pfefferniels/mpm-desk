@@ -42,7 +42,7 @@ export class Recorder {
         this.#context = context;
     }
 
-    /** Opens the microphone (once), unprocessed: no echo cancelling, noise suppression or gain control. */
+    /** Opens the microphone (once), with no echo cancelling, noise suppression or gain control. */
     async open(): Promise<void> {
         if (this.#node) return;
         const stream = await navigator.mediaDevices.getUserMedia({

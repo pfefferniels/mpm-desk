@@ -1,23 +1,6 @@
 /**
- * A document's recordings as the as-played-by format has them.
- *
- * While a reader is at work the recording holds more than the format allows: the notes the
- * aligner found no written note for, the written notes it found nothing played for, and a mark
- * on every record the transcriber repointed. That is the desk's working form, and it is what
- * lets a change of mind be a new transcription rather than a patch (see `./index`).
- *
- * None of it leaves the desk. In the format a `<when>` is a note that sounded or a pedal press:
- * it names the written note in `@data` and the moment in `@absolute`, and what the performer
- * did differently is in the score, as a reading. A written note nothing points at was not
- * played, so a deletion needs no record. A played note the score has no note for has none
- * either, and by the time a document is saved the transcriber has written those into it.
- *
- * An ornament is the one place that is not one to one. Several records on one note are that
- * note played as an ornament, each with the pitch that sounded. That is what becomes of a
- * figure the score writes as a sign, its own or one the transcriber put there: its notes point
- * at the note the sign stands on.
- *
- * https://github.com/pfefferniels/as-played-by
+ * A document's recordings as the as-played-by format has them, without the desk's working
+ * records. https://github.com/pfefferniels/as-played-by
  */
 
 import { ornamentSignsOf } from "../../mei/ornamentSigns";
@@ -38,9 +21,9 @@ const dataOf = (when: Element, type: string): Element | undefined =>
     );
 
 /**
- * The document with every recording in the format's form.
- *
- * Applied to a document that already is, it changes nothing.
+ * Returns `mei` with every recording in the format's form: deletions dropped, insertions kept
+ * only as notes of a figure sign, and a pitch only where several records share a note.
+ * Leaves a conforming document unchanged.
  */
 export function strictRecordings(mei: string): string {
     if (!mei.includes("recording")) return mei;
@@ -48,9 +31,8 @@ export function strictRecordings(mei: string): string {
     const doc = new DOMParser().parseFromString(mei, "application/xml");
     const signs = ornamentSignsOf(mei);
 
-    // What each written note sounds as, read the way the transcriber reads it: with the key
-    // signature and with the accidentals that hold to the barline. Off the source, where every
-    // note a figure can stand on is
+    // [knowledge] Read written pitches off the reverted source: only it holds every note a
+    // figure can stand on.
     const source = new DOMParser().parseFromString(mei, "application/xml");
     revertTranscription(source);
     const written = readScore(source).notes;
@@ -80,9 +62,8 @@ export function strictRecordings(mei: string): string {
             }
 
             if (type === "insertion") {
-                // A played note the score still has no note for. Where it is one of a figure
-                // the score writes as a sign, it is that sign being played and points at the
-                // note the sign stands on. Anything else has no place in the format
+                // Keep an insertion only as a note of a figure the score writes as a sign,
+                // pointing at the sign's note
                 const anchor = dataOf(when, "ornamentAnchor")?.textContent?.trim().replace(/^#/, "");
                 if (!anchor || !notes.has(anchor) || !signed(anchor) || !when.hasAttribute("absolute")) {
                     when.remove();
@@ -113,8 +94,7 @@ export function strictRecordings(mei: string): string {
                 continue;
             }
 
-            // Several are the note played as an ornament, and each says what sounded. The
-            // note's own record came as a match and never had to: the score gave its pitch
+            // Several records are the note played as an ornament: each states what sounded
             const sounds = written.get(id)?.pitch;
             for (const when of together) {
                 if (dataOf(when, "pitch") || sounds === undefined) continue;

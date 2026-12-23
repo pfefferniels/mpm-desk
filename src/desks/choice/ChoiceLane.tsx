@@ -20,29 +20,19 @@ interface ChoiceLaneProps {
 
 /**
  * The choices made, over the plot they were made on: a mark each, in the colour of the reading it
- * prefers, as wide as the stretch it covers.
- *
- * A `MakeChoice` writes no instruction, and what it took is drawn on the plot without saying by
- * which choice, so the marks are the handle on the calls. Clicking one selects its call, which
- * marks the notes it was made for, as clicking a curve does on the other desks; ⌘ or shift adds
- * it to the selection, and a second click lets it go. A selected mark carries ✕, to take the
- * choice back. Resting on one shades the stretch it covers. The viewer selects and nothing else.
- *
- * The velocity plot draws the choices of the velocity, the roll those of the timing and the
- * pedalling; one that takes all three is on both.
+ * prefers, as wide as the stretch it covers. A mark selects its call, and where `editable` a
+ * selected one carries ✕ to remove it.
  */
 export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: ChoiceLaneProps) => {
     const editable = useEditable()
-    const { activeCallIds, setActiveCallIds, toggleActiveCall, removeCall } = useCallSelection()
+    const { activeCallIds, selectCall, removeCall } = useCallSelection()
     const { forCall } = useCallMenu()
     const [hovered, setHovered] = useState<LaidChoice>()
 
     if (height === 0) return null
 
-    const select = (call: string) => (event: MouseEvent) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey) toggleActiveCall(call)
-        else setActiveCallIds(activeCallIds.size === 1 && activeCallIds.has(call) ? new Set() : new Set([call]))
-    }
+    const select = (call: string) => (event: MouseEvent) =>
+        selectCall(call, event.metaKey || event.ctrlKey || event.shiftKey)
 
     return (
         <Box
@@ -213,7 +203,7 @@ export const ChoiceLane = ({ marks, height, width, depth, colorFor, nameFor }: C
     )
 }
 
-/** The lane's name, in the column beside the plot, as `PedalLaneLabels` names the pedals. */
+/** The lane's name, in the column beside the plot. */
 export const ChoiceLaneLabel = ({ height }: { height: number }) =>
     height === 0 ? null : (
         <text x={-6} y={height / 2} dy='.32em' textAnchor='end' fontSize='9' fill='#6b7280'>

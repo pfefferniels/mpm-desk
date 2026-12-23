@@ -2,26 +2,13 @@ import type { Call } from '../../../model/Work';
 import { byHand, type Remark } from '../document';
 import { placeOfRemark, spansOfCalls, type Ground, type Reach } from '../place';
 
-/**
- * Where the board puts everything: each remark a box over the stretch it is about, holding its
- * calls as badges; each call made by hand that no remark speaks of a badge of its own, loose, at
- * where it acts.
- *
- * Laid out here rather than by the browser, so that every badge and box has a place a test can
- * read, and so that boxes can be packed against each other: a box is never narrower than two
- * badges, and so often wider than its stretch.
- *
- * Top to bottom: the loose badges, in as many rows as they need; then the boxes. Left to right:
- * a gutter for making a new remark and for the remarks on the whole piece, then the bars, at the
- * desk's scale.
- */
+/** The board's layout: remarks as boxes holding their calls as badges, and loose badges. */
 
 export const BADGE_WIDTH = 84;
 export const BADGE_HEIGHT = 20;
 const BADGE_GAP = 4;
 /** Inside a box, around its words and its badges. */
 const PAD = 6;
-/** A box's words. */
 const HEAD = 18;
 /** Between boxes, and between the loose badges and the boxes. */
 const GAP = 6;
@@ -73,7 +60,6 @@ interface BoardLayout {
 
 interface LayoutInput {
     remarks: readonly Remark[];
-    /** The document's calls. */
     calls: readonly Call[];
     reaches: ReadonlyMap<string, Reach>;
     ground: Ground;
@@ -98,10 +84,7 @@ const grid = (count: number, width: number) => {
     };
 };
 
-/**
- * The lowest top at which a box clears every box placed already that it would stand beside:
- * at the top, or just under one of them.
- */
+/** The lowest top at which a box clears every placed box beside it. */
 const settle = (placed: readonly BoardBox[], x: number, width: number, height: number): number => {
     const beside = placed.filter((box) => box.x < x + width + GAP && x < box.x + box.width + GAP);
     const tops = [0, ...beside.map((box) => box.y + box.height + GAP)].sort((a, b) => a - b);
@@ -114,8 +97,7 @@ export const layOut = ({ remarks, calls, reaches, ground, x, free: shown = () =>
     const from = (id: string) => reaches.get(id)?.from ?? Infinity;
     const end = x(ground.end);
 
-    // The loose badges, each where its call begins, in rows: a call that names no place is not on
-    // a timeline, and is left out.
+    // Loose badges in rows, each where its call begins; a call that names no place is left out.
     const pointed = new Set(remarks.flatMap((remark) => remark.pointsTo));
     const free = spansOfCalls(
         madeByHand.filter((call) => !pointed.has(call.id) && shown(call)).map((call) => call.id),
@@ -163,7 +145,7 @@ export const layOut = ({ remarks, calls, reaches, ground, x, free: shown = () =>
         boxes.push({ ...box, y: gutterTop });
         gutterTop += box.height + GAP;
     }
-    // Over the bars: from the left, the wider of two that start together first, each as high as it clears.
+    // Over the bars, from the left (the wider first on a tie), each as high as it clears.
     const timed = drawn
         .flatMap((each) => (each.at ? [{ ...each, at: each.at }] : []))
         .sort((a, b) => a.at.x0 - b.at.x0 || b.at.x1 - a.at.x1);

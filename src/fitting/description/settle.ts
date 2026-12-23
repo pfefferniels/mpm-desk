@@ -1,16 +1,9 @@
 /**
  * Calls that speak of the same place, settled: the later statement owns it.
  *
- * A remark made today may be about a place somebody spoke of yesterday. A tempo or a dynamics span
- * is cut out of every earlier one, which is fitted or stated again over what it has left; a rubato
- * replaces those it overlaps; a roll replaces an earlier one on the same chord, a pedal's line an
- * earlier one of the same press. What is said of one chord or one press stands against what is
- * said of every one, whichever was said first.
- *
- * The same holds between a remark and the calls made by hand on other desks, where "later" is
- * decided by what the reader is doing. A remark on trial is later than every call made by hand, and
- * takes their place. A remark the document holds already is earlier than the calls made by hand
- * that still stand in its place: they were made after it, or kept when it was written.
+ * A remark on trial is later than every call made by hand; a written remark is earlier than the
+ * calls made by hand still standing in its place. What is said of one chord or one press stands
+ * against what is said of every one, whichever was said first.
  */
 import type { Call } from '../../model/Work';
 import { getTempoAt } from '../transformers/tempo/tempoCalculations';
@@ -71,10 +64,8 @@ const onOnePlace = (a: Call, b: Call): boolean => {
 };
 
 /**
- * A tempo over a part of its span. A fitted one is fitted again over it. A stated one keeps its
- * line: up to a cut it is the same curve to the letter, and from a cut on it starts at the tempo
- * it had there and reaches its own mean tempo where the line did, which is as near as one
- * `<tempo>` comes to the rest of another.
+ * A tempo over a part of its span. A fitted one is fitted again over it; a stated one keeps its
+ * line, starting at the tempo it had at `from` and reaching its mean tempo where the line did.
  */
 const tempoOver = (tempo: Call, from: number, to: number): Call => {
     const { options } = tempo;
@@ -131,10 +122,8 @@ const pointsOf = ({ options }: Call, places: Places): number[] => {
  * What a later call leaves of an earlier one: the call itself where the two do not meet, what
  * remains of it where they do, nothing where the later one takes all of its place.
  *
- * A tempo span ends short of its `to`, and a later one takes `[from, to)`. A dynamics span holds
- * the chord on its `to`, and its last instruction stands there, so what is left of an earlier one
- * ends on the chord before the later span and begins again on the chord after it: on the later
- * span's own first date nothing else may stand, or the later one would write nothing.
+ * A later tempo span takes `[from, to)`. What a later dynamics span leaves ends on the chord
+ * before it and begins again on the chord after it.
  */
 export const leave = (earlier: Call, later: Call, places: Places): Call[] => {
     const untouched = [earlier];

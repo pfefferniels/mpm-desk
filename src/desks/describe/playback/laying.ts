@@ -1,22 +1,4 @@
-/**
- * A remark's passage as the MPM renders it, on the recording's clock: where its notes go on the
- * roll, and what the piano is handed.
- *
- * `bringOut` answers on the renderer's own clock. The roll has every note on the recording's: the
- * renderer's performance carried over tempo by tempo, anew on the chord each `<tempo>` begins on.
- * How far each tempo was carried is not handed to the page, so it is read off the plain
- * rendering: a note stands on the roll as far from where the renderer has it as its tempo was
- * carried, and the same note of another rendering of that MPM is carried as far.
- *
- * Carried so, a rendering whose tempo is exaggerated still runs on to wherever its own clock has
- * got to. So it is moved once more, as a whole, to where the first chord that is played stands on
- * the roll: what is heard is one stretch of one clock, and the roll shows each note where it
- * sounds.
- *
- * Only the notes that are played are shown there. The further a note is from that chord the
- * further the rendering's clock has run from the roll's, by seconds at the other end of a piece,
- * and where it then stands says nothing of the remark.
- */
+/** A remark's passage as the MPM renders it, carried onto the recording's clock. */
 import type { BroughtOut, Roll, RollNote, Sounded } from '../../../fitting/description/client';
 import type { DescribedPlace } from '../../../fitting/transformers/description/Describe';
 import { pedalled, pressesOf, struck, type Heard } from './hearing';
@@ -32,10 +14,8 @@ interface Laid {
 }
 
 /**
- * A rendering carried onto the roll's clock, tempo by tempo.
- *
- * @param plain the MPM as it stands, on the renderer's clock: what the roll's notes were laid from.
- * @param out the rendering to lay, of the same MPM and on the same clock.
+ * The rendering `out` carried onto the roll's clock, tempo by tempo, by way of `plain`: the MPM as
+ * it stands, which the roll's notes were laid from, on the same clock as `out`.
  */
 export const lay = (
     notes: readonly RollNote[],
@@ -67,10 +47,7 @@ export const lay = (
 
 /** A remark as it is played. */
 export interface Rendering {
-    /**
-     * The notes struck in the stretch where the rendering has them, in ms of the recording; every
-     * note, for a remark on the whole piece. Null as the MPM stands.
-     */
+    /** The notes struck in the stretch, in ms of the recording; null as the MPM stands. */
     moved: ReadonlyMap<string, Sounded> | null;
     heard: Heard;
     /** The stretch that is played, in ms of the recording. */
@@ -79,12 +56,8 @@ export interface Rendering {
 }
 
 /**
- * A remark's passage: its own notes, and nothing around them.
- *
- * @param line where a remark on the whole piece is played from, in ms of the recording.
- * @param brought the MPM rendered as it stands and with the remark's instructions brought out,
- * both on the renderer's clock; null to play the passage as the MPM has it.
- * @returns null where there is nothing to play.
+ * A remark's passage, its own notes and nothing around them, or null where there is nothing to
+ * play. `line` is where a whole-piece remark plays from; a null `brought` plays the MPM as it is.
  */
 export const renderingOf = (
     roll: Roll,
@@ -98,8 +71,7 @@ export const renderingOf = (
     const laid = brought && lay(roll.notes, brought.plain.notes, brought.out.notes);
     const carried = (note: RollNote) => laid?.notes.get(note.id) ?? note.mpm;
 
-    // The first chord that is played stays where the roll has it; everything else is as far from
-    // it as the rendering has it.
+    // The first played chord stays where the roll has it; the rest keep their distance from it.
     const first = Math.min(...fresh.map((note) => note.date));
     const opening = fresh.filter((note) => note.date === first);
     const shift =

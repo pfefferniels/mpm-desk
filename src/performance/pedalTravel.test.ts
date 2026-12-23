@@ -76,8 +76,7 @@ describe('thinning the line', () => {
     })
 
     it('keeps both ends of a hold, however small their steps', () => {
-        // A run-length stream holds a plateau as one sample, reached by a step of one level and
-        // left by another, both of which position alone would thin away.
+        // A run-length stream holds a plateau as one sample, between steps position would thin.
         const reachesPlateau = { ms: 190, position: 1 }
         const leavesPlateau = { ms: 2846, position: 126 / 127 }
         const press: Travel = [

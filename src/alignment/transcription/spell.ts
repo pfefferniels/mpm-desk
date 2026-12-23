@@ -1,13 +1,4 @@
-/**
- * What a played key is called in the score: its letter, its accidental and its octave.
- *
- * A MIDI recording knows 61; the notation needs to know whether that is a C sharp or a D flat.
- * The general problem has good solutions, Meredith's ps13 (2006) the best known, and none of
- * them is needed here, because they all work out a tonal context that this score already
- * states. A note the performer added is spelled the way the bars around it spell that pitch,
- * and where they do not have it, as the spelling nearest to theirs on the line of fifths, which
- * is the principle of Temperley (2001) with the hard part given.
- */
+/** Spelling of played pitches from the tonal context the score already states. */
 
 import type { WrittenNote } from "./scoreModel";
 
@@ -23,7 +14,7 @@ export interface Spelling {
 const LETTERS = ["c", "d", "e", "f", "g", "a", "b"];
 const NATURAL: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
-/** Where a letter stands on the line of fifths, F at -1 and C at 0; an accidental moves it seven. */
+/** Where a letter stands on the line of fifths, F at -1 and C at 0; an accidental moves it 7. */
 const FIFTHS: Record<string, number> = { f: -1, c: 0, g: 1, d: 2, a: 3, e: 4, b: 5 };
 
 const fifthsOf = (pname: string, alter: number): number => (FIFTHS[pname] ?? 0) + 7 * alter;
@@ -40,14 +31,8 @@ interface SpellingContext {
 }
 
 /**
- * Spell one pitch.
- *
- * Three rules, in order. The score's own spelling of that pitch class nearby wins outright: an
- * added octave is the note it doubles, and a chromatic passing note that the left hand writes
- * as F sharp is not a G flat in the right. Failing that, a pitch the key signature has is
- * spelled as the key spells it. Failing that, the spelling that lies nearest the notes around
- * it on the line of fifths, which is what makes the leading note of a dominant a sharp in a
- * flat key.
+ * Spells one pitch: as the nearby score spells its pitch class, else as the key signature does,
+ * else as the spelling nearest the surrounding notes on the line of fifths.
  */
 export function spell(pitch: number, context: SpellingContext): Spelling {
     const pc = ((pitch % 12) + 12) % 12;
@@ -84,10 +69,8 @@ export function spell(pitch: number, context: SpellingContext): Spelling {
 }
 
 /**
- * Where the music around a note sits on the line of fifths.
- *
- * The mean of the notes written nearby, and where there are none, the middle of the scale the
- * key signature gives: a signature of n sharps is the seven fifths from n - 1 to n + 5.
+ * Where the music around a note sits on the line of fifths: the mean of the nearby notes, else
+ * the middle of the key signature's scale (n sharps span fifths n - 1 to n + 5).
  */
 function centreOf(context: SpellingContext): number {
     if (context.around.length > 0) {

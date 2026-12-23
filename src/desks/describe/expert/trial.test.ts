@@ -3,11 +3,6 @@ import { about, bar, loadFixture, said, step, type Fixture } from './fixture';
 import { reportOf, trialOf, TRIES } from './trial';
 import type { ExpertRequest } from './types';
 
-/**
- * The expert's tool, over the published transcription: what a trial reports of each step and of
- * what is left, and that a remark gets three of them.
- */
-
 let fixture: Fixture;
 /** A direction over the last eighths of bar 1, into the downbeat of bar 2. */
 const ARROW = about('arrow', 2520, 3960, ['nrbga5m', 'n10g2bbj']);

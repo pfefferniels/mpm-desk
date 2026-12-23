@@ -12,17 +12,16 @@ import {
   hasUntimedGraceNotes,
   orderPerformance,
   orderScore,
-  toMatches,
   unshowableScoreIds,
   type MatchedNote,
 } from '../../src/alignment/mlign'
-import type { ScoreNote } from '../../src/score/scoreNotes'
 import type { NoteSpan } from '../../src/performance/midiSpans'
 // Types only: importing the module itself would pull onnxruntime-web into the run
 import type { EncoderOutput, MlignSession, ModelFeeds } from '../../src/alignment/mlign/session'
-import { publishedPath } from '../../src/test/published'
+import { readPublished } from '../support/published'
+import { playedNote, writtenNote } from '../support/spans'
 
-const mei = readFileSync(publishedPath('mei'), 'utf-8')
+const mei = readPublished('mei')
 
 /** A repeat written the way a score writes one, rather than written out */
 const withRepeatSigns = `<?xml version="1.0" encoding="UTF-8"?>
@@ -47,32 +46,9 @@ const knownId = (): string => {
   return found[1]
 }
 
-describe('the matches handed to applyAlignment', () => {
-  it('renames the fields and keeps the order', () => {
-    const pairs = toMatches([match('a', 0.9), match('b', 0.1)])
-
-    expect(pairs).toEqual([
-      { score_id: 'a', performance_id: 'p-a' },
-      { score_id: 'b', performance_id: 'p-b' },
-    ])
-  })
-
-  it('leaves out what the model was less sure of than asked', () => {
-    const pairs = toMatches([match('a', 0.9), match('b', 0.1)], 0.5)
-
-    expect(pairs.map((pair) => pair.score_id)).toEqual(['a'])
-  })
-
-  it('keeps a match exactly at the threshold', () => {
-    expect(toMatches([match('a', 0.5)], 0.5)).toHaveLength(1)
-  })
-})
-
 describe('matches the engraving cannot show', () => {
   it('finds none in a score whose repeat is written out', () => {
-    // transcription.mei carries 130 note ids of its own ending in -rend2: the
-    // suffix is verovio's naming for an unfolded pass, but here the elements
-    // are really in the document, so every one of them can be shown
+    // transcription.mei holds 130 real notes whose ids end in -rend2
     const ids = [...mei.matchAll(/xml:id="(n[^"]*-rend2)"/g)].map((found) => found[1])
     expect(ids.length).toBeGreaterThan(0)
 
@@ -98,24 +74,9 @@ describe('repeat signs', () => {
   })
 })
 
-const note = (onset: number, pitch: number, id?: string): ScoreNote => ({
-  onset,
-  duration: 1,
-  pitch,
-  note: id ?? `n${onset}-${pitch}`,
-})
+const note = (onset: number, pitch: number, id?: string) => writtenNote(id ?? `n${onset}-${pitch}`, onset, pitch)
 
-const span = (onsetMs: number, pitch: number, id?: string): NoteSpan => ({
-  type: 'note',
-  id: id ?? `s${onsetMs}-${pitch}`,
-  onset: onsetMs,
-  offset: onsetMs + 100,
-  onsetMs,
-  offsetMs: onsetMs + 100,
-  pitch,
-  velocity: 64,
-  channel: 0,
-})
+const span = (onsetMs: number, pitch: number, id?: string) => playedNote(id ?? `s${onsetMs}-${pitch}`, onsetMs, pitch)
 
 describe('what is refused before the model is ever fetched', () => {
   it('says so when the score has no notes', async () => {
@@ -135,9 +96,7 @@ describe('what is refused before the model is ever fetched', () => {
   })
 
   it('stops on a pair that is not the same music, and runs when told to', async () => {
-    // Long enough to be cut into windows, and with no pitch in common, so the
-    // baseline finds nothing to anchor on and every window falls back to the
-    // whole performance — the shape that makes the head's arithmetic worst.
+    // No pitch in common, so every window falls back to the whole performance
     const score = Array.from({ length: 1200 }, (_, i) => note(i * 0.5, 60 + (i % 12)))
     const perf = Array.from({ length: 1200 }, (_, i) => span(i * 370, 30 + (i % 7)))
 
@@ -153,8 +112,7 @@ describe('what is refused before the model is ever fetched', () => {
   })
 
   it('says so when every note of the score is unreadable', async () => {
-    // What a note verovio cannot sound comes back as: getMIDIValuesForElement
-    // returned nothing and the pitch is NaN
+    // A note verovio cannot sound comes back with a NaN pitch
     const score = [note(0, NaN), note(1, NaN)]
 
     await expect(alignScoreToPerformance(score, [span(0, 60)])).rejects.toThrow(
@@ -186,9 +144,7 @@ describe('reading a file before anything expensive touches it', () => {
   })
 
   it('rejects SMPTE timing, which MidiSpans divides by zero for', () => {
-    // A header whose division word has its top bit set: -25 frames/second,
-    // 40 ticks a frame. MidiSpans reports ticksPerBeat 0 and every onset comes
-    // out Infinity.
+    // MidiSpans reports ticksPerBeat 0 for this header, and every onset comes out Infinity
     const smpte = Buffer.from(midi)
     smpte.writeUInt8(0xe7, 12) // -25 as a signed byte: 25 frames a second
     smpte.writeUInt8(40, 13) // 40 ticks a frame
@@ -220,9 +176,6 @@ describe('reading a file before anything expensive touches it', () => {
   })
 
   it('lets through an MEI that is well formed but musically broken', () => {
-    // Whether verovio can lay it out is verovio's to say, and it says so by
-    // handing back nothing rather than by failing; this check is only about not
-    // giving it something absurd in the first place
     const loose = `<?xml version="1.0"?>
       <mei xmlns="http://www.music-encoding.org/ns/mei">
         <music><body><mdiv><score><note xml:id="n1" pname="c" oct="4" dur="4"/></score></mdiv></body></music>
@@ -301,11 +254,7 @@ describe('the order the tables reach the model in', () => {
 })
 
 describe('the ids the matches come back with', () => {
-  /**
-   * A session that answers as the encoder would for a piece whose i-th score
-   * note belongs to its i-th performed note: orthogonal directions, one per
-   * note, and null logits low enough that nothing prefers them.
-   */
+  /** An encoder whose i-th score note belongs to its i-th performed note, nulls never preferred. */
   const diagonalSession = () => {
     const feeds: ModelFeeds[] = []
     const session: MlignSession = {
@@ -339,8 +288,7 @@ describe('the ids the matches come back with', () => {
   it('keys them by the note each row really came from', async () => {
     const { session, feeds } = diagonalSession()
 
-    // The two files disagree about the order of a chord, which is exactly what
-    // sorting by onset alone would carry into the model
+    // The two files order a chord differently
     const result = await alignScoreToPerformance(
       [note(0, 64, 'score-high'), note(0, 60, 'score-low')],
       [span(0, 60, 'perf-low'), span(0, 64, 'perf-high')],
@@ -348,7 +296,7 @@ describe('the ids the matches come back with', () => {
     )
 
     expect(feeds).toHaveLength(1)
-    // [marker, 60, 64, marker, 60, 64] — ascending inside the one onset
+    // [marker, 60, 64, marker, 60, 64]: ascending inside the one onset
     expect([...feeds[0].pitch]).toEqual([128n, 60n, 64n, 128n, 60n, 64n])
 
     expect(

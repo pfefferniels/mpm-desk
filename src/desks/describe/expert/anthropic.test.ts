@@ -15,12 +15,7 @@ import { ExpertError } from './failure';
 import { buildPrompt, KNOWLEDGE } from './prompt';
 import type { ExpertFailure, ExpertRequest } from './types';
 
-/**
- * The conversation with the model, against a scripted stand-in for the API: what is sent, what
- * is sent back after a trial, when it ends and with what, and what every way of failing is
- * called. Then the request itself, as the SDK puts it on the wire, against a stand-in for the
- * network. No request of these tests leaves the machine.
- */
+// Against a scripted API stand-in, then a network stand-in: nothing leaves the machine.
 
 type Message = Anthropic.Beta.BetaMessage;
 const MODEL = 'claude-opus-5-5';

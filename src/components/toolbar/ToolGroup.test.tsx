@@ -26,18 +26,8 @@ describe('ToolGroup', () => {
         expect(screen.getByRole('group', { name: 'Tempo' })).toBeInTheDocument();
     });
 
-    /**
-     * The accentuation desk's regression, and the case worth the most here.
-     *
-     * Every control in that desk's toolbar is written `{cond && <Button/>}`, so with nothing
-     * selected the old `Ribbon` drew an empty labelled box and a vertical rule beside it — a group
-     * announcing a heading over no controls at all, which is the state the bar sat in most of the
-     * time.
-     */
     it('renders nothing when every child is falsy', () => {
-        // Read out of state rather than written `false` inline, so the condition is the one a
-        // desk actually has — `no-constant-binary-expression` folds a literal away, and folding
-        // it away is precisely what this test must not let the compiler do.
+        // A variable rather than `false`, which `no-constant-binary-expression` would fold away.
         const selected: readonly string[] = [];
 
         const { container } = render(

@@ -1,7 +1,6 @@
 /*
- * Spelling and staff positions: where a spelled pitch sits on one continuous system of diatonic
- * steps, both hands on it alike and no lines drawn, as welte225.org's roll lays the piece out; and
- * the key signature its accidentals are drawn against.
+ * Spelling and staff positions on one continuous system of diatonic steps, and the key signature
+ * a piece's accidentals are drawn against.
  */
 
 const LETTERS = ['c', 'd', 'e', 'f', 'g', 'a', 'b'];
@@ -46,10 +45,6 @@ export const writes = ({ letter, alter, pitch }: Spelled): boolean => {
  * one that leaves the fewest notes to be written with an accidental, and of two that leave as
  * many, the one with fewer of its own.
  *
- * Always a signature a score could have. Read letter by letter, a minor key's raised seventh
- * would be one, a G sharp on its own: no G sharp would then be marked, and the one sharp the
- * signature has would be read as F's.
- *
  * @returns letter to alteration, for the altered letters only
  */
 export const signatureOf = (spelled: readonly Pick<Spelled, 'letter' | 'alter'>[]): Map<string, number> => {
@@ -66,7 +61,7 @@ export const signatureOf = (spelled: readonly Pick<Spelled, 'letter' | 'alter'>[
     return best;
 };
 
-/** A spelling for a pitch that has none: a black key as a flat in a flat key, a sharp in a sharp one. */
+/** A spelling for a pitch that has none: a black key as a sharp in a sharp key, else a flat. */
 export const spell = (pitch: number, signature: Signature): Spelled => {
     const sharps = [...signature.values()].some((alter) => alter > 0);
     const pitchClass = ((pitch % 12) + 12) % 12;
@@ -76,6 +71,6 @@ export const spell = (pitch: number, signature: Signature): Spelled => {
     return { letter: LETTERS[NATURAL.indexOf(pitchClass - alter)], alter, pitch };
 };
 
-/** The accidental a note is drawn with: its alteration where that departs from the key signature, else none. */
+/** A note's alteration where it departs from the key signature, else null. */
 export const accidentalOf = ({ letter, alter }: Pick<Spelled, 'letter' | 'alter'>, signature: Signature): number | null =>
     alter !== (signature.get(letter) ?? 0) ? alter : null;

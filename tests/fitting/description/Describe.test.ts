@@ -3,13 +3,16 @@ import { createMpm, exportMPM } from '../../../src/fitting/instructions/index';
 import { buildChain } from '../../../src/fitting/chain';
 import { validate } from '../../../src/fitting/transformers/Order';
 import { Describe, type DescribeOptions } from '../../../src/fitting/transformers/index';
-import { Alignment, type AlignedNote } from '../../../src/fitting/alignment';
+import { evidenceOf, runCall } from '../../../src/fitting/transformers/Transformer';
+import { call, isCallOf } from '../../../src/fitting/calls';
+import { Alignment } from '../../../src/fitting/alignment';
 import { runFit } from '../../../src/fitting/fit';
 import { parseWorkFile, serializeWorkFile, type Call } from '../../../src/model/Work';
 import { EMPTY_WORK } from '../../../src/model/workReducer';
+import { alignedNote } from '../../support/alignment';
 
-const note = (id: string, date: number): AlignedNote =>
-  ({ 'xml:id': id, part: 1, date, duration: 720, 'midi.pitch': 60, 'milliseconds.date': date, 'milliseconds.date.end': date + 500, velocity: 40 }) as AlignedNote;
+const note = (id: string, date: number) =>
+  alignedNote(id, { date, 'milliseconds.date': date, 'milliseconds.date.end': date + 500, velocity: 40 });
 
 const score = () => new Alignment([note('a', 0), note('b', 720), note('c', 1440), note('d', 2160)], []);
 
@@ -26,53 +29,52 @@ describe('Describe', () => {
   test('writes nothing', () => {
     const mpm = createMpm();
     const before = exportMPM(mpm);
-    const step = new Describe(remark({ kind: 'span', from: 0, to: 1440, notes: [] }));
-    step.run(score(), mpm);
+    const step = call('Describe', remark({ kind: 'span', from: 0, to: 1440, notes: [] }));
+    const created = runCall(Describe, step, score(), mpm);
 
     expect(exportMPM(mpm)).toBe(before);
-    expect(step.created).toEqual([]);
+    expect(created).toEqual([]);
   });
 
   test('is about the passage it was said of, its end excluded', () => {
-    const span = new Describe(remark({ kind: 'span', from: 0, to: 1440, notes: [] }));
-    expect(span.range()).toEqual({ from: 0, to: 1440 });
-    expect(span.evidence(score())).toEqual(['a', 'b']);
+    const span = remark({ kind: 'span', from: 0, to: 1440, notes: [] });
+    expect(Describe.range(span, score())).toEqual({ from: 0, to: 1440 });
+    expect(evidenceOf(Describe, span, score())).toEqual(['a', 'b']);
 
     // An arrow names its two ends and is about everything between them.
-    const arrow = new Describe(remark({ kind: 'arrow', from: 720, to: 2160, notes: ['b', 'c'] }));
-    expect(arrow.evidence(score())).toEqual(['b', 'c']);
+    const arrow = remark({ kind: 'arrow', from: 720, to: 2160, notes: ['b', 'c'] });
+    expect(evidenceOf(Describe, arrow, score())).toEqual(['b', 'c']);
   });
 
   test('is about the notes it names, and about no place where it is said of the piece', () => {
-    const set = new Describe(remark({ kind: 'box', from: 0, to: 2160, notes: ['a', 'c'] }));
-    expect(set.evidence(score())).toEqual(['a', 'c']);
+    const set = remark({ kind: 'box', from: 0, to: 2160, notes: ['a', 'c'] });
+    expect(evidenceOf(Describe, set, score())).toEqual(['a', 'c']);
 
-    const piece = new Describe(remark({ kind: 'piece', from: 0, to: 2880, notes: [] }));
-    expect(piece.range()).toBeUndefined();
-    expect(piece.evidence(score())).toEqual([]);
+    const piece = remark({ kind: 'piece', from: 0, to: 2880, notes: [] });
+    expect(Describe.range(piece, score())).toBeUndefined();
+    expect(evidenceOf(Describe, piece, score())).toEqual([]);
   });
 
   test('is a step the chain knows, and asks nothing of the steps before it', () => {
     const saved = { id: 'r1', name: 'Describe', options: { ...remark({ kind: 'piece', from: 0, to: 2880, notes: [] }) } };
-    const { transformers, unknown } = buildChain([saved]);
-    const step = transformers.find((transformer) => transformer.name === 'Describe');
+    const { calls, unknown } = buildChain([saved]);
+    const step = calls.find(isCallOf('Describe'));
 
     expect(unknown).toEqual([]);
     expect(step?.id).toBe('r1');
     expect(step?.options).toMatchObject({ text: 'pressing forward', model: 'claude-opus-5-5', calls: ['r1.0.0'] });
-    expect(validate(transformers)).toEqual([]);
+    expect(validate(calls)).toEqual([]);
   });
 
   test('keeps the steps the remark became, and runs none of them', () => {
     const mpm = createMpm();
     const before = exportMPM(mpm);
-    const step = new Describe(remark({ kind: 'span', from: 0, to: 1440, notes: [] }));
-    step.run(score(), mpm);
+    const step = call('Describe', remark({ kind: 'span', from: 0, to: 1440, notes: [] }));
+    Describe.run(step.options, score(), mpm);
 
     // `FitTempo` is no step of this chain: it is resolved by `src/fitting/description`.
     expect(step.options.steps).toEqual([{ name: 'FitTempo', options: { from: 0, to: 1440, shape: 'transition' } }]);
     expect(exportMPM(mpm)).toBe(before);
-    expect(new Describe().options.steps).toEqual([]);
   });
 
   test('carries its steps through a work file as they were written, envelopes and all', () => {
@@ -88,16 +90,18 @@ describe('Describe', () => {
     const { steps: _steps, ...saved } = remark({ kind: 'span', from: 0, to: 1440, notes: [] });
     void _steps;
     const file = JSON.stringify({ name: '', mei: '', mpm: '', provenance: [{ id: 'r1', name: 'Describe', options: saved }] });
-    const { transformers, unknown } = buildChain(parseWorkFile(file).provenance);
-    const step = transformers.find((transformer) => transformer.name === 'Describe');
+    const { calls, unknown } = buildChain(parseWorkFile(file).provenance);
+    const step = calls.find(isCallOf('Describe'));
     const mpm = createMpm();
     const before = exportMPM(mpm);
 
     expect(unknown).toEqual([]);
-    expect(() => step?.run(score(), mpm)).not.toThrow();
+    expect(step).toBeDefined();
+    const options = step!.options;
+    expect(() => Describe.run(options, score(), mpm)).not.toThrow();
     expect(exportMPM(mpm)).toBe(before);
-    expect(step?.range(score())).toEqual({ from: 0, to: 1440 });
-    expect(step?.evidence(score())).toEqual(['a', 'b']);
+    expect(Describe.range(options, score())).toEqual({ from: 0, to: 1440 });
+    expect(evidenceOf(Describe, options, score())).toEqual(['a', 'b']);
   });
 });
 
@@ -116,9 +120,9 @@ describe('a remark said of calls made by hand', () => {
     new Map(runFit({ ...EMPTY_WORK, provenance: calls }, score()).outcomes.map((outcome) => [outcome.id, outcome]));
 
   test('holds no place of its own, and is nowhere where it was drawn nowhere', () => {
-    const remark = new Describe({ text: 'held back', model: null, date: null, steps: [], calls: [], pointsTo: ['t1'] });
-    expect(remark.range()).toBeUndefined();
-    expect(remark.evidence(score())).toEqual([]);
+    const remark: DescribeOptions = { text: 'held back', model: null, date: null, steps: [], calls: [], pointsTo: ['t1'] };
+    expect(Describe.range(remark, score())).toBeUndefined();
+    expect(evidenceOf(Describe, remark, score())).toEqual([]);
   });
 
   test('is where those calls are in a fit, from the first to the last, and was fitted to what they were', () => {

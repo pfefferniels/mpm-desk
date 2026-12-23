@@ -5,13 +5,7 @@ import { asMSM } from '../../../src/fitting/asMSM'
 import { performanceReading } from '../../../src/mei/performanceReading'
 import { SOURCE, added, aligned, missing, parse, scoreMei, span } from './fixture'
 
-/**
- * What the transcription is for: the notes it writes have to reach the chain.
- *
- * The chain fits an MSM converted from the MEI, with the timing of each note read from the
- * `<when>` that points at it. A note in the score the conversion does not see is a note no
- * instruction can ever be fitted to, however well it was transcribed.
- */
+/** The notes the transcription writes reach the MSM the chain fits. */
 const octave = span('x1', 5, 36)
 const passing = span('x2', 750, 73)
 const transcribed = transcribe({

@@ -4,18 +4,15 @@ import type { Voice } from '../../fitting/voices';
 export interface LegendPart {
     number: number;
     name: string;
-    /** The voices that live here — {@link Voice.part}, so a split voice shows where most of it is. */
+    /** The voices whose {@link Voice.part} is this one: where most of a split voice is. */
     voices: Voice[];
 }
 
 /**
  * The parts as the legend shows them: what the chain produced, named by the layout.
  *
- * Read off the **notes** rather than off the layout or off the voices. Off the layout, because a
- * part the layout names but nothing is in is not a part anyone can see. Off the voices, because a
- * move puts notes in a part that no voice as a whole belongs to — grouping voices then shows
- * nothing at all for it, which is a move to a new part repainting the score and leaving the panel
- * saying the part does not exist.
+ * Read off the notes, so a part the layout names but nothing is in is absent, and a part that
+ * only moves filled is present.
  */
 export const legendParts = (
     msm: Alignment,

@@ -1,7 +1,3 @@
-/**
- * The help a desk gives, which in the viewer leaves out the gestures the viewer does not offer,
- * and in the editor those the viewer alone offers.
- */
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EditingContext } from '../../hooks/Editing';

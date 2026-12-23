@@ -5,12 +5,6 @@ import { buildPrompt, KNOWLEDGE } from './prompt';
 import type { Call } from '../../../model/Work';
 import type { ExpertRequest } from './types';
 
-/**
- * What the expert is told, over the published transcription: that the knowledge speaks of the
- * desk as it is, and that a request says what the reader said, of which notes, in what piece and
- * after what else.
- */
-
 let fixture: Fixture;
 /** The first notes of the piece: the upbeat, the downbeat in both hands, and the line after it. */
 const UPBEAT = 'npk4lw6';
@@ -48,7 +42,6 @@ describe('the knowledge', () => {
 
         expect(KNOWLEDGE).toContain('`try_steps({steps})`');
         expect(KNOWLEDGE).toContain('`withheld`');
-        // What was made by hand gives way only if the reader says so, and four kinds not at all.
         expect(KNOWLEDGE).toContain('gives way only if the reader says so');
         expect(KNOWLEDGE).toContain('the narrowest step that says it');
         expect(KNOWLEDGE).toMatch(
@@ -56,7 +49,6 @@ describe('the knowledge', () => {
         );
         expect(KNOWLEDGE).toContain('`replaces_made_by_hand`');
         expect(KNOWLEDGE).not.toContain('runs as it stands');
-        // A press of the pedal is named by its id, which the piece lists.
         expect(KNOWLEDGE).toContain('or `{"pedal": id}` per press (the presses are listed with the piece)');
         expect(KNOWLEDGE).not.toMatch(/DescribeIt|try_calls|"calls"|`reading`/);
     });
@@ -145,7 +137,6 @@ describe('the piece', () => {
     it('says what is assumed and what is left where nothing is described', () => {
         const described = lines(prompt).slice(lines(prompt).indexOf('# WHAT HAS BEEN DESCRIBED SO FAR'));
         expect(described[1]).toBe('No other remark has become steps yet.');
-        // Whether anything was made by hand it was not told, and says so.
         expect(described[2]).toMatch(/^Calls made by hand on the other desks .* are not listed/);
         expect(prompt).not.toContain('# WHAT WAS MADE BY HAND');
         expect(described).toContain('- steady tempo: [0,92880) 47.9 bpm');
@@ -227,8 +218,7 @@ describe('what was made by hand on the other desks', () => {
                 new RegExp(`^- InsertTempo ×${tempos.length}: ticks ${first} to ${last} \\(`),
             ),
         );
-        // The choice over a range speaks of it, and the choice of some notes of theirs; the
-        // choice of the whole piece of no place.
+        // A choice over a range or of some notes is placed; one of the whole piece is not.
         const choices = byHand.filter(({ name }) => name === 'MakeChoice');
         const placed = choices.flatMap(({ range }) => range ?? []);
         expect(rows).toContainEqual(
@@ -239,7 +229,6 @@ describe('what was made by hand on the other desks', () => {
             ),
         );
         expect(rows.at(-1)).toMatch(/^- naming no place in the score: .*AlignSource ×2/);
-        // What they describe is no longer assumed, and little is left of it.
         expect(prompt).toContain('- level: none, dynamics are described throughout');
     });
 
@@ -283,7 +272,6 @@ describe('the remark', () => {
         );
         expect(left).toContain(`passage, ${inside.length} notes: `);
 
-        // A passage that keeps to no bar line is said from where to where.
         const within = about('span', 2520, 3600);
         expect(asked(buildPrompt(fixture.request(said('r1', 'rush', within))))[0]).toMatch(
             /: bar 1, beat 3\.5 to bar 2\.$/,
@@ -351,7 +339,6 @@ describe('what else is said', () => {
         expect(prompt).not.toContain('dreamy');
         expect(prompt).not.toContain('No other remark');
 
-        // Their spans are no longer assumed.
         expect(prompt).toMatch(/- steady tempo: \[0,720\) [\d.]+ bpm, \[12240,92880\) [\d.]+ bpm/);
         expect(prompt).toContain('- level: velocity 37 from ticks 720');
     });

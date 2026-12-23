@@ -48,12 +48,8 @@ interface ChoiceDialogProps {
 }
 
 /**
- * Which reading to take, and what of it: its velocity, its timing or its pedalling.
- *
- * The roll shows all three, so the dialog asks which, starting from what was clicked: the timing
- * of a note, or the pedalling of a press, since the stretch a note scopes can as well be the
- * stretch whose una corda is wanted. Mounted afresh for each choice, so it opens on the scope
- * rather than on the last one.
+ * Which reading to take, and what of it: its velocity, its timing or its pedalling. Mount it
+ * afresh for each choice: it reads its props into state once.
  */
 export const ChoiceDialog = ({
     about,

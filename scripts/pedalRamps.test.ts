@@ -1,8 +1,4 @@
-/**
- * The migration of pedal ramps to guided presses (`pedalRamps.ts`), on a work file of two presses
- * and the performance its ramps wrote. Once welte225.org has migrated, this and the script can go,
- * as `migrateWork` did.
- */
+/** Migration of pedal ramps to guided presses, on two presses and the performance they wrote. */
 import { describe, expect, test } from 'vitest';
 import { migratePedalRamps } from './pedalRamps';
 import { parseWorkFile, serializeWorkFile, type Call, type WorkFile } from '../src/model/Work';
@@ -30,7 +26,7 @@ const work = (): WorkFile => ({
     secondary: {},
 } as unknown as WorkFile);
 
-/** What the ramps wrote: soft-720's ramp down starts before the score, as WM 225's soft press did. */
+/** What the ramps wrote; soft-720's ramp down starts before the score. */
 const performance = `<mpm><movementMap>
 <movement date="-100" position="0" transition.to="0.5" controller="soft" xml:id="soft-720_start" />
 <movement date="-0.4" position="0" transition.to="1" controller="sustain" xml:id="sustain-0_start" />

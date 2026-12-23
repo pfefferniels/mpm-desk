@@ -1,16 +1,7 @@
-/**
- * What each kind of disagreement is called, and what may be done about it.
- *
- * Kept apart from any component because the score is only where these are *decided*: the popover
- * that opens on a notehead needs them, and so does the pass that carries the decisions into the
- * MEI.
- *
- * And so does the work file. An {@link Action} is the one part of a reader's decision the MEI
- * cannot hold — `applyAlignment` writes the reading, the responsibility and the certainty into the
- * `<when>`, and nothing there says what was to be *done* — so the work file records it, and this
- * is the vocabulary it records it in. That is why this sits beside `divergences.ts` rather than
- * beside the desk: `src/model` reads it, and the document may not depend on a desk.
- */
+/** What each kind of disagreement is called, and what may be done about it. */
+
+// [knowledge] Keep this free of desk imports: `src/model` reads it, because the work file records
+// the `Action` the MEI cannot hold.
 
 import type {
     AddedReading,
@@ -21,11 +12,8 @@ import type {
 import type { Notation, SignKind } from "./transcription";
 
 /**
- * What the reader wants done about a divergence, where they have said.
- *
- * Saying nothing is the ordinary case and means: transcribe it. Every divergence is written into
- * the score as soon as the alignment has been made, read rhythmically and by pitch by
- * `./transcription`, and an action is only ever a correction of that reading.
+ * What the reader wants done about a divergence. Absent means transcribe it as read; an action
+ * only corrects that reading.
  */
 export type Action =
     /** Keep it in the recording and leave the notation alone */
@@ -48,16 +36,11 @@ export type Action =
 export interface Resolution {
     reading: string;
     action: Action;
-    /** Which ornament sign, where the reader picked one for `add-sign`; absent, the transcriber reads it off the figure */
+    /** The sign picked for `add-sign`; absent, the transcriber reads it off the figure. */
     sign?: SignKind;
 }
 
-/**
- * The notation an action asks the transcriber for.
- *
- * `auto` for everything that is not a correction: no decision at all, and the two actions that
- * name what the transcriber does anyway.
- */
+/** Returns the notation an action asks for: `auto` for none, or one the transcriber does anyway. */
 export const notationOf = (action: Action | undefined): Notation =>
     action === "write-notes"
         ? "measured"
@@ -81,12 +64,7 @@ export const actionFor = (divergence: Divergence, notation: Notation): Action =>
     return notation === "grace" ? "write-graces" : notation === "sign" ? "add-sign" : "write-notes";
 };
 
-/**
- * What each way of writing a divergence is called, on the button that asks for it.
- *
- * By kind. A note that was played has three ways of being in the score and no way of not being
- * in it; a written note that was not played is taken out, and there is nothing to choose.
- */
+/** Returns the label of the button that writes `divergence` with `notation`. */
 export const choiceLabel = (divergence: Divergence, notation: Notation): string => {
     if (divergence.kind === "missing") return "Taken out";
     if (divergence.kind === "replaced") return "Played";
@@ -133,15 +111,8 @@ export const labelOf = (divergence: Divergence): string =>
 const PASSAGE_NOTES = 3;
 
 /**
- * Whether a divergence is a stretch of music the performer went past, rather
- * than a note or two missing from something that did sound.
- *
- * This is what earns a bracket in the score, and the two exclusions are the
- * point of it. A thinned chord is not a passage however many notes it loses:
- * they stand one above another at a moment that *was* played, so they are
- * perfectly legible where they are and bracketing them would say the music
- * stopped. And what falls beyond where the recording reaches is not something
- * the performer did at all.
+ * Whether a divergence is a stretch of music the performer went past (which earns a bracket),
+ * rather than a note or two missing from something that sounded.
  */
 export const isOmittedPassage = (divergence: Divergence): boolean =>
     divergence.kind === "missing" &&

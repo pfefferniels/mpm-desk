@@ -6,21 +6,13 @@ import {
   type PerformedAttributes,
 } from '../../alignment';
 import { releaseShifted } from '../../../performance/pedalTravel';
-import { AbstractTransformer, idsOf, type ScopedTransformationOptions } from '../Transformer';
+import { idsOf, transformer, type ScopedTransformationOptions } from '../Transformer';
 import { type Range, rangeOfNotes } from '../range';
 import { expansion, type ExpansionPoint } from '../../expansion';
 
 /**
- * What a correction is about — **the selector, not the aspect**.
- *
- * A note can be corrected by id or by a stretch of the tick grid; a recorded pedal can only be
- * corrected by id, because it has no symbolic date at all — `Alignment.serialize` says why, in
- * its note on the missing `<pedalMap>`. So `from`/`to` cannot reach a pedal, and is not asked to
- * try.
- *
- * There is no `'pedal'` aspect: a press has an onset and a release, which are two of the three
- * aspects below, and the line between them, which is `CorrectPedal`'s. A saved call naming one
- * lands in the `default` arm.
+ * What a correction is about (the selector, not the aspect): notes by id or by a stretch of the
+ * tick grid, or recorded pedals by id only, since a pedal has no symbolic date.
  */
 export type ModifySelector =
   | { noteIDs: string[] }
@@ -29,11 +21,7 @@ export type ModifySelector =
 
 /**
  * What a call reaches: what one of the three selectors names, or, without one, every event of its
- * scope. That is the usual case for an expansion, which is mostly a claim about the medium — the
- * roll squeezed its whole range against a floor — rather than about a place in the music.
- *
- * The arm without a selector is written out rather than named by an interface, which would not
- * read as the plain record a saved call's options are.
+ * scope.
  */
 type ModifyReach =
   | ModifySelector
@@ -74,12 +62,8 @@ export const isExpansion = (options: ModifyOptions): options is ExpansionOptions
   options.points !== undefined;
 
 /**
- * Move an event without changing how long it sounds.
- *
- * `milliseconds.date.end` is an absolute release, not a length, so shifting only the start would
- * stretch or squash the event instead of displacing it. Both fields take the same delta — and
- * where the start would land before the recording begins, that delta is what survives the clamp,
- * so the length survives it too.
+ * Moves an event without changing how long it sounds. A start that would land before 0 is clamped
+ * there, the length kept.
  */
 export const displace = (event: PerformedAttributes, change: number): void => {
   const applied = Math.max(change, -event['milliseconds.date']);
@@ -87,7 +71,7 @@ export const displace = (event: PerformedAttributes, change: number): void => {
   event['milliseconds.date.end'] += applied;
 };
 
-/** Move an event's release, which cannot be dragged back past its own onset. */
+/** Moves an event's release, which cannot be dragged back past its own onset. */
 export const restretch = (event: PerformedAttributes, change: number): void => {
   event['milliseconds.date.end'] = Math.max(
     event['milliseconds.date'],
@@ -95,148 +79,47 @@ export const restretch = (event: PerformedAttributes, change: number): void => {
   );
 };
 
-/** Move a press's release. Where the press carries its line, the release is where the line comes down. */
+/** Moves a press's release; where the press carries its line, the line comes down there. */
 export const restretchPress = (pedal: AlignedPedal, change: number): void => {
   if (pedal.travel) redrawPress(pedal, releaseShifted(pedal.travel, change));
   else restretch(pedal, change);
 };
 
 /**
- * A correction to the recording.
+ * A correction to the recording, in its own domain of milliseconds: velocities, onsets or
+ * durations moved by a constant `change` (a shift) or mapped along `points` (an expansion).
  *
- * One of the four calls that write no instruction into the performance — `MakeChoice` picks
- * between readings, this and `CorrectPedal` correct the reading that was picked, and
- * `InsertMetadata` says who did the picking. It runs before the `TranslatePhysicalTimeToTicks` hinge, so
- * it works in the recording's own domain: milliseconds, which is what makes an onset or a
- * duration correction mean anything at all.
- *
- * ## By a constant, or along a scale
- *
- * A correction says where the recorded values go, in one of two ways.
- *
- * A **shift** states a `change`, added to every event alike: at this place the pianist played
- * softer, earlier or longer than the roll shows.
- *
- * An **expansion** states `points`, which map a whole range of values onto another, so that an
- * event moves by an amount that depends on where it was. That is a statement about the medium
- * rather than about a place: a Welte roll cannot sound softer than its floor, so wherever the
- * playing went below it the roll squeezes the soft end together, and only stretching the range
- * back open undoes that. `[[35, 20], [54, 46]]` takes the roll's floor of 35 to 20 and its
- * loudest note of 54 to 46, and everything between along the line, so a note is moved further the
- * softer it was recorded.
- *
- * A shift is the expansion whose line neither stretches nor squeezes: `change: -6` is
- * `[[35, 29], [54, 48]]`. Until November 2026 the two were two transformers, and an expansion was
- * an `Expand` call; a file saved then is read as this one (`src/model/Work.ts`).
- *
- * ## The aspects
- *
- * For `velocity` the value is the velocity. For `onset` it is the time of the attack, and the
- * event moves without changing its length; an expansion measures it in milliseconds from the
- * first note's onset — the zero every desk shows, rather than the start of the roll, whose leader
- * is no part of the performance. For `duration` it is the length, and the release moves. A roll
- * played at the wrong speed would want an expansion of both, with the same points.
- *
- * One consequence of the call's position is worth knowing before correcting the *first* onset in
- * a piece: `InsertTempo` runs later and calls `shiftToFirstOnset`, which subtracts the earliest
- * onset from every event. Moving the earliest onset therefore moves the whole recording's zero
- * rather than that one note.
- *
- * ## Which events
- *
- * With a selector, the events it names — a pedal only by its id. Without one, every note of the
- * scope, and for the two timing aspects of a global call every pedal as well: a stretch of the
- * recording's time that left the pedalling where it was would take the pedal off the notes it
- * holds.
- *
- * ## Among themselves
- *
- * Every expansion runs before every shift, whatever order the calls were made in
- * ({@link Modify.precedence}), so a correction by hand is made on the scale that has been opened
- * rather than being stretched along with it. Two expansions of one aspect apply one after the
- * other.
- *
- * ## What follows an expansion
- *
- * The guides of the dynamics curve are set on the expanded scale, so the editor moves them with
- * an expansion of velocity when one is added or taken away (`src/model/guides.ts`), and the desks
- * draw where an event was before it as a grey ghost, by running the map backwards
- * (`useCorrectionDeltas`).
+ * An onset expansion measures from the first note's onset; a duration correction moves the
+ * release. Without a selector a call reaches every note of its scope, and for the timing aspects
+ * of a global call every pedal too. Moving the earliest onset moves the recording's zero, since
+ * `InsertTempo` later subtracts it.
  */
-export class Modify extends AbstractTransformer<ModifyOptions> {
-  readonly name = 'Modify';
-  requires = [];
+export const Modify = transformer({
+  name: 'Modify',
 
-  constructor(options?: ModifyOptions) {
-    super(
-      options || {
-        scope: 'global',
-        aspect: 'velocity',
-        change: 0,
-        from: 0,
-        to: 0,
-      },
-    );
-  }
-
-  /** An expansion first, then a shift: see the note on the class. */
-  override precedence(): number {
-    return isExpansion(this.options) ? 0 : 1;
-  }
+  /** Expansions before shifts, so a correction by hand applies on the opened scale. */
+  precedence: (options: ModifyOptions): number => (isExpansion(options) ? 0 : 1),
 
   /**
    * A press has no symbolic date, so a correction made by `pedalIDs` is about no place in the
    * score, and neither is one without a selector.
    */
-  range(msm: Alignment): Range | undefined {
-    const options = this.options;
+  range(options: ModifyOptions, msm: Alignment): Range | undefined {
     if ('from' in options && options.from !== undefined && options.to !== undefined)
       return { from: options.from, to: options.to };
     if ('noteIDs' in options && options.noteIDs) return rangeOfNotes(options.noteIDs, msm);
     return undefined;
-  }
+  },
 
   /** What it corrects: the presses or the notes it names, every reading of each. */
-  override evidence(msm: Alignment): string[] {
-    const { notes, pedals } = this.events(msm);
+  evidence(options: ModifyOptions, msm: Alignment): string[] {
+    const { notes, pedals } = eventsOf(options, msm);
     return idsOf([...notes, ...pedals]);
-  }
+  },
 
-  /** The notes and the pedals the call is about. */
-  private events(msm: Alignment): { notes: AlignedNote[]; pedals: AlignedPedal[] } {
-    const options = this.options;
-
-    if ('noteIDs' in options && options.noteIDs) {
-      // Every note under the id, not `getByID`'s first one. Until a `MakeChoice` covering the
-      // passage has collapsed them, an `xml:id` names one note of the score *per source* — and a
-      // correction is about the note, so it belongs on whichever readings of it are still
-      // standing. That is already what the `from`/`to` arm does, since `notesInRange` filters
-      // rather than finds.
-      const ids = new Set(options.noteIDs);
-      return { notes: msm.allNotes.filter((note) => ids.has(note['xml:id'])), pedals: [] };
-    }
-    if ('pedalIDs' in options && options.pedalIDs) {
-      // Every press under the id, for the reason the note arm gives.
-      const ids = new Set(options.pedalIDs);
-      return { notes: [], pedals: msm.pedals.filter((pedal) => ids.has(pedal['xml:id'])) };
-    }
-    if ('from' in options && options.from !== undefined && options.to !== undefined) {
-      return { notes: msm.in(options.scope).notesInRange(options.from, options.to), pedals: [] };
-    }
-    return {
-      notes: msm.in(options.scope).notes(),
-      // A pedal has no velocity, and belongs to no part.
-      pedals: options.aspect !== 'velocity' && options.scope === 'global' ? msm.pedals : [],
-    };
-  }
-
-  protected transform(msm: Alignment): void {
-    // Read into a local, because the narrowing below is what picks the arm and TypeScript drops a
-    // narrowing of `this.options` the moment it is used inside a callback.
-    const options = this.options;
+  run(options: ModifyOptions, msm: Alignment): void {
     const { aspect } = options;
 
-    // The map of an expansion; a shift has none, and adds its `change` as it stands.
     let map: ((value: number) => number) | undefined;
     if (isExpansion(options)) {
       const drawn = expansion(options.points);
@@ -252,13 +135,11 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
     const change = isExpansion(options) ? 0 : options.change;
 
     if (aspect === 'velocity' && 'pedalIDs' in options && options.pedalIDs) {
-      // Not silently skipped: a pedal has no velocity, so a call asking for one was built
-      // wrong, and it is owed the same report an unknown aspect gets.
       console.error('Modify: velocity is a property of a note, not of a pedal');
       return;
     }
 
-    const { notes, pedals } = this.events(msm);
+    const { notes, pedals } = eventsOf(options, msm);
 
     switch (aspect) {
       case 'velocity':
@@ -267,8 +148,7 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
         return;
 
       case 'onset': {
-        // What an expansion measures from: the first note's onset among all of them, as
-        // `shiftToFirstOnset` will take it.
+        // An expansion measures from the first note's onset, as `shiftToFirstOnset` will take it.
         const zero = msm.allNotes.reduce(
           (first, note) =>
             Number.isFinite(note['milliseconds.date']) ? Math.min(first, note['milliseconds.date']) : first,
@@ -277,8 +157,7 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
         if (map && !Number.isFinite(zero)) return;
         for (const event of [...notes, ...pedals]) {
           const onset = event['milliseconds.date'];
-          // A score note the recording never played has no onset to correct, and `displace` would
-          // write `NaN` over the non-finite value that says so.
+          // [knowledge] Skip unplayed notes: `displace` would write NaN over the non-finite onset.
           if (!Number.isFinite(onset)) continue;
           displace(event, map ? zero + map(onset - zero) - onset : change);
         }
@@ -301,5 +180,30 @@ export class Modify extends AbstractTransformer<ModifyOptions> {
       default:
         console.error(`Unknown aspect: ${String(aspect)}`);
     }
+  },
+});
+
+/** The notes and the pedals the call is about. */
+function eventsOf(
+  options: ModifyOptions,
+  msm: Alignment,
+): { notes: AlignedNote[]; pedals: AlignedPedal[] } {
+  if ('noteIDs' in options && options.noteIDs) {
+    // [knowledge] Every note under the id, not `getByID`'s first: until a choice, each source
+    // has one.
+    const ids = new Set(options.noteIDs);
+    return { notes: msm.allNotes.filter((note) => ids.has(note['xml:id'])), pedals: [] };
   }
+  if ('pedalIDs' in options && options.pedalIDs) {
+    const ids = new Set(options.pedalIDs);
+    return { notes: [], pedals: msm.pedals.filter((pedal) => ids.has(pedal['xml:id'])) };
+  }
+  if ('from' in options && options.from !== undefined && options.to !== undefined) {
+    return { notes: msm.in(options.scope).notesInRange(options.from, options.to), pedals: [] };
+  }
+  return {
+    notes: msm.in(options.scope).notes(),
+    // A pedal has no velocity, and belongs to no part.
+    pedals: options.aspect !== 'velocity' && options.scope === 'global' ? msm.pedals : [],
+  };
 }
