@@ -311,15 +311,10 @@ describe('a hand with nothing on the date of a chord rolled in the other', () =>
     const played = onsets(msm, xml);
     expect(played.get('next')).toBe(bare.get('next'));
 
-    // What the keyword would have done: the left hand's note, lowest, rolled first, ahead of
-    // where the score has it, and the chord's own two notes spaced as the last two of three.
+    // The keyword is the same roll to espressivo; meico would take the left hand's note into it.
     const keyword = xml.replace('note.order="#a #b"', 'note.order="ascending pitch"');
     expect(keyword).not.toBe(xml);
-    const taken = onsets(msm, keyword);
-    expect(taken.get('next')).toBeLessThan(bare.get('next') ?? -Infinity);
-    expect((taken.get('b') ?? 0) - (taken.get('a') ?? 0)).toBeLessThan(
-      (played.get('b') ?? 0) - (played.get('a') ?? 0),
-    );
+    expect(onsets(msm, keyword)).toEqual(played);
   });
 
   // A part's own roll is on a date the part has, so its keyword is kept

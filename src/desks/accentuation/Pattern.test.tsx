@@ -1,6 +1,6 @@
 /**
- * Where the desk draws a pattern's beats, against where espressivo sounds them: from the date of
- * the time signature in force, in steps of the pattern's length (issue #47).
+ * Where the desk draws a pattern's beats, against where espressivo sounds them: from the pattern's
+ * own date, wherever that lies in the bar.
  */
 import { describe, it, expect } from 'vitest';
 import { createRoot } from 'react-dom/client';
@@ -63,18 +63,13 @@ const drawnAt = async (date: number) => {
     return ticks;
 };
 
-describe('a pattern is drawn on the grid it is read on', () => {
-    it('draws a cell on the grid where it has always drawn it', async () => {
+describe('a pattern is drawn from its own date', () => {
+    it('draws a cell that starts on a downbeat', async () => {
         // 720 is the downbeat the 4/4 takes effect on.
         expect(await drawnAt(720)).toEqual([720, 1440, 2160, 2880]);
     });
 
-    it('draws a bar-length cell a bar later at the next cycle', async () => {
-        expect(await drawnAt(3600)).toEqual([3600, 4320, 5040, 5760]);
-    });
-
-    it('draws a cell off the grid where it sounds, not where its box starts', async () => {
-        // Counted from 720 in steps of 2880, the pattern at 2880 first sounds beat 4.
-        expect(await drawnAt(2880)).toEqual([3600, 4320, 5040, 2880]);
+    it('draws a cell that starts within a bar, its first beat where the cell starts', async () => {
+        expect(await drawnAt(2880)).toEqual([2880, 3600, 4320, 5040]);
     });
 });

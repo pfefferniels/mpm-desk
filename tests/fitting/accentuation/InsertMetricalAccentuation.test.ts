@@ -112,8 +112,8 @@ describe('the cell is the cycle, not the bar', () => {
   });
 });
 
-/** espressivo counts a pattern from the time signature's date, in steps of its length. */
-describe('a cell that starts mid-cycle', () => {
+/** espressivo counts a pattern from its own date, in steps of its length. */
+describe('a cell that starts within a bar', () => {
   const EIGHTH = PULSES_PER_QUARTER / 2;
   /** The residual at 360, 720, 1080 and 1440 ticks. Distinct, so each beat names its own sample. */
   const RESIDUALS = [3, 9, 6, 3];
@@ -135,14 +135,14 @@ describe('a cell that starts mid-cycle', () => {
     return { msm, mpm };
   };
 
-  test('numbers its beats on the cycle the renderer reads, and writes them ascending', () => {
+  test('numbers its beats from its start, as the renderer reads them', () => {
     const { msm, mpm } = offsetFixture();
 
     InsertMetricalAccentuation.run(
       {
         scope: 'global',
         name: 'hemiola',
-        // A dotted quarter, starting an eighth after the signature: 360 ⇒ beat 1.5 of the cycle.
+        // A dotted quarter, starting an eighth after the signature.
         from: EIGHTH,
         to: EIGHTH + 3 * EIGHTH,
         beatLength: 0.125,
@@ -157,11 +157,10 @@ describe('a cell that starts mid-cycle', () => {
     )!;
     const accentuations = accentuationTuplesOf(def);
 
-    // Ascending, as `getAccentuationAt` walks; the cell opens on 1.5 and wraps to 1
     expect(accentuations.map(([beat]) => beat)).toEqual([1, 1.5, 2]);
 
-    // Beat 1 is the sample at 1080, beat 1.5 at 360, beat 2 at 720, over a scale of 9
-    expect(accentuations.map(([, value]) => value)).toEqual([6 / 9, 3 / 9, 1]);
+    // The samples at 360, 720 and 1080, over a scale of 9
+    expect(accentuations.map(([, value]) => value)).toEqual([3 / 9, 1, 6 / 9]);
   });
 });
 

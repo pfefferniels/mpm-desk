@@ -201,9 +201,10 @@ export class ScopedScore {
   }
 
   /**
-   * The notes a renderer takes into a roll at `date` that are not at that date at all: the next
-   * note of each part with nothing at `date`, as espressivo's `GenericMap.getAllElementsAt`
-   * collects them. Empty for every scope but `global`.
+   * The notes meico takes into a roll at `date` that are not at that date at all: the next note
+   * of each part with nothing at `date`, as its `GenericMap.getAllElementsAt` collects them.
+   * espressivo takes none, so a roll that names its notes plays alike in both. Empty for every
+   * scope but `global`.
    */
   public straysAt(date: number): ScoreNote[] {
     if (this.scope !== 'global') return [];

@@ -92,15 +92,13 @@ describe('a non-finite number already in a document', () => {
     expect(exportMPM(mpm)).toContain('meanTempoAt="NaN"');
   });
 
-  test('@bpm is number-or-name, so a NaN there reads back as NaN, and an edit is refused', () => {
+  test('@bpm is number-or-name, so a NaN there reads as a name, and an edit leaves it', () => {
     const mpm = read('bpm="NaN"');
 
-    // `@bpm` may name a tempo, but "NaN" reads as the number it spells
+    // `@bpm` may name a tempo, and "NaN" spells no number
     const tempo = at(getInstructions(mpm, 'tempo', 'global'), 0, 'tempo');
-    expect(tempo.bpm).toBeNaN();
-    // Any write of the instruction is a write of its `@bpm` as well, and is refused for it.
-    expect(() => updateInstruction(mpm, tempo, { beatLength: 0.5 })).toThrow(
-      '<tempo @bpm>="NaN"',
-    );
+    expect(tempo.bpm).toBe('NaN');
+    updateInstruction(mpm, tempo, { beatLength: 0.5 });
+    expect(exportMPM(mpm)).toContain('bpm="NaN" beatLength="0.5"');
   });
 });

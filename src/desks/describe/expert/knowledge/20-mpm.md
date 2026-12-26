@@ -1,6 +1,6 @@
 # REFERENCE 2: WHAT THE MPM INSTRUCTIONS MEAN AND HOW THE RENDERER PLAYS THEM
 
-The renderer is **espressivo 0.13** (TypeScript port of meico's MPM engine, plus MPM v3 ornaments). Everything below was read from its source, the formulas and defaults also checked by test renders; the rest is marked *unverified*.
+The renderer is **espressivo 0.14** (TypeScript port of meico's MPM engine, plus MPM v3 ornaments). Everything below was read from its source, the formulas and defaults also checked by test renders; the rest is marked *unverified*.
 
 Conventions. `date` = symbolic score position in ticks at the performance's `pulsesPerQuarter` (MPM Desk: always 720; quarter 720, eighth 360, sixteenth 180). **Which instruction governs a note is decided by the note's symbolic `date`**, never by where it ends up sounding. Velocity is a float on the MIDI scale, clamped to 0..127 only at MIDI export.
 
@@ -52,7 +52,7 @@ Consequences: an arpeggio's tick offsets are not bent by rubato but scale with t
 - Time: `ms(d) = 15000/(beatLength*ppq) * integral from date to d of dt/T(t)` (Simpson's rule), accumulated over the instructions, so time is continuous. For e = 1: `ms = 60000 * beats / (to - bpm) * ln(to/bpm)`.
 - The tempo itself is **not** continuous: at the next `<tempo>` it jumps to that `bpm`. "A tempo" must be written.
 - Defaults: before the first `<tempo>` and for an empty tempoMap, 100 quarter-bpm; **no tempoMap at all: 1 tick = 1 ms**.
-- A note exactly on a `<tempo>` date is timed by the *previous* instruction (on the first one: at 100 bpm); this matters only for its displacements. A note displaced to before the start of its governing *transition* is mis-timed (NaN unless the transition is linear).
+- A note exactly on a `<tempo>` date is timed by the *previous* instruction (on the first one: at 100 bpm); this matters only for its displacements. A note displaced to before the start of its governing *transition* is timed under the tempo in force there.
 
 ### 3.2 `<rubato date frameLength [intensity] [lateStart] [earlyEnd] [loop] [name.ref]>` in rubatoMap
 
@@ -80,7 +80,7 @@ Def: `<accentuationPatternDef name length>` with `<accentuation beat value [tran
 
 - `length` in beats (default 4); `beat` 1-based, may be fractional; `transition.from` defaults to `value`, `transition.to` to `transition.from`.
 - **A beat is the time signature's denominator unit**: `ticksPerBeat = 4*ppq/denominator` (4/4: 720, 6/8: 360). Time signatures come from the score; none = 4/4.
-- Beat of a note: `stickToMeasures="true"` (default): `1 + ((date - tsDate) mod measureTicks)/ticksPerBeat`, restarting at every barline; `"false"`: `1 + ((date - tsDate) mod (length*ticksPerBeat))/ticksPerBeat`. Both count from the date of the time signature in force, not from the instruction.
+- Beat of a note: `stickToMeasures="true"` (default): `1 + ((date - tsDate) mod measureTicks)/ticksPerBeat`, restarting at every barline; `"false"`: `1 + ((date - instructionDate) mod (length*ticksPerBeat))/ticksPerBeat`, so beat 1 is on the instruction's own `date`.
 - Value a(b): 0 before the first accentuation's beat; on an accentuation, its `value`; between accentuation i and the next (after the last: `length + 1`): `from_i + (b - beat_i)/(segmentEnd - beat_i) * (to_i - from_i)`; from `length + 1` on: the last `transition.to`.
 - Effect: `velocity += a(b) * scale`; by convention values lie in -1..1 and `scale` is the depth in velocity units.
 - `loop` (default false): without it only the first `length` beats after `date` are accentuated and nothing after that until the next instruction; with it the pattern runs on until then.
@@ -105,7 +105,7 @@ Def: `<ornamentDef name [alignment]>` with optional `<dynamicsGradient transitio
 
 **A. Spreading notes the score has (arpeggio, rolled or dislocated chord)**: no `<note>` children, no `repetitions`, no `[ ] |` in `note.order`.
 
-- Slots: `note.order="ascending pitch"` (also the default when absent) or `"descending pitch"` = every note at `date`, by pitch; a global map takes all parts, and a part with nothing at that date contributes its *next* note, so use the explicit form unless every part sounds there. Explicit: `note.order="#id1 #id2 .."` = these notes in this order, other notes untouched. Equal pitches at one date share a slot.
+- Slots: `note.order="ascending pitch"` (also the default when absent) or `"descending pitch"` = every note at `date`, by pitch; a global map takes all parts, and a part with nothing at that date contributes none. Explicit: `note.order="#id1 #id2 .."` = these notes in this order, other notes untouched. Equal pitches at one date share a slot.
 - Frame values carry a unit suffix: `"-90ticks"`, `"120ms"`, `"50%"` (% of the principal's notated duration; principal = the `noteid` note, else the first slot). Defaults `frame.offset="0ticks"`, `frameLength="100%"`. The frame takes the unit of `frameLength`; an offset in the other unit is ignored. (Legacy v2: bare numbers, `frame.start`, `time.unit`.)
 - **Onset of slot i of n** (i from 0) relative to the chord's own position: `frame.offset + (i/(n-1))^intensity * frameLength`; the last slot always at `frame.offset + frameLength`; a lone slot at the frame's end. `intensity` 1 even; > 1 early notes bunched (starts fast, broadens); < 1 starts slow, accelerates.
 - `frame.offset = 0`: first note on the beat; `= -frameLength`: last note on the beat (roll before the beat). Tick frames follow the tempo, ms frames are absolute.

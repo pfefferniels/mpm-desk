@@ -9,7 +9,7 @@ interface PatternProps {
     stretchX: number
     stretchY: number
     getScreenY: (velocity: number) => number
-    /** The signature governing the pattern: its beat and the phase it is read on. */
+    /** The signature governing the pattern, which says how long its beat is. */
     signature: DatedTimeSignature | undefined
     onClick?: MouseEventHandler
     selected: boolean
@@ -32,14 +32,8 @@ export const Pattern = ({ pattern, stretchX, stretchY, getScreenY, signature, on
     const posMin = Math.min(...allPositions) * pattern.scale
     const posMax = Math.max(...allPositions) * pattern.scale
 
-    /**
-     * Where the renderer sounds a beat of this pattern: the first `tsDate + k · patternTicks` at
-     * or after the pattern's start, never counted from the instruction's `@date` (issue #47).
-     */
-    const tickOf = (beat: number) => {
-        const raw = (signature?.date ?? 0) + (beat - 1) * beatTicks
-        return raw + Math.ceil((pattern.date - raw) / patternTicks) * patternTicks
-    }
+    /** Where the renderer first sounds a beat of this pattern, counted from its `@date`. */
+    const tickOf = (beat: number) => pattern.date + (beat - 1) * beatTicks
 
     return (
         <g className="pattern" data-id={pattern.id} data-ref={pattern.accentuationPatternDefName} onClick={onClick}>

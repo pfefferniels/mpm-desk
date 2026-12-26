@@ -20,7 +20,7 @@ export const isPending = (candidate: Candidate | undefined): boolean =>
 
 /**
  * Whether the candidate can be fitted: a pattern cycles on the cell's length, so it needs one.
- * A cell may start mid-cycle (issue #47).
+ * A cell may start anywhere in a bar.
  */
 export const fittable = (candidate: Candidate): candidate is Cell =>
     candidate.to !== undefined && candidate.to > candidate.from

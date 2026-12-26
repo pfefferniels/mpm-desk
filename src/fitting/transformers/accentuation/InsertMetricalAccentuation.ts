@@ -207,8 +207,7 @@ function extractVelocities(
   const { from: start, to: end } = options;
 
   // [knowledge] No signature means 4/4, as `Alignment.build()` publishes and espressivo renders.
-  const signature = msm.timeSignatureAt(start);
-  const beatTicks = PULSES_PER_WHOLE / (signature?.denominator || 4);
+  const beatTicks = PULSES_PER_WHOLE / (msm.timeSignatureAt(start)?.denominator || 4);
   const patternTicks = end - start;
 
   for (const date of dates) {
@@ -221,11 +220,10 @@ function extractVelocities(
     const avgVelocityChange =
       velocityChanges.reduce((acc, change) => acc + change, 0) / velocityChanges.length;
 
-    // [knowledge] Number beats exactly as espressivo does, from the time signature's date, not
-    // the cell's: `accentuationAt` matches beats with `===` (issue #42), and the phase is the
-    // signature's (issue #47).
+    // [knowledge] Number beats exactly as espressivo does, from the date of the instruction, which
+    // is the cell's start: `accentuationAt` matches beats with `===` (issue #42).
     velocities.push({
-      beat: 1 + ((date - (signature?.date ?? 0)) % patternTicks) / beatTicks,
+      beat: 1 + ((date - start) % patternTicks) / beatTicks,
       avgVelocityChange,
     });
   }
@@ -248,7 +246,7 @@ function calculateAccentuations(
   const scale = calculateScale(velocities);
   if (scale === 0) return [];
 
-  const cycle = velocities.slice(0, -1).sort((a, b) => a.beat - b.beat);
+  const cycle = velocities.slice(0, -1);
   const closing = velocities[velocities.length - 1];
   const first = cycle[0];
   if (first === undefined || closing === undefined) return [];
